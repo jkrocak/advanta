@@ -247,7 +247,7 @@ import { lquidApi } from '../api'
 import api from '../api/axios'
 import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
-import { LiveEngine, type Geom } from '../lib/live/engine'
+import { padR, LiveEngine, type Geom } from '../lib/live/engine'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
 import { filmPath, dropDims, cardCycle } from '../lib/live/film'
@@ -409,9 +409,9 @@ function labelStyle(i: number) {
   const g = geom.value, n = g?.nodes[i]
   if (!g || !n) return { display: 'none' }
   const narrow = W.value < 700, back = n.y < g.hub.y - 4
-  const pad = (12 * Math.min(1.25, g.h / 1080) + 3) * n.s
+  const pad = padR(g, n.s)
   const fs = (narrow ? 10 : 11) * (narrow ? Math.min(1, 0.85 + 0.15 * n.s) : n.s)
-  const top = narrow && back ? n.y - pad * 0.32 - pad * 0.7 - 6 : n.y + 8
+  const top = narrow && back ? n.y - pad * 0.42 - pad * g.tilt - 4 : n.y + pad * g.tilt + 5
   const st: Record<string, string | number> = { top: top + 'px', fontSize: fs + 'px', zIndex: Math.round(n.s * 10) }
   const tx = narrow && back ? '-100%' : '0'
   if (n.x < W.value * 0.18) { st.left = Math.max(4, n.x - 24) + 'px'; st.transform = `translateY(${tx})` }
@@ -972,7 +972,7 @@ onBeforeUnmount(() => {
 .lf-chip { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: #EDF5EF; transition: box-shadow .5s; }
 .lf-dir { flex: none; width: 9px; height: 9px; margin-top: 4px; } .lf-dir.bullish { fill: #3ED67A; } .lf-dir.bearish { fill: #E8A0A8; }
 .lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; }
-.lf-lane h2 { height: 18px; line-height: 18px; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
+.lf-lane h2 { height: 18px; line-height: 18px; white-space: nowrap; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
@@ -1184,6 +1184,10 @@ onBeforeUnmount(() => {
 .lf-quest .lf-say { padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #CFE3D5; }
 .portrait .lf-quest .q { width: 64px; }
 .portrait .lf-node { padding: 1px 5px; gap: 3px; }
+.portrait .lf-lane h2 { letter-spacing: .08em; }
+.portrait .lf-tc .lf-sx { display: none; }
+.portrait .lf-tc > .flex { gap: 6px; min-width: 0; }
+.portrait .lf-lane h2::after { min-width: 0; }
 .portrait .lf-quest .lf-say { font-size: 13px; }
 @media (prefers-reduced-motion: reduce) { .lf-kpi::before, .lf-sec::before, .lf-quest::before { animation: none; display: none; } }
 </style>

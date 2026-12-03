@@ -18,6 +18,8 @@ import { dropDims, filmPath } from './film'
 const G_ACC = 3200
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+/** Radius of a floating strategy pad (shared with the labels in LiveView). */
+export const padR = (g: Geom, depth: number) => Math.min(24 * (g.h / 1080) + 4, (g.poolR / 1.18) * 0.12) * depth
 const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
 export class LiveEngine {
@@ -126,7 +128,9 @@ export class LiveEngine {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     c.clearRect(0, 0, g.w, g.h)
     this.step(dt)
-    const every = this.reduced ? 1e9 : this.lite ? 0.25 : 1 / 12
+    const every = this.reduced ? 1e9 : this.lite ? 0.8 : 1 / 12
+    const want = this.lite ? 0.45 : 0.75 // slow device: a coarser ocean (it is soft water, the loss is barely visible)
+    if (want !== this.bgScale) { this.bgScale = want; this.bg.width = Math.round(g.w * want); this.bg.height = Math.round(g.h * want); this.bgLast = -1 }
     if (this.bgLast < 0 || this.t - this.bgLast >= every) {
       this.bgLast = this.t
       const b = this.bgCtx
@@ -136,8 +140,7 @@ export class LiveEngine {
     this.drawPool(c, g)
     for (const r of this.rings) this.drawRing(c, g, r)
     for (const r of this.ripples) this.drawRipple(c, g, r)
-    this.drawCouncil(c, g, dt)
-    this.drawPlatform(c, g)
+    this.drawCouncil(c, g, dt) // includes the platform, between back and front mooring lines
     if (this.crown) this.drawCrown(c, g)
     if (this.jet) this.drawJet(c, g)
     for (const d of this.drops) this.drawDrop(c, d)
@@ -327,82 +330,151 @@ export class LiveEngine {
       this.irregular(c, hub.x, hub.y, R, tilt, [k * 2.1 + t * 0.05, k * 1.3, k * 0.7 + t * 0.1], 0.02, '190,250,215', a, 1.1)
     }
   }
-  /* ---------- the green ocean behind the hub (horizon haze, layered swells, sparkles, caustics) ---------- */
+  /* ---------- the green ocean behind the hub: a tilted sea lit from the platform ---------- */
   private drawOcean(c: CanvasRenderingContext2D, g: Geom) {
-    const S = this.scale(), t = this.reduced ? 0 : this.t, W = g.w
-    const yh = Math.max(g.anchor.y + 120 * S, g.hub.y - g.poolR * g.tilt - 90 * S) // horizon
-    const yb = g.h
-    // water body: haze at the horizon, deepening toward the viewer; nothing above the horizon (the HUD stays dark)
-    const og = c.createLinearGradient(0, yh - 40 * S, 0, yb)
-    og.addColorStop(0, 'rgba(20,70,38,0)'); og.addColorStop(0.06, 'rgba(36,120,64,0.22)'); og.addColorStop(0.22, 'rgba(14,62,32,0.30)'); og.addColorStop(0.7, 'rgba(6,30,15,0.35)'); og.addColorStop(1, 'rgba(4,16,8,0.2)')
-    c.fillStyle = og; c.fillRect(0, yh - 40 * S, W, yb - yh + 40 * S)
-    // horizon glow line
-    const hg = c.createLinearGradient(0, 0, W, 0)
-    hg.addColorStop(0, 'rgba(62,214,122,0)'); hg.addColorStop(0.5, 'rgba(110,231,160,0.22)'); hg.addColorStop(1, 'rgba(62,214,122,0)')
-    c.fillStyle = hg; c.fillRect(0, yh - 1, W, 2)
-    // layered swells: denser and flatter toward the horizon, bigger and slower up close
-    const B = this.lite ? 6 : 12
+    const S = this.scale(), t = this.reduced ? 0 : this.t, W = g.w, H = g.h, hub = g.hub
+    const yh = Math.max(g.anchor.y + 120 * S, hub.y - g.poolR * g.tilt - 110 * S) // horizon
+    // deep water body: a faint haze line at the horizon, darker far away, deep green under the hub
+    const og = c.createLinearGradient(0, yh - 30 * S, 0, H)
+    og.addColorStop(0, 'rgba(10,46,24,0)'); og.addColorStop(0.03, 'rgba(26,96,52,0.42)'); og.addColorStop(0.12, 'rgba(6,34,18,0.78)')
+    og.addColorStop(0.5, 'rgba(8,46,24,0.9)'); og.addColorStop(1, 'rgba(3,20,10,0.94)')
+    c.fillStyle = og; c.fillRect(0, yh - 30 * S, W, H - yh + 30 * S)
+    // the platform's light spreading over the water (an ellipse, flattened by the tilt)
+    c.save(); c.translate(hub.x, hub.y + g.poolR * g.tilt * 0.15); c.scale(1, 0.42)
+    const lr = Math.max(W * 0.46, g.poolR * 1.6), lg = c.createRadialGradient(0, 0, 0, 0, 0, lr)
+    lg.addColorStop(0, 'rgba(60,200,105,0.42)'); lg.addColorStop(0.35, 'rgba(34,150,74,0.2)'); lg.addColorStop(0.7, 'rgba(18,90,44,0.07)'); lg.addColorStop(1, 'rgba(10,60,30,0)')
+    c.fillStyle = lg; c.beginPath(); c.arc(0, 0, lr, 0, Math.PI * 2); c.fill(); c.restore()
+    const lightAt = (x: number, y: number) => Math.exp(-(((x - hub.x) / (W * 0.4)) ** 2) - (((y - hub.y) / (H * 0.42)) ** 2))
+    // broad rolling swells: each band has a dark back slope and a broken, long highlight on its crest
+    const B = this.lite ? 9 : 17, step = (this.lite ? 30 : 18) * S + 4
+    const crest = (j: number, x: number) => {
+      const u = (j + 0.5) / B, y0 = yh + (H - yh) * Math.pow(u, 1.55)
+      const amp = lerp(2, 22, u) * S, wl = lerp(130, 760, u) * S, sp = lerp(0.18, 0.45, u)
+      return y0 + amp * (Math.sin(x / wl * 6.28 + t * sp + j * 1.7) * 0.75 + Math.sin(x / wl * 13.7 - t * sp * 1.4 + j * 0.9) * 0.25)
+    }
     for (let j = 0; j < B; j++) {
-      const u = (j + 0.5) / B, y0 = yh + (yb - yh) * Math.pow(u, 1.7)
-      const amp = lerp(1.2, 10, u) * S, wl = lerp(70, 320, u) * S, sp = lerp(0.25, 0.6, u)
-      const step = this.lite ? 40 : 24
+      const u = (j + 0.5) / B, gap = ((H - yh) * (Math.pow((j + 1.5) / B, 1.55) - Math.pow(u, 1.55)))
+      // back slope (trough) under the crest
       c.beginPath()
-      for (let x = -step; x <= W + step; x += step) {
-        const y = y0 + amp * (Math.sin(x / wl * 6.28 + t * sp + j * 1.7) * 0.7 + Math.sin(x / wl * 15.1 - t * sp * 1.6 + j) * 0.3)
-        x === -step ? c.moveTo(x, y) : c.lineTo(x, y)
+      for (let x = -step; x <= W + step; x += step) { const y = crest(j, x); x === -step ? c.moveTo(x, y) : c.lineTo(x, y) }
+      for (let x = W + step; x >= -step; x -= step) c.lineTo(x, crest(j, x) + gap * 0.5)
+      c.closePath(); c.fillStyle = `rgba(0,14,6,${lerp(0.1, 0.24, u)})`; c.fill()
+      // lit face of the swell just below its crest (brighter near the platform's light)
+      const y0 = crest(j, hub.x), fl = 0.05 + 0.13 * lightAt(hub.x, y0)
+      let face: string | CanvasGradient = `rgba(90,220,140,${fl * 0.5})`
+      if (!this.lite) { face = c.createLinearGradient(0, y0 - gap * 0.15, 0, y0 + gap * 0.55); face.addColorStop(0, `rgba(90,220,140,${fl})`); face.addColorStop(1, 'rgba(90,220,140,0)') }
+      c.beginPath()
+      for (let x = -step; x <= W + step; x += step) { const y = crest(j, x); x === -step ? c.moveTo(x, y) : c.lineTo(x, y) }
+      for (let x = W + step; x >= -step; x -= step) c.lineTo(x, crest(j, x) - gap * 0.42)
+      c.closePath(); c.fillStyle = face; c.fill()
+      // crest highlight in three brightness buckets (long streaks that come and go along the swell)
+      const paths = [new Path2D(), new Path2D(), new Path2D()]
+      let px = -step, py = crest(j, -step)
+      for (let x = 0; x <= W + step; x += step) {
+        const y = crest(j, x), mx = x - step / 2
+        const hl = Math.sin(mx / (lerp(160, 700, u) * S) + j * 2.3 + t * 0.12) * 0.65 + Math.sin(mx / (lerp(55, 230, u) * S) - j + t * 0.3) * 0.35
+        const k = clamp01((hl - 0.25) / 0.75) * (0.35 + 1.1 * lightAt(mx, y)) * smooth(yh, yh + 50 * S, y)
+        const bkt = Math.min(2, Math.floor(k * 3.2))
+        if (k > 0.1) { paths[bkt].moveTo(px, py); paths[bkt].lineTo(x, y) }
+        px = x; py = y
       }
-      const a = lerp(0.05, 0.13, u) * (1 - 0.5 * u)
-      c.strokeStyle = `rgba(140,235,175,${a})`; c.lineWidth = lerp(0.8, 2, u); c.stroke()
-      if (!this.lite) { c.save(); c.translate(0, amp * 0.9 + 2); c.strokeStyle = `rgba(0,10,4,${a * 1.6})`; c.lineWidth = lerp(1, 3, u); c.stroke(); c.restore() }
+      paths.forEach((path, bk) => { c.strokeStyle = `rgba(170,255,205,${(0.08 + 0.14 * bk) * lerp(0.8, 1.15, u)})`; c.lineWidth = lerp(0.8, 3.4, u) * (0.8 + 0.3 * bk); c.stroke(path) })
     }
-    if (this.lite || this.reduced) return
-    // sparkles: brief glints on the swell
-    for (const p of this.spark) {
-      const k = Math.pow(Math.max(0, Math.sin(t * p.w + p.p)), 14)
-      if (k < 0.05) continue
-      const y = yh + (yb - yh) * Math.pow(0.08 + p.y * 0.9, 1.7), x = p.x * W, r = (1 + 2.2 * p.y) * S * k
-      c.fillStyle = `rgba(220,255,232,${0.75 * k})`
-      c.fillRect(x - r * 2.2, y - 0.5, r * 4.4, 1); c.fillRect(x - 0.5, y - r * 1.2, 1, r * 2.4)
+    // light path: shimmering reflection streaks on the water in front of the platform
+    const R = this.platR(g)
+    for (let k = 0; k < (this.lite ? 7 : 14); k++) {
+      const q = k / 14, y = hub.y + R * 0.45 + Math.pow(q, 1.3) * (H - hub.y) * 0.75
+      if (y > H) break
+      const x = hub.x + Math.sin(t * 0.9 + k * 2.1) * R * 0.2 * (1 + q * 2), len = R * (0.5 + 1.2 * q) * (0.6 + 0.4 * Math.sin(t * 1.7 + k * 1.3))
+      c.fillStyle = `rgba(170,255,205,${0.2 * (1 - q)})`; c.fillRect(x - len / 2, y, len, Math.max(1, (1 + q * 2) * S))
     }
-    // soft caustic light drifting on the surface around the hub
-    for (let i = 0; i < 3; i++) {
-      const a = t * 0.07 + i * 2.1, R = g.poolR * (0.45 + 0.2 * Math.sin(t * 0.11 + i))
-      const x = g.hub.x + Math.cos(a) * R, y = g.hub.y + Math.sin(a) * R * g.tilt, rr = g.poolR * 0.35
-      c.save(); c.translate(x, y); c.scale(1, g.tilt)
-      const cg = c.createRadialGradient(0, 0, 0, 0, 0, rr); cg.addColorStop(0, 'rgba(120,240,160,0.06)'); cg.addColorStop(1, 'rgba(120,240,160,0)')
-      c.fillStyle = cg; c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 2); c.fill(); c.restore()
+    if (!this.lite && !this.reduced) {
+      // glints on the swell
+      for (const p of this.spark) {
+        const k = Math.pow(Math.max(0, Math.sin(t * p.w + p.p)), 14)
+        if (k < 0.05) continue
+        const y = yh + (H - yh) * Math.pow(0.08 + p.y * 0.9, 1.55), x = p.x * W, r = (1 + 2.2 * p.y) * S * k
+        c.fillStyle = `rgba(220,255,232,${0.75 * k})`
+        c.fillRect(x - r * 2.2, y - 0.5, r * 4.4, 1); c.fillRect(x - 0.5, y - r * 1.2, 1, r * 2.4)
+      }
+      // soft caustic light drifting around the hub
+      for (let i = 0; i < 3; i++) {
+        const a = t * 0.07 + i * 2.1, RR = g.poolR * (0.45 + 0.2 * Math.sin(t * 0.11 + i))
+        const x = hub.x + Math.cos(a) * RR, y = hub.y + Math.sin(a) * RR * g.tilt, rr = g.poolR * 0.35
+        c.save(); c.translate(x, y); c.scale(1, g.tilt)
+        const cg = c.createRadialGradient(0, 0, 0, 0, 0, rr); cg.addColorStop(0, 'rgba(120,240,160,0.07)'); cg.addColorStop(1, 'rgba(120,240,160,0)')
+        c.fillStyle = cg; c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 2); c.fill(); c.restore()
+      }
     }
+    // dimmer toward the sides and the far water
+    const eg = c.createLinearGradient(0, 0, W, 0)
+    eg.addColorStop(0, 'rgba(2,10,5,0.6)'); eg.addColorStop(0.2, 'rgba(2,10,5,0)'); eg.addColorStop(0.8, 'rgba(2,10,5,0)'); eg.addColorStop(1, 'rgba(2,10,5,0.6)')
+    c.fillStyle = eg; c.fillRect(0, yh - 30 * S, W, H - yh + 30 * S)
+    const fg = c.createLinearGradient(0, yh, 0, hub.y)
+    fg.addColorStop(0, 'rgba(2,10,5,0.35)'); fg.addColorStop(1, 'rgba(2,10,5,0)')
+    c.fillStyle = fg; c.fillRect(0, yh + 2 * S, W, hub.y - yh)
   }
-  /* ---------- the hub: a raised glowing platform with a water pool on top ---------- */
+  /** Platform radius: big and heavy, but always well inside the ring of moored pads. */
+  platR(g: Geom) { return Math.min(g.hub.r * 1.75, (g.poolR / 1.18) * 0.36) }
+  /* ---------- the hub: a heavy two-tier metal platform with a glowing water basin ---------- */
+  private metal(c: CanvasRenderingContext2D, x: number, R: number, dim = 1) {
+    const m = c.createLinearGradient(x - R, 0, x + R, 0)
+    m.addColorStop(0, '#07100B'); m.addColorStop(0.14, `rgba(42,60,50,${dim})`); m.addColorStop(0.3, `rgba(118,142,128,${dim})`); m.addColorStop(0.44, '#26362D')
+    m.addColorStop(0.7, '#141F19'); m.addColorStop(0.86, `rgba(60,78,68,${dim})`); m.addColorStop(1, '#060D09')
+    return m
+  }
+  /** A vertical wall between two tilted ellipses (front half visible). */
+  private wall(c: CanvasRenderingContext2D, x: number, yTop: number, yBot: number, R: number, tilt: number) {
+    c.beginPath(); c.ellipse(x, yBot, R, R * tilt, 0, 0, Math.PI); c.lineTo(x - R, yTop); c.ellipse(x, yTop, R, R * tilt, 0, Math.PI, 0, true); c.closePath()
+  }
   private drawPlatform(c: CanvasRenderingContext2D, g: Geom) {
-    const { hub, tilt } = g, S = this.scale(), R = hub.r * 1.15, H = hub.r * 0.3, x = hub.x, y = hub.y
-    const glow = 0.25 + 0.6 * this.hubGlow
+    const { hub, tilt } = g, S = this.scale(), x = hub.x, R = this.platR(g), t = this.reduced ? 0 : this.t
+    const y0 = hub.y + R * 0.38, y1 = hub.y + R * 0.1, y2 = hub.y // waterline, deck, basin rim
+    const R2 = R * 0.8, R3 = R * 0.62, glow = 0.45 + 0.55 * this.hubGlow, lite = this.lite
     c.save()
-    // side wall
-    c.beginPath(); c.ellipse(x, y + H, R, R * tilt, 0, 0, Math.PI); c.lineTo(x - R, y); c.ellipse(x, y, R, R * tilt, 0, Math.PI, 0, true); c.closePath()
-    const sg = c.createLinearGradient(x - R, 0, x + R, 0)
-    sg.addColorStop(0, '#07160C'); sg.addColorStop(0.35, '#163A22'); sg.addColorStop(0.55, '#1F4C2D'); sg.addColorStop(1, '#06130A')
-    c.fillStyle = sg; c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = this.lite ? 0 : (18 * S); c.shadowOffsetY = 6 * S; c.fill()
-    c.shadowBlur = 0; c.shadowOffsetY = 0
-    // lights around the front of the wall
-    for (let i = 0; i < 9; i++) {
-      const a = Math.PI * (0.12 + (0.76 * i) / 8), lx = x + Math.cos(a) * R * 0.98, ly = y + H * 0.55 + Math.sin(a) * R * tilt
-      const k = 0.45 + 0.55 * (this.reduced ? 1 : (Math.sin(this.t * 1.4 - i * 0.7) + 1) / 2)
-      c.fillStyle = `rgba(160,255,190,${0.35 + 0.5 * k * glow})`; c.beginPath(); c.arc(lx, ly, 1.6 * S, 0, Math.PI * 2); c.fill()
+    // contact shadow and the glow it throws on the water
+    c.beginPath(); c.ellipse(x, y0, R * 1.12, R * 1.12 * tilt, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,8,3,0.55)'; c.fill()
+    c.save(); c.translate(x, y0 + R * tilt * 0.6); c.scale(1, 0.32)
+    const rg = c.createRadialGradient(0, 0, R * 0.3, 0, 0, R * 1.6); rg.addColorStop(0, `rgba(62,214,122,${0.22 * glow})`); rg.addColorStop(1, 'rgba(62,214,122,0)')
+    c.fillStyle = rg; c.beginPath(); c.arc(0, 0, R * 1.6, 0, Math.PI * 2); c.fill(); c.restore()
+    // lower tier: heavy metal wall rising out of the water, with a glowing light strip
+    this.wall(c, x, y1, y0, R, tilt); c.fillStyle = this.metal(c, x, R); c.fill()
+    const sy = (y0 + y1) / 2
+    c.beginPath(); c.ellipse(x, sy, R * 1.002, R * tilt, 0, Math.PI * 0.04, Math.PI * 0.96)
+    c.strokeStyle = `rgba(120,250,165,${0.55 + 0.4 * glow})`; c.lineWidth = Math.max(1.5, 2.4 * S)
+    if (!lite) { c.shadowColor = 'rgba(62,214,122,0.9)'; c.shadowBlur = 12 * S } c.stroke(); c.shadowBlur = 0
+    // segment lights travelling round the strip
+    for (let i = 0; i < 11; i++) {
+      const a = Math.PI * (0.1 + (0.8 * i) / 10), k = 0.5 + 0.5 * Math.sin(t * 1.6 - i * 0.8)
+      c.fillStyle = `rgba(215,255,228,${0.35 + 0.6 * k * glow})`; c.beginPath(); c.ellipse(x + Math.cos(a) * R, sy + Math.sin(a) * R * tilt, 3 * S + 1, 1.3 * S + 0.6, 0, 0, Math.PI * 2); c.fill()
     }
-    // top: a glowing rim around a pool of clear green water
-    c.beginPath(); c.ellipse(x, y, R, R * tilt, 0, 0, Math.PI * 2)
-    c.fillStyle = '#0B2414'; c.fill()
-    c.shadowColor = `rgba(62,214,122,${glow})`; c.shadowBlur = this.lite ? 0 : (22 * S)
-    c.strokeStyle = `rgba(120,240,160,${0.45 + 0.45 * this.hubGlow})`; c.lineWidth = 2.2 * S; c.stroke(); c.shadowBlur = 0
-    c.beginPath(); c.ellipse(x, y, R * 0.84, R * 0.84 * tilt, 0, 0, Math.PI * 2)
-    const wg = c.createRadialGradient(x - R * 0.2, y - R * tilt * 0.3, 1, x, y, R * 0.84)
-    wg.addColorStop(0, `rgba(190,255,215,${0.3 + 0.3 * this.hubGlow})`); wg.addColorStop(0.45, 'rgba(46,190,100,0.35)'); wg.addColorStop(1, 'rgba(8,60,26,0.7)')
+    // deck (top of the lower tier): brushed metal ring with bolts
+    c.beginPath(); c.ellipse(x, y1, R, R * tilt, 0, 0, Math.PI * 2)
+    const dg = c.createLinearGradient(0, y1 - R * tilt, 0, y1 + R * tilt); dg.addColorStop(0, '#4C6156'); dg.addColorStop(0.5, '#25342B'); dg.addColorStop(1, '#3A4C41')
+    c.fillStyle = dg; c.fill(); c.strokeStyle = 'rgba(190,230,205,0.35)'; c.lineWidth = 1; c.stroke()
+    for (let i = 0; i < 16; i++) { const a = (i / 16) * Math.PI * 2, rr = (R + R2) / 2; c.fillStyle = 'rgba(200,230,210,0.45)'; c.fillRect(x + Math.cos(a) * rr - 1, y1 + Math.sin(a) * rr * tilt - 0.5, 2, 1.2) }
+    // upper tier: a raised rim around the basin
+    this.wall(c, x, y2, y1, R2, tilt); c.fillStyle = this.metal(c, x, R2, 0.85); c.fill()
+    c.beginPath(); c.ellipse(x, y2, R2, R2 * tilt, 0, 0, Math.PI * 2)
+    const ug = c.createLinearGradient(0, y2 - R2 * tilt, 0, y2 + R2 * tilt); ug.addColorStop(0, '#5D7468'); ug.addColorStop(0.5, '#2A3A31'); ug.addColorStop(1, '#475B50')
+    c.fillStyle = ug; c.fill()
+    // inner glowing water basin
+    c.beginPath(); c.ellipse(x, y2 + 1, R3, R3 * tilt, 0, 0, Math.PI * 2)
+    const wg = c.createRadialGradient(x - R3 * 0.15, y2 - R3 * tilt * 0.2, 1, x, y2, R3)
+    wg.addColorStop(0, `rgba(200,255,220,${0.55 + 0.35 * this.hubGlow})`); wg.addColorStop(0.35, 'rgba(70,225,130,0.85)'); wg.addColorStop(0.8, 'rgba(18,130,62,0.95)'); wg.addColorStop(1, 'rgba(6,60,28,1)')
     c.fillStyle = wg; c.fill()
-    c.strokeStyle = 'rgba(10,40,20,0.9)'; c.lineWidth = 1.2; c.stroke()
-    // gentle concentric shimmer on the platform pool and a specular arc
-    if (!this.reduced) { const u = (this.t * 0.35) % 1; c.beginPath(); c.ellipse(x, y, R * 0.8 * u + 2, (R * 0.8 * u + 2) * tilt, 0, 0, Math.PI * 2); c.strokeStyle = `rgba(200,255,220,${0.22 * (1 - u)})`; c.lineWidth = 1; c.stroke() }
-    c.beginPath(); c.ellipse(x, y, R * 0.76, R * 0.76 * tilt, 0, Math.PI * 1.1, Math.PI * 1.5); c.strokeStyle = 'rgba(235,255,242,0.4)'; c.lineWidth = 1.5; c.stroke()
+    if (!lite) { c.shadowColor = `rgba(62,214,122,${glow})`; c.shadowBlur = 16 * S }
+    c.strokeStyle = `rgba(150,255,190,${0.6 + 0.35 * glow})`; c.lineWidth = Math.max(1.2, 1.8 * S); c.stroke(); c.shadowBlur = 0
+    // basin ripples and a specular arc
+    if (!this.reduced) for (let k = 0; k < 2; k++) { const u = ((this.t * 0.3) + k / 2) % 1, rr = R3 * 0.9 * u + 2; c.beginPath(); c.ellipse(x, y2 + 1, rr, rr * tilt, 0, 0, Math.PI * 2); c.strokeStyle = `rgba(225,255,235,${0.3 * (1 - u)})`; c.lineWidth = 1; c.stroke() }
+    c.beginPath(); c.ellipse(x, y2 + 1, R3 * 0.86, R3 * 0.86 * tilt, 0, Math.PI * 1.08, Math.PI * 1.45); c.strokeStyle = 'rgba(240,255,245,0.55)'; c.lineWidth = 1.5; c.stroke()
+    // highlight on the outer rim lip
+    c.beginPath(); c.ellipse(x, y1, R, R * tilt, 0, Math.PI * 1.05, Math.PI * 1.6); c.strokeStyle = 'rgba(225,245,232,0.5)'; c.lineWidth = 1.2; c.stroke()
+    // water lapping around the base (front half drawn over the wall foot)
+    const ph = t * 0.8
+    if (lite) { c.beginPath(); c.ellipse(x, y0 + 1, R * 1.04, R * 1.04 * tilt, 0, 0, Math.PI); c.strokeStyle = 'rgba(180,255,210,0.4)'; c.lineWidth = 1.4; c.stroke() }
+    else this.irregular(c, x, y0 + 1, R * 1.04, tilt, [ph, ph * 0.7 + 1, ph * 1.3 + 2], 0.012, '180,255,210', 0.55, 1.6)
+    if (!lite) this.irregular(c, x, y0 + 3, R * (1.14 + 0.03 * Math.sin(t * 0.9)), tilt, [ph * 0.6 + 3, ph + 1, 2 - ph], 0.02, '160,250,195', 0.28, 1.2)
     c.restore()
   }
   /** After the crown: a clear column rises from the centre and throws off a droplet, then sinks back (splash reference). */
@@ -507,22 +579,31 @@ export class LiveEngine {
   private line(n: NodeG, i: number, hub: Pt) {
     // a slack mooring line: it sags and swings gently, following the node
     const p = this.posCache[i], S = this.scale(), t = this.t, ph = i * 2.399
-    const g = this.g!, Rp = g.hub.r * 1.15, ang = Math.atan2((p.wy - hub.y) / g.tilt, p.wx - hub.x)
-    const b = { x: hub.x + Math.cos(ang) * Rp, y: hub.y + Math.sin(ang) * Rp * g.tilt + g.hub.r * 0.12 } // tied to the platform's rim
-    const a = { x: p.wx, y: p.y - (7 * S + 2) * n.s * 0.3 } // tied to the pad, so it moves with the bob
+    const g = this.g!, Rp = this.platR(g) * 1.01, ang = Math.atan2((p.wy - hub.y) / g.tilt, p.wx - hub.x)
+    const b = { x: hub.x + Math.cos(ang) * Rp, y: hub.y + Math.sin(ang) * Rp * g.tilt + Rp * 0.19 } // tied to the platform's lower wall
+    const a = { x: p.wx, y: p.y - padR(g, n.s) * 0.2 } // tied to the pad, so it moves with the bob
     const ctl = this.bez(a, b, (12 + (this.reduced ? 0 : 6 * Math.sin(t * 0.5 + ph))) * S * n.s)
     return { a, ctl: { x: ctl.x, y: ctl.y + 6 * S }, b }
   }
+  private rope(c: CanvasRenderingContext2D, n: NodeG, i: number, hub: Pt, S: number) {
+    const L = this.line(n, i, hub)
+    c.beginPath(); c.moveTo(L.a.x, L.a.y); c.quadraticCurveTo(L.ctl.x, L.ctl.y, L.b.x, L.b.y)
+    c.strokeStyle = 'rgba(28,34,16,0.9)'; c.lineWidth = (1.8 + 1.4 * n.s) * S + 0.6; c.stroke()
+    if (!this.lite) { c.setLineDash([2.5 * S + 1, 2.5 * S + 1]); c.strokeStyle = n.lit ? 'rgba(200,210,130,0.6)' : 'rgba(150,150,100,0.32)'; c.lineWidth = (0.9 + 0.7 * n.s) * S; c.stroke(); c.setLineDash([]) }
+    // fixed beads of light along the rope, twinkling in turn
+    for (let k = 1; k <= 4; k++) {
+      const u = k / 5, x = (1 - u) * (1 - u) * L.a.x + 2 * (1 - u) * u * L.ctl.x + u * u * L.b.x, y = (1 - u) * (1 - u) * L.a.y + 2 * (1 - u) * u * L.ctl.y + u * u * L.b.y
+      const tw = this.reduced ? 0.7 : 0.5 + 0.5 * Math.sin(this.t * 2.2 - k * 1.1 + i)
+      c.beginPath(); c.arc(x, y, (n.lit ? 1.9 : 1.3) * S + 0.4, 0, Math.PI * 2); c.fillStyle = `rgba(150,255,190,${(n.lit ? 0.5 : 0.18) + (n.lit ? 0.45 : 0.15) * tw})`; c.fill()
+    }
+  }
   private drawCouncil(c: CanvasRenderingContext2D, g: Geom, dt: number) {
-    const hub = g.hub, S = this.scale()
+    const hub = g.hub, S = this.scale(), t = this.t
     this.float(g)
-    // rope mooring lines: a dark core with a twisted lighter strand
-    g.nodes.forEach((n, i) => {
-      const L = this.line(n, i, hub)
-      c.beginPath(); c.moveTo(L.a.x, L.a.y); c.quadraticCurveTo(L.ctl.x, L.ctl.y, L.b.x, L.b.y)
-      c.strokeStyle = 'rgba(30,36,18,0.85)'; c.lineWidth = (1.6 + 1.2 * n.s) * S + 0.6; c.stroke()
-      if (!this.lite) { c.setLineDash([2.5 * S + 1, 2.5 * S + 1]); c.strokeStyle = n.lit ? 'rgba(190,200,120,0.55)' : 'rgba(150,150,100,0.3)'; c.lineWidth = (0.9 + 0.6 * n.s) * S; c.stroke(); c.setLineDash([]) }
-    })
+    // mooring lines to the back of the platform go behind it, lines to the front go over its wall
+    g.nodes.forEach((n, i) => { if (n.y < hub.y) this.rope(c, n, i, hub, S) })
+    this.drawPlatform(c, g)
+    g.nodes.forEach((n, i) => { if (n.y >= hub.y) this.rope(c, n, i, hub, S) })
     if (!this.reduced) for (const d of this.dots) {
       const n = g.nodes[d.n]; if (!n) continue
       d.u = (d.u + dt * (n.lit ? d.s * 1.6 : d.s * 0.45)) % 1
@@ -530,32 +611,47 @@ export class LiveEngine {
       const k = d.u, L = this.line(n, d.n, hub)
       const x = (1 - k) * (1 - k) * L.a.x + 2 * (1 - k) * k * L.ctl.x + k * k * L.b.x, y = (1 - k) * (1 - k) * L.a.y + 2 * (1 - k) * k * L.ctl.y + k * k * L.b.y
       const edge = Math.min(1, k * 8, (1 - k) * 6)
-      c.beginPath(); c.arc(x, y, (n.lit ? 2 : 1.3) * lerp(n.s, 1, k), 0, Math.PI * 2); c.fillStyle = `rgba(62,214,122,${(n.lit ? 0.7 : 0.22) * edge})`; c.fill()
+      c.beginPath(); c.arc(x, y, (n.lit ? 2.2 : 1.4) * lerp(n.s, 1, k), 0, Math.PI * 2); c.fillStyle = `rgba(110,245,160,${(n.lit ? 0.8 : 0.25) * edge})`; c.fill()
     }
-    // floating pads (back to front): a glowing-rim buoy riding the swell; lit strategies carry a light on top
+    // floating pads (back to front): heavy metal pucks riding the swell, glowing green on top when lit
     const order = g.nodes.map((_, i) => i).sort((a, b) => g.nodes[a].y - g.nodes[b].y)
     for (const i of order) {
-      const n = g.nodes[i], p = this.posCache[i], r = (12 * S + 3) * n.s, hp = r * 0.32
+      const n = g.nodes[i], p = this.posCache[i], r = padR(g, n.s), hp = r * 0.42, tl = g.tilt
       const f = this.flash.has(i) ? Math.max(0, 1 - (this.t - this.flash.get(i)!) / 1.2) : 0
       if (f <= 0) this.flash.delete(i)
-      const top = p.y - hp
-      // waterline ripple
-      c.beginPath(); c.ellipse(p.wx, p.wy + hp * 0.2, r * 1.45, r * 1.45 * g.tilt, 0, 0, Math.PI * 2)
-      c.strokeStyle = n.lit ? 'rgba(160,250,195,0.3)' : 'rgba(160,250,195,0.1)'; c.lineWidth = 1; c.stroke()
-      // pad body
+      const lit = n.lit || f > 0, top = p.y - hp, wl = p.y + hp * 0.25
+      // surface ripples spreading from the pad, and its reflection on the water
+      const nr = this.reduced ? 2 : this.lite ? (n.lit ? 1 : 0) : 2
+      for (let k = 0; k < nr; k++) {
+        const u = this.reduced ? 0.3 + 0.35 * k : ((t * 0.32 + i * 0.37 + k / nr) % 1), rr = r * (1.25 + 1.5 * u)
+        c.beginPath(); c.ellipse(p.wx, wl, rr, rr * tl, 0, 0, Math.PI * 2); c.strokeStyle = `rgba(170,250,205,${(lit ? 0.42 : 0.2) * (1 - u)})`; c.lineWidth = 1; c.stroke()
+      }
+      c.beginPath(); c.ellipse(p.wx, wl, r * 1.1, r * 1.1 * tl, 0, 0, Math.PI * 2); c.fillStyle = 'rgba(0,8,3,0.5)'; c.fill()
+      if (lit) { const sg = c.createLinearGradient(0, wl, 0, wl + r * 1.3); sg.addColorStop(0, `rgba(80,230,140,${0.35 + 0.3 * f})`); sg.addColorStop(1, 'rgba(80,230,140,0)'); c.fillStyle = sg; c.fillRect(p.wx - r * 0.45, wl, r * 0.9, r * 1.3) }
+      // metal body with a light strip
       c.save()
-      c.beginPath(); c.ellipse(p.x, p.y, r, r * g.tilt, 0, 0, Math.PI); c.lineTo(p.x - r, top); c.ellipse(p.x, top, r, r * g.tilt, 0, Math.PI, 0, true); c.closePath()
-      const bg = c.createLinearGradient(p.x - r, 0, p.x + r, 0); bg.addColorStop(0, '#06120A'); bg.addColorStop(0.45, '#183A24'); bg.addColorStop(1, '#050F08')
-      c.fillStyle = bg; c.fill()
-      c.beginPath(); c.ellipse(p.x, top, r, r * g.tilt, 0, 0, Math.PI * 2)
-      const tg = c.createRadialGradient(p.x - r * 0.3, top - r * g.tilt * 0.4, 1, p.x, top, r)
-      tg.addColorStop(0, n.lit ? '#1E4A2C' : '#152A1C'); tg.addColorStop(1, '#0A1A10'); c.fillStyle = tg; c.fill()
-      const lit = n.lit || f > 0
-      if (lit) { c.shadowColor = `rgba(62,214,122,${0.7 + 0.3 * f})`; c.shadowBlur = this.lite ? 0 : ((10 + 16 * f) * S) }
-      c.strokeStyle = lit ? `rgba(110,240,160,${0.75 + 0.25 * f})` : 'rgba(70,110,85,0.55)'; c.lineWidth = (lit ? 1.8 : 1.1) * S; c.stroke()
+      this.wall(c, p.x, top, p.y, r, tl); c.fillStyle = this.lite ? '#26352C' : this.metal(c, p.x, r); c.fill()
+      c.beginPath(); c.ellipse(p.x, p.y - hp * 0.45, r * 1.002, r * tl, 0, Math.PI * 0.06, Math.PI * 0.94)
+      c.strokeStyle = lit ? `rgba(130,255,175,${0.75 + 0.25 * f})` : 'rgba(70,150,100,0.45)'; c.lineWidth = Math.max(1, 1.5 * S * n.s)
+      if (lit && !this.lite) { c.shadowColor = 'rgba(62,214,122,0.9)'; c.shadowBlur = 8 * S } c.stroke(); c.shadowBlur = 0
+      // rim (brushed metal) and the glowing top
+      c.beginPath(); c.ellipse(p.x, top, r, r * tl, 0, 0, Math.PI * 2)
+      if (this.lite) c.fillStyle = '#3A4C42'
+      else { const rg = c.createLinearGradient(0, top - r * tl, 0, top + r * tl); rg.addColorStop(0, '#5A7064'); rg.addColorStop(0.55, '#24332A'); rg.addColorStop(1, '#40544A'); c.fillStyle = rg }
+      c.fill()
+      c.beginPath(); c.ellipse(p.x, top + 0.5, r * 0.74, r * 0.74 * tl, 0, 0, Math.PI * 2)
+      if (lit) {
+        const tg = c.createRadialGradient(p.x - r * 0.15, top - r * tl * 0.2, 1, p.x, top, r * 0.74)
+        tg.addColorStop(0, `rgba(215,255,228,${0.85 + 0.15 * f})`); tg.addColorStop(0.45, 'rgba(80,235,140,0.95)'); tg.addColorStop(1, 'rgba(20,140,66,1)')
+        c.fillStyle = tg; if (!this.lite) { c.shadowColor = `rgba(62,214,122,${0.8 + 0.2 * f})`; c.shadowBlur = (12 + 16 * f) * S } c.fill(); c.shadowBlur = 0
+      } else {
+        const tg = c.createRadialGradient(p.x - r * 0.15, top - r * tl * 0.2, 1, p.x, top, r * 0.74)
+        tg.addColorStop(0, '#1C3A27'); tg.addColorStop(1, '#0A1810'); c.fillStyle = tg; c.fill()
+        c.strokeStyle = 'rgba(90,190,125,0.4)'; c.lineWidth = 1; c.stroke()
+      }
+      c.beginPath(); c.ellipse(p.x, top, r, r * tl, 0, Math.PI * 1.08, Math.PI * 1.55); c.strokeStyle = 'rgba(230,250,238,0.45)'; c.lineWidth = 1; c.stroke()
       c.restore()
-      if (lit) { const lr = r * 0.34 * (1 + 0.4 * f), ly = top - lr * 0.6; c.save(); c.beginPath(); c.arc(p.x, ly, lr, 0, Math.PI * 2); c.shadowColor = 'rgba(62,214,122,0.8)'; c.shadowBlur = this.lite ? 0 : (10 * S); this.liquidFill(c, p.x, ly, lr, 0.9); c.restore() }
-      if (n.usage > 0) { c.beginPath(); c.ellipse(p.x, top, r * 0.72, r * 0.72 * g.tilt, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.usage); c.strokeStyle = 'rgba(237,245,239,0.55)'; c.lineWidth = 1.3; c.stroke() }
+      if (n.usage > 0) { c.beginPath(); c.ellipse(p.x, top + 0.5, r * 0.56, r * 0.56 * tl, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.usage); c.strokeStyle = lit ? 'rgba(4,30,14,0.7)' : 'rgba(237,245,239,0.55)'; c.lineWidth = 1.3; c.stroke() }
     }
   }
 
