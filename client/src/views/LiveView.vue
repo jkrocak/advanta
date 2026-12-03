@@ -15,7 +15,7 @@
           <RouterLink v-for="n in navLinks" :key="n.to" :to="n.to">{{ n.label }}</RouterLink>
         </nav>
       </div>
-      <span class="lf-live"><i />Live</span>
+      <span class="lf-live lf-hudchip"><i />Live</span>
       <span v-if="mood" class="lf-mood" :title="`S&P 500 ${mood.up ? 'above' : 'below'} its 200-day average`">
         <svg viewBox="0 0 12 12" :class="mood.up ? 'up' : 'down'"><path :d="mood.up ? 'M6 2l4 6H2z' : 'M6 10L2 4h8z'" /></svg>S&amp;P 500
       </span>
@@ -48,7 +48,7 @@
 
     <!-- hub mark (crisp DOM over the canvas pool) and strategy labels -->
     <!-- the hub is drawn as water on the canvas (no logo/backdrop over the pool) -->
-    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="[pos(geom?.nodes[i], 0, 8), { fontSize: 11 * (geom?.nodes[i]?.s ?? 1) + 'px', zIndex: Math.round((geom?.nodes[i]?.s ?? 1) * 10) }]">
+    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="labelStyle(i)">
       <span class="cnt l" :class="{ on: n.likely }" title="Potential buys">{{ n.likely || '·' }}</span><span class="nm">{{ n.short }}</span><span class="cnt r" :class="{ on: n.open }" title="Open trades">{{ n.open || '·' }}</span>
     </div>
 
@@ -142,7 +142,11 @@
         <b v-for="k in ticks" :key="k" class="tick" :style="{ left: `${k}%` }" />
         <b class="cap" :style="{ left: `${capPct * 100}%` }" />
       </div>
-      <Transition name="lfn" mode="out-in"><p :key="line" class="lf-say">{{ line }}</p></Transition>
+      <!-- quest bar: how many of the potential buys meet every condition right now -->
+      <div class="lf-quest" :title="`${readyStocks} of ${waitCards.length} stocks meet every condition`">
+        <span class="q"><i :style="{ width: `${waitCards.length ? (readyStocks / waitCards.length) * 100 : 0}%` }" /></span>
+        <Transition name="lfn" mode="out-in"><p :key="line" class="lf-say">{{ line }}</p></Transition>
+      </div>
     </footer>
 
     <!-- event pop-ups: real fills only (plus clearly labelled tests); newest first; never cover the lists -->
@@ -393,6 +397,24 @@ function laneRect(which: 'wait' | 'trades') {
 }
 const laneStyle = (k: 'wait' | 'trades') => { const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
+/**
+ * Strategy label beside its floating pad: front-row labels sit below the pad, back-row labels above it on narrow
+ * screens (so neighbours never collide), and labels near a screen edge anchor inward so they stay on screen.
+ */
+function labelStyle(i: number) {
+  const g = geom.value, n = g?.nodes[i]
+  if (!g || !n) return { display: 'none' }
+  const narrow = W.value < 700, back = n.y < g.hub.y - 4
+  const pad = (12 * Math.min(1.25, g.h / 1080) + 3) * n.s
+  const fs = (narrow ? 10 : 11) * (narrow ? Math.min(1, 0.85 + 0.15 * n.s) : n.s)
+  const top = narrow && back ? n.y - pad * 0.32 - pad * 0.7 - 6 : n.y + 8
+  const st: Record<string, string | number> = { top: top + 'px', fontSize: fs + 'px', zIndex: Math.round(n.s * 10) }
+  const tx = narrow && back ? '-100%' : '0'
+  if (n.x < W.value * 0.18) { st.left = Math.max(4, n.x - 24) + 'px'; st.transform = `translateY(${tx})` }
+  else if (n.x > W.value * 0.82) { st.right = Math.max(4, W.value - n.x - 24) + 'px'; st.transform = `translateY(${tx})` }
+  else { st.left = n.x + (narrow ? Math.sign(n.x - g.hub.x) * 7 : 0) + 'px'; st.transform = `translate(-50%, ${tx})` }
+  return st
+}
 const pos = (p: any, dx = 0, dy = 0) => (p ? { left: p.x + dx + 'px', top: p.y + dy + 'px' } : { display: 'none' })
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - 52) / (cardH.value + 8)))
@@ -471,6 +493,7 @@ const lines = computed(() => {
   if (!prov.value?.marketOpen) out.push('Market closed. Tonight’s run settles the list.')
   return out
 })
+const readyStocks = computed(() => new Set(waiting.value.filter((w) => closeness(w) >= 1).map((w) => w.symbol)).size)
 const line = computed(() => lines.value[lineIx.value % Math.max(1, lines.value.length)] ?? '')
 
 /* ---------- sparks ---------- */
@@ -618,7 +641,7 @@ const exBox = computed(() => {
   // never cover the KPI / sector panels on the far side: stop short of them
   const sideW = parseFloat(sideStyle('right').width)
   const room = W.value - 2 * (pad + lw + gap) - (portrait.value ? 0 : sideW + 12)
-  const width = Math.max(360, Math.min(720, room))
+  const width = Math.max(300, Math.min(720, room))
   // pinned to the top of the column; it reaches down far enough to meet the selected card, so it reads as one piece
   const top = TOP + 10
   const cardBottom = e.from.top + e.from.height + 14
@@ -1085,4 +1108,29 @@ onBeforeUnmount(() => {
 @keyframes lfshake { 0%, 100% { transform: translateY(78%) rotate(0); } 25% { transform: translateY(78%) rotate(var(--amp)); } 75% { transform: translateY(78%) rotate(calc(-1 * var(--amp))); } }
 @keyframes lfarrive { 0% { transform: translateY(40%) scale(.2); } 70% { transform: translateY(85%) scale(1.15, .9); } 100% { transform: translateY(78%) scale(1); } }
 @media (prefers-reduced-motion: reduce) { .lf-live i, .lf-wc.hit, :deep(.lf-nd), :deep(.lf-nd .q) { animation: none !important; } .pg-enter-active, .pg-leave-active { transition: opacity .4s; } }
+
+/* ---------- game HUD polish (v5): glowing panel edges, chips, quest bar, vignette; restrained, green only ---------- */
+.lf::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 55%, transparent 55%, rgba(0,6,2,.55) 100%); }
+.lf-top { background: linear-gradient(180deg, rgba(10,26,16,.92), rgba(7,17,10,.75)); border-bottom: 1px solid rgba(62,214,122,.2); box-shadow: 0 1px 18px rgba(31,166,78,.12); }
+.lf-hudchip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(62,214,122,.35); background: rgba(10,30,18,.7); box-shadow: 0 0 10px rgba(31,166,78,.18); color: #CFF5DC; }
+.lf-lane h2 { display: inline-flex; align-items: center; gap: 6px; color: #CFE3D5; text-shadow: 0 0 10px rgba(62,214,122,.25); }
+.lf-lane h2::after { content: ''; flex: 1; min-width: 40px; height: 1px; margin-left: 6px; background: linear-gradient(90deg, rgba(62,214,122,.45), transparent); }
+.lf-wc, .lf-tc { background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border-color: rgba(62,214,122,.16); box-shadow: inset 0 1px 0 rgba(190,255,215,.06), 0 0 12px rgba(31,166,78,.06); }
+.lf-wc.pinned { border-color: rgba(62,214,122,.4); box-shadow: inset 0 1px 0 rgba(190,255,215,.08), 0 0 16px rgba(31,166,78,.16); }
+.lf-kpi, .lf-sec { padding: 12px 14px; border-radius: 14px; border: 1px solid rgba(62,214,122,.22); background: linear-gradient(180deg, rgba(12,32,20,.78), rgba(6,18,11,.72)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 22px rgba(31,166,78,.1); overflow: hidden; }
+.lf-kpi::before, .lf-sec::before, .lf-quest::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 9s linear infinite; }
+.lf-sec::before { animation-delay: -4.5s; }
+@keyframes lfsweep { 0% { left: -40%; } 60%, 100% { left: 110%; } }
+.lf-node { padding: 2px 8px; border-radius: 999px; background: rgba(5,16,9,.78); border: 1px solid rgba(62,214,122,.16); }
+.lf-node.lit { border-color: rgba(62,214,122,.5); box-shadow: 0 0 12px rgba(31,166,78,.25); }
+.lf-node .cnt.on { min-width: 16px; padding: 0 4px; border-radius: 999px; background: rgba(31,166,78,.9); color: #04120A; text-align: center; }
+.lf-fi.hang { padding: 6px 10px; border-radius: 10px; background: rgba(8,24,14,.8); box-shadow: 0 0 0 1px rgba(62,214,122,.28), 0 0 18px rgba(31,166,78,.15); }
+.lf-quest { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 8px; border-radius: 999px; border: 1px solid rgba(62,214,122,.28); background: rgba(8,22,13,.78); box-shadow: 0 0 18px rgba(31,166,78,.12); overflow: hidden; max-width: min(720px, 92vw); }
+.lf-quest .q { position: relative; flex: none; width: 120px; height: 8px; border-radius: 999px; background: #14261A; overflow: hidden; }
+.lf-quest .q i { position: absolute; inset: 0 auto 0 0; border-radius: 999px; background: linear-gradient(90deg, #168A3C, #6EE7A0); box-shadow: 0 0 10px rgba(62,214,122,.6); transition: width 1.2s; }
+.lf-quest .lf-say { padding: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #CFE3D5; }
+.portrait .lf-quest .q { width: 64px; }
+.portrait .lf-node { padding: 1px 5px; gap: 3px; }
+.portrait .lf-quest .lf-say { font-size: 13px; }
+@media (prefers-reduced-motion: reduce) { .lf-kpi::before, .lf-sec::before, .lf-quest::before { animation: none; display: none; } }
 </style>
