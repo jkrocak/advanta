@@ -7,8 +7,7 @@
         <div class="text-4xl font-semibold tabular-nums" data-testid="equity">{{ usd(pf.equity) }}</div>
         <div class="mt-0.5 text-sm">
           <span :class="tone(pf.today?.change)" data-testid="today">Today {{ signed(pf.today?.change, (v) => usd(v)) }} ({{ pct(pf.today?.changePct, 2, true) }})</span>
-          <span class="muted"> · since {{ pf.startedOn }} </span>
-          <span :class="tone(pf.returnPct)">{{ pct(pf.returnPct, 2, true) }}</span>
+          <span class="muted">&nbsp;·&nbsp;since {{ day(pf.startedOn) }}&nbsp;</span><span :class="tone(pf.returnPct)">{{ pct(pf.returnPct, 2, true) }}</span>
         </div>
       </div>
       <div class="flex flex-wrap gap-2 text-xs" data-testid="bench">
@@ -42,7 +41,7 @@
     <!-- (e) what happened today -->
     <section v-if="pf?.ready" class="card" data-testid="today-card">
       <div class="flex items-baseline justify-between gap-2">
-        <div class="card-title">What happened · {{ pf.session }}</div>
+        <div class="card-title">What happened · {{ day(pf.session) }}</div>
         <RouterLink to="/trades?tab=activity" class="text-xs text-lq-soft hover:underline">all activity →</RouterLink>
       </div>
       <ul v-if="happened.length" class="mt-1 space-y-1 text-sm">
@@ -135,9 +134,9 @@
           </div>
         </div>
 
-        <div v-if="pf?.archived?.length" class="text-xs muted" data-testid="archived">
-          Archived per-strategy accounts (before the shared portfolio, read-only):
-          <RouterLink v-for="a in pf.archived" :key="a.name" :to="`/paper?s=${a.strategyId}&archive=1`" class="ml-1 underline hover:text-lq-text">{{ a.strategyId }}</RouterLink>
+        <div v-if="pf?.archived?.length" class="flex flex-wrap gap-x-2 gap-y-1 text-xs muted" data-testid="archived">
+          <span>Archived per-strategy accounts (before the shared portfolio, read-only):</span>
+          <RouterLink v-for="a in pf.archived" :key="a.name" :to="`/paper?s=${a.strategyId}&archive=1`" class="underline hover:text-lq-text">{{ a.strategyId }}</RouterLink>
         </div>
 
         <div>
@@ -167,7 +166,7 @@ import AllocationCard from '../components/AllocationCard.vue'
 import OpenTradesCard from '../components/OpenTradesCard.vue'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
 import { filterRows, type Col } from '../lib/table'
-import { sleeveColor, signed } from '../lib/sleeves'
+import { day, sleeveColor, signed } from '../lib/sleeves'
 import { usd, pct, r as rr } from '../format'
 
 const store = useLquidStore()

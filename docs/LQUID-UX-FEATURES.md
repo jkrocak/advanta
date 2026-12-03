@@ -95,3 +95,43 @@ Shipped: sortable columns (nulls last, stable, URL-persisted) and 25/50/100/250 
 Data additions: sector / industry (Nasdaq quote summary), market-cap bucket and 50-day $ volume on every scan row, `openSymbols` per account; fresh company facts are overlaid on the cached nightly scan at read time.
 Tests: client `lib/table.spec.ts` (16 tests: sort, pagination, CSV, URL state, screener filters, row filters); server 57 tests unchanged and passing. Click-through (Playwright, desktop 1440 and phone 390) passed: sort asc/desc, search by ticker and name, empty state, filters, CSV row count equals filtered count, presets, saved views and favourites surviving reload, URL state surviving reload, column chooser, pagination and page size, `/` shortcut, row click, equity ranges, order filter, no page-level horizontal overflow on phone.
 Not done in v1 (still on the later list): vetoed-count card on Overview, alerts, watchlist sync across devices, per-strategy P&L attribution charts.
+
+## 7. Overview redesign: high level first (2026-12-03, t2327u)
+
+Jeremy: "very obvious what's going on ... not a lot of information thrown at me ... high level, then click in for details."
+
+**Overview** (mobile-first, about one phone screen):
+1. **Headline:** total paper equity, today's change against the last close, and the return since the start next to the S&P 500 (SPY) and Nasdaq-100 (QQQ) over the same days.
+2. **One status line,** for example "Paper trading. 0 trades open, 100% in cash. Nothing needs attention." It adds at most three attention items: a health check failing (stale prices, a nightly or hourly job failure, the portfolio behind) or the drawdown pause (with a resume button).
+3. **Money in trades vs cash:**
+   - One bar for the whole portfolio, split by strategy (one color per strategy everywhere), plus room held for the next open, plus cash.
+   - A dashed line marks the 80% maximum.
+   - Each strategy's mini bar shows its share against its 20% cap.
+   - Every segment and row is clickable.
+4. **Open trades:**
+   - The count, plus the count waiting for the next open and the count skipped for lack of room.
+   - Strategy chips with their counts.
+   - A small stacked chart of open trades at each close by strategy.
+   - All of it is clickable.
+5. **What happened:** at most 5 lines (entries, exits, news vetoes, skips) for the latest session.
+6. **Details** (collapsed, loaded only when opened):
+   - the strategies side by side (sleeve table);
+   - the random-entry controls as shadow benchmarks;
+   - exposure against the caps;
+   - market arrows;
+   - the signals table;
+   - data, jobs and health checks;
+   - archived per-strategy accounts;
+   - the ALAB read.
+
+   Nothing useful was deleted.
+
+**Trades** (new page, `/trades`):
+- Tabs: Open (entry, stop, target, now, P&L, R, why), Waiting (room held), Skipped (counts by reason, then each signal), By strategy, Activity.
+- `?sleeve=` filters every tab to one strategy.
+
+**Sleeves** (`/paper`):
+- **One strategy's view inside the portfolio:** money in trades against its cap, P&L, closed trades, average R, and skipped signals, followed by the existing tables.
+- **Controls** are labelled as shadow benchmarks.
+- **Archived per-strategy accounts** open read-only with `&archive=1`.
+- **On a phone,** the strategy chooser is a single select instead of 10 chips.

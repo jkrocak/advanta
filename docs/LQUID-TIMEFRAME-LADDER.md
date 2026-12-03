@@ -10,6 +10,14 @@ Related: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases, state m
 
 ## Build status (2026-12-03, commit 41c7eca and follow-up)
 
+> **Update 2026-12-03 (t2327u), shared portfolio:**
+> - `range_reversion_1h` and `range_reversion_4h` are now **sleeves of the one shared $10,000 portfolio** ([PORTFOLIO-ALLOC.md](PORTFOLIO-ALLOC.md)), not $10,000 accounts.
+> - Together they may use at most **15% of equity**, with at most 5% per trade, at the unchanged 0.25% risk per trade. The portfolio's 4% open-risk, 15%-per-stock, 20%-cash and 10%-drawdown rules apply across all sleeves and are now **enforced**, not just reported.
+> - The per-day entry caps (10 a day, 2 per stock) stay per sleeve.
+> - The random-entry controls stay **separate shadow accounts** with their own $10,000, as comparisons.
+> - The two rung accounts held no trades; they were archived read-only, and the sleeves restarted from the same first bar (2026-12-02 14:30 / 09:30 ET).
+
+
 **Built (first rungs, paper only):**
 - **Data:** Yahoo chart API, 60-minute bars, regular session only, completed bars only (a bar counts once its end is 2 minutes old). Seeded with 1 year per stock, then a 5-day incremental fetch per pass. Requests are spaced 0.4 s apart; on HTTP 429 the loop waits 15 s, then 45 s, then stops the batch and retries on the next pass. Bars are kept for 400 days in `lq_intraday_bars` (one document per stock).
 - **4h rung:** derived from the 1h bars as two session blocks, 09:30–13:30 and 13:30–16:00 ET, emitted only when complete.

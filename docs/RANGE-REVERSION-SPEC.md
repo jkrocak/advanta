@@ -1,5 +1,7 @@
 # range_reversion@1.0.0 — rule spec (approved defaults; paper-trading since 2026-12-02)
 
+> **2026-12-03 (t2327u):** this strategy now runs as a sleeve of the one shared $10,000 paper portfolio ([PORTFOLIO-ALLOC.md](PORTFOLIO-ALLOC.md)), not in its own $10,000 account. Its rules are unchanged; only sizing goes through the portfolio (5% per trade, 20% per strategy).
+
 > **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
 
 See also: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases and shelf edges), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (the same rules on other timeframes).

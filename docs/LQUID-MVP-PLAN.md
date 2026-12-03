@@ -1,6 +1,6 @@
 # LQUID MVP plan (one page)
 
-Updated 2026-12-02: the locked strategies (currently four; range_reversion is a draft, not enabled) in forward paper trading side by side, plus a news filter (news_v1).
+Updated 2026-12-03: one shared $10,000 paper portfolio ([PORTFOLIO-ALLOC.md](PORTFOLIO-ALLOC.md), `portfolio_alloc@1.0.0`). Every locked strategy is a sleeve of it: six daily sleeves and the 1h / 4h range rungs. A news filter (news_v1) applies to entries.
 
 Goal: see [BUSINESS-GOAL.md](BUSINESS-GOAL.md) — make profit on trades by finding an edge and magnifying it.
 Related docs: [LQUID-UX-FEATURES.md](LQUID-UX-FEATURES.md), [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md) (draft), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md) (proposal), [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (draft, display only), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (exploration), [UNIVERSE.md](UNIVERSE.md).
@@ -9,10 +9,11 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
 ## How we judge the strategies
 - **No backtest-driven design.** Every rule set comes from published, well-known work and is locked.
   No parameter tuning on historical data.
-- **The registered strategies run side by side in forward paper trading**, each in its own $10,000 paper
-  account with identical risk rails. Live results (win rate, average R, total R, drawdown) are the only
-  scorecard, shown side by side on Overview and Strategies. All accounts start 2026-12-02.
-- **Headline: `pullback_rsi2@1.0.0`** (Jeremy prefers high-percentage trades).
+- **The registered strategies run in forward paper trading as sleeves of ONE shared $10,000 portfolio**
+  (since 2026-12-03, t2327u; before that each had its own $10,000 account, now archived read-only with no trades).
+  Per-sleeve results (P&L, win rate, average R, money in use, skipped signals) are the scorecard, shown on
+  Overview → Details and on Strategies. The portfolio starts on the 2026-12-02 close.
+- There is no headline strategy any more: the headline is the portfolio itself.
 - History was used once per rule set, only as a sanity replay to confirm the rules fire at a sane rate.
   Counts only, no P&L, never used to tune:
   - `base_breakout@1.0.0`: 2017–2026, 88 stocks → 1,212 signals (~1.5 per stock-year; every year had signals).
@@ -28,14 +29,14 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
 ## Shared risk rails (all registered strategies)
 | | Rule (locked) |
 |---|---|
-| Account | own paper sub-account per strategy, $10,000 start, long only, no leverage |
+| Account | one shared $10,000 paper portfolio; each strategy is a sleeve (portfolio_alloc@1.0.0); long only, no leverage |
 | Entry fill | next session's open (no same-bar fills) |
-| Sizing | risk 0.5% of equity per trade with an 8% stop → ~6.25% of equity per position |
-| Caps | ≤15% of equity per stock, ≥20% cash, 1 position per stock per account |
-| Drawdown | pause new entries at −10% from high-water mark until Jeremy reviews |
+| Sizing | risk 0.5% of equity per trade with an 8% stop (wants ~6.25%), capped at **5% of equity per trade** |
+| Caps | ≤20% of equity per strategy sleeve, ≥20% cash (≤80% in trades), ≤4% total open risk, ≤15% per stock across sleeves, 1 position per stock per sleeve; the 1h / 4h sleeves ≤15% together |
+| Drawdown | pause new entries at −10% from the portfolio high-water mark until Jeremy reviews |
 | Costs | 0.05% slippage per side; gap through the stop fills at the open; stop beats target on the same bar |
 
-## Strategy A (headline): `pullback_rsi2@1.0.0` — RSI(2) pullback in an uptrend
+## Strategy A: `pullback_rsi2@1.0.0` — RSI(2) pullback in an uptrend
 Source: Larry Connors & Cesar Alvarez, *Short Term Trading Strategies That Work* (2008), "The 2-Period RSI".
 
 | | Rule (locked) |

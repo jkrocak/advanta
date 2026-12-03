@@ -12,7 +12,7 @@
       </div>
       <div class="absolute inset-y-0 border-l-2 border-dashed border-amber-300/70" :style="{ left: `${pf.alloc.maxDeployedPct * 100}%` }" title="Most that can ever be in trades (80%)" />
     </div>
-    <div class="mt-1 flex justify-between text-[11px] muted"><span>0</span><span :style="{ marginLeft: `${pf.alloc.maxDeployedPct * 100 - 12}%` }">max {{ pct(pf.alloc.maxDeployedPct, 0) }} in trades</span><span>{{ usd(pf.equity, 0) }}</span></div>
+    <div class="mt-1 flex items-center justify-between gap-2 text-[11px] muted"><span>whole bar = {{ usd(pf.equity, 0) }}</span><span class="inline-flex items-center gap-1"><span class="inline-block h-3 border-l-2 border-dashed border-amber-300/70" />max {{ pct(pf.alloc.maxDeployedPct, 0) }} in trades</span></div>
     <div class="mt-3 grid grid-cols-3 gap-2 text-center">
       <RouterLink to="/trades?tab=open" class="rounded-lg bg-white/5 px-2 py-2 hover:bg-white/10"><div class="text-[11px] muted">In trades</div><div class="font-semibold tabular-nums">{{ usd(pf.invested, 0) }}</div><div class="text-[11px] muted">{{ pct(investedPct, 0) }}</div></RouterLink>
       <RouterLink to="/trades?tab=pending" class="rounded-lg bg-white/5 px-2 py-2 hover:bg-white/10"><div class="text-[11px] muted">Held for next open</div><div class="font-semibold tabular-nums">{{ usd(pf.reserved, 0) }}</div><div class="text-[11px] muted">{{ pf.pending.length }} signal{{ pf.pending.length === 1 ? '' : 's' }}</div></RouterLink>

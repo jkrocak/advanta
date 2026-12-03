@@ -1,5 +1,7 @@
 # cipher_confluence v1.1.0 — enabled 2026-12-03 as its own paper account (v1.0.0 keeps running unchanged)
 
+> **2026-12-03 (t2327u):** this strategy now runs as a sleeve of the one shared $10,000 paper portfolio ([PORTFOLIO-ALLOC.md](PORTFOLIO-ALLOC.md)), not in its own $10,000 account. Its rules are unchanged; only sizing goes through the portfolio (5% per trade, 20% per strategy).
+
 > **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
 
 **What shipped as `cipher_confluence@1.1.0`** (`CIPHER_V1_1` in `core/strategies.ts`; account id `cipher_confluence_v1_1`, $10,000, forward only). These are the approved defaults:

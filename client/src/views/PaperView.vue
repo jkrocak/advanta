@@ -2,7 +2,16 @@
   <div class="space-y-5">
     <div>
       <h1 class="text-2xl font-semibold">Strategies in the portfolio</h1>
-      <div class="my-3 space-y-2">
+      <label class="my-3 block sm:hidden">
+        <span class="sr-only">Strategy</span>
+        <select class="inp w-full" :value="archive ? '' : id" data-testid="sleeve-select" @change="(e: any) => e.target.value && router.push(`/paper?s=${e.target.value}`)">
+          <optgroup label="Daily strategies"><option v-for="x in store.strategies" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
+          <optgroup label="1h / 4h strategies"><option v-for="x in ladderSleeves" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
+          <optgroup label="Shadow benchmarks (not portfolio money)"><option v-for="x in controls" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
+          <option v-if="archive" value="">Archived account (read-only)</option>
+        </select>
+      </label>
+      <div class="my-3 hidden space-y-2 sm:block">
         <div class="flex flex-wrap gap-2">
           <span class="muted basis-full text-xs">Daily strategies (sleeves of the one portfolio):</span>
           <RouterLink v-for="x in store.strategies" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
@@ -111,7 +120,7 @@
 
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import DataTable from '../components/DataTable.vue'
@@ -126,6 +135,7 @@ import { sleeveColor } from '../lib/sleeves'
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
 const route = useRoute()
+const router = useRouter()
 const qv = (k: string) => (route.query[k] ? String(route.query[k]) : undefined)
 const rf = (p: string) => ({ q: qv(p + '_q'), cat: qv(p + '_cat'), from: qv(p + '_from'), to: qv(p + '_to') })
 const uniq = (a: any[]) => [...new Set(a.filter(Boolean))].sort() as string[]

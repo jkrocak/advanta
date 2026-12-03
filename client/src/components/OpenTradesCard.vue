@@ -18,25 +18,26 @@
     </div>
     <!-- open trades per session, stacked by strategy -->
     <RouterLink to="/trades?tab=activity" class="mt-3 block" :title="'Open trades at each close, by strategy'">
-      <svg :viewBox="`0 0 ${W} ${H}`" class="h-20 w-full" preserveAspectRatio="none" role="img" aria-label="Open trades over time">
+      <svg :viewBox="`0 0 ${W} ${H}`" class="h-16 w-full" preserveAspectRatio="none" role="img" aria-label="Open trades over time">
         <line :x1="0" :x2="W" :y1="H - 0.5" :y2="H - 0.5" stroke="#1C3324" />
         <g v-for="(c, k) in cols" :key="c.d">
           <rect v-for="seg in c.segs" :key="seg.id" :x="k * colW + 1" :width="Math.max(1, colW - 2)" :y="seg.y" :height="seg.h" :fill="sleeveColor(seg.id)" />
         </g>
       </svg>
-      <div class="flex justify-between text-[11px] muted"><span>{{ cols[0]?.d ?? '' }}</span><span>max {{ maxN }} open</span><span>{{ cols[cols.length - 1]?.d ?? '' }}</span></div>
+      <div class="flex justify-between text-[11px] muted"><span>{{ day(cols[0]?.d) }}</span><span>{{ anyOpen ? `open trades at each close · max ${maxN}` : 'fills in as trades open' }}</span><span>{{ day(cols[cols.length - 1]?.d) }}</span></div>
     </RouterLink>
   </div>
 </template>
 
 <script setup lang="ts">
 import { computed } from 'vue'
-import { sleeveColor } from '../lib/sleeves'
+import { day, sleeveColor } from '../lib/sleeves'
 const props = defineProps<{ pf: any }>()
 const W = 300, H = 80
 const bySleeve = computed(() => (props.pf.sleeves || []).filter((s: any) => s.open > 0))
 const skippedTotal = computed(() => (props.pf.skipReasons || []).reduce((a: number, r: any) => a + r.n, 0))
 const series = computed(() => (props.pf.openCounts || []).slice(-60))
+const anyOpen = computed(() => series.value.some((c: any) => c.total > 0))
 const maxN = computed(() => Math.max(1, ...series.value.map((c: any) => c.total)))
 const colW = computed(() => W / Math.max(series.value.length, 20))
 const cols = computed(() =>
