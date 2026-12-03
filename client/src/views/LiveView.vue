@@ -404,8 +404,10 @@ function pushAlert(a: Alert) {
   if (alerts.value.some((x) => x.id === a.id)) return
   alerts.value = [a, ...alerts.value]
   drips.play(a.kind === 'buy' ? 'buy' : a.kind)
-  alertTimers.set(a.id, setTimeout(() => dismiss(a.id), 30000))
+  arm(a.id, 30000)
 }
+// while a card is expanded (and covers the pop-ups) their 30 s clock waits
+function arm(id: string, ms: number) { clearTimeout(alertTimers.get(id)); alertTimers.set(id, setTimeout(() => (ex.value ? arm(id, 5000) : dismiss(id)), ms)) }
 function dismiss(id: string) { clearTimeout(alertTimers.get(id)); alertTimers.delete(id); alerts.value = alerts.value.filter((x) => x.id !== id) }
 const money = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
 const popsStyle = computed(() => {
@@ -731,7 +733,7 @@ onBeforeUnmount(() => {
 .lf-snd input[type=range] { flex: 1; accent-color: #3ED67A; }
 .lf-snd input[type=checkbox] { accent-color: #3ED67A; }
 .lf-tb { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.05); color: #C9D6CD; } .lf-tb:hover { background: rgba(255,255,255,.1); }
-.lf-pops { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.lf-pops { position: absolute; z-index: 8; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
 .lf-pop { pointer-events: auto; position: relative; overflow: hidden; padding: 12px 14px 14px; border-radius: 14px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 44px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
 .lf-pop.win { border-color: rgba(62,214,122,.35); } .lf-pop.loss { border-color: rgba(253,164,175,.3); }
 .lf-pk { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8FA396; }
@@ -749,7 +751,7 @@ onBeforeUnmount(() => {
 .lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }
 .lf-wc, .lf-tc { cursor: pointer; }
 .lf-fi { pointer-events: auto; cursor: pointer; }
-.lf-ex { position: absolute; z-index: 8; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s; opacity: .6; user-select: text; }
+.lf-ex { position: absolute; z-index: 9; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s; opacity: .6; user-select: text; }
 .lf-ex.open { opacity: 1; }
 .lf-ex-in { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; height: 100%; opacity: 0; transition: opacity .3s .15s; overflow: hidden; }
 .lf-ex.open .lf-ex-in { opacity: 1; }

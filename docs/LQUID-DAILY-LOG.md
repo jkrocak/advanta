@@ -2,6 +2,13 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 11:50 CT: Live Floor v2 shipped (7629077, c0a8c6f)
+
+- Increment 1 (server + client): Waiting cards with ring, strategy dot, timeframe, name, price, and sparkline on the left, trades on the right, and paging by importance with pins. A river replaces the ticker. A top-down news feed collapses into news droplets on cards. Cards, droplets, and headlines expand in place (Jeremy t2354u: no drawers). `news/live` now returns the newest 12 per stock with scored rows first, plus company names.
+- Increment 2 (client): water-drip sound cues (muted by default, Enable sound, volume, remembered) and pop-ups for real fills and closes, with labelled TEST demos. Also: opaque expansion, title-case names, a feed spacing fix, and a phone header fix.
+- Verified with Playwright at 1920×1080 and on a phone: no scroll, no console errors, 10 model tests pass.
+- Next: mini candles with the trigger line, a market mood strip, closed trades flowing out the right end of the river, and a richer drip hang.
+
 ## 2026-12-03 11:30 CT: Live Floor v1 shipped at /live (cbadc77)
 
 - **What:** an always-on, read-only view for a tablet or TV (Jeremy t2349u). A "Live" entry is now in the navigation. There is no new trading logic and no orders.
