@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import axios from 'axios';
 import { createHash } from 'crypto';
 import { relevant } from './core/news';
+import { UNIVERSE } from './lquid.config';
 import { SENTIMENT_METHOD, ROLLUP, rollupOf, scoreHeadline, utcDay } from './core/sentiment';
 
 /** Capture start: headlines first seen at or after this are phase 'forward' (the only ones a later test may use). */
@@ -39,7 +40,53 @@ export class SentimentService {
     @InjectModel('Company') private readonly company: Model<any>,
     @InjectModel('NewsSentiment') private readonly sent: Model<any>,
     @InjectModel('NewsStatus') private readonly status: Model<any>,
+    @InjectModel('DailyBars') private readonly daily: Model<any>,
+    @InjectModel('IntradayBars') private readonly hourly: Model<any>,
   ) {}
+  private secCache: { t: number; v: any } | null = null;
+
+  /**
+   * Live view sector strip (read only, display only; nothing trades on it). Sector per stock comes from lq_companies
+   * (Nasdaq quote-summary sector, written by the nightly job); stocks without one are left out. Move per stock:
+   * today = latest price (last 1h bar if it is from a newer session than the daily bars, else last daily close) vs the
+   * previous session close; week = vs the close 5 sessions earlier. Per sector: plain average over our universe stocks.
+   */
+  async sectorsLive() {
+    if (this.secCache && Date.now() - this.secCache.t < 5 * 60e3) return this.secCache.v;
+    const [comps, days, hours] = await Promise.all([
+      this.company.find({ symbol: { $in: UNIVERSE } }, { symbol: 1, sector: 1 }).lean<any[]>(),
+      this.daily.find({ symbol: { $in: UNIVERSE } }, { symbol: 1, bars: { $slice: -7 } }).lean<any[]>(),
+      this.hourly.find({ tf: '1h', symbol: { $in: UNIVERSE } }, { symbol: 1, bars: { $slice: -1 } }).lean<any[]>(),
+    ]);
+    const hr = new Map(hours.map((h) => [h.symbol, Array.isArray(h.bars) ? h.bars[h.bars.length - 1] : null]));
+    const dy = new Map(days.map((d) => [d.symbol, (d.bars || []) as any[]]));
+    const agg = new Map<string, { n: number; day: number; week: number; up: number }>();
+    const bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> = {};
+    let asOf = '';
+    for (const c of comps) {
+      const sector = String(c.sector || '').trim();
+      if (!sector) continue;
+      const b = dy.get(c.symbol) || [];
+      if (b.length < 7) { bySymbol[c.symbol] = { sector, day: null, week: null }; continue; }
+      const h = hr.get(c.symbol);
+      const last = b[b.length - 1];
+      const fresh = h && h.d && h.c > 0 && String(h.d) > String(last.d);
+      const px = fresh ? h.c : last.c;
+      const prev = fresh ? last.c : b[b.length - 2].c;
+      const base = fresh ? b[b.length - 5].c : b[b.length - 6].c;
+      const d1 = prev > 0 ? px / prev - 1 : null, w1 = base > 0 ? px / base - 1 : null;
+      const d = String(fresh ? h.d : last.d); if (d > asOf) asOf = d;
+      bySymbol[c.symbol] = { sector, day: d1, week: w1 };
+      if (d1 == null || w1 == null || !isFinite(d1) || !isFinite(w1)) continue;
+      const a = agg.get(sector) ?? { n: 0, day: 0, week: 0, up: 0 };
+      a.n++; a.day += d1; a.week += w1; if (d1 > 0) a.up++;
+      agg.set(sector, a);
+    }
+    const sectors = [...agg].map(([sector, a]) => ({ sector, n: a.n, day: a.day / a.n, week: a.week / a.n, up: a.up })).sort((x, y) => y.n - x.n);
+    const v = { at: new Date().toISOString(), asOf, source: 'lq_companies.sector (Nasdaq quote summary) + lq_daily_bars / lq_intraday_bars', sectors, bySymbol };
+    this.secCache = { t: Date.now(), v };
+    return v;
+  }
 
   /** Scheduler hook: cheap, gated to once per 3 hours across restarts. */
   async tick(universe: string[]) {
@@ -139,13 +186,14 @@ export class SentimentService {
           ])
         : Promise.resolve([]),
       this.sent.find({ symbol: MARKET, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(20).lean<any[]>(),
-      symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1 }).lean<any[]>() : Promise.resolve([]),
+      symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1, sector: 1 }).lean<any[]>() : Promise.resolve([]),
     ]);
     const row = (r: any) => ({ symbol: r.symbol, headline: r.headline, source: r.source, publishedAt: r.publishedAt, score: r.score, label: r.label, broad: !!r.broad });
     const stocks = (groups as any[]).flatMap((g) => g.rows).sort((x: any, y: any) => +new Date(y.publishedAt) - +new Date(x.publishedAt));
     const names: Record<string, string> = {};
-    for (const c of companies as any[]) if (c?.symbol && c?.name) names[c.symbol] = c.name;
-    return { at: new Date().toISOString(), hours, method: SENTIMENT_METHOD, recordOnly: true, stocks: stocks.map(row), market: market.map(row), names };
+    const sectors: Record<string, string> = {};
+    for (const c of companies as any[]) { if (c?.symbol && c?.name) names[c.symbol] = c.name; if (c?.symbol && c?.sector) sectors[c.symbol] = c.sector; }
+    return { at: new Date().toISOString(), hours, method: SENTIMENT_METHOD, recordOnly: true, stocks: stocks.map(row), market: market.map(row), names, sectors };
   }
 
   async board(universe: string[], asOf = utcDay(new Date())) {
