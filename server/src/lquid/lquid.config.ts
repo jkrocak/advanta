@@ -1,4 +1,4 @@
-import { BASE_BREAKOUT_V1, PEAD_V1, PULLBACK_RSI2_V1, StrategyConfig } from './core/strategies';
+import { BASE_BREAKOUT_V1, CIPHER_V1, PEAD_V1, PULLBACK_RSI2_V1, StrategyConfig } from './core/strategies';
 
 /**
  * Universe: ALAB plus liquid US large/mid caps across sectors, including
@@ -17,7 +17,7 @@ export const MARKET_SYMBOL = 'SPY';
 export const FOCUS_SYMBOL = 'ALAB';
 
 /** Locked strategy versions paper-traded side by side. First = headline. */
-export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1, PEAD_V1];
+export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1, PEAD_V1, CIPHER_V1];
 export const HEADLINE = PULLBACK_RSI2_V1;
 
 /** Paper sub-account per strategy family (base_breakout keeps its original account name). */

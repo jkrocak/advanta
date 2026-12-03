@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <div>
       <h1 class="text-2xl font-semibold">Overview</h1>
-      <p class="muted text-sm">Three locked, published rule sets, each forward paper-traded in its own $10k account. Live results are the only scorecard.</p>
+      <p class="muted text-sm">Four locked rule sets, each forward paper-traded in its own $10k account. Live results are the only scorecard.</p>
     </div>
 
     <div v-if="head" class="grid gap-4 md:grid-cols-4">
@@ -17,7 +17,7 @@
         <div class="text-sm muted">win rate {{ head.scorecard?.winRate == null ? '—' : pct(head.scorecard.winRate, 0) }} · avg {{ rr(head.scorecard?.avgR) }}</div>
       </div>
       <div class="card">
-        <div class="card-title">All three accounts</div>
+        <div class="card-title">All accounts</div>
         <div class="text-2xl font-semibold tabular-nums">{{ usd(total, 0) }}</div>
         <div class="text-sm muted">{{ openTotal }} open · {{ pendingTotal }} pending</div>
       </div>
@@ -54,7 +54,7 @@
             </tr>
           </tbody>
         </table>
-        <p v-else class="muted text-sm">No signals on the latest close in any of the three accounts.</p>
+        <p v-else class="muted text-sm">No signals on the latest close in any account.</p>
       </div>
       <div class="card">
         <div class="card-title">Data &amp; jobs</div>

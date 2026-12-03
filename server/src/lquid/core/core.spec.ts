@@ -1,8 +1,9 @@
+import { wave, greenDot, redDot, resampleAt } from './cipher';
 import { describe, it, expect } from 'vitest';
 import { sma, atr, rsi, computeIndicators, priorHigh } from './indicators';
 import { openPosition, stepPosition } from './position';
 import { scorecard } from './scorecard';
-import { BASE_BREAKOUT_V1, PULLBACK_RSI2_V1, PEAD_V1, makeContext, signalAt, evaluate, strategyKey } from './strategies';
+import { BASE_BREAKOUT_V1, PULLBACK_RSI2_V1, PEAD_V1, CIPHER_V1, exitSignalAt, makeContext, signalAt, evaluate, strategyKey } from './strategies';
 import { classifyPhase } from './phase';
 import { Bar } from './types';
 
@@ -30,7 +31,7 @@ describe('indicators', () => {
 
 describe('strategy configs', () => {
   it('are locked, deep-frozen and versioned', () => {
-    for (const c of [BASE_BREAKOUT_V1, PULLBACK_RSI2_V1, PEAD_V1]) {
+    for (const c of [BASE_BREAKOUT_V1, PULLBACK_RSI2_V1, PEAD_V1, CIPHER_V1]) {
       expect(c.locked).toBe(true);
       expect(Object.isFrozen(c)).toBe(true);
       expect(Object.isFrozen(c.rules)).toBe(true);
@@ -43,6 +44,7 @@ describe('strategy configs', () => {
   it('share identical risk rails', () => {
     expect(PULLBACK_RSI2_V1.risk).toEqual(BASE_BREAKOUT_V1.risk);
     expect(PEAD_V1.risk).toEqual(BASE_BREAKOUT_V1.risk);
+    expect(CIPHER_V1.risk).toEqual(BASE_BREAKOUT_V1.risk);
   });
 });
 
@@ -55,22 +57,22 @@ describe('exits (conservative)', () => {
     expect(openPosition(100, PULLBACK_RSI2_V1.exit).target).toBeNull();
   });
   it('gap through the stop fills at the open', () => {
-    expect(stepPosition(openPosition(100, brk), bar('d', 85, 90, 84, 88), NaN, brk)).toEqual({ price: 85, reason: 'stop' });
+    expect(stepPosition(openPosition(100, brk), bar('d', 85, 90, 84, 88), false, brk)).toEqual({ price: 85, reason: 'stop' });
   });
   it('stop wins when both touch in one bar', () => {
-    expect(stepPosition(openPosition(100, brk), bar('d', 100, 125, 90, 110), NaN, brk)?.reason).toBe('stop');
+    expect(stepPosition(openPosition(100, brk), bar('d', 100, 125, 90, 110), false, brk)?.reason).toBe('stop');
   });
   it('pullback: close above SMA5 queues a sell at the next open', () => {
     const ex = PULLBACK_RSI2_V1.exit;
     const st = openPosition(100, ex);
-    expect(stepPosition(st, bar('d', 100, 103, 99, 102), 101, ex, true)).toBeNull();
+    expect(stepPosition(st, bar('d', 100, 103, 99, 102), true, ex, true)).toBeNull();
     expect(st.pendingExit).toBe('signal');
-    expect(stepPosition(st, bar('n', 102.5, 104, 102, 103), 101, ex)).toEqual({ price: 102.5, reason: 'signal' });
+    expect(stepPosition(st, bar('n', 102.5, 104, 102, 103), true, ex)).toEqual({ price: 102.5, reason: 'signal' });
   });
   it('pullback: time stop after 7 sessions', () => {
     const ex = PULLBACK_RSI2_V1.exit;
     const st = openPosition(100, ex);
-    for (let k = 0; k < 7; k++) expect(stepPosition(st, bar('d', 100, 101, 99, 99.5), 101, ex, k === 0)).toBeNull();
+    for (let k = 0; k < 7; k++) expect(stepPosition(st, bar('d', 100, 101, 99, 99.5), false, ex, k === 0)).toBeNull();
     expect(st.pendingExit).toBe('time');
   });
 });
@@ -158,5 +160,56 @@ describe('phase', () => {
     expect(classifyPhase(up, computeIndicators(up)).phase).toBe('markup');
     const dn = Array.from({ length: 260 }, (_, i) => bar(day(i), 400 - i, 401 - i, 399 - i, 400 - i));
     expect(classifyPhase(dn, computeIndicators(dn)).phase).toBe('markdown');
+  });
+});
+
+describe('cipher pieces', () => {
+  const series = (f: (i: number) => number, n = 400) => Array.from({ length: n }, (_, i) => { const c = f(i); return bar(day(i), c, c * 1.01, c * 0.99, c, 1000); });
+  it('WaveTrend matches the LazyBear definition on a hand-checked point', () => {
+    const bars = series((i) => 100 + 10 * Math.sin(i / 8));
+    const w = wave(bars);
+    // recompute wt2 = SMA(wt1, 4) at the last bar
+    const L = bars.length - 1;
+    expect(w.wt2[L]).toBeCloseTo((w.wt1[L] + w.wt1[L - 1] + w.wt1[L - 2] + w.wt1[L - 3]) / 4, 8);
+    expect(w.vwap[L]).toBeCloseTo(w.wt1[L] - w.wt2[L], 8);
+    expect(Math.abs(w.wt1[L])).toBeLessThan(150);
+    // first valid wt1 needs 10 + 10 + 21 - 2 bars of warm-up
+    expect(isNaN(w.wt1[37])).toBe(true);
+    expect(isFinite(w.wt1[38])).toBe(true);
+  });
+  it('money flow is SMA(((c-o)/(h-l))*150, 60) - 2.5', () => {
+    const bars = Array.from({ length: 80 }, (_, i) => bar(day(i), 100, 102, 98, 101, 1000));
+    const w = wave(bars);
+    expect(isNaN(w.mf[58])).toBe(true);
+    expect(w.mf[79]).toBeCloseTo((1 / 4) * 150 - 2.5, 8);
+  });
+  it('dots are wt1/wt2 crosses', () => {
+    const bars = series((i) => 100 + 10 * Math.sin(i / 8));
+    const w = wave(bars);
+    let g = 0, r = 0;
+    for (let i = 50; i < bars.length; i++) { if (greenDot(w, i)) g++; if (redDot(w, i)) r++; }
+    expect(g).toBeGreaterThan(3);
+    expect(Math.abs(g - r)).toBeLessThanOrEqual(1);
+  });
+  it('weekly resample at a mid-week close has no look-ahead', () => {
+    const bars = series((i) => 100 + i);
+    const i = 200;
+    const wk = resampleAt(bars, i, 'week');
+    expect(wk[wk.length - 1].c).toBe(bars[i].c);
+    expect(wk[wk.length - 1].d).toBe(bars[i].d);
+    expect(wk.every((b) => b.d <= bars[i].d)).toBe(true);
+    const mo = resampleAt(bars, i, 'month');
+    expect(mo[mo.length - 1].h).toBeLessThanOrEqual(bars[i].h);
+  });
+  it('checklist covers the three timeframes and only signals on a green dot', () => {
+    const bars = series((i) => 100 + 10 * Math.sin(i / 8) + i * 0.05);
+    const ctx = makeContext('X', bars, computeIndicators(bars), () => true);
+    const w = wave(bars);
+    for (let i = 300; i < bars.length; i++) {
+      const ev = evaluate(ctx, i, CIPHER_V1);
+      expect(ev.items).toHaveLength(8);
+      if (ev.setup) expect(greenDot(w, i)).toBe(true);
+    }
+    expect(typeof exitSignalAt(ctx, 399, CIPHER_V1)).toBe('boolean');
   });
 });

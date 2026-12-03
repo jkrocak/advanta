@@ -1,7 +1,7 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
+import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
@@ -84,7 +84,7 @@ export class PaperService {
     const barOf = (s: string) => {
       const ctx = ctxs.get(s);
       const i = ctx?.idx.get(d);
-      return ctx && i != null ? { bar: ctx.bars[i], sma5: ctx.ind.sma5[i] } : null;
+      return ctx && i != null ? { bar: ctx.bars[i], sig: exitSignalAt(ctx, i, cfg) } : null;
     };
     const closePos = async (pos: any, raw: number, reason: string) => {
       const px = raw * (1 - COST_PER_SIDE);
@@ -103,7 +103,7 @@ export class PaperService {
         continue;
       }
       const st: PositionState = { ...pos.state };
-      const ex = stepPosition(st, x.bar, x.sma5, cfg.exit, false);
+      const ex = stepPosition(st, x.bar, x.sig, cfg.exit, false);
       pos.state = st;
       pos.markModified('state');
       if (ex) await closePos(pos, ex.price, ex.reason);
@@ -137,7 +137,7 @@ export class PaperService {
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares });
       await o.save();
       const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes });
-      const ex = stepPosition(st, x.bar, x.sma5, cfg.exit, true);
+      const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
       pos.state = st;
       if (ex) await closePos(pos, ex.price, ex.reason);
       await pos.save();

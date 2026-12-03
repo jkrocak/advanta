@@ -1,6 +1,6 @@
 # LQUID MVP plan (one page)
 
-Updated 2026-12-02: three locked strategies in forward paper trading side by side.
+Updated 2026-12-02: four locked strategies in forward paper trading side by side.
 
 Goal: see [BUSINESS-GOAL.md](BUSINESS-GOAL.md) — make profit on trades by finding an edge and magnifying it.
 Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user.
@@ -8,7 +8,7 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
 ## How we judge the strategies
 - **No backtest-driven design.** Every rule set comes from published, well-known work and is locked.
   No parameter tuning on historical data.
-- **Three strategies run side by side in forward paper trading**, each in its own $10,000 paper
+- **Four strategies run side by side in forward paper trading**, each in its own $10,000 paper
   account with identical risk rails. Live results (win rate, average R, total R, drawdown) are the only
   scorecard, shown side by side on Overview and Strategies. All accounts start 2026-12-02.
 - **Headline: `pullback_rsi2@1.0.0`** (Jeremy prefers high-percentage trades).
@@ -17,11 +17,14 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
   - `base_breakout@1.0.0`: 2017–2026, 88 stocks → 1,212 signals (~1.5 per stock-year; every year had signals).
   - `pullback_rsi2@1.0.0`: 2017–2026, 85 stocks → 4,462 signals (~5.7 per stock-year, 2.3% of stock-days;
     1,304 days with ≥1 signal, max 44 on one day; every year and every stock had signals).
+  - `cipher_confluence@1.0.0`: 2017–2026, 85 stocks → 73 signals (0.09 per stock-year, ~7 per year across
+    the universe, 0.5% of daily green dots; max 2 on one day; 2018–2026 each 5–14; 41 of 85 stocks fired).
+    The daily sequence alone matched 688 green dots; the monthly/weekly confluence filters cut that to 73.
   - `pead@1.0.0`: no replay (free earnings history is not available in bulk; checked with unit tests only).
 - Rule changes ship as a **new version**. Every order/position records `strategyId@version`, so an A/B
   of two versions can be added later (not built now).
 
-## Shared risk rails (all three)
+## Shared risk rails (all four)
 | | Rule (locked) |
 |---|---|
 | Account | own paper sub-account per strategy, $10,000 start, long only, no leverage |
@@ -58,6 +61,36 @@ brief, fixed a priori.
 | Trend | close[k+1] > 200-day SMA |
 | Entry | next open after the window (k+2) |
 | Exit | 60-session time stop (Bernard & Thomas drift horizon); 8% stop |
+
+## Strategy D: `cipher_confluence@1.0.0` — Market Cipher B-style confluence, monthly / weekly / daily
+Modeled on Market Cipher B as Jeremy reads it ("every piece looking together… weekly, monthly, daily";
+"a red wave with a green dot underneath it that's early, then it dips more, then the red wave starts to
+transition up, and you see another green dot or two"). Market Cipher is closed source; nothing is copied.
+Built only from open-source equivalents:
+
+| Piece | Definition (locked) | Source |
+|---|---|---|
+| WaveTrend | ap = (H+L+C)/3; esa = EMA(ap,10); d = EMA(abs(ap−esa),10); ci = (ap−esa)/(0.015·d); wt1 = EMA(ci,21); wt2 = SMA(wt1,4); OB 53/60, OS −53/−60. EMAs seeded with the SMA of the first N values | LazyBear, "WaveTrend Oscillator [WT]", TradingView open source |
+| Money-flow wave | mf = SMA(((C−O)/(H−L))·150, 60) − 2.5 (H = L counts as 0); green wave mf > 0, red wave mf < 0 | "RSI+MFI Area" in VuManChu Cipher B + Divergences, TradingView open source |
+| "VWAP" | wt1 − wt2 (shown, not a rule) | VuManChu Cipher B |
+| Dots | green = wt1 crosses above wt2; red = wt1 crosses below wt2 | WaveTrend crosses, as in both scripts |
+| Weekly / monthly | resampled from daily bars; the current week/month is the partial bar as of that close (no look-ahead) | — |
+
+Entry (all at the daily close; buy next open):
+1. Monthly WaveTrend not bearish: wt1 > wt2, or wt1 rising with the previous wt1 ≤ −53. Skipped (shown
+   n/a) when the stock has < 40 months of history (monthly WaveTrend needs ~39 months to warm up).
+2. Weekly WaveTrend not bearish (same test).
+3. Weekly money flow > 0 or rising vs. the prior week.
+4. Daily: an earlier green dot A within the last 30 sessions with mf < 0 (red wave) and wt1 < 0.
+5. Daily: price dipped further — min low over (A, today] < min low over [A−10, A].
+6. Daily: WaveTrend higher low — min wt1 over (A, today] > min wt1 over [A−10, A] (bullish divergence).
+7. Daily: money flow turning up — mf today > mf yesterday and > mf at A.
+8. Daily: a green dot today.
+(4–7 may use any qualifying earlier dot in the window.)
+
+Exit (sell next open unless stopped): red dot with wt2 ≥ 53; or bearish divergence = red dot today, an
+earlier red dot R within 30 sessions with wt1 > 0, max high over (R, today] > max high over [R−10, R] and
+max wt1 over (R, today] < max wt1 over [R−10, R]; 8% protective stop; 60-session time limit (project rail).
 
 ## Strategy C: `base_breakout@1.0.0` — flat-base breakout on volume
 Source: William J. O'Neil, *How to Make Money in Stocks* (CAN SLIM: flat base ≥5 weeks, ≤~15% deep,
@@ -101,9 +134,10 @@ not change the rules.
 - **New** `server/src/lquid`: `core/` (indicators, phase, locked strategy config, fixed stop/target
   stepping, scorecard — pure functions with tests), data service, analysis/screener, paper engine
   (append-only ledger, equity snapshots), daily scheduler (Mongo-recorded, runs after 17:00 ET weekdays).
-- **UI**: Overview (headline scorecard, side-by-side comparison, next-open signals for all three,
-  ALAB read with all three checklists), Stocks (screener: rules met / signal per strategy, RSI(2),
-  last earnings), stock detail, Strategies (three locked rule sets + sources + comparison), Paper
+- **UI**: Overview (headline scorecard, side-by-side comparison, next-open signals for every account,
+  ALAB read with every checklist; cipher pieces grouped monthly / weekly / daily with daily and weekly
+  WaveTrend + money-flow charts), Stocks (screener: rules met / signal per strategy, RSI(2),
+  last earnings), stock detail, Strategies (four locked rule sets + sources + comparison), Paper
   trading (account picker; positions, orders, closed trades, ledger per account).
 
 ## MVP definition of done

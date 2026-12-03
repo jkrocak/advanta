@@ -1,5 +1,6 @@
 import { Bar, EarningsEvent, Setup } from './types';
 import { IndicatorSet, priorHigh, priorLow } from './indicators';
+import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -19,6 +20,7 @@ export interface ExitRules {
   profitTargetPct: number | null; // fixed target above fill
   exitOnCloseAboveSma5: boolean; // decided at close, sell next open
   timeStopBars: number | null; // sell next open after N sessions held
+  cipherExit?: boolean; // red dot at/above overbought or bearish WaveTrend divergence → sell next open
 }
 
 interface ConfigBase {
@@ -48,7 +50,12 @@ export interface PeadConfig extends ConfigBase {
   rules: { minSurprisePct: number; minAbnormalReaction: number; minReactionVolumeMult: number; requireAboveSma200: boolean };
 }
 
-export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig;
+export interface CipherConfig extends ConfigBase {
+  kind: 'cipher_confluence';
+  rules: { setupWindow: number; legBars: number; monthlyMinBars: number };
+}
+
+export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -133,6 +140,44 @@ export const PEAD_V1: PeadConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+export const CIPHER_V1: CipherConfig = deepFreeze({
+  kind: 'cipher_confluence',
+  id: 'cipher_confluence',
+  version: '1.0.0',
+  name: 'Cipher confluence (monthly / weekly / daily)',
+  short: 'Cipher',
+  locked: true,
+  source: [
+    "Modeled on Market Cipher B as Jeremy uses it (closed source; not copied). Built only from open-source equivalents:",
+    'WaveTrend oscillator — LazyBear, "WaveTrend Oscillator [WT]" (TradingView, open source): hlc3, channel length 10, average length 21, wt2 = SMA(wt1, 4); overbought 53/60, oversold -53/-60.',
+    'Money-flow wave — "RSI+MFI Area" from "VuManChu Cipher B + Divergences" (TradingView, open source): SMA(((close - open) / (high - low)) × 150, 60) - 2.5. Green wave above 0, red wave below.',
+    'Cipher "VWAP" = wt1 - wt2. Green dot = wt1 crosses above wt2; red dot = wt1 crosses below wt2; sell dot counts when wt2 is at/above 53 (VuManChu convention). Divergences on wt1 vs price highs/lows.',
+    "Confluence across monthly, weekly and daily and the daily green-dot sequence are Jeremy's own read of the indicator (t2298u), written down once and locked.",
+  ],
+  rulesText: {
+    entry: [
+      'Monthly WaveTrend not bearish: wt1 above wt2, or wt1 turning up after a reading at/below -53. (Skipped, shown n/a, if the stock has under 40 months of history — too short for a monthly WaveTrend.)',
+      'Weekly WaveTrend not bearish (same test).',
+      'Weekly money flow positive or rising.',
+      'Daily: an earlier green dot within the last 30 sessions printed under a red wave (money flow < 0) in the lower half (wt1 < 0).',
+      'Daily: price then dipped further — the low since that dot is below the low of the 10 sessions up to it.',
+      'Daily: WaveTrend made a higher low — wt1 low since that dot is above its low in those 10 sessions (bullish divergence).',
+      'Daily: money flow turning up — above yesterday and above its value at the first dot.',
+      'Daily: a second green dot prints today. Buy at the next open.',
+    ],
+    exit: [
+      'Red dot with wt2 at/above 53 (overbought) → sell at the next open.',
+      'Bearish divergence: a red dot today, an earlier red dot within 30 sessions in the upper half, price made a higher high since but wt1 a lower high → sell at the next open.',
+      'Protective stop 8% below the fill.',
+      'Time limit: sell at the next open after 60 sessions (project rail so capital is not parked indefinitely).',
+    ],
+    notes: ['Weekly and monthly bars are built from the daily bars; the current week/month is the partial bar as of that close (no look-ahead).'],
+  },
+  rules: { setupWindow: 30, legBars: 10, monthlyMinBars: 40 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 60, cipherExit: true },
+  risk: RISK_RAILS,
+});
+
 export const strategyKey = (s: StrategyConfig) => `${s.id}@${s.version}`;
 
 export interface SignalContext {
@@ -172,13 +217,65 @@ export interface CheckResult {
   extra: Record<string, any>;
 }
 
+const f1 = (x: number) => (x != null && isFinite(x) ? x.toFixed(1) : 'n/a');
 const f2 = (x: number) => (x != null && isFinite(x) ? x.toFixed(2) : 'n/a');
 const pctS = (x: number) => (x != null && isFinite(x) ? `${x >= 0 ? '+' : ''}${(x * 100).toFixed(1)}%` : 'n/a');
 
 export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): CheckResult {
   if (cfg.kind === 'base_breakout') return evalBreakout(ctx, i, cfg);
   if (cfg.kind === 'pullback_rsi2') return evalPullback(ctx, i, cfg);
+  if (cfg.kind === 'cipher_confluence') return evalCipher(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
+}
+
+/** Close-based exit decided at bar i (sold at the next open). */
+export function exitSignalAt(ctx: SignalContext, i: number, cfg: StrategyConfig): boolean {
+  if (cfg.exit.exitOnCloseAboveSma5 && isFinite(ctx.ind.sma5[i]) && ctx.bars[i].c > ctx.ind.sma5[i]) return true;
+  if (cfg.exit.cipherExit && cfg.kind === 'cipher_confluence') {
+    const D = dailyOf(ctx.bars);
+    const x = exitPieces(D.highs, D.w, i, cfg.rules.setupWindow, cfg.rules.legBars);
+    return x.redOb || x.bearDiv;
+  }
+  return false;
+}
+
+function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResult {
+  const r = cfg.rules;
+  const D = dailyOf(ctx.bars);
+  const w = D.w;
+  const p = dailyPieces(D.lows, w, i, r.setupWindow, r.legBars);
+  const m = tfState(resampleAt(ctx.bars, i, 'month'));
+  const wk = tfState(resampleAt(ctx.bars, i, 'week'));
+  const monthlySkip = m.bars < r.monthlyMinBars || !m.available;
+  const wtv = (s: { wt1: number; wt2: number }) => `wt1 ${f1(s.wt1)} / wt2 ${f1(s.wt2)}`;
+  const a = p.best;
+  const dA = a ? ctx.bars[a.a].d : null;
+  const items: CheckItem[] = [
+    { rule: 'Monthly WaveTrend not bearish', pass: monthlySkip || m.notBearish, value: monthlySkip ? `n/a — only ${m.bars} months of history` : wtv(m) },
+    { rule: 'Weekly WaveTrend not bearish', pass: wk.notBearish, value: wtv(wk) },
+    { rule: 'Weekly money flow positive or rising', pass: wk.mfUp, value: `${f1(wk.mfPrev)} → ${f1(wk.mf)}` },
+    { rule: 'Daily: earlier green dot under a red wave (30 sessions)', pass: !!a, value: a ? `${dA} (wt1 ${f1(w.wt1[a.a])}, mf ${f1(w.mf[a.a])})` : 'none' },
+    { rule: 'Daily: price dipped further after it', pass: !!a?.furtherDip, value: a ? `low ${f2(a.dipLowB)} vs ${f2(a.dipLowA)}` : 'n/a' },
+    { rule: 'Daily: WaveTrend higher low (bullish divergence)', pass: !!a?.higherWtLow, value: a ? `wt1 low ${f1(a.wtLowB)} vs ${f1(a.wtLowA)}` : 'n/a' },
+    { rule: 'Daily: money flow turning up', pass: !!a?.mfTurningUp, value: `${f1(w.mf[i - 1])} → ${f1(w.mf[i])}` },
+    { rule: 'Daily: second green dot today', pass: p.greenToday, value: `wt1 ${f1(w.wt1[i])} / wt2 ${f1(w.wt2[i])}` },
+  ];
+  const allPass = items.every((x) => x.pass);
+  const b = ctx.bars[i];
+  return {
+    items,
+    allPass,
+    extra: {
+      groups: { monthly: [0, 1], weekly: [1, 2], daily: [3, 4, 5, 6, 7] },
+      daily: { wt1: w.wt1[i], wt2: w.wt2[i], vwap: w.vwap[i], mf: w.mf[i] },
+      weekly: wk,
+      monthly: { ...m, skipped: monthlySkip },
+      firstDot: dA,
+    },
+    setup: allPass
+      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: a!.wtLowB - a!.wtLowA, notes: [`1st green dot ${dA}`, `wt1 low ${f1(a!.wtLowA)} → ${f1(a!.wtLowB)}`, `weekly mf ${f1(wk.mf)}`] }
+      : null,
+  };
 }
 
 export function signalAt(ctx: SignalContext, i: number, cfg: StrategyConfig): Setup | null {

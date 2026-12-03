@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <div>
       <h1 class="text-2xl font-semibold">Strategies</h1>
-      <p class="muted text-sm">Three published rule sets, each <span class="text-amber-200">locked</span> — no parameter tuning. Any change ships as a new version and is scored separately.</p>
+      <p class="muted text-sm">Four locked rule sets — three published, one built from open-source Market Cipher B equivalents — each <span class="text-amber-200">locked</span> — no parameter tuning. Any change ships as a new version and is scored separately.</p>
     </div>
     <CompareTable v-if="store.compare?.length" :rows="store.compare" :headline="store.headline" />
 
@@ -31,7 +31,7 @@
     </div>
 
     <div v-if="risk" class="card">
-      <div class="card-title">Risk rails (identical for all three)</div>
+      <div class="card-title">Risk rails (identical for all)</div>
       <ul class="list-disc space-y-1.5 pl-5 text-sm">
         <li>Own paper account per strategy, {{ usd(risk.startingEquity, 0) }} each. Long only, no leverage, 0.05% slippage each way.</li>
         <li>Risk {{ pct(risk.riskPerTrade, 1) }} of equity per trade (8% stop → about {{ pct(risk.riskPerTrade / 0.08, 1) }} of equity per position).</li>
@@ -41,7 +41,7 @@
     </div>
     <div class="card text-sm muted">
       No backtest results are shown on purpose. History was used once per rule set only to check the rules aren't broken
-      (how often they fire), never to pick or tune them. The scorecard is forward paper trading only.
+      (how often they fire), never to pick or tune them; no P&amp;L was computed. The scorecard is forward paper trading only.
     </div>
   </div>
 </template>

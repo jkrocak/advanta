@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <div>
       <h1 class="text-2xl font-semibold">Stocks</h1>
-      <p class="muted text-sm">Every stock in the universe against all three rule sets (rules met / signal), signals first, then most oversold. Bars through {{ scan?.date || '—' }}.</p>
+      <p class="muted text-sm">Every stock in the universe against every rule set (rules met / signal), signals first, then most oversold. Bars through {{ scan?.date || '—' }}.</p>
     </div>
     <div class="card overflow-x-auto p-0">
       <table class="tbl">

@@ -12,6 +12,13 @@
         <PriceChart :bars="a.chart" :lines="lines" />
         <p class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
       </div>
+      <div v-if="a.cipher" class="card">
+        <div class="card-title">Cipher pieces — daily</div>
+        <OscChart :data="a.cipher.daily" />
+        <div class="card-title mt-4">Cipher pieces — weekly</div>
+        <OscChart :data="a.cipher.weekly" />
+        <p class="muted mt-2 text-xs">Green line wt1, dotted wt2 (WaveTrend 10/21/4); bars = money-flow wave (green above 0, red below); dots = wt1/wt2 crosses; dashed ±53 overbought/oversold.</p>
+      </div>
       <div class="card">
         <div class="card-title">Phase read</div>
         <p class="mb-2"><PhasePill :phase="a.phase.phase" /> <span class="muted text-sm">confidence {{ a.phase.confidence }} · since {{ a.phase.since }}</span></p>
@@ -34,7 +41,13 @@
           Signal today → buy at next open<span v-if="s.signal.maxEntry != null"> if ≤ {{ usd(s.signal.maxEntry) }}</span>.
         </p>
         <p v-else class="mb-3 text-sm muted">No signal. {{ s.checklist.filter((c: any) => !c.pass).length }} of {{ s.checklist.length }} rules not met.</p>
-        <Checklist :items="s.checklist" />
+        <template v-if="s.extra?.groups">
+          <div v-for="(idx, tf) in s.extra.groups" :key="tf" class="mb-2">
+            <div class="mb-1 text-xs font-semibold uppercase tracking-wide text-lq-muted">{{ tf }}</div>
+            <Checklist :items="idx.map((k: number) => s.checklist[k])" />
+          </div>
+        </template>
+        <Checklist v-else :items="s.checklist" />
         <template v-if="s.plan">
           <p v-if="s.plan.baseDepth > s.rules.baseMaxDepth" class="mt-3 text-xs muted">
             No valid base yet: the last {{ s.rules.baseMinBars }} days span {{ pct(s.plan.baseDepth, 0) }} high-to-low; a breakout only counts from a base no deeper than {{ pct(s.rules.baseMaxDepth, 0) }}.
@@ -55,6 +68,7 @@ import { computed } from 'vue'
 import PriceChart from './PriceChart.vue'
 import Checklist from './Checklist.vue'
 import PhasePill from './PhasePill.vue'
+import OscChart from './OscChart.vue'
 import { usd, pct, num } from '../format'
 
 const props = defineProps<{ a: any; headline?: string }>()

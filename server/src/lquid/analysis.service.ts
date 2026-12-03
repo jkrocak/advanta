@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { computeIndicators } from './core/indicators';
+import { dailyOf, greenDot, redDot, resampleAt, wave, Wave } from './core/cipher';
+import { Bar } from './core/types';
 import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
@@ -73,6 +75,7 @@ export class AnalysisService {
       phase,
       strategies,
       market: mkt.summary,
+      cipher: { daily: oscSeries(bars, dailyOf(bars).w, from), weekly: (() => { const wk = resampleAt(bars, i, 'week'); return oscSeries(wk, wave(wk), Math.max(0, wk.length - 104)); })() },
       chart: bars.slice(from).map((b, k) => ({ ...b, sma50: ind.sma50[from + k], sma200: ind.sma200[from + k] })),
     };
   }
@@ -122,4 +125,11 @@ export class AnalysisService {
   async latestScan() {
     return this.scanModel.findOne({ strategyId: 'all' }).sort({ date: -1 }).lean();
   }
+}
+
+function oscSeries(bars: Bar[], w: Wave, from: number) {
+  const r = (x: number) => (isFinite(x) ? Math.round(x * 100) / 100 : null);
+  const out = [];
+  for (let k = from; k < bars.length; k++) out.push({ d: bars[k].d, wt1: r(w.wt1[k]), wt2: r(w.wt2[k]), mf: r(w.mf[k]), dot: greenDot(w, k) ? 'g' : redDot(w, k) ? 'r' : null });
+  return out;
 }
