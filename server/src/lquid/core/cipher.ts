@@ -117,12 +117,14 @@ const maxOf = (v: number[], from: number, to: number) => { let m = -Infinity; fo
  * Daily pieces at bar i for an earlier green dot A in [i - window, i - 1] that printed under a red
  * wave (mf < 0) in the lower half (wt1 < 0). Leg of A = [A - 10, A]; after A = (A, i].
  */
-export function dailyPieces(lows: number[], w: Wave, i: number, window: number, leg: number) {
+export function dailyPieces(lows: number[], w: Wave, i: number, window: number, leg: number, firstDipMax?: number) {
   const cands: { a: number; furtherDip: boolean; higherWtLow: boolean; mfTurningUp: boolean; dipLowA: number; dipLowB: number; wtLowA: number; wtLowB: number }[] = [];
   for (let a = i - 1; a >= Math.max(1, i - window); a--) {
     if (!greenDot(w, a) || !(w.mf[a] < 0) || !(w.wt1[a] < 0)) continue;
     const dipLowA = minOf(lows, a - leg, a), dipLowB = minOf(lows, a + 1, i);
     const wtLowA = minOf(w.wt1, a - leg, a), wtLowB = minOf(w.wt1, a + 1, i);
+    // v1.1.0: the first leg's WaveTrend dip must have reached the extreme oversold line (e.g. ≤ −60)
+    if (firstDipMax != null && !(wtLowA <= firstDipMax)) continue;
     cands.push({ a, dipLowA, dipLowB, wtLowA, wtLowB, furtherDip: dipLowB < dipLowA, higherWtLow: wtLowB > wtLowA, mfTurningUp: w.mf[i] > w.mf[i - 1] && w.mf[i] > w.mf[a] });
   }
   const score = (c: (typeof cands)[0]) => +c.furtherDip + +c.higherWtLow + +c.mfTurningUp;
@@ -151,4 +153,13 @@ export function dailyOf(bars: Bar[]) {
   let c = dcache.get(bars);
   if (!c) { c = { w: wave(bars), lows: bars.map((b) => b.l), highs: bars.map((b) => b.h) }; dcache.set(bars, c); }
   return c;
+}
+
+/**
+ * cipher_confluence@1.1.0 exit: the WaveTrend (wt1) closed at/above `level` at some bar from the entry bar through
+ * bar i − 1, and closes back under it at bar i (sell at the next open). Completed bars only.
+ */
+export function waveExitAt(w: Wave, entryIdx: number, i: number, level: number): boolean {
+  if (!(i > entryIdx) || !isFinite(w.wt1[i])) return false;
+  return w.wt1[i] < level && maxOf(w.wt1, entryIdx, i - 1) >= level;
 }

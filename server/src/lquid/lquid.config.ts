@@ -1,5 +1,5 @@
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE } from './universe';
-import { BASE_BREAKOUT_V1, CIPHER_V1, PEAD_V1, PULLBACK_RSI2_V1, RANGE_REVERSION_V1, StrategyConfig } from './core/strategies';
+import { BASE_BREAKOUT_V1, CIPHER_V1, CIPHER_V1_1, PEAD_V1, PULLBACK_RSI2_V1, RANGE_REVERSION_V1, StrategyConfig } from './core/strategies';
 
 /**
  * Universe: the 85 original names (incl. ALAB) plus 165 liquid S&P 500 / Nasdaq-100 names,
@@ -19,7 +19,7 @@ export const FOCUS_SYMBOL = 'ALAB';
  * Locked strategy versions paper-traded side by side, one $10k account each. First = headline.
  * The first four are the original v1.0.0 set (unchanged); later entries are new accounts that start forward-only.
  */
-export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1, PEAD_V1, CIPHER_V1, RANGE_REVERSION_V1];
+export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1, PEAD_V1, CIPHER_V1, RANGE_REVERSION_V1, CIPHER_V1_1];
 export const HEADLINE = PULLBACK_RSI2_V1;
 
 /** Paper sub-account per strategy family (base_breakout keeps its original account name). */

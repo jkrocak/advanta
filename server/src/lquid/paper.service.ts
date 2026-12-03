@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
+import { dailyOf, waveExitAt } from './core/cipher';
 import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { NewsService } from './news.service';
 import { closeUtc } from './core/news';
@@ -164,7 +165,12 @@ export class PaperService {
     /** Managed positions: apply this bar's events (partial at the target, then possibly a full exit). */
     const stepManagedPos = async (pos: any, x: NonNullable<ReturnType<typeof barOf>>, isEntryBar: boolean) => {
       const st: ManagedState = { ...pos.state, plan: { ...pos.state.plan } };
-      const evs = stepManaged(st, x.bar, x.sig, isEntryBar);
+      let sig = x.sig;
+      if (cfg.exit.waveExitLevel != null) {
+        const e = x.ctx.idx.get(pos.entryDate);
+        sig = e != null && waveExitAt(dailyOf(x.ctx.bars).w, e, x.i, cfg.exit.waveExitLevel);
+      }
+      const evs = stepManaged(st, x.bar, sig, isEntryBar);
       pos.state = st;
       pos.markModified?.('state');
       let exit: { reason: string } | null = null;
@@ -228,9 +234,11 @@ export class PaperService {
       if (o.maxEntry != null && x.bar.o > o.maxEntry) { await cancel(`opened ${x.bar.o.toFixed(2)}, above buy zone ${o.maxEntry.toFixed(2)}`); continue; }
       const entry = x.bar.o * (1 + COST_PER_SIDE);
       const managed = cfg.exit.managed;
-      if (managed && !(o.plan?.stop > 0 && o.plan?.target > 0)) { await cancel('signal has no stop/target plan'); continue; }
-      if (managed && x.bar.o <= o.plan.stop) { await cancel(`opened ${x.bar.o.toFixed(2)}, at or below the stop ${o.plan.stop.toFixed(2)}`); continue; }
-      const st: PositionState = managed ? openManaged(entry, 0, { stop: o.plan.stop, target: o.plan.target, atr: o.plan.atr, ...managed }) : openPosition(entry, cfg.exit);
+      if (managed && !(o.plan?.stop > 0)) { await cancel('signal has no stop plan'); continue; }
+      // cipher v1.1: the support stop is capped by the 8% rail measured from the actual fill
+      const planStop = managed ? (cfg.exit.waveExitLevel != null ? Math.max(o.plan.stop, entry * (1 - cfg.exit.stopLossPct)) : o.plan.stop) : NaN;
+      if (managed && x.bar.o <= planStop) { await cancel(`opened ${x.bar.o.toFixed(2)}, at or below the stop ${planStop.toFixed(2)}`); continue; }
+      const st: PositionState = managed ? openManaged(entry, 0, { stop: planStop, target: o.plan.target ?? null, atr: o.plan.atr, ...managed }) : openPosition(entry, cfg.exit);
       const riskPerShare = entry - st.stop;
       let shares = Math.floor((startEquity * cfg.risk.riskPerTrade) / riskPerShare);
       shares = Math.min(shares, Math.floor((startEquity * cfg.risk.maxPositionPct) / entry));

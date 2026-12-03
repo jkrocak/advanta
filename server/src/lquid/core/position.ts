@@ -40,7 +40,7 @@ export type ManagedExitReason = ExitReason | 'trail';
 
 export interface ManagedPlan {
   stop: number; // per-trade stop price (from the signal)
-  target: number; // partial-exit target price
+  target: number | null; // partial-exit target price (null / NaN = none)
   atr: number; // ATR(14) frozen at the signal
   partialFrac: number; // share of the position sold at the target
   trailAtrMult: number; // trail = highest high since entry − mult × ATR (after the partial)
@@ -61,7 +61,7 @@ export interface ManagedState extends PositionState {
 export type ManagedEvent = { kind: 'partial'; price: number; shares: number } | { kind: 'exit'; price: number; shares: number; reason: ManagedExitReason };
 
 export function openManaged(entry: number, shares: number, plan: ManagedPlan): ManagedState {
-  return { managed: true, entry, stop: plan.stop, initialStop: plan.stop, target: plan.target, barsHeld: 0, pendingExit: null, sharesInitial: shares, sharesOpen: shares, partialDone: false, highSinceEntry: 0, plan: { ...plan } };
+  return { managed: true, entry, stop: plan.stop, initialStop: plan.stop, target: plan.target != null && isFinite(plan.target) ? plan.target : null, barsHeld: 0, pendingExit: null, sharesInitial: shares, sharesOpen: shares, partialDone: false, highSinceEntry: 0, plan: { ...plan } };
 }
 
 /** Shares sold at the target: the partial fraction rounded down, at least 1; a 1-share position sells everything. */

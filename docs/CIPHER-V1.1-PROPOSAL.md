@@ -1,6 +1,15 @@
-# cipher_confluence v1.1.0 — PROPOSAL (not enabled; v1.0.0 keeps running unchanged)
+# cipher_confluence v1.1.0 — enabled 2026-12-03 as its own paper account (v1.0.0 keeps running unchanged)
 
 > **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
+
+**What shipped as `cipher_confluence@1.1.0`** (`CIPHER_V1_1` in `core/strategies.ts`; account id `cipher_confluence_v1_1`, $10,000, forward only). These are the approved defaults:
+- **Shelf:** scored, not required. A close on the lookback shelf ranks first among same-day signals.
+- **Weekly leg:** "not bearish" only, as in v1.0.0.
+- **First dip:** the first leg's WaveTrend low must be ≤ −60.
+- **Exit:** only after wt1 closed at or above +60 since entry and then closes back under it. There is no red-dot or divergence exit.
+- **Stop:** at the setup support, which is the lowest low since the first dot, or the shelf top edge when the close sits on it and the edge is higher. The stop is support − 0.5× ATR, never more than 8% below the fill.
+- **Time limit:** 60 sessions.
+- **Not included:** S2 (peak context) and S4 (2-session dot window). They are left for a later version.
 
 See also: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases and shelf edges), [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (the same rules on other timeframes).
 

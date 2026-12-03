@@ -7,6 +7,7 @@ import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
+import { lastCompletedSessionDate } from './market-time';
 import { NEWS_RULES } from './core/news';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
@@ -102,6 +103,12 @@ export class LquidController {
   @Get('phases/ledger')
   ledger() {
     return this.phase.ledgerStats();
+  }
+
+  /** Paper step only (idempotent): advances every account through completed sessions and opens new accounts. */
+  @Post('jobs/paper')
+  paperStep() {
+    return this.paper.processAll(lastCompletedSessionDate());
   }
 
   @Post('jobs/daily')

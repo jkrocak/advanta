@@ -2,6 +2,7 @@ import { Bar, EarningsEvent, Setup } from './types';
 import { IndicatorSet, priorHigh, priorLow } from './indicators';
 import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher';
 import { RANGE_PARAMS, RangeParams, readRange } from './range';
+import { volumeShelf } from './shelf';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -22,12 +23,16 @@ export interface ExitRules {
   exitOnCloseAboveSma5: boolean; // decided at close, sell next open
   timeStopBars: number | null; // sell next open after N sessions held
   cipherExit?: boolean; // red dot at/above overbought or bearish WaveTrend divergence → sell next open
+  /** cipher_confluence@1.1.0: sell next open after wt1 was ≥ level since entry and closes back under it. */
+  waveExitLevel?: number;
   /** Managed exits (range_reversion and later): per-trade stop/target from the signal, partial, trail, time stops. */
   managed?: { partialFrac: number; trailAtrMult: number; timeStopBars: number; maxBars: number };
 }
 
 interface ConfigBase {
   id: string;
+  /** Rule family when the id carries a version suffix (a new version = a new account). Key = family@version. */
+  family?: string;
   version: string;
   name: string;
   short: string;
@@ -55,7 +60,17 @@ export interface PeadConfig extends ConfigBase {
 
 export interface CipherConfig extends ConfigBase {
   kind: 'cipher_confluence';
-  rules: { setupWindow: number; legBars: number; monthlyMinBars: number };
+  rules: {
+    setupWindow: number;
+    legBars: number;
+    monthlyMinBars: number;
+    /** v1.1.0: the first leg's WaveTrend low must be ≤ this (extreme oversold) */
+    firstDipMax?: number;
+    /** v1.1.0: lookback volume shelf adds to the ranking score; never blocks */
+    shelfScored?: boolean;
+    /** v1.1.0: stop = setup support (− buffer × ATR), capped so it is never more than exit.stopLossPct below the fill */
+    stopBufferAtr?: number;
+  };
 }
 
 export interface RangeConfig extends ConfigBase {
@@ -186,6 +201,39 @@ export const CIPHER_V1: CipherConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+export const CIPHER_V1_1: CipherConfig = deepFreeze({
+  kind: 'cipher_confluence',
+  id: 'cipher_confluence_v1_1',
+  family: 'cipher_confluence',
+  version: '1.1.0',
+  name: 'Cipher confluence v1.1 (deeper first dip, wave exit, support stop)',
+  short: 'Cipher 1.1',
+  locked: true,
+  source: [
+    ...CIPHER_V1.source,
+    'v1.1.0 (docs/CIPHER-V1.1-PROPOSAL.md, defaults approved by Jeremy 2026-12-02, t2317u): first dip to the extreme oversold line (−60), exit only after the wave was at/above +60 and falls back under it, stop at the setup support capped by the 8% rail, volume shelf scored (not required). v1.0.0 keeps running unchanged in its own account.',
+  ],
+  rulesText: {
+    entry: [
+      'Monthly WaveTrend not bearish (n/a under 40 months of history).',
+      'Weekly WaveTrend not bearish, and weekly money flow positive or rising (weekly leg unchanged from v1.0.0).',
+      'Daily: an earlier green dot within the last 30 sessions under a red wave in the lower half, whose leg took wt1 to −60 or lower (first dip ≤ −60).',
+      'Daily: price dipped further after that dot, while WaveTrend made a higher low (bullish divergence).',
+      'Daily: money flow turning up, and a second green dot prints today. Buy at the next open.',
+      'Volume shelf (lookback profile): scored, not required — a close inside the heavy zone or within 0.5 ATR of its top edge ranks first among same-day signals.',
+    ],
+    exit: [
+      'Stop at the setup support: the lowest low since the first dot (or the shelf top edge when the close sits on it, if higher), minus 0.5× ATR — but never more than 8% below the fill.',
+      'Wave exit: once wt1 has closed at/above +60 since entry, sell at the next open after it closes back under +60. (No red-dot or divergence exit in v1.1.0.)',
+      'Time limit: sell at the next open after 60 sessions.',
+    ],
+    notes: ['Weekly and monthly bars are built from the daily bars; the current week/month is the partial bar as of that close (no look-ahead).', 'Not included in v1.1.0 (left for a later version): the peak-context rule (S2) and a 2-session window for the second dot (S4).'],
+  },
+  rules: { setupWindow: 30, legBars: 10, monthlyMinBars: 40, firstDipMax: -60, shelfScored: true, stopBufferAtr: 0.5 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 60, waveExitLevel: 60, managed: { partialFrac: 0, trailAtrMult: 0, timeStopBars: 60, maxBars: 60 } },
+  risk: RISK_RAILS,
+});
+
 export const RANGE_REVERSION_V1: RangeConfig = deepFreeze({
   kind: 'range_reversion',
   id: 'range_reversion',
@@ -223,7 +271,7 @@ export const RANGE_REVERSION_V1: RangeConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
-export const strategyKey = (s: StrategyConfig) => `${s.id}@${s.version}`;
+export const strategyKey = (s: StrategyConfig) => `${s.family ?? s.id}@${s.version}`;
 
 export interface SignalContext {
   symbol: string;
@@ -289,7 +337,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
   const r = cfg.rules;
   const D = dailyOf(ctx.bars);
   const w = D.w;
-  const p = dailyPieces(D.lows, w, i, r.setupWindow, r.legBars);
+  const p = dailyPieces(D.lows, w, i, r.setupWindow, r.legBars, r.firstDipMax);
   const m = tfState(resampleAt(ctx.bars, i, 'month'));
   const wk = tfState(resampleAt(ctx.bars, i, 'week'));
   const monthlySkip = m.bars < r.monthlyMinBars || !m.available;
@@ -306,8 +354,22 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
     { rule: 'Daily: money flow turning up', pass: !!a?.mfTurningUp, value: `${f1(w.mf[i - 1])} → ${f1(w.mf[i])}` },
     { rule: 'Daily: second green dot today', pass: p.greenToday, value: `wt1 ${f1(w.wt1[i])} / wt2 ${f1(w.wt2[i])}` },
   ];
+  if (r.firstDipMax != null) items.splice(4, 0, { rule: `Daily: first dip reached ${r.firstDipMax} or lower`, pass: !!a, value: a ? `wt1 low ${f1(a.wtLowA)}` : `no green dot under a red wave after a dip to ${r.firstDipMax}` });
   const allPass = items.every((x) => x.pass);
   const b = ctx.bars[i];
+  let shelfOn: boolean | null = null, plan: Setup['plan'] | undefined;
+  if (r.shelfScored || r.stopBufferAtr != null) {
+    const atr = ctx.ind.atr14[i];
+    const z = volumeShelf(ctx.bars, i, atr).zones.lookback;
+    shelfOn = !!z?.onZone;
+    if (r.shelfScored) items.push({ rule: 'Volume shelf (scored, not required): close inside the heavy zone or within 0.5 ATR of its top edge', pass: true, value: z?.ref ? `${shelfOn ? 'on the shelf' : 'not on the shelf'} (${f2(z.ref.bottom)}–${f2(z.ref.top)}, ${z.position})` : 'no heavy zone' });
+    if (allPass && r.stopBufferAtr != null && a) {
+      const top = z?.ref?.top;
+      const support = top != null && shelfOn && top < b.c && top > a.dipLowB ? top : a.dipLowB;
+      const stop = Math.max(support - r.stopBufferAtr * atr, b.c * (1 - cfg.exit.stopLossPct));
+      plan = { stop, target: NaN, atr, rewardRisk: NaN };
+    }
+  }
   return {
     items,
     allPass,
@@ -317,9 +379,13 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
       weekly: wk,
       monthly: { ...m, skipped: monthlySkip },
       firstDot: dA,
+      ...(shelfOn != null ? { shelfOn } : {}),
+      ...(plan ? { plan } : {}),
     },
     setup: allPass
-      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: a!.wtLowB - a!.wtLowA, notes: [`1st green dot ${dA}`, `wt1 low ${f1(a!.wtLowA)} → ${f1(a!.wtLowB)}`, `weekly mf ${f1(wk.mf)}`] }
+      ? plan
+        ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: (shelfOn ? 1000 : 0) + (a!.wtLowB - a!.wtLowA), plan, notes: [`1st green dot ${dA}`, `wt1 low ${f1(a!.wtLowA)} → ${f1(a!.wtLowB)}`, `weekly mf ${f1(wk.mf)}`, `shelf ${shelfOn ? 'yes' : 'no'}`, `stop ${f2(plan.stop)} (${f1(((b.c - plan.stop) / b.c) * 100)}% below the close)`] }
+        : { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: a!.wtLowB - a!.wtLowA, notes: [`1st green dot ${dA}`, `wt1 low ${f1(a!.wtLowA)} → ${f1(a!.wtLowB)}`, `weekly mf ${f1(wk.mf)}`] }
       : null,
   };
 }
@@ -327,7 +393,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
 /** Next scheduled earnings report within `sessions` weekday sessions after bar i (inclusive of the signal day: an after-close report lands before the fill). */
 export function earningsWithin(ctx: SignalContext, i: number, sessions: number): EarningsEvent | null {
   if (!ctx.earnings.length) return null;
-  const d = ctx.bars[i].d;
+  const d = ctx.bars[i].d.slice(0, 10); // intraday bars carry 'YYYY-MM-DD HH:MM'
   const t = new Date(d + 'T12:00:00Z');
   let n = 0;
   while (n < sessions) {
