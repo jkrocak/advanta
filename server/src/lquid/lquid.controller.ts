@@ -37,6 +37,14 @@ export class LquidController {
   ) {}
 
   /** Record-only headline direction capture: coverage, market roll-up, longest bullish streaks. Nothing trades on it. */
+  /** Live view: recent scored headlines (record-only sentiment_dir rows) for the given stocks plus the market feed. Read only. */
+  @Get('news/live')
+  async newsLive(@Query('symbols') symbols?: string, @Query('hours') hours?: string) {
+    const syms = String(symbols ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z.\-]{1,10}$/.test(s)).slice(0, 120);
+    const h = Math.min(168, Math.max(1, Number(hours) || 72));
+    return this.sentiment.recent(syms, h);
+  }
+
   @Get('sentiment')
   async sentimentBoard(@Query('asof') asof?: string, @Query('full') full?: string) {
     const b = await this.sentiment.board(UNIVERSE, /^\d{4}-\d\d-\d\d$/.test(asof ?? '') ? asof : undefined);

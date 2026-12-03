@@ -123,6 +123,18 @@ export class SentimentService {
   }
 
   /** Coverage + roll-ups + streaks for the board / daily log. `asOf` also limits to headlines first seen by then. */
+  /** Recent scored headlines for the Live view: stocks asked for (all labels) and the market feed (newest 20). */
+  async recent(symbols: string[], hours: number) {
+    const from = new Date(Date.now() - hours * 3600e3);
+    const pick = 'symbol publishedAt score label broad headline source';
+    const [stocks, market] = await Promise.all([
+      symbols.length ? this.sent.find({ symbol: { $in: symbols }, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(400).lean<any[]>() : Promise.resolve([]),
+      this.sent.find({ symbol: MARKET, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(20).lean<any[]>(),
+    ]);
+    const row = (r: any) => ({ symbol: r.symbol, headline: r.headline, source: r.source, publishedAt: r.publishedAt, score: r.score, label: r.label, broad: !!r.broad });
+    return { at: new Date().toISOString(), hours, method: SENTIMENT_METHOD, recordOnly: true, stocks: stocks.map(row), market: market.map(row) };
+  }
+
   async board(universe: string[], asOf = utcDay(new Date())) {
     const endMs = Date.parse(asOf + 'T00:00:00Z') + 864e5;
     const from = new Date(endMs - 29 * 864e5);
