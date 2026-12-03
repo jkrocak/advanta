@@ -19,6 +19,7 @@
         <OscChart :data="a.cipher.weekly" />
         <p class="muted mt-2 text-xs">Green line wt1, dotted wt2 (WaveTrend 10/21/4); bars = money-flow wave (green above 0, red below); dots = wt1/wt2 crosses; dashed ±53 overbought/oversold.</p>
       </div>
+      <NewsCard v-if="a.news" :n="a.news" />
       <div class="card">
         <div class="card-title">Phase read</div>
         <p class="mb-2"><PhasePill :phase="a.phase.phase" /> <span class="muted text-sm">confidence {{ a.phase.confidence }} · since {{ a.phase.since }}</span></p>
@@ -69,6 +70,7 @@ import PriceChart from './PriceChart.vue'
 import Checklist from './Checklist.vue'
 import PhasePill from './PhasePill.vue'
 import OscChart from './OscChart.vue'
+import NewsCard from './NewsCard.vue'
 import { usd, pct, num } from '../format'
 
 const props = defineProps<{ a: any; headline?: string }>()

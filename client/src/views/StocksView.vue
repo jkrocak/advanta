@@ -8,7 +8,7 @@
       <table class="tbl">
         <thead>
           <tr>
-            <th class="pl-5">Stock</th><th>Close</th><th>1d</th><th>Phase</th><th v-for="x in strategies" :key="x.id">{{ x.short }}</th><th>RSI(2)</th><th>&gt; 200d</th><th>To pivot</th><th>Base depth</th><th>Last earnings</th><th>Rel. vol</th>
+            <th class="pl-5">Stock</th><th>Close</th><th>1d</th><th>Phase</th><th v-for="x in strategies" :key="x.id">{{ x.short }}</th><th>RSI(2)</th><th>&gt; 200d</th><th>To pivot</th><th>Base depth</th><th>News (3d)</th><th>Last earnings</th><th>Rel. vol</th>
           </tr>
         </thead>
         <tbody>
@@ -25,6 +25,12 @@
             <td :class="row.aboveSma200 ? 'up' : 'down'">{{ row.aboveSma200 ? 'yes' : 'no' }}</td>
             <td>{{ pct(row.distToPivot, 1, true) }}</td>
             <td :class="row.baseDepth <= 0.15 ? 'up' : 'muted'">{{ pct(row.baseDepth, 0) }}</td>
+            <td class="text-xs">
+              <template v-if="row.news">{{ row.news.recent }}<span v-if="row.news.ratio != null" class="muted"> · {{ row.news.ratio.toFixed(1) }}×</span>
+                <span v-if="row.news.veto" class="pill ml-1 text-red-200 bg-red-500/10 ring-red-400/30">veto</span>
+                <span v-else-if="row.news.absorption" class="pill ml-1 text-lq-soft bg-lq-green/15 ring-lq-green/40">absorbed</span>
+              </template><span v-else class="muted">—</span>
+            </td>
             <td class="text-xs">
               <template v-if="row.lastEarnings">{{ row.lastEarnings.date }} <span v-if="row.lastEarnings.surprisePct != null" :class="row.lastEarnings.surprisePct > 0 ? 'up' : 'down'">{{ num(row.lastEarnings.surprisePct, 0) }}%</span></template>
               <span v-else class="muted">—</span>

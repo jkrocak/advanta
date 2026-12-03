@@ -1,6 +1,6 @@
 # LQUID MVP plan (one page)
 
-Updated 2026-12-02: four locked strategies in forward paper trading side by side.
+Updated 2026-12-02: four locked strategies in forward paper trading side by side, plus a news filter (news_v1).
 
 Goal: see [BUSINESS-GOAL.md](BUSINESS-GOAL.md) — make profit on trades by finding an edge and magnifying it.
 Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user.
@@ -112,6 +112,39 @@ Why: Jeremy's case (ALAB) is a base/accumulation question; a breakout from a tig
 volume is the classic, documented way to act on accumulation with a defined stop and fixed % risk.
 The phase read (accumulation / markup / distribution / markdown) is shown for context only; it does
 not change the rules.
+
+
+## News layer `news_v1@1.0.0` — a filter and recorded context, not a strategy
+Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.ts` (fetch + cache).
+
+**Sources (free, real; status of each shown in the app; a failing source is reported, never filled in):**
+| Source | What | Status at go-live (2026-12-02) |
+|---|---|---|
+| Nasdaq RSS `nasdaq.com/feed/rssoutbound?symbol=X` | latest ~15 headlines per stock with time, outlet and ticker tags | works |
+| Google News RSS search `"<company>" (<TICKER> OR stock OR shares)` | multi-outlet headlines; first fetch = six 7-day windows (≤100 items/query), then last 3 days daily | works |
+| SEC EDGAR `data.sec.gov/submissions/CIK….json` | 8-K (item codes), Form 144, S-1/S-3/424B filings; UA from `SEC_USER_AGENT` (default `LQUID research admin@lquid.ai`) | works |
+| Yahoo Finance search API | headlines | **fails (HTTP 429) from both the box and the droplet**; tried once per run then skipped |
+| Alpaca news (Benzinga) | headlines | used automatically when `ALPACA_PAPER_KEY/SECRET` are set |
+| Nasdaq quote summary | market cap (weekly cache) | works |
+Politeness: one stock at a time, ≥350 ms between calls, a source returning 401/403/429 is skipped for the rest of the run; everything is cached in Mongo (`lq_news`, `lq_companies`, `lq_news_status`).
+
+**Per stock per session (window = after the close 3 sessions back through the evaluation time, so after-close news counts for a next-open buy):**
+1. Headlines, deduped: same story = title-token Jaccard ≥ 0.5 within 48 h, or same event category (offering, legal, guidance cut/raise, downgrade/upgrade, earnings) within 48 h. Distinct outlets per story are counted. Market round-ups tagged with > 5 tickers are context only. Google headlines must name the company (first word of its SEC name) or tag the ticker explicitly ("(SNAP)", "$SNAP", "NYSE:SNAP").
+2. News volume = distinct stories per session in the window ÷ the stock's own average over the prior 30 sessions (n/a until that much stored history exists).
+3. Category by keyword rules, first match wins: law-firm solicitation → fund position change → insider → offering/dilution → legal/regulatory/SEC → guidance cut → downgrade → guidance raise → upgrade → earnings → M&A → product → other. Analyst headlines where the company is the broker ("… cut by JPMorgan") are "other" for that company. SEC 8-K item codes map directly (2.02 earnings, 3.02 equity sale = offering, 1.03/1.05/3.01/4.02 legal, 2.01/5.01 M&A).
+4. Sentiment = (positive − negative words) ÷ (positive + negative) per headline from a small finance lexicon (inspired by Loughran & McDonald 2011); averaged per story and over the window. No ML.
+5. Price vs. news: day move and gap in % and in ATR(14) units; move since the first bad story in ATR units.
+   - **Heavy bad news** = a bad-category story carried by ≥ 2 outlets, or news volume ≥ 2× normal.
+   - **Absorption** = heavy bad news, at least one session traded after the latest bad story, and the move since the first bad story is better than −1 ATR.
+   - **Big drop on minor news** = day move ≤ −2 ATR with no bad story and volume < 1.5× normal (flag only).
+   - **Big move on news** = |day move| ≥ 2 ATR with bad news or volume ≥ 2× normal (flag only).
+6. Size/liquidity: market cap (Nasdaq; mega ≥ $200B, large ≥ $10B, mid ≥ $2B, small ≥ $300M, micro) and 50-day average dollar volume.
+
+**Rules v1 (locked):**
+- Pullback, cipher and breakout: a new buy signal is **vetoed** (order status `vetoed`, reason logged) if any bad-category story (offering/dilution, legal/regulatory/SEC, guidance cut, analyst downgrade) is in the window, **unless absorption holds** (then the buy proceeds and the absorption is logged).
+- PEAD: no change to entries; each order records whether news confirms (window sentiment > 0 and no bad story).
+- Every order stores the full news snapshot at signal time; positions copy it at entry and add one at exit, so live results can later be split by news state. No backtest numbers.
+- Known limits: keyword rules misread some headlines (e.g. "bankrupt" in a quote); Google caps each query at 100 items, so counts for heavily covered names are a floor.
 
 ## Data
 - Daily bars, split-adjusted, 10 years, from Yahoo's public chart endpoint (no key) until Alpaca

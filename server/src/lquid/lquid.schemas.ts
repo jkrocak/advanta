@@ -58,6 +58,8 @@ export const PaperPositionSchema = new Schema(
     state: Schema.Types.Mixed, // PositionState
     lastClose: Number,
     status: { type: String, enum: ['open', 'closed'] },
+    news: Schema.Types.Mixed, // news snapshot at signal time
+    exitNews: Schema.Types.Mixed, // news snapshot at exit
     exitDate: String,
     exit: Number,
     exitReason: String,
@@ -82,7 +84,8 @@ export const PaperOrderSchema = new Schema(
     maxEntry: Number,
     score: Number,
     notes: [String],
-    status: { type: String, enum: ['pending', 'filled', 'cancelled'] },
+    status: { type: String, enum: ['pending', 'filled', 'cancelled', 'vetoed'] },
+    news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
     statusReason: String,
     fillDate: String,
     fillPrice: Number,
@@ -149,3 +152,29 @@ export const EarningsSchema = new Schema(
   { collection: 'lq_earnings' },
 );
 EarningsSchema.index({ symbol: 1, date: 1 }, { unique: true });
+
+export const NewsSchema = new Schema(
+  {
+    symbol: { type: String, index: true },
+    key: String,
+    source: String,
+    publisher: String,
+    title: String,
+    url: String,
+    publishedAt: Date,
+    broad: Boolean,
+    category: String,
+    sentiment: Number,
+    fetchedAt: Date,
+  },
+  { collection: 'lq_news' },
+);
+NewsSchema.index({ symbol: 1, key: 1 }, { unique: true });
+NewsSchema.index({ symbol: 1, publishedAt: -1 });
+
+export const CompanySchema = new Schema(
+  { symbol: { type: String, unique: true }, cik: String, name: String, cikAt: Date, marketCap: Number, marketCapSource: String, marketCapAt: Date },
+  { collection: 'lq_companies' },
+);
+
+export const NewsStatusSchema = new Schema({ _id: String, status: String, at: Date, ok: Number, failed: Number, lastError: String }, { collection: 'lq_news_status' });

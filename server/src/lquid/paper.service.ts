@@ -2,6 +2,8 @@ import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
+import { NewsService } from './news.service';
+import { closeUtc } from './core/news';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
@@ -20,6 +22,7 @@ type Ctxs = Map<string, SignalContext>;
 export class PaperService {
   constructor(
     private readonly analysis: AnalysisService,
+    private readonly news: NewsService,
     @InjectModel('PaperAccount') private readonly accounts: Model<any>,
     @InjectModel('PaperPosition') private readonly positions: Model<any>,
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
@@ -27,6 +30,16 @@ export class PaperService {
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
+  }
+
+  /** News snapshot for a signal/exit on session d: news up to the next open (or now, if earlier). */
+  private async newsSnap(symbol: string, ctx: SignalContext, i: number, d: string) {
+    try {
+      const endMs = Math.min(Date.now(), closeUtc(d) + 17.5 * 3600e3);
+      return NewsService.snapshot(await this.news.read(symbol, ctx.bars, ctx.ind.atr14, i, endMs));
+    } catch {
+      return null;
+    }
   }
 
   strategy(id: string) {
@@ -84,7 +97,7 @@ export class PaperService {
     const barOf = (s: string) => {
       const ctx = ctxs.get(s);
       const i = ctx?.idx.get(d);
-      return ctx && i != null ? { bar: ctx.bars[i], sig: exitSignalAt(ctx, i, cfg) } : null;
+      return ctx && i != null ? { bar: ctx.bars[i], sig: exitSignalAt(ctx, i, cfg), ctx, i } : null;
     };
     const closePos = async (pos: any, raw: number, reason: string) => {
       const px = raw * (1 - COST_PER_SIDE);
@@ -106,8 +119,10 @@ export class PaperService {
       const ex = stepPosition(st, x.bar, x.sig, cfg.exit, false);
       pos.state = st;
       pos.markModified('state');
-      if (ex) await closePos(pos, ex.price, ex.reason);
-      else pos.lastClose = x.bar.c;
+      if (ex) {
+        await closePos(pos, ex.price, ex.reason);
+        pos.exitNews = await this.newsSnap(pos.symbol, x.ctx, x.i, d);
+      } else pos.lastClose = x.bar.c;
       await pos.save();
     }
 
@@ -136,7 +151,7 @@ export class PaperService {
       log.push(`${account} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}` : ''}`);
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares });
       await o.save();
-      const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes });
+      const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes, news: o.news });
       const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
       pos.state = st;
       if (ex) await closePos(pos, ex.price, ex.reason);
@@ -174,7 +189,18 @@ export class PaperService {
       if (i == null || held.has(s) || pend.has(s)) continue;
       const sig = signalAt(ctx, i, cfg);
       if (!sig) continue;
-      await this.orders.create({ account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, status: 'pending' });
+      const news = await this.newsSnap(s, ctx, i, d);
+      const base = { account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news };
+      if (cfg.kind === 'pead') {
+        // news_v1: PEAD entries are not filtered; only record whether news confirms
+        await this.orders.create({ ...base, status: 'pending', notes: [...sig.notes, `news ${news ? (news.positiveConfirm ? 'confirms (positive, no bad category)' : 'does not confirm') : 'unavailable'}`] });
+      } else if (news?.veto) {
+        await this.orders.create({ ...base, status: 'vetoed', statusReason: `news veto: ${news.vetoReason}` });
+        log.push(`${account} ${d} VETO ${s}: ${news.vetoReason}`);
+        continue;
+      } else {
+        await this.orders.create({ ...base, status: 'pending', notes: news ? [...sig.notes, `news: ${news.vetoReason}`] : [...sig.notes, 'news: unavailable'] });
+      }
       log.push(`${account} ${d} SIGNAL ${s} close ${sig.refPrice.toFixed(2)}${sig.maxEntry != null ? ` → buy next open if ≤ ${sig.maxEntry.toFixed(2)}` : ' → buy next open'}`);
     }
     return log;

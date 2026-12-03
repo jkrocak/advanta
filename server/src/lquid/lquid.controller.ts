@@ -5,6 +5,8 @@ import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
+import { NewsService } from './news.service';
+import { NEWS_RULES } from './core/news';
 import { FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
 
@@ -17,6 +19,7 @@ export class LquidController {
     private readonly scheduler: SchedulerService,
     private readonly data: LquidDataService,
     private readonly earnings: EarningsService,
+    private readonly news: NewsService,
   ) {}
 
   @Get('status')
@@ -28,6 +31,8 @@ export class LquidController {
       dataSource: this.data.sourceName,
       earningsSource: 'nasdaq-earnings-calendar',
       earningsReports: await this.earnings.count(),
+      newsSources: await this.news.sourceStatus(),
+      newsRules: NEWS_RULES,
       alpacaConfigured: this.data.alpacaConfigured,
       market: mkt.summary,
       headline: HEADLINE.id,

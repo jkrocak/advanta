@@ -34,8 +34,8 @@
     <div class="card">
       <div class="card-title">Pending (fill at next open)</div>
       <table v-if="p?.pending?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Signal</th><th>Buy up to</th><th>Why</th></tr></thead>
-        <tbody><tr v-for="o in p.pending" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }} @ {{ usd(o.refPrice) }}</td><td>{{ o.maxEntry != null ? usd(o.maxEntry) : 'any' }}</td><td class="muted text-xs">{{ o.notes?.join(' · ') }}</td></tr></tbody>
+        <thead><tr><th>Stock</th><th>Signal</th><th>Buy up to</th><th>Why</th><th>News at signal</th></tr></thead>
+        <tbody><tr v-for="o in p.pending" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }} @ {{ usd(o.refPrice) }}</td><td>{{ o.maxEntry != null ? usd(o.maxEntry) : 'any' }}</td><td class="muted text-xs">{{ o.notes?.join(' · ') }}</td><td class="muted text-xs">{{ newsLine(o.news) }}</td></tr></tbody>
       </table>
       <p v-else class="muted text-sm">None.</p>
     </div>
@@ -43,12 +43,12 @@
     <div class="card">
       <div class="card-title">Closed trades</div>
       <table v-if="p?.closed?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Entry</th><th>Exit</th><th>Reason</th><th>P&amp;L</th><th>R</th><th>Version</th></tr></thead>
+        <thead><tr><th>Stock</th><th>Entry</th><th>Exit</th><th>Reason</th><th>P&amp;L</th><th>R</th><th>News at entry</th><th>Version</th></tr></thead>
         <tbody>
           <tr v-for="x in p.closed" :key="x._id">
             <td class="font-semibold">{{ x.symbol }}</td>
             <td>{{ x.entryDate }} @ {{ usd(x.entry) }}</td><td>{{ x.exitDate }} @ {{ usd(x.exit) }}</td><td class="capitalize">{{ x.exitReason }}</td>
-            <td :class="x.pnl >= 0 ? 'up' : 'down'">{{ usd(x.pnl) }}</td><td>{{ rr(x.r) }}</td><td class="muted text-xs">{{ x.strategyId }}@{{ x.strategyVersion }}</td>
+            <td :class="x.pnl >= 0 ? 'up' : 'down'">{{ usd(x.pnl) }}</td><td>{{ rr(x.r) }}</td><td class="muted text-xs">{{ newsLine(x.news) }}</td><td class="muted text-xs">{{ x.strategyId }}@{{ x.strategyVersion }}</td>
           </tr>
         </tbody>
       </table>
@@ -58,8 +58,8 @@
     <div class="card">
       <div class="card-title">Skipped / filled orders</div>
       <table v-if="p?.recentOrders?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Signal</th><th>Status</th><th>Detail</th></tr></thead>
-        <tbody><tr v-for="o in p.recentOrders" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }}</td><td class="capitalize">{{ o.status }}</td><td class="muted text-xs">{{ o.status === 'filled' ? `${o.shares} @ ${usd(o.fillPrice)} on ${o.fillDate}` : o.statusReason }}</td></tr></tbody>
+        <thead><tr><th>Stock</th><th>Signal</th><th>Status</th><th>Detail</th><th>News at signal</th></tr></thead>
+        <tbody><tr v-for="o in p.recentOrders" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }}</td><td class="capitalize" :class="o.status === 'vetoed' ? 'text-red-300' : ''">{{ o.status }}</td><td class="muted text-xs">{{ o.status === 'filled' ? `${o.shares} @ ${usd(o.fillPrice)} on ${o.fillDate}` : o.statusReason }}</td><td class="muted text-xs">{{ newsLine(o.news) }}</td></tr></tbody>
       </table>
       <p v-else class="muted text-sm">None yet.</p>
     </div>
@@ -82,6 +82,7 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num, r as rr } from '../format'
 
 const store = useLquidStore()
+const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
 const route = useRoute()
 const id = computed(() => String(route.query.s || store.headline || 'pullback_rsi2'))
 const p = ref<any>(null)

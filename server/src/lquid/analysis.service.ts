@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { computeIndicators } from './core/indicators';
 import { dailyOf, greenDot, redDot, resampleAt, wave, Wave } from './core/cipher';
 import { Bar } from './core/types';
+import { NewsService } from './news.service';
 import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
@@ -15,6 +16,7 @@ export class AnalysisService {
   constructor(
     private readonly data: LquidDataService,
     private readonly earnings: EarningsService,
+    private readonly news: NewsService,
     @InjectModel('Scan') private readonly scanModel: Model<any>,
   ) {}
 
@@ -72,6 +74,7 @@ export class AnalysisService {
       indicators: { sma5: ind.sma5[i], sma20: ind.sma20[i], sma50: ind.sma50[i], sma200: ind.sma200[i], atr14: ind.atr14[i], atrPct: ind.atr14[i] / bars[i].c, rsi14: ind.rsi14[i], rsi2: ind.rsi2[i], adx14: ind.adx14[i], relVol: bars[i].v / ind.vol50[i] },
       allTimeHigh: { price: ath.h, date: ath.d, drawdown: bars[i].c / ath.h - 1 },
       lastEarnings: latestEvent(ctx, i),
+      news: await this.news.read(symbol, bars, ind.atr14, i).catch((e) => ({ error: (e as Error).message })),
       phase,
       strategies,
       market: mkt.summary,
@@ -110,6 +113,7 @@ export class AnalysisService {
         baseDepth: brk.extra.depth,
         relVol: b.v / ctx.ind.vol50[i],
         atrPct: ctx.ind.atr14[i] / b.c,
+        news: await this.news.read(s, ctx.bars, ctx.ind.atr14, i).then((n) => ({ recent: n.storiesRecent, ratio: n.volumeRatio, sentiment: n.sentiment, bad: n.bad.length, veto: n.veto, absorption: n.absorption, bigDropMinorNews: n.bigDropMinorNews })).catch(() => null),
         lastEarnings: le ? { date: le.date, surprisePct: le.surprisePct, epsActual: le.epsActual, epsEstimate: le.epsEstimate } : null,
         strategies: per,
         signals: STRATEGIES.filter((c) => per[c.id].signal).map((c) => c.id),

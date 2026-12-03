@@ -1,0 +1,234 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import axios from 'axios';
+import { createHash } from 'crypto';
+import { Bar } from './core/types';
+import { categorize, classify, relevant, closeUtc, NewsItem, newsRead, NewsRead, sentiment } from './core/news';
+
+const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
+const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const unxml = (s: string) =>
+  s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
+const tag = (x: string, t: string) => { const m = x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)); return m ? unxml(m[1]) : ''; };
+
+/** SEC 8-K item codes → category + label. */
+const SEC_ITEMS: Record<string, [string, string]> = {
+  '1.01': ['other', 'material agreement'], '1.02': ['other', 'agreement terminated'], '1.03': ['legal', 'bankruptcy / receivership'], '1.05': ['legal', 'cybersecurity incident'],
+  '2.01': ['mna', 'acquisition / disposition completed'], '2.02': ['earnings', 'results of operations'], '2.03': ['other', 'new debt obligation'], '2.05': ['other', 'exit / restructuring costs'], '2.06': ['other', 'impairment'],
+  '3.01': ['legal', 'delisting / listing-rule notice'], '3.02': ['offering', 'unregistered sale of equity'], '3.03': ['other', 'change to holders\' rights'],
+  '4.01': ['other', 'auditor change'], '4.02': ['legal', 'prior financials no longer reliable'], '5.01': ['mna', 'change in control'], '5.02': ['other', 'officer / director change'],
+  '5.03': ['other', 'bylaws amended'], '5.07': ['other', 'shareholder vote'], '7.01': ['other', 'Reg FD disclosure'], '8.01': ['other', 'other events'], '9.01': ['other', 'exhibits'],
+};
+
+/**
+ * News from free, real sources. Every fetch is cached in Mongo; per-source status is recorded and
+ * shown (a failing source is reported, never filled in). Polite: sequential, ≥350 ms between calls,
+ * a source that rate-limits (HTTP 429/403) is skipped for the rest of the run.
+ */
+@Injectable()
+export class NewsService {
+  private readonly log = new Logger('News');
+  private status: Record<string, string> = {};
+  constructor(
+    @InjectModel('News') private readonly news: Model<any>,
+    @InjectModel('Company') private readonly company: Model<any>,
+    @InjectModel('NewsStatus') private readonly statusModel: Model<any>,
+  ) {}
+
+  get alpacaConfigured() {
+    return !!(process.env.ALPACA_PAPER_KEY && process.env.ALPACA_PAPER_SECRET);
+  }
+  private get secUa() {
+    return process.env.SEC_USER_AGENT || 'LQUID research admin@lquid.ai';
+  }
+
+  async sourceStatus(): Promise<Record<string, string>> {
+    const rows = await this.statusModel.find().lean<any[]>();
+    const out: Record<string, string> = {};
+    for (const r of rows) out[r._id] = `${r.status} (${new Date(r.at).toISOString().slice(0, 16)}Z: ${r.ok} ok, ${r.failed} failed${r.lastError ? `; last error ${r.lastError}` : ''})`;
+    if (!this.alpacaConfigured) out.alpaca = 'not configured (add ALPACA_PAPER_KEY/SECRET to use)';
+    return out;
+  }
+
+  private key(source: string, s: string) {
+    return createHash('sha1').update(source + '|' + s).digest('hex').slice(0, 20);
+  }
+
+  private async store(symbol: string, items: NewsItem[]) {
+    let n = 0;
+    for (const it of items) {
+      if (!it.title || !isFinite(Date.parse(it.publishedAt))) continue;
+      const doc = { symbol, ...it, publishedAt: new Date(it.publishedAt), category: it.category ?? categorize(it.title), sentiment: it.sentiment ?? sentiment(it.title), fetchedAt: new Date() };
+      const r = await this.news.updateOne({ symbol, key: this.key(it.source, it.url || it.title) }, { $setOnInsert: doc }, { upsert: true });
+      n += r.upsertedCount;
+    }
+    return n;
+  }
+
+  // ---------------- sources ----------------
+  private async nasdaq(symbol: string): Promise<NewsItem[]> {
+    const r = await axios.get(`https://www.nasdaq.com/feed/rssoutbound`, { params: { symbol }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA }, responseType: 'text' });
+    const items = String(r.data).match(/<item>[\s\S]*?<\/item>/g) || [];
+    return items.map((x) => {
+      const tickers = tag(x, 'nasdaq:tickers').split(',').map((t) => t.trim()).filter(Boolean);
+      return { source: 'nasdaq', publisher: tag(x, 'dc:creator') || 'Nasdaq', title: tag(x, 'title'), url: tag(x, 'link'), publishedAt: new Date(tag(x, 'pubDate')).toISOString(), broad: tickers.length > 5 };
+    });
+  }
+
+  private cleanName(name: string) {
+    return name.replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+  }
+
+  /** First fetch for a symbol: six 7-day windows (Google returns ≤100 items per query). */
+  private async googleBackfill(symbol: string, name: string | null): Promise<NewsItem[]> {
+    const out: NewsItem[] = [];
+    for (let k = 0; k < 6; k++) {
+      const before = new Date(Date.now() - k * 7 * 864e5 + 864e5).toISOString().slice(0, 10);
+      const after = new Date(Date.now() - (k + 1) * 7 * 864e5).toISOString().slice(0, 10);
+      out.push(...(await this.google(symbol, name, 0, `after:${after} before:${before}`)));
+      await sleep(400);
+    }
+    return out;
+  }
+
+  private async google(symbol: string, name: string | null, days: number, range?: string): Promise<NewsItem[]> {
+    const who = name ? `"${this.cleanName(name)}"` : `"${symbol}"`;
+    const q = `${who} (${symbol} OR stock OR shares) ${range ?? `when:${days}d`}`;
+    const r = await axios.get('https://news.google.com/rss/search', { params: { q, hl: 'en-US', gl: 'US', ceid: 'US:en' }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA }, responseType: 'text' });
+    const items = String(r.data).match(/<item>[\s\S]*?<\/item>/g) || [];
+    return items.map((x) => {
+      const publisher = tag(x, 'source') || 'Google News';
+      const title = tag(x, 'title').replace(new RegExp(` - ${publisher.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}$`), '');
+      return { source: 'google', publisher, title, url: tag(x, 'link'), publishedAt: new Date(tag(x, 'pubDate')).toISOString() };
+    });
+  }
+
+  private async sec(cik: string, sinceMs: number): Promise<NewsItem[]> {
+    const r = await axios.get(`https://data.sec.gov/submissions/CIK${cik.padStart(10, '0')}.json`, { timeout: 20000, headers: { 'User-Agent': this.secUa, 'Accept-Encoding': 'gzip, deflate' } });
+    const f = r.data?.filings?.recent;
+    if (!f) return [];
+    const out: NewsItem[] = [];
+    for (let k = 0; k < f.form.length; k++) {
+      const at = Date.parse(f.acceptanceDateTime[k]);
+      if (!(at >= sinceMs)) break; // newest first
+      const form: string = f.form[k];
+      const url = `https://www.sec.gov/Archives/edgar/data/${parseInt(cik, 10)}/${f.accessionNumber[k].replace(/-/g, '')}/${f.primaryDocument[k]}`;
+      if (form === '8-K' || form === '8-K/A') {
+        const items = String(f.items[k] || '').split(',').map((x) => x.trim()).filter(Boolean);
+        const labels = items.filter((x) => x !== '9.01').map((x) => SEC_ITEMS[x]?.[1] || `item ${x}`);
+        const cats = items.map((x) => SEC_ITEMS[x]?.[0]).filter((x) => x && x !== 'other');
+        const bad = cats.find((x) => ['offering', 'legal'].includes(x!));
+        out.push({ source: 'sec', publisher: 'SEC EDGAR', title: `${form} filed: ${labels.join('; ') || 'exhibits'}`, url, publishedAt: new Date(at).toISOString(), category: (bad ?? cats[0] ?? 'other') as any, sentiment: 0 });
+      } else if (form === '144') {
+        out.push({ source: 'sec', publisher: 'SEC EDGAR', title: 'Form 144 filed: insider notice of proposed sale', url, publishedAt: new Date(at).toISOString(), category: 'insider', sentiment: 0 });
+      } else if (/^(S-1|S-3|424B[1-5])/.test(form)) {
+        out.push({ source: 'sec', publisher: 'SEC EDGAR', title: `${form} filed: registration / prospectus (debt or equity — not classified)`, url, publishedAt: new Date(at).toISOString(), category: 'other', sentiment: 0 });
+      }
+    }
+    return out;
+  }
+
+  private async yahoo(symbol: string): Promise<NewsItem[]> {
+    const r = await axios.get('https://query2.finance.yahoo.com/v1/finance/search', { params: { q: symbol, newsCount: 20, quotesCount: 0 }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA } });
+    return (r.data?.news || []).filter((n: any) => !n.relatedTickers || n.relatedTickers.includes(symbol)).map((n: any) => ({ source: 'yahoo', publisher: n.publisher || 'Yahoo Finance', title: n.title, url: n.link, publishedAt: new Date(n.providerPublishTime * 1000).toISOString() }));
+  }
+
+  private async alpaca(symbol: string, sinceMs: number): Promise<NewsItem[]> {
+    const r = await axios.get('https://data.alpaca.markets/v1beta1/news', {
+      params: { symbols: symbol, limit: 50, start: new Date(sinceMs).toISOString() },
+      timeout: 20000,
+      headers: { 'APCA-API-KEY-ID': process.env.ALPACA_PAPER_KEY!, 'APCA-API-SECRET-KEY': process.env.ALPACA_PAPER_SECRET! },
+    });
+    return (r.data?.news || []).map((n: any) => ({ source: 'alpaca', publisher: n.source || n.author || 'Alpaca/Benzinga', title: n.headline, url: n.url, publishedAt: n.created_at, broad: (n.symbols || []).length > 5 }));
+  }
+
+  // ---------------- company meta (CIK, name, market cap) ----------------
+  private async ensureCompanies(universe: string[]) {
+    const have = await this.company.find({ symbol: { $in: universe } }).lean<any[]>();
+    const by = new Map(have.map((c) => [c.symbol, c]));
+    const week = 7 * 864e5;
+    if (universe.some((s) => !by.get(s)?.cikAt || Date.now() - +new Date(by.get(s).cikAt) > week)) {
+      try {
+        const r = await axios.get('https://www.sec.gov/files/company_tickers.json', { timeout: 30000, headers: { 'User-Agent': this.secUa, 'Accept-Encoding': 'gzip, deflate' } });
+        const map = new Map<string, any>(Object.values(r.data).map((x: any) => [String(x.ticker).toUpperCase(), x]));
+        for (const s of universe) {
+          const x = map.get(s);
+          await this.company.updateOne({ symbol: s }, { $set: { symbol: s, cik: x ? String(x.cik_str) : null, name: x?.title ?? null, cikAt: new Date() } }, { upsert: true });
+        }
+      } catch (e) {
+        this.log.warn(`SEC ticker map failed: ${(e as Error).message}`);
+      }
+    }
+    for (const s of universe) {
+      const c = await this.company.findOne({ symbol: s }).lean<any>();
+      if (c?.marketCapAt && Date.now() - +new Date(c.marketCapAt) < week) continue;
+      try {
+        const r = await axios.get(`https://api.nasdaq.com/api/quote/${s}/summary`, { params: { assetclass: 'stocks' }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json' } });
+        const v = r.data?.data?.summaryData?.MarketCap?.value;
+        const mc = v ? parseFloat(String(v).replace(/[^0-9.]/g, '')) : NaN;
+        await this.company.updateOne({ symbol: s }, { $set: { marketCap: isFinite(mc) && mc > 0 ? mc : null, marketCapSource: 'nasdaq-quote-summary', marketCapAt: new Date() } }, { upsert: true });
+      } catch (e) {
+        this.log.warn(`market cap ${s}: ${(e as Error).message}`);
+      }
+      await sleep(300);
+    }
+  }
+
+  /** Daily refresh for the universe. */
+  async refresh(universe: string[]) {
+    await this.ensureCompanies(universe);
+    const sources = ['nasdaq', 'google', 'sec', 'yahoo', ...(this.alpacaConfigured ? ['alpaca'] : [])];
+    const stat: Record<string, { ok: number; failed: number; lastError?: string; skipped?: boolean }> = Object.fromEntries(sources.map((s) => [s, { ok: 0, failed: 0 }]));
+    let stored = 0;
+    for (const s of universe) {
+      const c = await this.company.findOne({ symbol: s }).lean<any>();
+      const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
+      const since = Date.now() - 45 * 864e5;
+      const jobs: [string, () => Promise<NewsItem[]>][] = [
+        ['nasdaq', () => this.nasdaq(s)],
+        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : this.googleBackfill(s, c?.name ?? null))],
+        ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve([]))],
+        ['yahoo', () => this.yahoo(s)],
+        ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[]>][]) : []),
+      ];
+      for (const [src, fn] of jobs) {
+        const st = stat[src];
+        if (st.skipped) continue;
+        try {
+          stored += await this.store(s, await fn());
+          st.ok++;
+        } catch (e: any) {
+          st.failed++;
+          const code = e?.response?.status;
+          st.lastError = code ? `HTTP ${code}` : e.message;
+          if (code === 429 || code === 403 || code === 401) st.skipped = true; // be polite: stop calling it this run
+        }
+        await sleep(350);
+      }
+    }
+    for (const [src, st] of Object.entries(stat)) {
+      const status = st.ok && !st.failed ? 'ok' : st.ok ? 'partial' : 'failed';
+      await this.statusModel.updateOne({ _id: src }, { $set: { status, at: new Date(), ok: st.ok, failed: st.failed + (st.skipped ? universe.length - st.ok - st.failed : 0), lastError: st.lastError ?? null } }, { upsert: true });
+    }
+    return { stored, sources: Object.fromEntries(Object.entries(stat).map(([k, v]) => [k, v.skipped ? `stopped after ${v.lastError}` : `${v.ok} ok / ${v.failed} failed${v.lastError ? ` (${v.lastError})` : ''}`])) };
+  }
+
+  /** News read for session i of a symbol, as of endMs (live: now). */
+  async read(symbol: string, bars: Bar[], atr14: number[], i: number, endMs = Date.now()): Promise<NewsRead> {
+    const from = closeUtc(bars[Math.max(0, i - 40)].d);
+    const items = await this.news.find({ symbol, publishedAt: { $gt: new Date(from), $lte: new Date(endMs) } }).sort({ publishedAt: 1 }).lean<any[]>();
+    const c = await this.company.findOne({ symbol }).lean<any>();
+    const name = c?.name ?? null;
+    // relevance + category are applied at read time (SEC filings keep their item-code category)
+    const mapped: NewsItem[] = items
+      .filter((x) => x.source === 'sec' || x.source === 'nasdaq' || x.source === 'alpaca' || relevant(x.title, symbol, name))
+      .map((x) => ({ source: x.source, publisher: x.publisher, title: x.title, url: x.url, publishedAt: new Date(x.publishedAt).toISOString(), broad: x.broad, category: x.source === 'sec' ? x.category : classify(x.title, symbol, name), sentiment: x.sentiment }));
+    return newsRead(mapped, bars, atr14, i, endMs, await this.sourceStatus(), c?.marketCap ?? null);
+  }
+
+  /** Compact copy stored on orders/positions. */
+  static snapshot(r: NewsRead) {
+    return { ...r, stories: r.stories.slice(0, 8) };
+  }
+}

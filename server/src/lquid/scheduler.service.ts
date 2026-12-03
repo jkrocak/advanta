@@ -5,6 +5,7 @@ import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { EarningsService } from './earnings.service';
+import { NewsService } from './news.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
 import { MARKET_SYMBOL, UNIVERSE } from './lquid.config';
 
@@ -27,6 +28,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly analysis: AnalysisService,
     private readonly paper: PaperService,
     private readonly earnings: EarningsService,
+    private readonly news: NewsService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
   ) {}
 
@@ -64,6 +66,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       // earnings reports for the last ~3 weeks (re-fetched so late actuals are captured)
       const from = new Date(new Date(key + 'T12:00:00Z').getTime() - 21 * 864e5).toISOString().slice(0, 10);
       summary.earnings = await this.earnings.refresh(from, key, UNIVERSE);
+      summary.news = await this.news.refresh(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
       const mkt = await this.analysis.market();
       const fresh = mkt.summary?.date === key;
       summary.fresh = fresh;
