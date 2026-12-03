@@ -9,6 +9,7 @@ import { NewsService } from './news.service';
 import { NEWS_RULES } from './core/news';
 import { FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
+import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE, UNIVERSE_SCREEN, UNIVERSE_VERSION } from './universe';
 
 @Controller('lquid')
 @UseGuards(JwtAuthGuard)
@@ -38,6 +39,7 @@ export class LquidController {
       headline: HEADLINE.id,
       strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s) })),
       universeSize: UNIVERSE.length,
+      universe: { version: UNIVERSE_VERSION, date: UNIVERSE_SCREEN.date, effectiveFrom: UNIVERSE_ADDED_EFFECTIVE_FROM, original: UNIVERSE_BASE.length, added: UNIVERSE_ADDED.length, sources: UNIVERSE_SCREEN.sources, rules: UNIVERSE_SCREEN.rules },
       focus: FOCUS_SYMBOL,
       jobs: await this.scheduler.recent(),
     };

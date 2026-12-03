@@ -3,7 +3,7 @@ import { ConfigService } from '@nestjs/config';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { Bar } from './core/types';
-import { AlpacaDailyProvider, DailyBarProvider, YahooDailyProvider } from './data.providers';
+import { AlpacaDailyProvider, DailyBarProvider, YahooDailyProvider, suspiciousJump } from './data.providers';
 import { lastCompletedSessionDate } from './market-time';
 
 const HISTORY_YEARS = 10;
@@ -60,7 +60,12 @@ export class LquidDataService {
   async refresh(symbols: string[]): Promise<{ ok: string[]; failed: { symbol: string; error: string }[]; source: string }> {
     const ok: string[] = [];
     const failed: { symbol: string; error: string }[] = [];
+    let streak = 0; // consecutive failures: circuit breaker when the provider is throttling us
     for (const s of symbols) {
+      if (streak >= 8) {
+        failed.push({ symbol: s, error: 'skipped: provider failing 8 times in a row (rate limit?); stored bars kept, retried next run' });
+        continue;
+      }
       try {
         let bars: Bar[];
         let source = this.primary.name;
@@ -87,10 +92,12 @@ export class LquidDataService {
         );
         this.cache.delete(s);
         ok.push(s);
+        streak = 0;
       } catch (e) {
         failed.push({ symbol: s, error: (e as Error).message });
+        streak++;
       }
-      await new Promise((r) => setTimeout(r, 350));
+      await new Promise((r) => setTimeout(r, 400));
     }
     this.log.log(`refresh: ${ok.length} ok, ${failed.length} failed`);
     return { ok, failed, source: this.primary.name };
@@ -102,11 +109,4 @@ export class LquidDataService {
   }
 }
 
-/** Data guard: a >3x or <1/3 close-to-close move in the last ~300 bars is treated as bad data. */
-export function suspiciousJump(bars: Bar[]): string | null {
-  for (let i = Math.max(1, bars.length - 300); i < bars.length; i++) {
-    const r = bars[i].c / bars[i - 1].c;
-    if (r > 3 || r < 1 / 3) return `close ${bars[i - 1].c.toFixed(2)} → ${bars[i].c.toFixed(2)} on ${bars[i].d}`;
-  }
-  return null;
-}
+export { suspiciousJump };

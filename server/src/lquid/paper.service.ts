@@ -7,7 +7,7 @@ import { closeUtc } from './core/news';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
-import { accountFor, COST_PER_SIDE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 
 type Ctxs = Map<string, SignalContext>;
 
@@ -187,6 +187,7 @@ export class PaperService {
     for (const [s, ctx] of ctxs) {
       const i = ctx.idx.get(d);
       if (i == null || held.has(s) || pend.has(s)) continue;
+      if (d < eligibleFrom(s)) continue; // universe_v1 additions: signals only from their effective session, never retroactive
       const sig = signalAt(ctx, i, cfg);
       if (!sig) continue;
       const news = await this.newsSnap(s, ctx, i, d);

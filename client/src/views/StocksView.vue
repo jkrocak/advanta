@@ -4,6 +4,11 @@
       <h1 class="text-2xl font-semibold">Stocks</h1>
       <p class="muted text-sm">Every stock in the universe against every rule set (rules met / signal), signals first, then most oversold. Bars through {{ scan?.date || '—' }}.</p>
     </div>
+    <div class="flex flex-wrap items-center gap-3">
+      <input v-model="q" placeholder="Filter by symbol…" class="w-48 rounded-lg border border-lq-line bg-transparent px-3 py-1.5 text-sm outline-none focus:border-lq-hi" />
+      <label class="flex items-center gap-1.5 text-sm muted"><input v-model="onlySignals" type="checkbox" /> signals / vetoes only</label>
+      <span class="muted text-xs">{{ shown.length }} of {{ rows.length }} stocks · {{ status?.universe?.version }}: {{ status?.universe?.original }} original + {{ status?.universe?.added }} added</span>
+    </div>
     <div class="card overflow-x-auto p-0">
       <table class="tbl">
         <thead>
@@ -12,8 +17,8 @@
           </tr>
         </thead>
         <tbody>
-          <tr v-for="row in rows" :key="row.symbol" class="cursor-pointer hover:bg-white/5" @click="$router.push(`/stocks/${row.symbol}`)">
-            <td class="pl-5 font-semibold">{{ row.symbol }}</td>
+          <tr v-for="row in shown" :key="row.symbol" class="cursor-pointer hover:bg-white/5" @click="$router.push(`/stocks/${row.symbol}`)">
+            <td class="pl-5 font-semibold">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="added in universe_v1 (2026-12-02)">new</span></td>
             <td>{{ usd(row.close) }}</td>
             <td :class="row.change1d >= 0 ? 'up' : 'down'">{{ pct(row.change1d, 1, true) }}</td>
             <td><PhasePill :phase="row.phase" /></td>
@@ -56,7 +61,11 @@ const strategies = computed(() => store.strategies)
 if (!store.status) store.loadStatus().catch(() => {})
 const scan = ref<any>(null)
 const err = ref('')
-const rows = computed(() => scan.value?.rows || [])
+const rows = computed<any[]>(() => scan.value?.rows || [])
+const status = computed(() => store.status)
+const q = ref('')
+const onlySignals = ref(false)
+const shown = computed(() => rows.value.filter((r) => (!q.value || r.symbol.includes(q.value.trim().toUpperCase())) && (!onlySignals.value || r.signals.length || r.news?.veto)))
 onMounted(async () => {
   try {
     scan.value = (await lquidApi.stocks()).data

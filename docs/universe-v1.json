@@ -1,0 +1,1833 @@
+{
+ "spec": {
+  "version": "universe_v1",
+  "date": "2026-12-02",
+  "effectiveFrom": "2026-12-03",
+  "sources": [
+   {
+    "name": "S&P 500 constituents",
+    "where": "Wikipedia, \"List of S&P 500 companies\", revision 1384572480 (2026-11-08T23:01:02Z), table id=constituents",
+    "count": 503
+   },
+   {
+    "name": "Nasdaq-100 constituents",
+    "where": "api.nasdaq.com/api/quote/list-type/nasdaq100, as of Dec 2, 2026",
+    "count": 101
+   }
+  ],
+  "candidates": 516,
+  "rules": [
+   "Candidates = union of S&P 500 and Nasdaq-100 constituents (518 symbols)",
+   "Keep all 85 original names (incl. ALAB) unconditionally",
+   "Skip tickers containing \".\" (share-class tickers map differently across data sources: BRK.B, BF.B)",
+   "One share class per company: of GOOG/GOOGL, FOX/FOXA, NWS/NWSA keep the original member, else the higher 50-day dollar volume",
+   "Price: last close >= $10",
+   "Liquidity: 50-day average dollar volume (close x volume) >= $50M",
+   "History: >= 252 daily bars (about 1 year) from Yahoo chart, so RSI(2), 200-day average and weekly cipher checks have data; monthly cipher checks show n/a when < 40 months, as before",
+   "Data guard: no close-to-close move over 3x or under 1/3 in the last ~300 bars (same guard as the nightly job); last bar must be the 2026-12-02 session",
+   "Size cap: of the names passing, take the top 165 by 50-day dollar volume (liquidity only; no performance data used) to reach 250 total"
+  ],
+  "rejected": {
+   "price": [
+    "SKYD"
+   ],
+   "adv": [
+    "ERIE",
+    "NWS"
+   ],
+   "bars": [
+    "FDXF",
+    "HONA",
+    "SPCX",
+    "VYLR"
+   ],
+   "guard": [],
+   "lastdate": [
+    "AES"
+   ],
+   "dupclass": [
+    "GOOG",
+    "NWS",
+    "FOX"
+   ]
+  },
+  "passing": 436,
+  "cutoffAdv50M": 446
+ },
+ "base": [
+  "ALAB",
+  "AAPL",
+  "ADBE",
+  "AMAT",
+  "AMD",
+  "AMZN",
+  "ANET",
+  "APP",
+  "ASML",
+  "AVGO",
+  "AXON",
+  "BA",
+  "BABA",
+  "BIIB",
+  "CAT",
+  "CHWY",
+  "COST",
+  "CRDO",
+  "CRM",
+  "CRWD",
+  "CSCO",
+  "CVS",
+  "DDOG",
+  "DIS",
+  "DOCU",
+  "EL",
+  "ETN",
+  "ETSY",
+  "F",
+  "GE",
+  "GILD",
+  "GOOGL",
+  "HOOD",
+  "IBM",
+  "INTC",
+  "INTU",
+  "ISRG",
+  "JPM",
+  "KHC",
+  "KLAC",
+  "LCID",
+  "LLY",
+  "LRCX",
+  "LULU",
+  "MA",
+  "META",
+  "MMM",
+  "MO",
+  "MRNA",
+  "MRVL",
+  "MSFT",
+  "MU",
+  "NET",
+  "NFLX",
+  "NKE",
+  "NOW",
+  "NVDA",
+  "ORCL",
+  "PANW",
+  "PFE",
+  "PLTR",
+  "PTON",
+  "PYPL",
+  "QCOM",
+  "RIVN",
+  "SBUX",
+  "SHOP",
+  "SMCI",
+  "SNAP",
+  "SNOW",
+  "T",
+  "TDOC",
+  "TGT",
+  "TSLA",
+  "TSM",
+  "TWLO",
+  "TXN",
+  "U",
+  "UBER",
+  "V",
+  "VRT",
+  "VZ",
+  "XOM",
+  "XYZ",
+  "ZM"
+ ],
+ "added": [
+  {
+   "symbol": "SNDK",
+   "name": "Sandisk",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 90.07,
+   "adv50M": 13261,
+   "bars": 446
+  },
+  {
+   "symbol": "LITE",
+   "name": "Lumentum",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 587.32,
+   "adv50M": 4144,
+   "bars": 501
+  },
+  {
+   "symbol": "NBIS",
+   "name": "Nebius Group N.V. Class A Ordinary Shares",
+   "lists": [
+    "ndx"
+   ],
+   "close": 102.32,
+   "adv50M": 3875,
+   "bars": 501
+  },
+  {
+   "symbol": "BE",
+   "name": "Bloom Energy",
+   "lists": [
+    "sp500"
+   ],
+   "close": 225.79,
+   "adv50M": 3686,
+   "bars": 501
+  },
+  {
+   "symbol": "CRWV",
+   "name": "CoreWeave, Inc. Class A Common Stock",
+   "lists": [
+    "ndx"
+   ],
+   "close": 52.11,
+   "adv50M": 3460,
+   "bars": 423
+  },
+  {
+   "symbol": "DELL",
+   "name": "Dell Technologies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 357.15,
+   "adv50M": 3415,
+   "bars": 501
+  },
+  {
+   "symbol": "STX",
+   "name": "Seagate Technology",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 577.38,
+   "adv50M": 3406,
+   "bars": 501
+  },
+  {
+   "symbol": "WDC",
+   "name": "Western Digital",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 323.2,
+   "adv50M": 3058,
+   "bars": 501
+  },
+  {
+   "symbol": "GEV",
+   "name": "GE Vernova",
+   "lists": [
+    "sp500"
+   ],
+   "close": 819.28,
+   "adv50M": 2872,
+   "bars": 501
+  },
+  {
+   "symbol": "WMT",
+   "name": "Walmart",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 126.64,
+   "adv50M": 2782,
+   "bars": 501
+  },
+  {
+   "symbol": "MSTR",
+   "name": "Strategy Inc Common Stock Class A",
+   "lists": [
+    "ndx"
+   ],
+   "close": 83.97,
+   "adv50M": 2551,
+   "bars": 501
+  },
+  {
+   "symbol": "UNH",
+   "name": "UnitedHealth Group",
+   "lists": [
+    "sp500"
+   ],
+   "close": 359.25,
+   "adv50M": 2438,
+   "bars": 501
+  },
+  {
+   "symbol": "JNJ",
+   "name": "Johnson & Johnson",
+   "lists": [
+    "sp500"
+   ],
+   "close": 267.53,
+   "adv50M": 2107,
+   "bars": 501
+  },
+  {
+   "symbol": "COHR",
+   "name": "Coherent Corp.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 260.64,
+   "adv50M": 2081,
+   "bars": 501
+  },
+  {
+   "symbol": "GS",
+   "name": "Goldman Sachs",
+   "lists": [
+    "sp500"
+   ],
+   "close": 846.95,
+   "adv50M": 2065,
+   "bars": 501
+  },
+  {
+   "symbol": "BAC",
+   "name": "Bank of America",
+   "lists": [
+    "sp500"
+   ],
+   "close": 48.5,
+   "adv50M": 1968,
+   "bars": 501
+  },
+  {
+   "symbol": "ADI",
+   "name": "Analog Devices",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 351.77,
+   "adv50M": 1787,
+   "bars": 501
+  },
+  {
+   "symbol": "MDT",
+   "name": "Medtronic",
+   "lists": [
+    "sp500"
+   ],
+   "close": 94.56,
+   "adv50M": 1742,
+   "bars": 501
+  },
+  {
+   "symbol": "CVX",
+   "name": "Chevron Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 215.67,
+   "adv50M": 1732,
+   "bars": 501
+  },
+  {
+   "symbol": "KO",
+   "name": "Coca-Cola Company (The)",
+   "lists": [
+    "sp500"
+   ],
+   "close": 94.58,
+   "adv50M": 1713,
+   "bars": 501
+  },
+  {
+   "symbol": "HD",
+   "name": "Home Depot (The)",
+   "lists": [
+    "sp500"
+   ],
+   "close": 356.33,
+   "adv50M": 1677,
+   "bars": 501
+  },
+  {
+   "symbol": "PG",
+   "name": "Procter & Gamble",
+   "lists": [
+    "sp500"
+   ],
+   "close": 174.32,
+   "adv50M": 1535,
+   "bars": 501
+  },
+  {
+   "symbol": "ABBV",
+   "name": "AbbVie",
+   "lists": [
+    "sp500"
+   ],
+   "close": 286.2,
+   "adv50M": 1520,
+   "bars": 501
+  },
+  {
+   "symbol": "MCD",
+   "name": "McDonald's",
+   "lists": [
+    "sp500"
+   ],
+   "close": 278.6,
+   "adv50M": 1470,
+   "bars": 501
+  },
+  {
+   "symbol": "MRK",
+   "name": "Merck & Co.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 142.72,
+   "adv50M": 1463,
+   "bars": 501
+  },
+  {
+   "symbol": "TMO",
+   "name": "Thermo Fisher Scientific",
+   "lists": [
+    "sp500"
+   ],
+   "close": 702.5,
+   "adv50M": 1459,
+   "bars": 501
+  },
+  {
+   "symbol": "ACN",
+   "name": "Accenture",
+   "lists": [
+    "sp500"
+   ],
+   "close": 235.43,
+   "adv50M": 1418,
+   "bars": 501
+  },
+  {
+   "symbol": "PEP",
+   "name": "PepsiCo",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 141.37,
+   "adv50M": 1297,
+   "bars": 501
+  },
+  {
+   "symbol": "ARM",
+   "name": "Arm Holdings plc American Depositary Shares",
+   "lists": [
+    "ndx"
+   ],
+   "close": 173.82,
+   "adv50M": 1270,
+   "bars": 501
+  },
+  {
+   "symbol": "COIN",
+   "name": "Coinbase",
+   "lists": [
+    "sp500"
+   ],
+   "close": 108.1,
+   "adv50M": 1262,
+   "bars": 501
+  },
+  {
+   "symbol": "AMGN",
+   "name": "Amgen",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 482.4,
+   "adv50M": 1248,
+   "bars": 501
+  },
+  {
+   "symbol": "C",
+   "name": "Citigroup",
+   "lists": [
+    "sp500"
+   ],
+   "close": 119.17,
+   "adv50M": 1217,
+   "bars": 501
+  },
+  {
+   "symbol": "MPWR",
+   "name": "Monolithic Power Systems",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 1371.6,
+   "adv50M": 1178,
+   "bars": 501
+  },
+  {
+   "symbol": "MS",
+   "name": "Morgan Stanley",
+   "lists": [
+    "sp500"
+   ],
+   "close": 174.79,
+   "adv50M": 1167,
+   "bars": 501
+  },
+  {
+   "symbol": "GLW",
+   "name": "Corning Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 115.73,
+   "adv50M": 1163,
+   "bars": 501
+  },
+  {
+   "symbol": "RKLB",
+   "name": "Rocket Lab Corporation Common Stock",
+   "lists": [
+    "ndx"
+   ],
+   "close": 58.56,
+   "adv50M": 1161,
+   "bars": 501
+  },
+  {
+   "symbol": "BKNG",
+   "name": "Booking Holdings",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 151.4,
+   "adv50M": 1160,
+   "bars": 501
+  },
+  {
+   "symbol": "NXPI",
+   "name": "NXP Semiconductors",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 263.51,
+   "adv50M": 1143,
+   "bars": 501
+  },
+  {
+   "symbol": "VLO",
+   "name": "Valero Energy",
+   "lists": [
+    "sp500"
+   ],
+   "close": 356.72,
+   "adv50M": 1136,
+   "bars": 501
+  },
+  {
+   "symbol": "WFC",
+   "name": "Wells Fargo",
+   "lists": [
+    "sp500"
+   ],
+   "close": 81.86,
+   "adv50M": 1135,
+   "bars": 501
+  },
+  {
+   "symbol": "APH",
+   "name": "Amphenol",
+   "lists": [
+    "sp500"
+   ],
+   "close": 81.86,
+   "adv50M": 1118,
+   "bars": 501
+  },
+  {
+   "symbol": "LIN",
+   "name": "Linde plc",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 523.16,
+   "adv50M": 1091,
+   "bars": 501
+  },
+  {
+   "symbol": "MELI",
+   "name": "MercadoLibre, Inc. Common Stock",
+   "lists": [
+    "ndx"
+   ],
+   "close": 1524.04,
+   "adv50M": 1052,
+   "bars": 501
+  },
+  {
+   "symbol": "HPE",
+   "name": "Hewlett Packard Enterprise",
+   "lists": [
+    "sp500"
+   ],
+   "close": 46.13,
+   "adv50M": 1050,
+   "bars": 501
+  },
+  {
+   "symbol": "CEG",
+   "name": "Constellation Energy",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 261.14,
+   "adv50M": 1045,
+   "bars": 501
+  },
+  {
+   "symbol": "TJX",
+   "name": "TJX Companies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 136.62,
+   "adv50M": 1039,
+   "bars": 501
+  },
+  {
+   "symbol": "NEE",
+   "name": "NextEra Energy",
+   "lists": [
+    "sp500"
+   ],
+   "close": 87.47,
+   "adv50M": 1027,
+   "bars": 501
+  },
+  {
+   "symbol": "TER",
+   "name": "Teradyne",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 241,
+   "adv50M": 1025,
+   "bars": 501
+  },
+  {
+   "symbol": "PM",
+   "name": "Philip Morris International",
+   "lists": [
+    "sp500"
+   ],
+   "close": 185.55,
+   "adv50M": 1013,
+   "bars": 501
+  },
+  {
+   "symbol": "SNPS",
+   "name": "Synopsys",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 427.35,
+   "adv50M": 980,
+   "bars": 501
+  },
+  {
+   "symbol": "CIEN",
+   "name": "Ciena",
+   "lists": [
+    "sp500"
+   ],
+   "close": 291.34,
+   "adv50M": 978,
+   "bars": 501
+  },
+  {
+   "symbol": "AXP",
+   "name": "American Express",
+   "lists": [
+    "sp500"
+   ],
+   "close": 320.43,
+   "adv50M": 948,
+   "bars": 501
+  },
+  {
+   "symbol": "MPC",
+   "name": "Marathon Petroleum",
+   "lists": [
+    "sp500"
+   ],
+   "close": 378.74,
+   "adv50M": 948,
+   "bars": 501
+  },
+  {
+   "symbol": "TMUS",
+   "name": "T-Mobile US",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 173.62,
+   "adv50M": 946,
+   "bars": 501
+  },
+  {
+   "symbol": "RTX",
+   "name": "RTX Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 203.76,
+   "adv50M": 935,
+   "bars": 501
+  },
+  {
+   "symbol": "VST",
+   "name": "Vistra Corp.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 134.14,
+   "adv50M": 927,
+   "bars": 501
+  },
+  {
+   "symbol": "MCHP",
+   "name": "Microchip Technology",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 61.83,
+   "adv50M": 922,
+   "bars": 501
+  },
+  {
+   "symbol": "ABT",
+   "name": "Abbott Laboratories",
+   "lists": [
+    "sp500"
+   ],
+   "close": 106.08,
+   "adv50M": 912,
+   "bars": 501
+  },
+  {
+   "symbol": "DHR",
+   "name": "Danaher Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 228.68,
+   "adv50M": 906,
+   "bars": 501
+  },
+  {
+   "symbol": "COP",
+   "name": "ConocoPhillips",
+   "lists": [
+    "sp500"
+   ],
+   "close": 140.68,
+   "adv50M": 905,
+   "bars": 501
+  },
+  {
+   "symbol": "DASH",
+   "name": "DoorDash",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 175.69,
+   "adv50M": 898,
+   "bars": 501
+  },
+  {
+   "symbol": "PWR",
+   "name": "Quanta Services",
+   "lists": [
+    "sp500"
+   ],
+   "close": 679.75,
+   "adv50M": 854,
+   "bars": 501
+  },
+  {
+   "symbol": "SYK",
+   "name": "Stryker Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 315.97,
+   "adv50M": 852,
+   "bars": 501
+  },
+  {
+   "symbol": "OKTA",
+   "name": "Okta, Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 210.34,
+   "adv50M": 851,
+   "bars": 501
+  },
+  {
+   "symbol": "SCHW",
+   "name": "Charles Schwab Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 92.36,
+   "adv50M": 842,
+   "bars": 501
+  },
+  {
+   "symbol": "COF",
+   "name": "Capital One",
+   "lists": [
+    "sp500"
+   ],
+   "close": 182.88,
+   "adv50M": 837,
+   "bars": 501
+  },
+  {
+   "symbol": "DE",
+   "name": "Deere & Company",
+   "lists": [
+    "sp500"
+   ],
+   "close": 645.51,
+   "adv50M": 832,
+   "bars": 501
+  },
+  {
+   "symbol": "FCX",
+   "name": "Freeport-McMoRan",
+   "lists": [
+    "sp500"
+   ],
+   "close": 53.09,
+   "adv50M": 824,
+   "bars": 501
+  },
+  {
+   "symbol": "ABNB",
+   "name": "Airbnb",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 184.32,
+   "adv50M": 815,
+   "bars": 501
+  },
+  {
+   "symbol": "PSX",
+   "name": "Phillips 66",
+   "lists": [
+    "sp500"
+   ],
+   "close": 252.79,
+   "adv50M": 796,
+   "bars": 501
+  },
+  {
+   "symbol": "TTWO",
+   "name": "Take-Two Interactive",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 240.29,
+   "adv50M": 795,
+   "bars": 501
+  },
+  {
+   "symbol": "UNP",
+   "name": "Union Pacific Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 303.54,
+   "adv50M": 791,
+   "bars": 501
+  },
+  {
+   "symbol": "LMT",
+   "name": "Lockheed Martin",
+   "lists": [
+    "sp500"
+   ],
+   "close": 606.65,
+   "adv50M": 783,
+   "bars": 501
+  },
+  {
+   "symbol": "ON",
+   "name": "ON Semiconductor",
+   "lists": [
+    "sp500"
+   ],
+   "close": 69.76,
+   "adv50M": 779,
+   "bars": 501
+  },
+  {
+   "symbol": "VRTX",
+   "name": "Vertex Pharmaceuticals",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 539.87,
+   "adv50M": 759,
+   "bars": 501
+  },
+  {
+   "symbol": "REGN",
+   "name": "Regeneron Pharmaceuticals",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 998.61,
+   "adv50M": 758,
+   "bars": 501
+  },
+  {
+   "symbol": "BSX",
+   "name": "Boston Scientific",
+   "lists": [
+    "sp500"
+   ],
+   "close": 44.09,
+   "adv50M": 755,
+   "bars": 501
+  },
+  {
+   "symbol": "SPGI",
+   "name": "S&P Global",
+   "lists": [
+    "sp500"
+   ],
+   "close": 468,
+   "adv50M": 755,
+   "bars": 501
+  },
+  {
+   "symbol": "HWM",
+   "name": "Howmet Aerospace",
+   "lists": [
+    "sp500"
+   ],
+   "close": 227.93,
+   "adv50M": 753,
+   "bars": 501
+  },
+  {
+   "symbol": "CDNS",
+   "name": "Cadence Design Systems",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 307.1,
+   "adv50M": 746,
+   "bars": 501
+  },
+  {
+   "symbol": "FTNT",
+   "name": "Fortinet",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 147.84,
+   "adv50M": 741,
+   "bars": 501
+  },
+  {
+   "symbol": "NEM",
+   "name": "Newmont",
+   "lists": [
+    "sp500"
+   ],
+   "close": 108.26,
+   "adv50M": 740,
+   "bars": 501
+  },
+  {
+   "symbol": "FIX",
+   "name": "Comfort Systems USA",
+   "lists": [
+    "sp500"
+   ],
+   "close": 1243.49,
+   "adv50M": 736,
+   "bars": 501
+  },
+  {
+   "symbol": "BLK",
+   "name": "BlackRock",
+   "lists": [
+    "sp500"
+   ],
+   "close": 1167.61,
+   "adv50M": 735,
+   "bars": 501
+  },
+  {
+   "symbol": "BMY",
+   "name": "Bristol Myers Squibb",
+   "lists": [
+    "sp500"
+   ],
+   "close": 63.08,
+   "adv50M": 731,
+   "bars": 501
+  },
+  {
+   "symbol": "MCK",
+   "name": "McKesson",
+   "lists": [
+    "sp500"
+   ],
+   "close": 1055.26,
+   "adv50M": 711,
+   "bars": 501
+  },
+  {
+   "symbol": "LOW",
+   "name": "Lowe's",
+   "lists": [
+    "sp500"
+   ],
+   "close": 236.47,
+   "adv50M": 703,
+   "bars": 501
+  },
+  {
+   "symbol": "CMCSA",
+   "name": "Comcast",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 25.29,
+   "adv50M": 698,
+   "bars": 501
+  },
+  {
+   "symbol": "WELL",
+   "name": "Welltower",
+   "lists": [
+    "sp500"
+   ],
+   "close": 245.24,
+   "adv50M": 692,
+   "bars": 501
+  },
+  {
+   "symbol": "CMI",
+   "name": "Cummins",
+   "lists": [
+    "sp500"
+   ],
+   "close": 449.22,
+   "adv50M": 689,
+   "bars": 501
+  },
+  {
+   "symbol": "HUM",
+   "name": "Humana",
+   "lists": [
+    "sp500"
+   ],
+   "close": 432.21,
+   "adv50M": 688,
+   "bars": 501
+  },
+  {
+   "symbol": "RCL",
+   "name": "Royal Caribbean Group",
+   "lists": [
+    "sp500"
+   ],
+   "close": 330.65,
+   "adv50M": 675,
+   "bars": 501
+  },
+  {
+   "symbol": "RDDT",
+   "name": "Reddit",
+   "lists": [
+    "sp500"
+   ],
+   "close": 97.18,
+   "adv50M": 662,
+   "bars": 501
+  },
+  {
+   "symbol": "SHW",
+   "name": "Sherwin-Williams",
+   "lists": [
+    "sp500"
+   ],
+   "close": 358.43,
+   "adv50M": 661,
+   "bars": 501
+  },
+  {
+   "symbol": "EQIX",
+   "name": "Equinix",
+   "lists": [
+    "sp500"
+   ],
+   "close": 1010.13,
+   "adv50M": 658,
+   "bars": 501
+  },
+  {
+   "symbol": "FICO",
+   "name": "Fair Isaac",
+   "lists": [
+    "sp500"
+   ],
+   "close": 684.55,
+   "adv50M": 657,
+   "bars": 501
+  },
+  {
+   "symbol": "SO",
+   "name": "Southern Company",
+   "lists": [
+    "sp500"
+   ],
+   "close": 95.89,
+   "adv50M": 650,
+   "bars": 501
+  },
+  {
+   "symbol": "TT",
+   "name": "Trane Technologies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 428.31,
+   "adv50M": 647,
+   "bars": 501
+  },
+  {
+   "symbol": "AZO",
+   "name": "AutoZone",
+   "lists": [
+    "sp500"
+   ],
+   "close": 3175.13,
+   "adv50M": 640,
+   "bars": 501
+  },
+  {
+   "symbol": "ADP",
+   "name": "Automatic Data Processing",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 317.16,
+   "adv50M": 637,
+   "bars": 501
+  },
+  {
+   "symbol": "CVNA",
+   "name": "Carvana",
+   "lists": [
+    "sp500"
+   ],
+   "close": 72.65,
+   "adv50M": 630,
+   "bars": 501
+  },
+  {
+   "symbol": "JCI",
+   "name": "Johnson Controls",
+   "lists": [
+    "sp500"
+   ],
+   "close": 143.73,
+   "adv50M": 629,
+   "bars": 501
+  },
+  {
+   "symbol": "CMG",
+   "name": "Chipotle Mexican Grill",
+   "lists": [
+    "sp500"
+   ],
+   "close": 38.01,
+   "adv50M": 629,
+   "bars": 501
+  },
+  {
+   "symbol": "KMB",
+   "name": "Kimberly-Clark",
+   "lists": [
+    "sp500"
+   ],
+   "close": 109.27,
+   "adv50M": 624,
+   "bars": 501
+  },
+  {
+   "symbol": "AKAM",
+   "name": "Akamai Technologies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 94.97,
+   "adv50M": 622,
+   "bars": 501
+  },
+  {
+   "symbol": "BX",
+   "name": "Blackstone Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 122.49,
+   "adv50M": 616,
+   "bars": 501
+  },
+  {
+   "symbol": "HLT",
+   "name": "Hilton Worldwide",
+   "lists": [
+    "sp500"
+   ],
+   "close": 373.59,
+   "adv50M": 614,
+   "bars": 501
+  },
+  {
+   "symbol": "GM",
+   "name": "General Motors",
+   "lists": [
+    "sp500"
+   ],
+   "close": 81.86,
+   "adv50M": 612,
+   "bars": 501
+  },
+  {
+   "symbol": "KDP",
+   "name": "Keurig Dr Pepper",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 35.12,
+   "adv50M": 611,
+   "bars": 501
+  },
+  {
+   "symbol": "PH",
+   "name": "Parker Hannifin",
+   "lists": [
+    "sp500"
+   ],
+   "close": 955.17,
+   "adv50M": 609,
+   "bars": 501
+  },
+  {
+   "symbol": "HCA",
+   "name": "HCA Healthcare",
+   "lists": [
+    "sp500"
+   ],
+   "close": 456.92,
+   "adv50M": 605,
+   "bars": 501
+  },
+  {
+   "symbol": "URI",
+   "name": "United Rentals",
+   "lists": [
+    "sp500"
+   ],
+   "close": 1125.6,
+   "adv50M": 602,
+   "bars": 501
+  },
+  {
+   "symbol": "PGR",
+   "name": "Progressive Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 229.37,
+   "adv50M": 597,
+   "bars": 501
+  },
+  {
+   "symbol": "MAR",
+   "name": "Marriott International",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 427.16,
+   "adv50M": 594,
+   "bars": 501
+  },
+  {
+   "symbol": "CME",
+   "name": "CME Group",
+   "lists": [
+    "sp500"
+   ],
+   "close": 323.63,
+   "adv50M": 587,
+   "bars": 501
+  },
+  {
+   "symbol": "ELV",
+   "name": "Elevance Health",
+   "lists": [
+    "sp500"
+   ],
+   "close": 384.12,
+   "adv50M": 587,
+   "bars": 501
+  },
+  {
+   "symbol": "SLB",
+   "name": "Schlumberger",
+   "lists": [
+    "sp500"
+   ],
+   "close": 49.91,
+   "adv50M": 583,
+   "bars": 501
+  },
+  {
+   "symbol": "ILMN",
+   "name": "Illumina, Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 215.53,
+   "adv50M": 578,
+   "bars": 501
+  },
+  {
+   "symbol": "HON",
+   "name": "Honeywell Technologies",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 236.28,
+   "adv50M": 575,
+   "bars": 501
+  },
+  {
+   "symbol": "CB",
+   "name": "Chubb Limited",
+   "lists": [
+    "sp500"
+   ],
+   "close": 376.83,
+   "adv50M": 571,
+   "bars": 501
+  },
+  {
+   "symbol": "OXY",
+   "name": "Occidental Petroleum",
+   "lists": [
+    "sp500"
+   ],
+   "close": 56.08,
+   "adv50M": 567,
+   "bars": 501
+  },
+  {
+   "symbol": "XEL",
+   "name": "Xcel Energy",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 82.02,
+   "adv50M": 566,
+   "bars": 501
+  },
+  {
+   "symbol": "WMB",
+   "name": "Williams Companies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 72.29,
+   "adv50M": 560,
+   "bars": 501
+  },
+  {
+   "symbol": "UPS",
+   "name": "United Parcel Service",
+   "lists": [
+    "sp500"
+   ],
+   "close": 117.76,
+   "adv50M": 556,
+   "bars": 501
+  },
+  {
+   "symbol": "CCL",
+   "name": "Carnival Corporation",
+   "lists": [
+    "sp500"
+   ],
+   "close": 29.2,
+   "adv50M": 554,
+   "bars": 501
+  },
+  {
+   "symbol": "DUK",
+   "name": "Duke Energy",
+   "lists": [
+    "sp500"
+   ],
+   "close": 131.31,
+   "adv50M": 554,
+   "bars": 501
+  },
+  {
+   "symbol": "AMT",
+   "name": "American Tower",
+   "lists": [
+    "sp500"
+   ],
+   "close": 182.89,
+   "adv50M": 553,
+   "bars": 501
+  },
+  {
+   "symbol": "PDD",
+   "name": "PDD Holdings Inc. American Depositary Shares",
+   "lists": [
+    "ndx"
+   ],
+   "close": 86.88,
+   "adv50M": 550,
+   "bars": 501
+  },
+  {
+   "symbol": "TRV",
+   "name": "Travelers Companies (The)",
+   "lists": [
+    "sp500"
+   ],
+   "close": 408.04,
+   "adv50M": 549,
+   "bars": 501
+  },
+  {
+   "symbol": "CSX",
+   "name": "CSX Corporation",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 52.58,
+   "adv50M": 541,
+   "bars": 501
+  },
+  {
+   "symbol": "ORLY",
+   "name": "O'Reilly Automotive",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 93.08,
+   "adv50M": 541,
+   "bars": 501
+  },
+  {
+   "symbol": "UAL",
+   "name": "United Airlines Holdings",
+   "lists": [
+    "sp500"
+   ],
+   "close": 106.99,
+   "adv50M": 534,
+   "bars": 501
+  },
+  {
+   "symbol": "DAL",
+   "name": "Delta Air Lines",
+   "lists": [
+    "sp500"
+   ],
+   "close": 82.71,
+   "adv50M": 534,
+   "bars": 501
+  },
+  {
+   "symbol": "PTC",
+   "name": "PTC Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 196.88,
+   "adv50M": 524,
+   "bars": 501
+  },
+  {
+   "symbol": "CI",
+   "name": "Cigna",
+   "lists": [
+    "sp500"
+   ],
+   "close": 269.59,
+   "adv50M": 524,
+   "bars": 501
+  },
+  {
+   "symbol": "MSI",
+   "name": "Motorola Solutions",
+   "lists": [
+    "sp500"
+   ],
+   "close": 560.12,
+   "adv50M": 521,
+   "bars": 501
+  },
+  {
+   "symbol": "ROST",
+   "name": "Ross Stores",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 207.62,
+   "adv50M": 521,
+   "bars": 501
+  },
+  {
+   "symbol": "MDLZ",
+   "name": "Mondelez International",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 66.96,
+   "adv50M": 517,
+   "bars": 501
+  },
+  {
+   "symbol": "WM",
+   "name": "Waste Management",
+   "lists": [
+    "sp500"
+   ],
+   "close": 244.45,
+   "adv50M": 514,
+   "bars": 501
+  },
+  {
+   "symbol": "DVN",
+   "name": "Devon Energy",
+   "lists": [
+    "sp500"
+   ],
+   "close": 44.76,
+   "adv50M": 512,
+   "bars": 501
+  },
+  {
+   "symbol": "ICE",
+   "name": "Intercontinental Exchange",
+   "lists": [
+    "sp500"
+   ],
+   "close": 179.86,
+   "adv50M": 508,
+   "bars": 501
+  },
+  {
+   "symbol": "BNY",
+   "name": "BNY Mellon",
+   "lists": [
+    "sp500"
+   ],
+   "close": 150.37,
+   "adv50M": 503,
+   "bars": 501
+  },
+  {
+   "symbol": "PLD",
+   "name": "Prologis",
+   "lists": [
+    "sp500"
+   ],
+   "close": 127.99,
+   "adv50M": 502,
+   "bars": 501
+  },
+  {
+   "symbol": "EXPE",
+   "name": "Expedia Group",
+   "lists": [
+    "sp500"
+   ],
+   "close": 254.43,
+   "adv50M": 502,
+   "bars": 501
+  },
+  {
+   "symbol": "FSLR",
+   "name": "First Solar",
+   "lists": [
+    "sp500"
+   ],
+   "close": 151.82,
+   "adv50M": 496,
+   "bars": 501
+  },
+  {
+   "symbol": "NOC",
+   "name": "Northrop Grumman",
+   "lists": [
+    "sp500"
+   ],
+   "close": 565.61,
+   "adv50M": 495,
+   "bars": 501
+  },
+  {
+   "symbol": "EOG",
+   "name": "EOG Resources",
+   "lists": [
+    "sp500"
+   ],
+   "close": 153.42,
+   "adv50M": 491,
+   "bars": 501
+  },
+  {
+   "symbol": "P",
+   "name": "Everpure",
+   "lists": [
+    "sp500"
+   ],
+   "close": 111.62,
+   "adv50M": 486,
+   "bars": 501
+  },
+  {
+   "symbol": "KKR",
+   "name": "KKR & Co.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 96.16,
+   "adv50M": 485,
+   "bars": 501
+  },
+  {
+   "symbol": "CRH",
+   "name": "CRH plc",
+   "lists": [
+    "sp500"
+   ],
+   "close": 93.86,
+   "adv50M": 485,
+   "bars": 501
+  },
+  {
+   "symbol": "EBAY",
+   "name": "eBay Inc.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 109.05,
+   "adv50M": 485,
+   "bars": 501
+  },
+  {
+   "symbol": "CL",
+   "name": "Colgate-Palmolive",
+   "lists": [
+    "sp500"
+   ],
+   "close": 98.58,
+   "adv50M": 483,
+   "bars": 501
+  },
+  {
+   "symbol": "ADSK",
+   "name": "Autodesk",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 246.87,
+   "adv50M": 478,
+   "bars": 501
+  },
+  {
+   "symbol": "MRSH",
+   "name": "Marsh McLennan",
+   "lists": [
+    "sp500"
+   ],
+   "close": 214.41,
+   "adv50M": 476,
+   "bars": 501
+  },
+  {
+   "symbol": "KEYS",
+   "name": "Keysight Technologies",
+   "lists": [
+    "sp500"
+   ],
+   "close": 298.87,
+   "adv50M": 470,
+   "bars": 501
+  },
+  {
+   "symbol": "ALL",
+   "name": "Allstate",
+   "lists": [
+    "sp500"
+   ],
+   "close": 265.93,
+   "adv50M": 465,
+   "bars": 501
+  },
+  {
+   "symbol": "AEP",
+   "name": "American Electric Power",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 130.29,
+   "adv50M": 465,
+   "bars": 501
+  },
+  {
+   "symbol": "CAH",
+   "name": "Cardinal Health",
+   "lists": [
+    "sp500"
+   ],
+   "close": 268.85,
+   "adv50M": 465,
+   "bars": 501
+  },
+  {
+   "symbol": "EMR",
+   "name": "Emerson Electric",
+   "lists": [
+    "sp500"
+   ],
+   "close": 167.8,
+   "adv50M": 464,
+   "bars": 501
+  },
+  {
+   "symbol": "FLEX",
+   "name": "Flex Ltd.",
+   "lists": [
+    "sp500"
+   ],
+   "close": 79.05,
+   "adv50M": 463,
+   "bars": 501
+  },
+  {
+   "symbol": "MNST",
+   "name": "Monster Beverage",
+   "lists": [
+    "sp500",
+    "ndx"
+   ],
+   "close": 43.67,
+   "adv50M": 460,
+   "bars": 501
+  },
+  {
+   "symbol": "AON",
+   "name": "Aon plc",
+   "lists": [
+    "sp500"
+   ],
+   "close": 340.03,
+   "adv50M": 456,
+   "bars": 501
+  },
+  {
+   "symbol": "NTAP",
+   "name": "NetApp",
+   "lists": [
+    "sp500"
+   ],
+   "close": 167.55,
+   "adv50M": 451,
+   "bars": 501
+  },
+  {
+   "symbol": "MLM",
+   "name": "Martin Marietta Materials",
+   "lists": [
+    "sp500"
+   ],
+   "close": 541.6,
+   "adv50M": 449,
+   "bars": 501
+  },
+  {
+   "symbol": "SWKS",
+   "name": "Skyworks Solutions",
+   "lists": [
+    "sp500"
+   ],
+   "close": 77.3,
+   "adv50M": 446,
+   "bars": 501
+  }
+ ]
+}

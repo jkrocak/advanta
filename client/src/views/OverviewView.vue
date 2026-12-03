@@ -63,11 +63,12 @@
           <dt class="muted">Earnings</dt><dd>Nasdaq calendar ({{ status?.earningsReports ?? 0 }})</dd>
           <dt class="muted">News</dt><dd>{{ newsOk }}</dd>
           <dt class="muted">Bars through</dt><dd>{{ status?.market?.date }}</dd>
-          <dt class="muted">Universe</dt><dd>{{ status?.universeSize }} stocks</dd>
+          <dt class="muted">Universe</dt><dd>{{ status?.universeSize }} stocks <span class="muted text-xs">({{ status?.universe?.version }})</span></dd>
+          <dt class="muted">Price bars</dt><dd>{{ barsLine }}</dd>
           <dt class="muted">Last run</dt><dd>{{ lastJob ? `${lastJob.key} · ${lastJob.status}` : '—' }}</dd>
           <dt class="muted">Alpaca</dt><dd>{{ status?.alpacaConfigured ? 'connected (paper)' : 'not configured' }}</dd>
         </dl>
-        <p class="mt-2 text-xs muted">Runs automatically after 5 PM ET on weekdays.</p>
+        <p class="mt-2 text-xs muted">Runs automatically after 5 PM ET on weekdays. {{ status?.universe?.original }} original + {{ status?.universe?.added }} added names; additions can signal from {{ status?.universe?.effectiveFrom }} on.</p>
       </div>
     </div>
 
@@ -99,6 +100,7 @@ const openTotal = computed(() => rows.value.reduce((a, r) => a + r.open, 0))
 const pendingTotal = computed(() => rows.value.reduce((a, r) => a + r.pending, 0))
 const pending = computed(() => rows.value.flatMap((r) => (r.pendingOrders || []).map((o: any) => ({ ...o, short: r.short }))))
 const newsOk = computed(() => { const s = store.status?.newsSources || {}; const ok = Object.entries(s).filter(([, v]: any) => /^(ok|partial)/.test(v)).map(([k]) => k); return ok.length ? ok.join(', ') : 'not fetched yet' })
+const barsLine = computed(() => { const sm = store.status?.jobs?.[0]?.summary; if (!sm) return '—'; const f = sm.failed?.length ?? 0; return `${sm.refreshed ?? '—'} ok${f ? ` · ${f} failed (${sm.failed.slice(0, 4).map((x: any) => x.symbol).join(', ')}${f > 4 ? '…' : ''})` : ''}` })
 const lastJob = computed(() => store.status?.jobs?.[0])
 const alab = ref<any>(null)
 const alabErr = ref('')

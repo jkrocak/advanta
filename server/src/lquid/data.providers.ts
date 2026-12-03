@@ -19,9 +19,19 @@ export class YahooDailyProvider implements DailyBarProvider {
     return dedupe([...long, ...short]);
   }
 
-  private async fetchRange(symbol: string, range: string): Promise<Bar[]> {
+  async fetchRange(symbol: string, range: string): Promise<Bar[]> {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d&events=div%2Csplit`;
-    const res = await axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0 (lquid research)' } });
+    // polite: on HTTP 429 wait and retry (15 s, 45 s), then give up and let the caller report the failure
+    let res: any;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        res = await axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0 (lquid research)' } });
+        break;
+      } catch (e: any) {
+        if (e?.response?.status !== 429 || attempt >= 2) throw e;
+        await new Promise((r) => setTimeout(r, attempt === 0 ? 15000 : 45000));
+      }
+    }
     const r = res.data?.chart?.result?.[0];
     if (!r?.timestamp) throw new Error(`no data for ${symbol}`);
     const q = r.indicators.quote[0];
@@ -78,4 +88,13 @@ function dedupe(bars: Bar[]): Bar[] {
   const m = new Map<string, Bar>();
   for (const b of bars) m.set(b.d, b);
   return [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
+}
+
+/** Data guard: a >3x or <1/3 close-to-close move in the last ~300 bars is treated as bad data. */
+export function suspiciousJump(bars: Bar[]): string | null {
+  for (let i = Math.max(1, bars.length - 300); i < bars.length; i++) {
+    const r = bars[i].c / bars[i - 1].c;
+    if (r > 3 || r < 1 / 3) return `close ${bars[i - 1].c.toFixed(2)} → ${bars[i].c.toFixed(2)} on ${bars[i].d}`;
+  }
+  return null;
 }

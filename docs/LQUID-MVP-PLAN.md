@@ -158,7 +158,7 @@ Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google),
   surprise %. Refreshed every run for the last 21 days (fills in actuals posted late) and stored in
   `lq_earnings`. Real data only; nothing is estimated. Only reports from go-live onward matter for
   forward trading, so no history backfill is needed.
-- Universe: ALAB + 84 liquid US stocks across sectors, including weak names (INTC, PYPL, PTON …).
+- Universe: `universe_v1`, 250 stocks (the original 85 incl. ALAB + 165 liquid S&P 500 / Nasdaq-100 names), locked and versioned — sources, screen rules (price ≥ $10, 50-day $ volume ≥ $50M, ≥ 252 bars) and the list are in [UNIVERSE.md](UNIVERSE.md). Added names can signal from 2026-12-03 on only. The sanity-replay counts above are for the original 85.
 
 ## Modules
 - **Kept**: NestJS auth/users, Mongo (Atlas), Vue shell, lquid login/register.

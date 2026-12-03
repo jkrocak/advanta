@@ -1,17 +1,14 @@
+import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE } from './universe';
 import { BASE_BREAKOUT_V1, CIPHER_V1, PEAD_V1, PULLBACK_RSI2_V1, StrategyConfig } from './core/strategies';
 
 /**
- * Universe: ALAB plus liquid US large/mid caps across sectors, including
- * names that have been weak, so the screener is not only today's winners.
+ * Universe: the 85 original names (incl. ALAB) plus 165 liquid S&P 500 / Nasdaq-100 names,
+ * locked as universe_v1 (see universe.ts and docs/UNIVERSE.md).
  */
-export const UNIVERSE = [
-  'ALAB', 'AAPL', 'ADBE', 'AMAT', 'AMD', 'AMZN', 'ANET', 'APP', 'ASML', 'AVGO', 'AXON', 'BA', 'BABA', 'BIIB', 'CAT',
-  'CHWY', 'COST', 'CRDO', 'CRM', 'CRWD', 'CSCO', 'CVS', 'DDOG', 'DIS', 'DOCU', 'EL', 'ETN', 'ETSY', 'F', 'GE', 'GILD',
-  'GOOGL', 'HOOD', 'IBM', 'INTC', 'INTU', 'ISRG', 'JPM', 'KHC', 'KLAC', 'LCID', 'LLY', 'LRCX', 'LULU', 'MA', 'META',
-  'MMM', 'MO', 'MRNA', 'MRVL', 'MSFT', 'MU', 'NET', 'NFLX', 'NKE', 'NOW', 'NVDA', 'ORCL', 'PANW', 'PFE', 'PLTR',
-  'PTON', 'PYPL', 'QCOM', 'RIVN', 'SBUX', 'SHOP', 'SMCI', 'SNAP', 'SNOW', 'T', 'TDOC', 'TGT', 'TSLA', 'TSM',
-  'TWLO', 'TXN', 'U', 'UBER', 'V', 'VRT', 'VZ', 'XOM', 'XYZ', 'ZM',
-];
+export const UNIVERSE: string[] = [...UNIVERSE_BASE, ...UNIVERSE_ADDED.map((x) => x[0])];
+/** Session from which a symbol may generate signals (original names: always). */
+const ADDED = new Set(UNIVERSE_ADDED.map((x) => x[0]));
+export const eligibleFrom = (symbol: string): string => (ADDED.has(symbol) ? UNIVERSE_ADDED_EFFECTIVE_FROM : '0000-00-00');
 
 export const MARKET_SYMBOL = 'SPY';
 export const FOCUS_SYMBOL = 'ALAB';

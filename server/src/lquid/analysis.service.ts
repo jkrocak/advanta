@@ -9,7 +9,7 @@ import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from '
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
-import { MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
+import { eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
 
 @Injectable()
 export class AnalysisService {
@@ -96,7 +96,8 @@ export class AnalysisService {
       const per: Record<string, any> = {};
       for (const cfg of STRATEGIES) {
         const ev = evaluate(ctx, i, cfg);
-        per[cfg.id] = { passed: ev.items.filter((x) => x.pass).length, total: ev.items.length, signal: !!ev.setup };
+        // universe_v1 additions only trade from their effective session; before that a rule match is not a signal
+        per[cfg.id] = { passed: ev.items.filter((x) => x.pass).length, total: ev.items.length, signal: !!ev.setup && b.d >= eligibleFrom(s) };
       }
       const brk = evaluate(ctx, i, STRATEGIES.find((x) => x.kind === 'base_breakout')!);
       const le = latestEvent(ctx, i);
@@ -115,6 +116,7 @@ export class AnalysisService {
         atrPct: ctx.ind.atr14[i] / b.c,
         news: await this.news.read(s, ctx.bars, ctx.ind.atr14, i).then((n) => ({ recent: n.storiesRecent, ratio: n.volumeRatio, sentiment: n.sentiment, bad: n.bad.length, veto: n.veto, absorption: n.absorption, bigDropMinorNews: n.bigDropMinorNews })).catch(() => null),
         lastEarnings: le ? { date: le.date, surprisePct: le.surprisePct, epsActual: le.epsActual, epsEstimate: le.epsEstimate } : null,
+        added: eligibleFrom(s) !== '0000-00-00',
         strategies: per,
         signals: STRATEGIES.filter((c) => per[c.id].signal).map((c) => c.id),
       });
