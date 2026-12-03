@@ -1,5 +1,7 @@
 # cipher_confluence v1.1.0 — PROPOSAL (not enabled; v1.0.0 keeps running unchanged)
 
+> **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
+
 See also: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases and shelf edges), [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (the same rules on other timeframes).
 
 Origin: Jeremy's read of ALAB on TradingView (t2309u): a green dot after a red/blue wave slide that itself followed a green-wave peak (July); purple and green lines converge and turn up; on **both weekly and daily**; aligned with the anchored volume profile (price on the big volume shelf ~190–210, "where the holders are"). Yellow line = VWAP / money momentum. He sold ALAB at 410 from 185 and is doing it again; he is not certain ("all signs point to peak or bottom").

@@ -6,6 +6,7 @@ import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidController } from './lquid.controller';
+import { HealthController } from './health.controller';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 
@@ -27,6 +28,6 @@ import { NewsService } from './news.service';
     ]),
   ],
   providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PaperService, SchedulerService],
-  controllers: [LquidController],
+  controllers: [LquidController, HealthController],
 })
 export class LquidModule {}

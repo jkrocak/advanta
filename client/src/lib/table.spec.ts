@@ -176,3 +176,13 @@ describe('stage filter (draft phase model)', () => {
     expect(filterChips({ stg: 'BASING_ON_SHELF' }, []).map((c) => c.label)).toEqual(['Stage: Basing on shelf'])
   })
 })
+
+import { ctxLine } from './context'
+describe('ctxLine (record-only context)', () => {
+  it('summarises phase, shelf and market; tolerates missing parts', () => {
+    expect(ctxLine(null)).toBe('—')
+    expect(ctxLine({ v: 'ctx_v1', error: 'x' })).toBe('context unavailable')
+    expect(ctxLine({ v: 'ctx_v1', stock: { phase: 'BASING_ON_SHELF', shelf: { position: 'at_top_edge' } }, market: { alignment: 'swirling' } })).toBe('Basing on shelf · shelf top edge · market swirling')
+    expect(ctxLine({ v: 'ctx_v1', stock: null, market: { alignment: 'leaning up' } })).toBe('market leaning up')
+  })
+})

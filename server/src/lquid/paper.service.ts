@@ -1,4 +1,4 @@
-import { Injectable } from '@nestjs/common';
+import { Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
@@ -7,6 +7,8 @@ import { closeUtc } from './core/news';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
+import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './core/context-snapshot';
+import { phaseModel } from './core/phase-model';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 
 type Ctxs = Map<string, SignalContext>;
@@ -44,6 +46,42 @@ export class PaperService {
     }
   }
 
+  private readonly logger = new Logger('Paper');
+  /** per-run caches for record-only context snapshots (cleared at the start of processAll) */
+  private mktSnaps = new Map<string, any>();
+  private series: Awaited<ReturnType<AnalysisService['contextSeries']>> | null = null;
+
+  /** Market arrows as of session d, computed from the universe contexts (breadth, phase mix) and SPY/QQQ/VIX up to d. */
+  private async marketSnap(d: string, ctxs: Ctxs) {
+    if (this.mktSnaps.has(d)) return this.mktSnaps.get(d);
+    let snap: any = null;
+    try {
+      if (!this.series) this.series = await this.analysis.contextSeries();
+      const rows: BreadthRow[] = [];
+      for (const ctx of ctxs.values()) {
+        const i = ctx.idx.get(d);
+        if (i == null) continue;
+        let stage: string | null = null;
+        try { stage = phaseModel(ctx.bars, ctx.ind, i).phase; } catch { stage = null; }
+        rows.push({ aboveSma200: isFinite(ctx.ind.sma200[i]) ? ctx.bars[i].c > ctx.ind.sma200[i] : null, stage });
+      }
+      snap = marketSnapshot(d, this.series.spy, this.series.qqq, this.series.vix, rows);
+    } catch (e) {
+      this.logger.warn(`market snapshot ${d} failed: ${(e as Error).message}`);
+    }
+    this.mktSnaps.set(d, snap);
+    return snap;
+  }
+
+  /** ctx_v1 record-only snapshot for one symbol on session d. Never throws (a failed snapshot is recorded as an error note). */
+  private async ctxSnap(ctx: SignalContext, i: number, d: string, ctxs: Ctxs, extra: Record<string, unknown> = {}) {
+    try {
+      return contextSnapshot(stockSnapshot(ctx.bars, ctx.ind, i), await this.marketSnap(d, ctxs), extra);
+    } catch (e) {
+      return { v: 'ctx_v1', error: (e as Error).message };
+    }
+  }
+
   strategy(id: string) {
     return STRATEGIES.find((s) => s.id === id) || null;
   }
@@ -61,6 +99,8 @@ export class PaperService {
   /** Advance every strategy's sub-account through every completed session not yet processed. */
   async processAll(expectedDate?: string) {
     const { ctxs, mkt } = await this.buildContexts();
+    this.mktSnaps.clear();
+    this.series = null;
     const out: Record<string, any> = {};
     for (const cfg of STRATEGIES) out[cfg.id] = await this.processThroughLatest(cfg, ctxs, mkt, expectedDate);
     return out;
@@ -124,6 +164,7 @@ export class PaperService {
       if (ex) {
         await closePos(pos, ex.price, ex.reason);
         pos.exitNews = await this.newsSnap(pos.symbol, x.ctx, x.i, d);
+        pos.exitContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'exit', reason: ex.reason });
       } else pos.lastClose = x.bar.c;
       await pos.save();
     }
@@ -153,10 +194,14 @@ export class PaperService {
       log.push(`${account} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}` : ''}`);
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares });
       await o.save();
-      const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes, news: o.news });
+      const fillContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'fill' });
+      const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext });
       const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
       pos.state = st;
-      if (ex) await closePos(pos, ex.price, ex.reason);
+      if (ex) {
+        await closePos(pos, ex.price, ex.reason);
+        pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+      }
       await pos.save();
       open.push(pos);
     }
@@ -193,7 +238,8 @@ export class PaperService {
       const sig = signalAt(ctx, i, cfg);
       if (!sig) continue;
       const news = await this.newsSnap(s, ctx, i, d);
-      const base = { account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news };
+      const context = await this.ctxSnap(ctx, i, d, ctxs, { event: 'signal' });
+      const base = { account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context };
       if (cfg.kind === 'pead') {
         // news_v1: PEAD entries are not filtered; only record whether news confirms
         await this.orders.create({ ...base, status: 'pending', notes: [...sig.notes, `news ${news ? (news.positiveConfirm ? 'confirms (positive, no bad category)' : 'does not confirm') : 'unavailable'}`] });

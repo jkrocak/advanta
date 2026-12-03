@@ -45,6 +45,12 @@ export class AnalysisService {
     };
   }
 
+  /** SPY, QQQ and ^VIX daily bars (context series for record-only snapshots). */
+  async contextSeries() {
+    const [spy, qqq, vix] = await Promise.all([this.data.getBars(MARKET_SYMBOL), this.data.getBars(CONTEXT_SYMBOLS[0]), this.data.getBars(CONTEXT_SYMBOLS[1])]);
+    return { spy, qqq, vix };
+  }
+
   private ctxCache: { at: number; value: any } | null = null;
   /** Market "arrows" (display / record-only context). Cached 5 minutes. Uses only stored bars and the latest scan. */
   async marketContext(now = Date.now()) {

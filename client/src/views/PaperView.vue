@@ -38,7 +38,7 @@
       <DataTable :cols="pendCols" :rows="p.pending" prefix="p_" :default-sort="{ key: 'signal', dir: 'desc' }" :row-key="(r: any) => r._id" empty-text="No pending orders.">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
-          <span v-else-if="col.key === 'why' || col.key === 'news'" class="muted text-xs">{{ value }}</span>
+          <span v-else-if="col.key === 'why' || col.key === 'news' || col.key === 'ctx'" class="muted text-xs">{{ value }}</span>
           <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
         </template>
       </DataTable>
@@ -53,7 +53,7 @@
           <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
           <span v-else-if="col.key === 'pnl'" :class="row.pnl >= 0 ? 'up' : 'down'">{{ usd(row.pnl) }}</span>
           <span v-else-if="col.key === 'reason'" class="capitalize">{{ value }}</span>
-          <span v-else-if="col.key === 'news' || col.key === 'ver'" class="muted text-xs">{{ value }}</span>
+          <span v-else-if="col.key === 'news' || col.key === 'ver' || col.key === 'ctx' || col.key === 'xctx'" class="muted text-xs">{{ value }}</span>
           <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
         </template>
       </DataTable>
@@ -99,6 +99,7 @@ import RowFilters from '../components/RowFilters.vue'
 import { usd, pct, num, r as rr } from '../format'
 import { filterRows, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
+import { ctxLine } from '../lib/context'
 
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
@@ -125,6 +126,7 @@ const openCols: Col[] = [
   { key: 'days', label: 'Days', tip: T.days, get: (r) => r.barsHeld ?? 0, align: R },
   { key: 'pnl', label: 'Open P&L', unit: 'USD', tip: T.openPnl, get: (r) => r.unrealized, fmt: (v) => usd(v), align: R },
   { key: 'r', label: 'R', unit: 'R', tip: T.openR, get: (r) => r.openR, fmt: (v) => rr(v), align: R },
+  { key: 'ctx', label: 'Context at signal', tip: T.ctx, get: (r) => ctxLine(r.context), sortable: false },
 ]
 const pendCols: Col[] = [
   { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
@@ -132,6 +134,7 @@ const pendCols: Col[] = [
   { key: 'max', label: 'Max paper fill', unit: 'USD', tip: T.maxFill, get: (r) => r.maxEntry, fmt: (v) => (v != null ? usd(v) : 'any'), align: R },
   { key: 'why', label: 'Why', get: (r) => (r.notes || []).join(' · '), sortable: false },
   { key: 'news', label: 'News at signal', get: (r) => newsLine(r.news), sortable: false },
+  { key: 'ctx', label: 'Context at signal', tip: T.ctx, get: (r) => ctxLine(r.context), sortable: false },
 ]
 const closedCols: Col[] = [
   { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
@@ -143,6 +146,8 @@ const closedCols: Col[] = [
   { key: 'pnl', label: 'P&L', unit: 'USD', get: (r) => r.pnl, fmt: (v) => usd(v), align: R },
   { key: 'r', label: 'R', unit: 'R', get: (r) => r.r, fmt: (v) => rr(v), align: R },
   { key: 'news', label: 'News at entry', get: (r) => newsLine(r.news), sortable: false },
+  { key: 'ctx', label: 'Context at signal', tip: T.ctx, get: (r) => ctxLine(r.context), sortable: false },
+  { key: 'xctx', label: 'Context at exit', tip: T.ctx, get: (r) => ctxLine(r.exitContext), sortable: false },
   { key: 'ver', label: 'Version', get: (r) => `${r.strategyId}@${r.strategyVersion}` },
 ]
 const orderCols: Col[] = [
@@ -151,6 +156,7 @@ const orderCols: Col[] = [
   { key: 'status', label: 'Status', get: (r) => r.status },
   { key: 'detail', label: 'Detail', get: (r) => (r.status === 'filled' ? `${r.shares} @ ${usd(r.fillPrice)} on ${r.fillDate}` : r.statusReason), sortable: false },
   { key: 'news', label: 'News at signal', get: (r) => newsLine(r.news), sortable: false },
+  { key: 'ctx', label: 'Context at signal', tip: T.ctx, get: (r) => ctxLine(r.context), sortable: false },
 ]
 const ledgerCols: Col[] = [
   { key: 'date', label: 'Date', get: (r) => r.date },

@@ -1,5 +1,7 @@
 # LQUID phase model: draft spec (first pass)
 
+> **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
+
 See also: [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (strategies per timeframe, sizing, costs), [LQUID-MVP-PLAN.md](LQUID-MVP-PLAN.md).
 
 Status: **draft for Jeremy's review**. It is display and record only. No strategy reads it, and no rule, size or exit changes because of it. Paper trading only, tested forward. The rules below are fixed in advance. Nothing here was tuned on past P&L.

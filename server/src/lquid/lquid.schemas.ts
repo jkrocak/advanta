@@ -60,6 +60,9 @@ export const PaperPositionSchema = new Schema(
     status: { type: String, enum: ['open', 'closed'] },
     news: Schema.Types.Mixed, // news snapshot at signal time
     exitNews: Schema.Types.Mixed, // news snapshot at exit
+    context: Schema.Types.Mixed, // ctx_v1 snapshot at signal time (phase, shelf, market arrows); record only
+    fillContext: Schema.Types.Mixed, // ctx_v1 snapshot on the fill session's bar
+    exitContext: Schema.Types.Mixed, // ctx_v1 snapshot at exit
     exitDate: String,
     exit: Number,
     exitReason: String,
@@ -86,6 +89,7 @@ export const PaperOrderSchema = new Schema(
     notes: [String],
     status: { type: String, enum: ['pending', 'filled', 'cancelled', 'vetoed'] },
     news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
+    context: Schema.Types.Mixed, // ctx_v1 snapshot at signal time (phase, shelf, market arrows); record only
     statusReason: String,
     fillDate: String,
     fillPrice: Number,

@@ -1,5 +1,7 @@
 # LQUID timeframe ladder: strategies from monthly down to 1 minute (exploration spec)
 
+> **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
+
 Status: **draft for Jeremy's review (t2316u). Docs only.** Nothing is enabled, built or tuned. Forward paper trading only. No rule below was fitted to past results.
 
 Origin: Jeremy's idea (t2316u). Position size and trade frequency trade off by stock and timeframe. A volatile stock like ALAB might get about 1% of the account but many trades (daily, or on hourly, 10-, 5- or 1-minute candles, waiting for a reversal and aiming for about 5%). A steady stock like MSFT might get about 5% and one or two trades over a longer period. He asked which strategies fit which timeframe.

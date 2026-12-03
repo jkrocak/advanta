@@ -1,5 +1,7 @@
 # range_reversion@1.0.0 — rule spec (DRAFT for Jeremy's review; NOT enabled)
 
+> **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
+
 See also: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases and shelf edges), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (the same rules on other timeframes).
 
 Status: **draft, not paper-trading.** The detector (`server/src/lquid/core/range.ts`, with tests) exists so the rules can be read against real charts; it is not registered in `STRATEGIES`, has no account, and places no orders. Nothing here is tuned on past results. Once Jeremy signs off (or edits) the numbers below they are frozen as `range_reversion@1.0.0`; any later change is a new version.
