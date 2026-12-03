@@ -47,7 +47,7 @@
     </header>
 
     <!-- hub mark (crisp DOM over the canvas pool) and strategy labels -->
-    <div v-if="geom" class="lf-hubmark" :style="{ left: geom.hub.x + 'px', top: geom.hub.y + 'px', width: geom.hub.r * 0.62 + 'px', height: geom.hub.r * 0.62 + 'px', transform: `translate(-50%, -50%) scaleY(${geom.tilt})` }"><LquidMark class="h-full w-full" /></div>
+    <!-- the hub is drawn as water on the canvas (no logo/backdrop over the pool) -->
     <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="[pos(geom?.nodes[i], 0, 8), { fontSize: 11 * (geom?.nodes[i]?.s ?? 1) + 'px', zIndex: Math.round((geom?.nodes[i]?.s ?? 1) * 10) }]">
       <span class="cnt l" :class="{ on: n.likely }" title="Potential buys">{{ n.likely || '·' }}</span><span class="nm">{{ n.short }}</span><span class="cnt r" :class="{ on: n.open }" title="Open trades">{{ n.open || '·' }}</span>
     </div>
@@ -263,7 +263,7 @@ const ndLive = new Set<NdEntry>()
 let ndRaf = 0, ndLast = 0
 function ndFrame(now: number) {
   ndRaf = ndLive.size ? requestAnimationFrame(ndFrame) : 0
-  if (document.hidden || now - ndLast < 1000 / 24) return // ~24 fps is plenty for slow water
+  if (document.hidden || now - ndLast < 1000 / (LiveEngine.slow ? 10 : 24)) return // slow water: ~24 fps (10 on a slow device)
   ndLast = now
   const t = now / 1000, wall = Date.now()
   for (const e of ndLive) ndPaint(e, t, wall)
@@ -834,6 +834,7 @@ onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
   if (route.query.details === '1') openDash() // old dashboard deep link (/?details=1) opens the details drill-down
   engine = new LiveEngine(cv.value!, reduced)
+  if (preview) (window as any).__lfEngine = engine // preview only: lets QA read the draw cost
   ro = new ResizeObserver(measure); ro.observe(root.value!)
   measure()
   await load().catch(() => {})
@@ -867,7 +868,7 @@ onBeforeUnmount(() => {
 
 <style scoped>
 .lf { position: fixed; inset: 0; overflow: hidden; color: #EDF5EF; user-select: none;
-  background: radial-gradient(ellipse 55% 55% at 50% 52%, rgba(22,138,60,0.07), transparent 62%), radial-gradient(ellipse 120% 80% at 50% 110%, rgba(0,0,0,0.4), transparent 55%), #07110A; }
+  background: radial-gradient(ellipse 120% 80% at 50% 110%, rgba(0,0,0,0.4), transparent 55%), #07110A; }
 .lf.idleUi { cursor: none; }
 .lf-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
 .lf-top { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 24px; z-index: 10; border-bottom: 1px solid rgba(28,51,36,0.7); transition: opacity .8s; }
