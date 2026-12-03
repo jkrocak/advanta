@@ -2,7 +2,7 @@ import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { dailyOf, waveExitAt } from './core/cipher';
-import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
+import { DAILY_SLEEVE_FROM, exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { NewsService } from './news.service';
 import { closeUtc } from './core/news';
 import { managedResult, ManagedState, openManaged, openPosition, PositionState, stepManaged, stepPosition } from './core/position';
@@ -13,7 +13,7 @@ import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './co
 import { phaseModel } from './core/phase-model';
 import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
-import { addHolding, allocKey, Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
+import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
 export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...STRATEGIES, ...LADDER.filter((c) => c.kind === 'range_reversion')];
@@ -161,6 +161,18 @@ export class PaperService implements OnModuleInit {
     await this.equity.updateOne({ account: PORTFOLIO_ACCOUNT, date: PORTFOLIO_START }, { $set: { equity: eq, cash: eq, positionsValue: 0, hwm: eq } }, { upsert: true });
     this.logger.log(`shared portfolio opened; archived ${Object.keys(migration).join(', ')}`);
     return this.accounts.findOne({ name: PORTFOLIO_ACCOUNT }).lean<any>();
+  }
+
+  /** Open portfolio positions by symbol (sleeve ids), for the screener's "In trade" chip. */
+  async openBySymbol(): Promise<Map<string, { sleeves: string[]; since: string }>> {
+    const m = new Map<string, { sleeves: string[]; since: string }>();
+    for (const p of await this.positions.find({ account: PORTFOLIO_ACCOUNT, status: 'open' }, { symbol: 1, strategyId: 1, entryDate: 1 }).lean<any[]>()) {
+      const x = m.get(p.symbol) ?? { sleeves: [], since: p.entryDate };
+      if (!x.sleeves.includes(p.strategyId)) x.sleeves.push(p.strategyId);
+      if (p.entryDate < x.since) x.since = p.entryDate;
+      m.set(p.symbol, x);
+    }
+    return m;
   }
 
   /** Allocator view of one open position. */
@@ -351,7 +363,7 @@ export class PaperService implements OnModuleInit {
     // 4) signals for the next open, then reserve room for them in the fixed ranking order
     if (acct.paused) { log.push(`portfolio ${d}: paused, no new signals`); return log; }
     const fresh: any[] = [];
-    for (const cfg of STRATEGIES) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
+    for (const cfg of STRATEGIES) if (!(DAILY_SLEEVE_FROM[cfg.id] && d < DAILY_SLEEVE_FROM[cfg.id])) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
     const book: Book = { equity, cash, holdings: allOpen.filter(isOpen).map(PaperService.holdingOf), paused: false };
     for (const { o } of rankSignals(fresh.map((o) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol })))) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
@@ -383,6 +395,12 @@ export class PaperService implements OnModuleInit {
       const news = await this.newsSnap(s, ctx, i, d);
       const context = await this.ctxSnap(ctx, i, d, ctxs, { event: 'signal' });
       const base = { account: P, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context, plan: sig.plan ?? null };
+      const young = historyGate(cfg.kind, ctx.bars[0].d, d);
+      if (young) {
+        await this.orders.create({ ...base, status: 'vetoed', statusReason: young });
+        log.push(`${cfg.id} ${d} VETO ${s}: ${young}`);
+        continue;
+      }
       if (cfg.kind === 'pead') {
         // news_v1: PEAD entries are not filtered; only record whether news confirms
         out.push((await this.orders.create({ ...base, status: 'pending', notes: [...sig.notes, `news ${news ? (news.positiveConfirm ? 'confirms (positive, no bad category)' : 'does not confirm') : 'unavailable'}`] })).toObject());
@@ -435,7 +453,7 @@ export class PaperService implements OnModuleInit {
         id: cfg.id, sleeve: true, control: false, rung,
         key: (cfg as LadderConfig).rung ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
         name: cfg.name, short: cfg.short,
-        startedOn: rung === 'daily' ? pf?.startedOn ?? null : pf?.sleeveStart?.[cfg.id] ?? null,
+        startedOn: rung === 'daily' ? DAILY_SLEEVE_FROM[cfg.id] ?? pf?.startedOn ?? null : pf?.sleeveStart?.[cfg.id] ?? null,
         inUse: s.cost, inUsePct: eq ? s.cost / eq : 0, value: s.value, capPct: PORTFOLIO_ALLOC_V1.maxSleevePct,
         realized: s.realized, unrealized: s.unrealized, pnl: s.realized + s.unrealized,
         paused: !!pf?.paused,
@@ -536,7 +554,7 @@ export class PaperService implements OnModuleInit {
       sleeve: true,
       alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       account: {
-        startedOn: x.ladder ? pf.sleeveStart?.[id] ?? pf.startedOn : pf.startedOn,
+        startedOn: x.ladder ? pf.sleeveStart?.[id] ?? pf.startedOn : DAILY_SLEEVE_FROM[id] ?? pf.startedOn,
         lastProcessedDate: x.ladder ? pf.sleeveD?.[id] ?? pf.sleeveStart?.[id] ?? null : pf.lastProcessedDate,
         paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
         portfolioEquity: equity, inUse: s.cost, inUsePct: equity ? s.cost / equity : 0, capPct: PORTFOLIO_ALLOC_V1.maxSleevePct,

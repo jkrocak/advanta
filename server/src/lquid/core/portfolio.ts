@@ -42,7 +42,7 @@ export const PORTFOLIO_ALLOC_V1: PortfolioAlloc = Object.freeze({
   maxStockPct: 0.15,
   drawdownPause: 0.1,
   rank: 'sleeve_then_score',
-  sleeveOrder: Object.freeze(['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'range_reversion', 'cipher_confluence_v1_1', 'range_reversion_1h', 'range_reversion_4h']) as unknown as string[],
+  sleeveOrder: Object.freeze(['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'range_reversion', 'cipher_confluence_v1_1', 'range_reversion_1h', 'range_reversion_4h', 'double7_pullback', 'high52_momentum']) as unknown as string[],
 }) as PortfolioAlloc;
 
 export const PORTFOLIO_ACCOUNT = 'portfolio';
@@ -175,4 +175,17 @@ export function withPortfolioLock<T>(fn: () => Promise<T>): Promise<T> {
   const run = lockChain.then(fn, fn);
   lockChain = run.catch(() => undefined);
   return run;
+}
+
+/**
+ * history_gate@1.0.0 (t2335u): the Cipher family reads monthly and weekly WaveTrend and a 3-year volume shelf, so a
+ * signal on a stock with under 2 years of daily history (the shelf's documented low-confidence line) is recorded as
+ * vetoed ("low confidence") and never traded. The rule outputs are unchanged; this is a data-sufficiency veto like the news veto.
+ */
+export const HISTORY_GATE = Object.freeze({ id: 'history_gate', version: '1.0.0', minYears: 2, kinds: Object.freeze(['cipher_confluence']) as unknown as string[] });
+export const historyYears = (firstDate: string, lastDate: string) => (Date.parse(lastDate.slice(0, 10)) - Date.parse(firstDate.slice(0, 10))) / (365.25 * 864e5);
+export function historyGate(kind: string, firstDate: string, lastDate: string): string | null {
+  if (!HISTORY_GATE.kinds.includes(kind)) return null;
+  const y = historyYears(firstDate, lastDate);
+  return y < HISTORY_GATE.minYears ? `low confidence: ${y.toFixed(1)} years of history (under ${HISTORY_GATE.minYears}); the monthly/weekly WaveTrend and the 3-year shelf can't be read reliably` : null;
 }

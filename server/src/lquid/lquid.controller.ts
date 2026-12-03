@@ -1,6 +1,7 @@
 import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AnalysisService, SCAN_VERSION } from './analysis.service';
+import { byClosest } from './core/closeness';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
@@ -61,7 +62,12 @@ export class LquidController {
   @Get('stocks')
   async stocks() {
     const s: any = await this.analysis.latestScan();
-    return this.analysis.withCompanyFacts(s && s.v === SCAN_VERSION ? s : await this.analysis.scan());
+    const scan: any = await this.analysis.withCompanyFacts(s && s.v === SCAN_VERSION ? s : await this.analysis.scan());
+    // open portfolio positions right now (the scan is nightly; positions can open intraday)
+    const held = await this.paper.openBySymbol();
+    const rows = (scan.rows ?? []).map((r: any) => (held.has(r.symbol) ? { ...r, inTrade: held.get(r.symbol) } : r));
+    rows.sort(byClosest(PORTFOLIO_ALLOC_V1.sleeveOrder));
+    return { ...scan, rows, closestRule: 'in a trade first, then the highest fraction of entry conditions met, then strategy order (oldest sleeve first), then symbol A–Z' };
   }
 
   @Get('stocks/:symbol')

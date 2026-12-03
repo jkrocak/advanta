@@ -9,13 +9,15 @@ import { sizeBucket } from './core/news';
 import { volumeShelf } from './core/shelf';
 import { alignment, breadthArrow, phaseMixArrow, phaseModel, trendArrow, vixArrow } from './core/phase-model';
 
-export const SCAN_VERSION = 6;
+export const SCAN_VERSION = 7;
 /** SEC filing names are upper-case ("ASTERA LABS, INC."): show them title-cased. */
 const cleanName = (n?: string | null) => (n ? (n === n.toUpperCase() ? n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()) : n) : null);
-import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
+import { DAILY_SLEEVE_FROM, evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
+import { byClosest, closestOf, countConditions } from './core/closeness';
+import { HISTORY_GATE, historyYears, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
 import { CONTEXT_SYMBOLS, eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
 
 @Injectable()
@@ -129,10 +131,13 @@ export class AnalysisService {
       const b = ctx.bars[i];
       const phase = stablePhase(ctx.bars, ctx.ind, i);
       const per: Record<string, any> = {};
+      const histY = historyYears(ctx.bars[0].d, b.d);
       for (const cfg of STRATEGIES) {
         const ev = evaluate(ctx, i, cfg);
         // universe_v1 additions only trade from their effective session; before that a rule match is not a signal
-        per[cfg.id] = { passed: ev.items.filter((x) => x.pass).length, total: ev.items.length, signal: !!ev.setup && b.d >= eligibleFrom(s) };
+        const lowConfidence = HISTORY_GATE.kinds.includes(cfg.kind) && histY < HISTORY_GATE.minYears;
+        const live = !DAILY_SLEEVE_FROM[cfg.id] || b.d >= DAILY_SLEEVE_FROM[cfg.id];
+        per[cfg.id] = { passed: ev.items.filter((x) => x.pass).length, total: ev.items.length, ...countConditions(ev.items), signal: !!ev.setup && b.d >= eligibleFrom(s) && !lowConfidence && live, ...(lowConfidence ? { lowConfidence } : {}) };
       }
       const brk = evaluate(ctx, i, STRATEGIES.find((x) => x.kind === 'base_breakout')!);
       const le = latestEvent(ctx, i);
@@ -159,11 +164,14 @@ export class AnalysisService {
         sizeBucket: sizeBucket(companies.get(s)?.marketCap ?? null),
         adv50: (() => { let t = 0, n = 0; for (let k = Math.max(0, i - 49); k <= i; k++) { t += ctx.bars[k].c * ctx.bars[k].v; n++; } return n ? t / n : null; })(),
         stage: (() => { try { return phaseModel(ctx.bars, ctx.ind, i).phase; } catch { return null; } })(),
+        historyYears: histY,
+        lowConfidence: histY < HISTORY_GATE.minYears,
+        closest: closestOf(per, PORTFOLIO_ALLOC_V1.sleeveOrder),
         strategies: per,
         signals: STRATEGIES.filter((c) => per[c.id].signal).map((c) => c.id),
       });
     }
-    rows.sort((a, b) => b.signals.length - a.signals.length || (a.rsi2 ?? 100) - (b.rsi2 ?? 100));
+    rows.sort(byClosest(PORTFOLIO_ALLOC_V1.sleeveOrder));
     const date = mkt.summary?.date;
     const doc = { date, v: SCAN_VERSION, strategyId: 'all', strategies: STRATEGIES.map(strategyKey), rows, createdAt: new Date() };
     await this.scanModel.updateOne({ date, strategyId: 'all' }, { $set: doc }, { upsert: true });

@@ -25,6 +25,8 @@ export interface ExitRules {
   cipherExit?: boolean; // red dot at/above overbought or bearish WaveTrend divergence → sell next open
   /** cipher_confluence@1.1.0: sell next open after wt1 was ≥ level since entry and closes back under it. */
   waveExitLevel?: number;
+  /** double7_pullback: sell at the next open after a close that is the highest close of the last N sessions. */
+  exitOnCloseNHigh?: number;
   /** Managed exits (range_reversion and later): per-trade stop/target from the signal, partial, trail, time stops. */
   managed?: { partialFrac: number; trailAtrMult: number; timeStopBars: number; maxBars: number };
 }
@@ -78,7 +80,17 @@ export interface RangeConfig extends ConfigBase {
   rules: RangeParams & { earningsBlackoutSessions: number };
 }
 
-export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig;
+export interface Double7Config extends ConfigBase {
+  kind: 'double7_pullback';
+  rules: { trendSma: 200; lowLookback: number; minPrice: number };
+}
+
+export interface High52Config extends ConfigBase {
+  kind: 'high52_momentum';
+  rules: { highLookback: number; momentumBars: number; minPrice: number; requireMarketUptrend: boolean };
+}
+
+export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -271,6 +283,59 @@ export const RANGE_REVERSION_V1: RangeConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+/**
+ * New sleeves (t2335u, 2026-12-03), forward only from DAILY_SLEEVE_FROM. Rules written down from the published
+ * sources before any count was run; the one counts-only sanity replay is in docs/OPPORTUNITY-AUDIT.md.
+ */
+export const DOUBLE7_V1: Double7Config = deepFreeze({
+  kind: 'double7_pullback',
+  id: 'double7_pullback',
+  version: '1.0.0',
+  name: 'Double 7s pullback in an uptrend',
+  short: 'Double 7s',
+  locked: true,
+  source: [
+    'Larry Connors & Cesar Alvarez, Short Term Trading Strategies That Work (2008), "Double 7\'s": the market or stock is above its 200-day moving average; buy when it closes at a 7-day low; sell when it closes at a 7-day high.',
+    'Same liquidity filter and project risk rails as pullback_rsi2@1.0.0 (same book): price above $5, 8% protective stop, 7-session time stop (the book tests without stops).',
+  ],
+  rulesText: {
+    entry: ['Close above the 200-day average.', 'Close is the lowest close of the last 7 sessions (a 7-day closing low).', 'Price above $5.', 'Buy at the next open.'],
+    exit: ['Sell at the next open after a close that is the highest close of the last 7 sessions.', 'Protective stop 8% below the fill.', 'Time stop: sell at the next open after 7 sessions held.'],
+  },
+  rules: { trendSma: 200, lowLookback: 7, minPrice: 5 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 7, exitOnCloseNHigh: 7 },
+  risk: RISK_RAILS,
+});
+
+export const HIGH52_V1: High52Config = deepFreeze({
+  kind: 'high52_momentum',
+  id: 'high52_momentum',
+  version: '1.0.0',
+  name: '52-week-high momentum',
+  short: '52-wk high',
+  locked: true,
+  source: [
+    'Thomas J. George & Chuan-Yang Hwang, "The 52-Week High and Momentum Investing", Journal of Finance 59(5), 2004: stocks at or near their 52-week high keep outperforming; holding period 6 months.',
+    'Narasimhan Jegadeesh & Sheridan Titman, "Returns to Buying Winners and Selling Losers", Journal of Finance 48(1), 1993: 6-month past return as the momentum measure (used here only to rank same-day signals).',
+    "Market filter: only buy when the general market is in an uptrend (O'Neil's 'M'), proxied by SPY above its 200-day average, the same filter base_breakout uses. Project rails: price above $5, 8% protective stop.",
+  ],
+  rulesText: {
+    entry: [
+      'Market in an uptrend: SPY closes above its 200-day average.',
+      'Close above the highest close of the prior 251 sessions (a new 52-week closing high). Needs at least 252 sessions of history.',
+      'Price above $5.',
+      'Buy at the next open. Same-day signals ranked by the 6-month (126-session) return.',
+    ],
+    exit: ['Hold up to 126 sessions (about 6 months, the paper\'s holding period), then sell at the next open.', 'Protective stop 8% below the fill.'],
+  },
+  rules: { highLookback: 252, momentumBars: 126, minPrice: 5, requireMarketUptrend: true },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 126 },
+  risk: RISK_RAILS,
+});
+
+/** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
+export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03' }) as Record<string, string>;
+
 export const strategyKey = (s: StrategyConfig) => `${s.family ?? s.id}@${s.version}`;
 
 export interface SignalContext {
@@ -301,6 +366,10 @@ export interface CheckItem {
   rule: string;
   pass: boolean;
   value: string;
+  /** Shown and scored only; never blocks an entry (not counted as a condition by the screener). */
+  scored?: boolean;
+  /** Skipped by the documented rule for this stock (e.g. monthly WaveTrend under 40 months); shown n/a, not counted. */
+  na?: boolean;
 }
 
 export interface CheckResult {
@@ -319,12 +388,15 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'pullback_rsi2') return evalPullback(ctx, i, cfg);
   if (cfg.kind === 'cipher_confluence') return evalCipher(ctx, i, cfg);
   if (cfg.kind === 'range_reversion') return evalRange(ctx, i, cfg);
+  if (cfg.kind === 'double7_pullback') return evalDouble7(ctx, i, cfg);
+  if (cfg.kind === 'high52_momentum') return evalHigh52(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
 /** Close-based exit decided at bar i (sold at the next open). */
 export function exitSignalAt(ctx: SignalContext, i: number, cfg: StrategyConfig): boolean {
   if (cfg.exit.exitOnCloseAboveSma5 && isFinite(ctx.ind.sma5[i]) && ctx.bars[i].c > ctx.ind.sma5[i]) return true;
+  if (cfg.exit.exitOnCloseNHigh != null && i >= cfg.exit.exitOnCloseNHigh - 1 && ctx.bars[i].c >= maxClose(ctx.bars, i - cfg.exit.exitOnCloseNHigh + 1, i)) return true;
   if (cfg.exit.cipherExit && cfg.kind === 'cipher_confluence') {
     const D = dailyOf(ctx.bars);
     const x = exitPieces(D.highs, D.w, i, cfg.rules.setupWindow, cfg.rules.legBars);
@@ -345,7 +417,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
   const a = p.best;
   const dA = a ? ctx.bars[a.a].d : null;
   const items: CheckItem[] = [
-    { rule: 'Monthly WaveTrend not bearish', pass: monthlySkip || m.notBearish, value: monthlySkip ? `n/a — only ${m.bars} months of history` : wtv(m) },
+    { rule: 'Monthly WaveTrend not bearish', pass: monthlySkip || m.notBearish, value: monthlySkip ? `n/a — only ${m.bars} months of history` : wtv(m), ...(monthlySkip ? { na: true } : {}) },
     { rule: 'Weekly WaveTrend not bearish', pass: wk.notBearish, value: wtv(wk) },
     { rule: 'Weekly money flow positive or rising', pass: wk.mfUp, value: `${f1(wk.mfPrev)} → ${f1(wk.mf)}` },
     { rule: 'Daily: earlier green dot under a red wave (30 sessions)', pass: !!a, value: a ? `${dA} (wt1 ${f1(w.wt1[a.a])}, mf ${f1(w.mf[a.a])})` : 'none' },
@@ -362,7 +434,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
     const atr = ctx.ind.atr14[i];
     const z = volumeShelf(ctx.bars, i, atr).zones.lookback;
     shelfOn = !!z?.onZone;
-    if (r.shelfScored) items.push({ rule: 'Volume shelf (scored, not required): close inside the heavy zone or within 0.5 ATR of its top edge', pass: true, value: z?.ref ? `${shelfOn ? 'on the shelf' : 'not on the shelf'} (${f2(z.ref.bottom)}–${f2(z.ref.top)}, ${z.position})` : 'no heavy zone' });
+    if (r.shelfScored) items.push({ rule: 'Volume shelf (scored, not required): close inside the heavy zone or within 0.5 ATR of its top edge', pass: true, scored: true, value: z?.ref ? `${shelfOn ? 'on the shelf' : 'not on the shelf'} (${f2(z.ref.bottom)}–${f2(z.ref.top)}, ${z.position})` : 'no heavy zone' });
     if (allPass && r.stopBufferAtr != null && a) {
       const top = z?.ref?.top;
       const support = top != null && shelfOn && top < b.c && top > a.dipLowB ? top : a.dipLowB;
@@ -474,6 +546,53 @@ function evalBreakout(ctx: SignalContext, i: number, cfg: BreakoutConfig): Check
           notes: [`close ${f2(b.c)} cleared ${r.baseMinBars}-day pivot ${f2(pivot)}`, `base depth ${(depth * 100).toFixed(1)}%`, `volume ${relVol.toFixed(1)}x 50-day average`],
         }
       : null,
+  };
+}
+
+const maxClose = (bars: Bar[], from: number, to: number) => { let m = -Infinity; for (let k = Math.max(0, from); k <= to; k++) m = Math.max(m, bars[k].c); return m; };
+const minClose = (bars: Bar[], from: number, to: number) => { let m = Infinity; for (let k = Math.max(0, from); k <= to; k++) m = Math.min(m, bars[k].c); return m; };
+
+function evalDouble7(ctx: SignalContext, i: number, cfg: Double7Config): CheckResult {
+  const r = cfg.rules;
+  const { bars, ind } = ctx;
+  const b = bars[i];
+  const n = r.lowLookback;
+  const lo = i >= n - 1 ? minClose(bars, i - n + 1, i) : NaN;
+  const items: CheckItem[] = [
+    { rule: 'Close above the 200-day average', pass: b.c > ind.sma200[i], value: `${f2(b.c)} vs ${f2(ind.sma200[i])}` },
+    { rule: `Close is the lowest close of the last ${n} sessions`, pass: isFinite(lo) && b.c <= lo, value: isFinite(lo) ? `${f2(b.c)} vs ${n}-day low close ${f2(minClose(bars, i - n + 1, i - 1))}` : 'n/a' },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+  ];
+  const allPass = ind.sma200[i] > 0 && items.every((x) => x.pass);
+  const pctBelow = (ind.sma200[i] > 0 ? b.c / ind.sma200[i] - 1 : NaN);
+  return {
+    items,
+    allPass,
+    extra: { low7: lo },
+    setup: allPass ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: -(ind.rsi2[i] ?? 0), notes: [`close ${f2(b.c)} is a ${n}-day closing low`, `${pctS(pctBelow)} vs the 200-day average`] } : null,
+  };
+}
+
+function evalHigh52(ctx: SignalContext, i: number, cfg: High52Config): CheckResult {
+  const r = cfg.rules;
+  const { bars } = ctx;
+  const b = bars[i];
+  const n = r.highLookback;
+  const ready = i >= n - 1;
+  const prior = ready ? maxClose(bars, i - n + 1, i - 1) : NaN;
+  const mUp = ctx.marketUp(b.d);
+  const mom = i >= r.momentumBars ? b.c / bars[i - r.momentumBars].c - 1 : NaN;
+  const items: CheckItem[] = [
+    { rule: 'Market in uptrend (SPY above its 200-day average)', pass: !r.requireMarketUptrend || mUp, value: mUp ? 'yes' : 'no' },
+    { rule: 'New 52-week closing high (above the highest close of the prior 251 sessions)', pass: ready && b.c > prior, value: ready ? `${f2(b.c)} vs ${f2(prior)} (${pctS(b.c / prior - 1)})` : `only ${i + 1} sessions of history (needs ${n})` },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+  ];
+  const allPass = ready && items.every((x) => x.pass);
+  return {
+    items,
+    allPass,
+    extra: { priorHigh: prior, momentum: mom },
+    setup: allPass ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: isFinite(mom) ? mom : 0, notes: [`new 52-week closing high ${f2(b.c)} (prior ${f2(prior)})`, `6-month return ${pctS(mom)}`] } : null,
   };
 }
 
