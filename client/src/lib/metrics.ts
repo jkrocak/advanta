@@ -41,4 +41,5 @@ export const METRIC_TIPS = {
   stopPrice: 'Protective stop level',
 } as const
 
+export const PAPER_NOTE_INTRADAY = 'Paper trading: simulated fills on completed 1h bars (Yahoo, delayed; 4h bars built from them). Not a live feed, not investment advice, no broker connected.'
 export const PAPER_NOTE = 'Paper trading: simulated fills on end-of-day data. Not a live feed, not investment advice, no broker connected.'

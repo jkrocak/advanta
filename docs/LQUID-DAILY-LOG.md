@@ -2,6 +2,24 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 00:07 CT: item 5, the 1h rung (4h derived) live in paper (41c7eca and follow-up)
+
+- **What went live:** Yahoo 1h ingestion, the derived 4h rung, the market-hours loop, the intraday fill model and tier-B sizing. Details are in [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) under "Build status".
+- **New paper accounts ($10,000 each, opened forward only, no replay):**
+  - `range_reversion_1h@1.0.0` and `random_1h@1.0.0`, from the 2026-12-02 14:30 ET bar.
+  - `range_reversion_4h@1.0.0` and `random_4h@1.0.0`, from the 2026-12-02 09:30 ET block.
+- **Seed:** 250 of 250 stocks, about 1,740 1h bars each (since 2025-12-03), in about 5 minutes. No failures.
+- **Holdback:** TMO, ADP and EOG had no 15:30 bar from Yahoo yet, so the cutoff waits at 14:30. That bar is processed on the next pass that has it, or once those stocks print later bars. It is never skipped.
+- **Locked strategies:** the four locked strategies and their accounts are unchanged. The golden trace still passes, and server tests are at 125.
+- **Health:** a new `intradayJob` check was added. All checks are ok.
+- **Combined exposure card:** the Overview now has one. There are 10 accounts with $100,000 combined and nothing open yet.
+- **Wording fixes:**
+  - The ladder pages say "completed 1h bars" instead of "end-of-day data", and "fill at next bar's open".
+  - The compare table has a Bars column (daily / 1h / 4h).
+  - The status job list shows nightly runs only, so an intraday pass cannot replace the nightly bar count on the Overview.
+- **Not yet built:** the cost-sensitivity grid, enforcing caps across accounts, cipher on 1h, the 15m and 5m rungs, and intraday news.
+- **Next:** watch the first market-hours passes on 2026-12-03 (10:32 ET onward). Check for 429s, how long each pass takes, and the first ladder signals against their random controls.
+
 ## 2026-12-02 23:53 CT: item 4, cipher_confluence@1.1.0 live as a new paper account (f37023b, a92434d, 627a03e)
 
 - **Account:** `cipher_confluence@1.1.0` (account id `cipher_confluence_v1_1`) opened on the 2026-12-02 close with $10,000. `cipher_confluence@1.0.0` and its account are untouched, and the golden trace still matches.

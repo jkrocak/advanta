@@ -2,11 +2,35 @@
 
 > **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
 
-Status: **draft for Jeremy's review (t2316u). Docs only.** Nothing is enabled, built or tuned. Forward paper trading only. No rule below was fitted to past results.
+Status: **approved; the 1h and 4h rungs are live in paper (see Build status). The other rungs are still spec only.** Nothing is tuned. Forward paper trading only. No rule below was fitted to past results.
 
 Origin: Jeremy's idea (t2316u). Position size and trade frequency trade off by stock and timeframe. A volatile stock like ALAB might get about 1% of the account but many trades (daily, or on hourly, 10-, 5- or 1-minute candles, waiting for a reversal and aiming for about 5%). A steady stock like MSFT might get about 5% and one or two trades over a longer period. He asked which strategies fit which timeframe.
 
 Related: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases, state machine, forward-learning protocol §6f, cross-timeframe hypothesis §6g), [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-MVP-PLAN.md](LQUID-MVP-PLAN.md).
+
+## Build status (2026-12-03, commit 41c7eca and follow-up)
+
+**Built (first rungs, paper only):**
+- **Data:** Yahoo chart API, 60-minute bars, regular session only, completed bars only (a bar counts once its end is 2 minutes old). Seeded with 1 year per stock, then a 5-day incremental fetch per pass. Requests are spaced 0.4 s apart; on HTTP 429 the loop waits 15 s, then 45 s, then stops the batch and retries on the next pass. Bars are kept for 400 days in `lq_intraday_bars` (one document per stock).
+- **4h rung:** derived from the 1h bars as two session blocks, 09:30–13:30 and 13:30–16:00 ET, emitted only when complete.
+- **Scheduler:** a market-hours loop beside the nightly job. It checks every 5 minutes and runs once per 1h bar end (10:30 … 16:00 ET, plus the 2-minute delay). Each pass is logged in `lq_job_runs` as `intraday` with status ok / partial / error. It never runs while the nightly job holds the lock.
+- **Fill model (§3):** the signal is decided on a completed bar; the fill is at the next bar's open plus 5 bp per side. If that open is above the signal's maximum entry, or at or below the stop, the order is skipped. If a bar touches both the stop and the target, the stop wins. Nothing reads a bar that has not completed.
+- **Processing cutoff:** each pass advances the accounts to the newest timestamp that every live stock already has. A failed fetch or a missing bar only delays processing; it never skips a bar. A stock with no new bar for 3 days is left out of the cutoff.
+- **Sizing (§2, tier B):** 0.25% of equity at risk per trade. The binding limit is the smallest of: 15% of equity per stock, a 20% cash reserve, and 4% total open risk. Each account also has 10 entries a day, 2 positions per stock, and a pause after a 10% drawdown.
+- **Accounts:** one versioned account per rung and strategy, each opened forward-only at the cutoff with $10,000:
+  - `range_reversion_1h@1.0.0` and `range_reversion_4h@1.0.0`: the same range_reversion@1.0.0 rule set on 1h and 4h bars, with no new numbers. The managed exit (half at the target, breakeven stop, trailing stop, time exits) counts bars on that rung.
+  - `random_1h@1.0.0` and `random_4h@1.0.0`: matched random-entry controls. For each real entry, the control enters a stock chosen by a seeded hash at the same time, with the same percentage stop and target geometry on that stock's own ATR. Only the choice of stock is random.
+- **News veto:** uses the stored nightly news for the session before. This is a known limit: news published during the day is not seen until the next nightly run.
+- **Combined exposure report:** `GET /api/lquid/exposure` and an Overview card. It shows open value and risk to stops across all 10 accounts, per stock as a share of combined equity, flagged above 15%. It is reported, not enforced across accounts.
+
+**Not built yet (remaining, in this order):**
+1. A cost-sensitivity grid that re-scores the ladder trades at 2, 5, 10 and 20 bp per side (§3). This is a report only.
+2. Enforcing the combined caps across accounts (today each account enforces its own).
+3. cipher_confluence on 1h bars. This needs a 1h WaveTrend context decision.
+4. The 15m and 5m rungs, which need a better data source than Yahoo (Alpaca IEX paper feed).
+5. Intraday news refresh.
+
+**Storage:** Mongo use went from about 72 MB to about 122 MB with one year of 1h bars for 250 stocks. At 400 days retained it should level off near 130 MB.
 
 ## 0. What is measured and what is assumed
 

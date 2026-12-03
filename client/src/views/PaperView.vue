@@ -10,7 +10,7 @@
         </template>
       </div>
       <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only — nothing is sent to a broker.</p>
-      <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
+      <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? PAPER_NOTE_INTRADAY : PAPER_NOTE }}</p>
     </div>
     <p v-if="p && !p.account" class="card muted">This account opens on the next daily run.</p>
     <div v-if="p?.account" class="grid gap-4 md:grid-cols-5">
@@ -38,7 +38,7 @@
     </div>
 
     <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
-      <div class="card-title px-4">Pending, fill at next open ({{ p.pending.length }})</div>
+      <div class="card-title px-4">Pending, fill at next {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar\'s open' : 'open' }} ({{ p.pending.length }})</div>
       <DataTable :cols="pendCols" :rows="p.pending" prefix="p_" :default-sort="{ key: 'signal', dir: 'desc' }" :row-key="(r: any) => r._id" empty-text="No pending orders.">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
@@ -102,7 +102,7 @@ const EquityChart = defineAsyncComponent(() => import('../components/EquityChart
 import RowFilters from '../components/RowFilters.vue'
 import { usd, pct, num, r as rr } from '../format'
 import { filterRows, type Col } from '../lib/table'
-import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
+import { METRIC_TIPS as T, PAPER_NOTE, PAPER_NOTE_INTRADAY } from '../lib/metrics'
 import { ctxLine } from '../lib/context'
 
 const store = useLquidStore()
