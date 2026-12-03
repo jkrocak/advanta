@@ -2,6 +2,22 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 00:25 CT: item 4, cipher_confluence@1.1.0 live as a new paper account (f37023b, a92434d, 627a03e)
+
+- **Account:** `cipher_confluence@1.1.0` (account id `cipher_confluence_v1_1`) opened on the 2026-12-02 close with $10,000. `cipher_confluence@1.0.0` and its account are untouched, and the golden trace still matches.
+- **Rules (approved defaults):**
+  - First dip ≤ −60.
+  - Weekly leg: "not bearish" only.
+  - Shelf scored, not required.
+  - Exit only after wt1 was ≥ +60 and then closes back under it.
+  - Stop at the setup support (or the shelf top edge) − 0.5× ATR, capped at 8% below the fill.
+  - 60-session limit.
+  - S2 and S4 are not included.
+- **Today:** ALAB doesn't qualify on the 2026-12-02 close: its first leg reached −58.3, which is not ≤ −60, and the weekly is still bearish. No v1.1 signal anywhere.
+- **Ops:**
+  - New `POST /api/lquid/jobs/paper` runs only the paper step. It is idempotent and refuses while the daily job runs. It is used to open new accounts without a 30-minute daily rerun.
+  - The scan moved to version 6.
+
 ## 2026-12-03 00:05 CT: item 3, range_reversion@1.0.0 live in its own paper account (5126c31)
 
 - **Account:** `range_reversion@1.0.0` opened on the 2026-12-02 close with $10,000, forward only. The 2026-12-02 scan produced no signal.
