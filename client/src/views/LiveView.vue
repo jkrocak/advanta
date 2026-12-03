@@ -95,7 +95,7 @@
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="wPage.page" class="lf-cards">
-          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, hasdrop: !!news[w.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, hasdrop: !!news[w.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <svg viewBox="0 0 32 32" class="lf-ring" :title="`${w.met} of ${w.of} conditions`">
               <circle cx="16" cy="16" r="13" class="bg" />
               <circle cx="16" cy="16" r="13" class="fg" :stroke-dasharray="81.7" :stroke-dashoffset="81.7 * (1 - (w.of ? w.met / w.of : 1))" />
@@ -122,7 +122,7 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="tPage.page" class="lf-cards">
-          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, hasdrop: !!news[t.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, hasdrop: !!news[t.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
@@ -174,8 +174,10 @@
     </TransitionGroup>
 
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
-    <div v-if="ex && exBridge" class="lf-bridge" :class="{ open: ex.open }" :style="exBridge" />
-    <div v-if="ex" class="lf-ex" :class="[{ open: ex.open }, 'from-' + ex.side]" :style="exStyle" @click.stop>
+    <svg v-if="ex && exJoin" class="lf-join" :class="{ open: ex.open }" :width="W" :height="H" aria-hidden="true">
+      <path class="fill" :d="exJoin.fill" /><path class="edge" :d="exJoin.edge" />
+    </svg>
+    <div v-if="ex" class="lf-ex" :class="[{ open: ex.open, joined: !!exJoin }, 'from-' + ex.side]" :style="exStyle" @click.stop>
       <div class="lf-ex-in">
         <div class="flex items-center gap-3">
           <b class="text-2xl">{{ ex.symbol === 'MARKET' ? 'Market' : ex.symbol }}</b>
@@ -364,6 +366,8 @@ const news = computed(() => newsDrops(newsRows.value, moves.value, now.value))
 
 /* ---------- layout (auto-fits, never scrolls) ---------- */
 const TOP = 52
+/** Every top-row piece (first card in each list, Portfolio, Sectors, the detail pop-out) starts on this one line. */
+const ROW = TOP + 44, HEAD = 30
 const riverH = computed(() => 0) // the river is gone (v3): bought cards slide across instead
 const footH = computed(() => (portrait.value ? 62 : 72))
 const stage = computed(() => ({ top: TOP, bottom: H.value - riverH.value - footH.value }))
@@ -392,7 +396,7 @@ function laneRect(which: 'wait' | 'trades') {
     const top = st.top + sh * 0.57, hgt = sh * 0.43
     return which === 'wait' ? { left: w * 0.03, top, width: laneW.value, height: hgt } : { left: w * 0.52, top, width: laneW.value, height: hgt }
   }
-  const top = st.top + 14, height = sh - 14
+  const top = ROW - HEAD, height = st.bottom - top
   return which === 'wait' ? { left: w * 0.025, top, width: laneW.value, height } : { left: w - w * 0.025 - laneW.value, top, width: laneW.value, height }
 }
 const laneStyle = (k: 'wait' | 'trades') => { const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
@@ -431,7 +435,7 @@ function sideStyle(side: 'left' | 'right') {
   const inner = pad + lw + gap, outer = W.value / 2 - (feedW.value / 2) - 24
   const width = Math.max(200, Math.min(340, outer - inner))
   const left = side === 'left' ? inner : W.value - inner - width
-  return { left: left + 'px', top: TOP + 24 + 'px', width: width + 'px' }
+  return { left: left + 'px', top: ROW + 'px', width: width + 'px' }
 }
 const usd0 = (v: number | null | undefined) => (v == null ? '—' : `$${Math.round(v).toLocaleString()}`)
 const signedUsd = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString()}`)
@@ -617,7 +621,7 @@ let prevOpenRaw: any[] | null = null, prevConfirmed: Set<string> | null = null, 
 /* ---------- in-place expansion ---------- */
 const names = ref<Record<string, string>>({})
 const bigCharts = reactive<Record<string, number[]>>({})
-const ex = ref<{ kind: 'stock' | 'news'; symbol: string; side: string; headline?: string; from: { left: number; top: number; width: number; height: number }; open: boolean } | null>(null)
+const ex = ref<{ kind: 'stock' | 'news'; symbol: string; side: string; headline?: string; from: { left: number; top: number; width: number; height: number }; open: boolean; cardGone?: boolean } | null>(null)
 let exTimer: any
 const shortOf = (id: string) => pf.value?.sleeves?.find((x: any) => x.id === id)?.short ?? id
 function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headline?: string }, e: MouseEvent) {
@@ -643,20 +647,61 @@ const exBox = computed(() => {
   const room = W.value - 2 * (pad + lw + gap) - (portrait.value ? 0 : sideW + 12)
   const width = Math.max(300, Math.min(720, room))
   // pinned to the top of the column; it reaches down far enough to meet the selected card, so it reads as one piece
-  const top = TOP + 10
+  const top = ROW
   const cardBottom = e.from.top + e.from.height + 14
   const height = Math.min(stage.value.bottom - top, Math.max(Math.min(560, stage.value.bottom - top), cardBottom - top))
   const left = e.side === 'left' ? pad + lw + gap : e.side === 'right' ? W.value - pad - lw - gap - width : (W.value - width) / 2
   return { left, top, width, height }
 })
-/** The bridge fills the gap between the selected card and the pop-out, so the detail is an extension of the card. */
-const exBridge = computed(() => {
+/** Rounded outline through an orthogonal polygon: convex and concave corners alike get smooth circular joins. */
+function roundPoly(pts: [number, number, number][]) {
+  const p: [number, number, number][] = []
+  for (const q of pts) { const l = p[p.length - 1]; if (!l || Math.abs(l[0] - q[0]) + Math.abs(l[1] - q[1]) > 0.5) p.push(q) }
+  if (p.length > 1 && Math.abs(p[0][0] - p[p.length - 1][0]) + Math.abs(p[0][1] - p[p.length - 1][1]) <= 0.5) p.pop()
+  const v = p.filter((q, i) => { const a = p[(i + p.length - 1) % p.length], b = p[(i + 1) % p.length]; return Math.abs((q[0] - a[0]) * (b[1] - q[1]) - (q[1] - a[1]) * (b[0] - q[0])) > 0.01 })
+  const n = v.length, k = 0.5523
+  let d = ''
+  for (let i = 0; i < n; i++) {
+    const a = v[(i + n - 1) % n], q = v[i], b = v[(i + 1) % n]
+    const la = Math.hypot(q[0] - a[0], q[1] - a[1]), lb = Math.hypot(b[0] - q[0], b[1] - q[1])
+    const r = Math.min(q[2], la / 2, lb / 2)
+    const ux = (q[0] - a[0]) / la, uy = (q[1] - a[1]) / la, wx = (b[0] - q[0]) / lb, wy = (b[1] - q[1]) / lb
+    const p1 = [q[0] - ux * r, q[1] - uy * r], p2 = [q[0] + wx * r, q[1] + wy * r]
+    d += `${i ? 'L' : 'M'}${p1[0].toFixed(1)} ${p1[1].toFixed(1)}C${(p1[0] + ux * r * k).toFixed(1)} ${(p1[1] + uy * r * k).toFixed(1)} ${(p2[0] - wx * r * k).toFixed(1)} ${(p2[1] - wy * r * k).toFixed(1)} ${p2[0].toFixed(1)} ${p2[1].toFixed(1)}`
+  }
+  return d + 'Z'
+}
+/**
+ * The selected card, the bridge and the detail pop-out are drawn as ONE outlined shape (buys open right, trades open
+ * left): `edge` traces the whole union, `fill` paints bridge + panel (the card keeps its own surface underneath).
+ */
+const exJoin = computed(() => {
   const e = ex.value, b = exBox.value
   if (!e || !b || portrait.value || e.side === 'center') return null
-  const l = e.side === 'left' ? e.from.left + e.from.width - 2 : b.left + b.width - 2
-  const r = e.side === 'left' ? b.left + 2 : e.from.left + 2
-  return { left: l + 'px', top: e.from.top + 'px', width: Math.max(0, r - l) + 'px', height: e.from.height + 'px' }
+  const o = 0.5, P = { l: b.left + o, t: b.top + o, r: b.left + b.width - o, b: b.top + b.height - o }
+  const R = 18, Rc = 14, J = 12
+  if (e.cardGone) { const d = roundPoly([[P.l, P.t, R], [P.r, P.t, R], [P.r, P.b, R], [P.l, P.b, R]]); return { edge: d, fill: d } }
+  const C = { l: e.from.left + o, t: Math.max(P.t, e.from.top + o), r: e.from.left + e.from.width - o, b: Math.min(P.b, e.from.top + e.from.height - o) }
+  if (e.side === 'left') { // buys: card on the left, panel to its right
+    const shape = (cl: number, rc: number): [number, number, number][] => [[cl, C.t, rc], [P.l, C.t, J], [P.l, P.t, R], [P.r, P.t, R], [P.r, P.b, R], [P.l, P.b, R], [P.l, C.b, J], [cl, C.b, rc]]
+    return { edge: roundPoly(shape(C.l, Rc)), fill: roundPoly(shape(C.r - 2, 0)) }
+  }
+  const shape = (cr: number, rc: number): [number, number, number][] => [[P.l, P.t, R], [P.r, P.t, R], [P.r, C.t, J], [cr, C.t, rc], [cr, C.b, rc], [P.r, C.b, J], [P.r, P.b, R], [P.l, P.b, R]]
+  return { edge: roundPoly(shape(C.r, Rc)), fill: roundPoly(shape(C.l + 2, 0)) }
 })
+/** Keep the outline on the selected card while lists page or resize; if the card pages away, outline the panel alone. */
+function syncFrom() {
+  const e = ex.value
+  if (!e || e.side === 'center' || !root.value) return
+  const el = root.value.querySelector(e.side === 'left' ? '.lf-wc.sel' : '.lf-tc.sel') as HTMLElement | null
+  const op = el ? +getComputedStyle(el.closest('.lf-cards') as HTMLElement).opacity : 0
+  if (!el || op < 0.5) { if (!e.cardGone) e.cardGone = true; return }
+  const r0 = root.value.getBoundingClientRect(), r = el.getBoundingClientRect()
+  const f = { left: r.left - r0.left, top: r.top - r0.top, width: r.width, height: r.height }
+  if (e.cardGone || Math.abs(f.left - e.from.left) + Math.abs(f.top - e.from.top) + Math.abs(f.width - e.from.width) + Math.abs(f.height - e.from.height) > 0.5) { e.from = f; e.cardGone = false }
+}
+let syncTimer: any = setInterval(syncFrom, 200)
+onBeforeUnmount(() => clearInterval(syncTimer))
 const exStyle = computed(() => { const b = exBox.value; return b ? { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' } : {} })
 const exRows = computed(() => (ex.value ? waiting.value.filter((w) => w.symbol === ex.value!.symbol) : []))
 const exTrade = computed(() => (ex.value ? trades.value.find((t) => t.symbol === ex.value!.symbol) ?? null : null))
@@ -825,8 +870,9 @@ function tick() {
 function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS }
 function turnPages() {
   const t = Date.now()
-  if (!hold.wait && t > touchUntil.wait && wPage.value.pages > 1) pages.wait++
-  if (!hold.trades && t > touchUntil.trades && tPage.value.pages > 1) pages.trades++
+  const exSide = ex.value?.side // the list holding the selected card stays put while its detail is open
+  if (!hold.wait && exSide !== 'left' && t > touchUntil.wait && wPage.value.pages > 1) pages.wait++
+  if (!hold.trades && exSide !== 'right' && t > touchUntil.trades && tPage.value.pages > 1) pages.trades++
 }
 function schedule() {
   clearTimeout(pollTimer)
@@ -926,7 +972,7 @@ onBeforeUnmount(() => {
 .lf-chip { flex: none; font-size: 10px; font-weight: 700; letter-spacing: .05em; padding: 2px 6px; border-radius: 6px; background: rgba(255,255,255,.07); color: #EDF5EF; transition: box-shadow .5s; }
 .lf-dir { flex: none; width: 9px; height: 9px; margin-top: 4px; } .lf-dir.bullish { fill: #3ED67A; } .lf-dir.bearish { fill: #E8A0A8; }
 .lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; }
-.lf-lane h2 { font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
+.lf-lane h2 { height: 18px; line-height: 18px; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
@@ -1039,8 +1085,15 @@ onBeforeUnmount(() => {
 .lf-fi.bullish, .lf-fi.bearish { padding-left: 8px; border-left: 2px solid; } .lf-fi.bullish { border-color: rgba(62,214,122,.6); } .lf-fi.bearish { border-color: rgba(232,160,168,.6); }
 .lf-fi .lf-dir { width: 12px; height: 12px; margin-top: 2px; }
 .lf-wc.sel, .lf-tc.sel { border-color: rgba(62,214,122,.55); box-shadow: 0 0 0 1px rgba(62,214,122,.25); background: #0C1810; }
-.lf-bridge { position: absolute; z-index: 9; background: #0C1810; border-top: 1px solid rgba(62,214,122,.55); border-bottom: 1px solid rgba(62,214,122,.55); opacity: 0; transition: opacity .3s; pointer-events: none; }
-.lf-bridge.open { opacity: 1; }
+.lf-join { position: absolute; left: 0; top: 0; z-index: 9; pointer-events: none; opacity: 0; transition: opacity .3s; overflow: visible; }
+.lf-join.open { opacity: 1; }
+.lf-join .fill { fill: #0C1810; filter: drop-shadow(0 24px 40px rgba(0,0,0,.5)); }
+.lf-join .edge { fill: none; stroke: rgba(62,214,122,.6); stroke-width: 1; filter: drop-shadow(0 0 6px rgba(62,214,122,.35)); }
+.lf-ex.joined, .lf-ex.joined.from-left, .lf-ex.joined.from-right { background: transparent; border-color: transparent; box-shadow: none; }
+.lf-wc.sel.joined, .lf-tc.sel.joined { border-color: transparent; box-shadow: none; }
+.lf-tc.sel.joined.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.sel.joined.down { box-shadow: inset 3px 0 0 #D98990; }
+.lf-wc.sel.joined.join-left, .lf-tc.sel.joined.join-left { border-top-right-radius: 0; border-bottom-right-radius: 0; }
+.lf-wc.sel.joined.join-right, .lf-tc.sel.joined.join-right { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .lf-ex.from-left, .lf-ex.from-right { border-color: rgba(62,214,122,.55); }
 .lf-node.hit { color: #EDF5EF; text-shadow: 0 0 12px rgba(62,214,122,.9); }
 .lf-ghost { pointer-events: none; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(62,214,122,.5); }
