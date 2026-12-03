@@ -1,5 +1,5 @@
 <template>
-  <div ref="box" class="tf" :class="{ flat: mode !== '3d' }">
+  <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe }">
     <div v-show="mode === '3d'" ref="gl" class="tf-gl" />
 
     <!-- the market wall: Portfolio left, rotating chart centre, Sectors right (live HTML over the wall screen) -->
@@ -45,9 +45,6 @@
       </div>
     </section>
 
-    <!-- the falling drop, drawn above the HTML wall so it isn't hidden while it passes in front of the screen -->
-    <div v-if="dropPx" class="tf-drop" :style="{ left: dropPx.x + 'px', top: dropPx.y + 'px', '--r': dropPx.r + 'px', '--tail': dropPx.tail + 'px' }" />
-
     <!-- desk labels (3D) or a compact strategy grid (small screens, no WebGL) -->
     <template v-if="mode === '3d'">
       <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
@@ -56,8 +53,7 @@
         <span v-if="cur(d)" class="tf-stock"><i class="lg">{{ cur(d)!.symbol[0] }}</i><b>{{ cur(d)!.symbol }}</b><em v-if="meta(cur(d)!.symbol).sector">{{ meta(cur(d)!.symbol).sector }}</em><span class="ct tabular-nums" :title="`${meta(cur(d)!.symbol).n} ${meta(cur(d)!.symbol).n === 1 ? 'strategy is' : 'strategies are'} watching ${cur(d)!.symbol}`">{{ meta(cur(d)!.symbol).n }}</span></span>
       </button>
     </template>
-    <div v-else class="tf-grid" data-testid="desk-grid" :style="{ top: flatWallH + 8 + 'px' }">
-      <div class="tf-ring" :title="ringTitle"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="bg" /><path :d="ringArc" class="fg" /></svg><span>{{ ringTitle }}</span></div>
+    <div v-else class="tf-grid" data-testid="desk-grid" :style="swipe ? {} : { top: flatWallH + 8 + 'px' }">
       <button v-for="d in gridDesks" :key="d.strategyId" class="tf-cell" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" @click.stop="openDesk(d.strategyId)">
         <div class="flex items-center gap-2"><b>{{ d.name }}</b><span class="ct tabular-nums ml-auto">{{ d.opportunityCount }}</span></div>
         <template v-if="cur(d)">
@@ -97,7 +93,7 @@ export interface WallData {
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
   status: string | null
 }
-const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; ring: { prog: number; fade: number }; reduced: boolean; flat: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number } }>()
+const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number } }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
@@ -143,21 +139,13 @@ const wallStyle = computed(() => {
   return { left: '0px', top: '0px', width: w + 'px', height: h + 'px', fontSize: Math.max(9, Math.min(13, w / 34)) + 'px' }
 })
 const rowsFit = computed(() => 11)
-const flatWallH = computed(() => Math.min(220, Math.max(150, size.value.h * 0.34)))
+const flatWallH = computed(() => (props.swipe ? 200 : Math.min(220, Math.max(150, size.value.h * 0.34))))
 function tagStyle(id: string) {
   const p = proj.value?.desks[id]
   if (!p) return { display: 'none' }
   const s = Math.max(0.78, Math.min(1.25, p.s * 0.9 * Math.min(1.25, size.value.h / 900)))
   return { left: p.x + 'px', top: p.y + 'px', transform: `translate(-50%, -100%) scale(${s.toFixed(3)})` }
 }
-const ringTitle = computed(() => (props.ring.fade < 1 ? 'Drop landed' : `Next drop ${Math.round(props.ring.prog * 100)}%`))
-const ringArc = computed(() => {
-  // the light starts at the back (top) and grows down both sides to meet at the front (bottom)
-  const p = Math.min(0.999, props.ring.prog), a = p * Math.PI, r = 16
-  const x1 = 20 - r * Math.sin(a), x2 = 20 + r * Math.sin(a), y = 20 - r * Math.cos(a)
-  if (p <= 0.001) return ''
-  return `M${x1.toFixed(2)} ${y.toFixed(2)} A${r} ${r} 0 ${a > Math.PI / 2 ? 1 : 0} 1 20 4 A${r} ${r} 0 ${a > Math.PI / 2 ? 1 : 0} 1 ${x2.toFixed(2)} ${y.toFixed(2)}`
-})
 
 /* ---- desk monitors: each desk rotates through its own list (independent of the wall and of scans) ---- */
 const ROT_MS = 7_000
@@ -222,7 +210,6 @@ function measure() {
   if (scene.value) { scene.value.setSize(b.clientWidth, b.clientHeight); proj.value = scene.value.project() }
   nextTick(drawChart)
 }
-const dropPx = shallowRef<{ x: number; y: number; r: number; tail: number } | null>(null)
 async function boot() {
   if (scene.value || mode.value !== '3d' || !gl.value) return
   try {
@@ -233,15 +220,11 @@ async function boot() {
     scene.value = s
     s.setDesks(rankedIds())
     s.setInset(props.inset ?? 1)
-    measure(); paint(); syncRing()
-    // the HTML copy of the drop is only needed while it passes in front of the (HTML) wall screen
-    s.onFrame = () => { const w = proj.value?.wall; let d = s.dropScreen(); if (d && (!w || d.y > w.top + w.height + d.r || d.x < w.left || d.x > w.left + w.width)) d = null; if (d || dropPx.value) dropPx.value = d }
+    measure(); paint()
     if (!document.hidden) s.start()
   } catch { failed.value = true }
 }
 watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
-function syncRing() { scene.value?.setRing(props.ring.prog, props.ring.fade) }
-watch(() => [props.ring.prog, props.ring.fade], syncRing)
 watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)
 watch(deskIx, paint)
@@ -252,13 +235,14 @@ watch(() => shownSyms.value.map((s) => (props.charts[s] ? s : '')).join(','), pa
 watch(mode, (m) => { if (m === '3d') nextTick(boot); else { scene.value?.dispose(); scene.value = null } nextTick(measure) })
 function onVis() { if (document.hidden) scene.value?.stop(); else scene.value?.start() }
 
-/** The drop: falls from the ring to the floor and ripples out; droplets arc to the desks with new opportunities. */
-function release(targets: string[], quiet: boolean, hit: (id: string) => void, done: () => void) {
-  const mark = (id: string) => { hitSet.value = new Set([...hitSet.value, id]); setTimeout(() => { const n = new Set(hitSet.value); n.delete(id); hitSet.value = n }, 1600); hit(id) }
-  if (scene.value) scene.value.release(targets, quiet, mark, done)
-  else { if (!quiet) targets.forEach(mark); done() }
+/** Desks with new opportunities: their label glows and their lights flash. */
+function flash(targets: string[]) {
+  for (const id of targets) {
+    hitSet.value = new Set([...hitSet.value, id]); setTimeout(() => { const n = new Set(hitSet.value); n.delete(id); hitSet.value = n }, 1600)
+    scene.value?.flashDesk(id)
+  }
 }
-defineExpose({ release, busy: () => !!scene.value?.busy, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
+defineExpose({ flash, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
 
 onMounted(() => {
   ro = new ResizeObserver(measure); ro.observe(box.value!)
@@ -271,6 +255,12 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 
 <style scoped>
 .tf { position: absolute; overflow: hidden; }
+/* phone: the wall, then the strategies as one row you swipe side to side (the page itself scrolls vertically) */
+.tf.swipe { overflow: visible; }
+.swipe .tf-wall { position: relative; }
+.swipe .tf-grid { position: relative; display: flex; gap: 8px; margin-top: 8px; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; padding-bottom: 2px; }
+.swipe .tf-grid::-webkit-scrollbar { display: none; }
+.swipe .tf-cell { flex: 0 0 calc(50% - 4px); scroll-snap-align: start; min-height: 96px; }
 .tf-gl { position: absolute; inset: 0; }
 .tf-gl :deep(.tf-canvas) { display: block; }
 .tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 22% 1fr 21%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
@@ -303,8 +293,6 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 /* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
 .tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
-.tf-drop { position: absolute; z-index: 3; pointer-events: none; width: calc(var(--r) * 2); height: calc(var(--r) * 2.3); margin: calc(var(--r) * -1.15) 0 0 calc(var(--r) * -1); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 40% 35%, #F2FFF6 0 18%, #9DFFC4 45%, rgba(62,214,122,.5) 75%, transparent 100%); box-shadow: 0 0 calc(var(--r) * 2.5) rgba(110,255,170,.65); }
-.tf-drop::before { content: ''; position: absolute; left: 50%; bottom: 50%; width: calc(var(--r) * .7); height: var(--tail); transform: translateX(-50%); background: linear-gradient(to top, rgba(157,255,196,.7), rgba(157,255,196,0)); border-radius: 99px; }
 .tf-tag { position: absolute; z-index: 3; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform-origin: 50% 100%; }
 .tf-strat, .tf-stock { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 9px; border-radius: 9px; background: rgba(6,18,11,.86); border: 1px solid rgba(62,214,122,.45); box-shadow: 0 0 14px rgba(31,166,78,.22); transition: box-shadow .4s, border-color .4s; }
 .tf-strat .ic { width: 14px; height: 14px; fill: none; stroke: #3ED67A; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
@@ -322,8 +310,6 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-cell.idle .ct, .tf-cell.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; } .tf-cell.idle, .tf-cell.disabled { opacity: .75; }
 .tf-cell .sym { font-weight: 700; font-size: 15px; }
 .sp { width: 100%; height: 20px; } .sp path { fill: none; stroke: #3ED67A; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.tf-ring { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 12px; color: #8FA396; }
-.tf-ring svg { width: 26px; height: 26px; } .tf-ring .bg { fill: none; stroke: rgba(143,163,150,.25); stroke-width: 3; } .tf-ring .fg { fill: none; stroke: #8dffb8; stroke-width: 3; stroke-linecap: round; }
 .tf-dd { position: absolute; z-index: 5; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(520px, 92%); max-height: 80%; overflow: auto; padding: 16px 18px; border-radius: 16px; background: #0C1810; border: 1px solid rgba(62,214,122,.55); box-shadow: 0 0 0 1px rgba(62,214,122,.2), 0 24px 70px rgba(0,0,0,.6); }
 .tf-dd ul { display: flex; flex-direction: column; gap: 4px; }
 .tf-dd li { display: grid; grid-template-columns: 70px 1fr 110px 70px; align-items: center; gap: 10px; padding: 5px 6px; border-radius: 8px; cursor: pointer; } .tf-dd li:hover { background: rgba(255,255,255,.04); }

@@ -1,10 +1,8 @@
 /**
  * The 3D trading floor (Three.js, loaded lazily): a fixed, slightly elevated camera on an executive trading room.
  * Desks (one per strategy) in tidy rows facing a market wall (its live content is crisp HTML laid over the projected
- * screen, which is tilted to face the camera so the overlay lines up exactly), glass side walls, and a ceiling ring
- * that is the five-minute timer: its light sweeps from the back round both sides, meets at the front, a drop falls
- * to the glossy floor in the aisle behind the middle row and ripples out, small droplets arc to the desks with new
- * opportunities, then the ring fades.
+ * screen, which is tilted to face the camera so the overlay lines up exactly), glass side walls and a static lit
+ * ring in the ceiling. Desks with new opportunities flash their lights.
  * Presentation only: nothing here touches trading.
  */
 import * as THREE from 'three'
@@ -15,9 +13,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface Rect { left: number; top: number; width: number; height: number }
 export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number }>; ring: { x: number; y: number } }
 
-/** Where the drop lands: the floor of the aisle between the back and middle rows (the ring hangs above it). */
+/** The ceiling ring's centre (over the aisle between the back and middle rows). */
 const BASIN = new THREE.Vector3(0, 0, -4.4)
-const BASIN_R = 7.5 // reach of the floor ripple
 const RING_Y = 9.7, RING_R = 2.5, CEIL = RING_Y + 0.4
 const WALL = { cx: 0, cy: 4.7, z: -9.3, w: 15.6, h: 4.3 }
 const CAM = new THREE.Vector3(0, 10.8, 16.0), LOOK = new THREE.Vector3(0, 1.2, -2.6)
@@ -51,7 +48,6 @@ interface Desk {
   id: string; g: THREE.Group; glow: THREE.Mesh; strip: THREE.Mesh; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
   anchor: THREE.Vector3; lit: number; flash: number; target: THREE.Vector3
 }
-interface Fly { m: THREE.Mesh; from: THREE.Vector3; to: THREE.Vector3; t0: number; T: number; lift: number; id: string; hit?: (id: string) => void; done: boolean }
 
 export class FloorScene {
   static supported() {
@@ -70,32 +66,9 @@ export class FloorScene {
   private needV = 0
   private pitch = 0
   frames = 0
-  private trail!: THREE.Mesh
-  private jet!: THREE.Mesh
-  private sheet!: THREE.Mesh
-  private sparks: THREE.Sprite[] = []
   private ringMat: THREE.ShaderMaterial
   private haloMat: THREE.ShaderMaterial
-  private waterMat: THREE.ShaderMaterial
-  private imp: THREE.Vector4[] = Array.from({ length: 4 }, () => new THREE.Vector4(0, 0, -99, 0))
-  private impIx = 0
-  private dropMesh: THREE.Mesh
-  private drop: { t0: number; quiet: boolean; targets: string[]; hit: (id: string) => void; done: () => void } | null = null
-  private crown: THREE.InstancedMesh
-  private crownT0 = -99
-  private flies: Fly[] = []
-  private flyGeo = new THREE.SphereGeometry(0.075, 14, 10)
-  private flyMat: THREE.MeshStandardMaterial
-  private basinLight: THREE.PointLight
   private wallG = new THREE.Group()
-  private trailTex() {
-    const c = document.createElement('canvas'); c.width = 16; c.height = 128
-    const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 0, 128); g.addColorStop(0, 'rgba(160,255,200,0)'); g.addColorStop(1, 'rgba(190,255,215,0.9)')
-    x.fillStyle = g; x.fillRect(0, 0, 16, 128)
-    const h = x.createLinearGradient(0, 0, 16, 0); h.addColorStop(0, 'rgba(0,0,0,1)'); h.addColorStop(0.5, 'rgba(0,0,0,0)'); h.addColorStop(1, 'rgba(0,0,0,1)')
-    x.globalCompositeOperation = 'destination-out'; x.fillStyle = h; x.fillRect(0, 0, 16, 128)
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
-  }
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
   private warmTex = radialTex([[0, 'rgba(255,214,150,0.95)'], [0.4, 'rgba(255,190,120,0.3)'], [1, 'rgba(255,170,100,0)']])
   private raf = 0
@@ -127,25 +100,13 @@ export class FloorScene {
     // light: a soft neutral fill, a warm key from above, green from the basin and the ring
     this.scene.add(new THREE.HemisphereLight('#cfe6d6', '#0a160e', 0.2))
     const key = new THREE.DirectionalLight('#fff1de', 0.6); key.position.set(4, 11, 9); this.scene.add(key)
-    this.basinLight = new THREE.PointLight('#3ED67A', 12, 9, 2); this.basinLight.position.set(BASIN.x, 0.9, BASIN.z); this.scene.add(this.basinLight)
     const ringLight = new THREE.PointLight('#b8ffcc', 14, 13, 2); ringLight.position.set(0, RING_Y - 0.4, BASIN.z); this.scene.add(ringLight)
 
     this.buildRoom()
-    this.buildBasin()
     const ring = this.buildRing(); this.ringMat = ring.core; this.haloMat = ring.halo
-    this.waterMat = (this.scene.getObjectByName('water') as THREE.Mesh).material as THREE.ShaderMaterial
     this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && ((m.material as THREE.Material).type === 'ShaderMaterial' || m === (this.mirror as unknown))) m.userData.keep = true })
     this.mergeStatic(this.scene) // the room is static: fewer draw calls
-    // the main drop and the crown
-    this.dropMesh = new THREE.Mesh(new THREE.SphereGeometry(0.16, 24, 18), new THREE.MeshPhysicalMaterial({ color: '#9dffc4', emissive: '#1f8a4a', emissiveIntensity: 0.6, roughness: 0.04, metalness: 0, clearcoat: 1, transparent: true, opacity: 0.92, envMapIntensity: 1.4 }))
-    this.dropMesh.visible = false; this.scene.add(this.dropMesh)
-    this.flyMat = new THREE.MeshStandardMaterial({ color: '#b5ffd0', emissive: '#2fbf68', emissiveIntensity: 0.9, roughness: 0.05, transparent: true, opacity: 0.95 })
-    this.crown = new THREE.InstancedMesh(new THREE.SphereGeometry(0.045, 8, 6), this.flyMat, 22); this.crown.visible = false; this.scene.add(this.crown)
-    // a soft light trail behind the falling drop, the crown sheet, the centre jet
-    const add = (geo: THREE.BufferGeometry, opacity: number, tex?: THREE.Texture) => { const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: '#aaffcc', map: tex ?? null, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })); m.visible = false; this.scene.add(m); return m }
-    this.trail = add(new THREE.PlaneGeometry(0.16, 1), 0.5, this.trailTex())
-    this.sheet = add(new THREE.CylinderGeometry(1, 0.62, 1, 48, 1, true), 0.4)
-    this.jet = add(new THREE.CylinderGeometry(0.035, 0.07, 1, 12, 1, true), 0.6)
+    this.setRing(1, 1) // a static lit ring
   }
 
   /* ---------------- room ---------------- */
@@ -198,10 +159,8 @@ export class FloorScene {
       // back corner glass panes beside the wall
       this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * 9.2, 6, -10.0)
       this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * 8.3, 3.6, -9.86)
-      // the front side walls (solid, darker) and big plants
+      // the front side walls (solid, darker)
       this.add(new THREE.PlaneGeometry(14, 12), this.std('#0a0c0b', 0.8, 0.1), s * 10.5, 6, 7).rotation.y = -s * Math.PI / 2
-      for (const z of [-7.4, -1.6, 4.4]) this.plant(s * 9.1, z, 1.25)
-      this.plant(s * 8.5, -8.6, 1.05)
     }
     // ceiling light strips along the side walls
     for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.6 }), s * 8.6, CEIL - 0.06, -1)
@@ -234,40 +193,6 @@ export class FloorScene {
       root.add(new THREE.Mesh(merged, b.mat))
     }
   }
-  private plant(x: number, z: number, s: number) {
-    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(s); this.scene.add(g)
-    this.add(new THREE.CylinderGeometry(0.34, 0.26, 0.62, 20), this.std('#1a1d1b', 0.35, 0.4), 0, 0.31, 0, g)
-    const leaf = this.std('#1d5a2b', 0.6, 0.05, 0.25), leaf2 = this.std('#2b7a39', 0.55, 0.05, 0.25)
-    for (let i = 0; i < 14; i++) {
-      const a = i * 2.4, r = 0.08 + (i % 4) * 0.07, h = 0.75 + (i % 5) * 0.16
-      const m = this.add(new THREE.ConeGeometry(0.12, 0.85, 5), i % 2 ? leaf : leaf2, Math.cos(a) * r, 0.62 + h * 0.5, Math.sin(a) * r, g)
-      m.rotation.set(Math.sin(a) * 0.55, a, Math.cos(a) * 0.55)
-    }
-    this.mergeStatic(g)
-  }
-  private buildBasin() {
-    // no basin: the drop lands on the glossy floor and a ripple of light runs out across it (additive, invisible at rest)
-    const water = new THREE.Mesh(new THREE.CircleGeometry(BASIN_R, 128), new THREE.ShaderMaterial({
-      uniforms: { uTime: { value: 0 }, uImp: { value: this.imp }, uGlow: { value: 0 }, uR: { value: BASIN_R }, uProg: { value: 0 }, uFade: { value: 1 } },
-      vertexShader: 'varying vec2 vP; void main(){ vP = position.xy; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }',
-      fragmentShader: `
-        uniform float uTime; uniform vec4 uImp[4]; uniform float uGlow; uniform float uR; uniform float uProg; uniform float uFade; varying vec2 vP;
-        void main(){
-          float r = length(vP);
-          float a = 0.0;
-          for (int i = 0; i < 4; i++) { float age = uTime - uImp[i].z; if (age > 0.0 && age < 4.0) {
-            float d = length(vP - uImp[i].xy * uR), f = 0.25 + age * 2.1;
-            float k = exp(-pow((d - f) * 3.2, 2.0)) + 0.45 * exp(-pow((d - f * 0.72) * 4.5, 2.0));
-            a += k * (1.0 - age / 4.0) * uImp[i].w; } }
-          a *= smoothstep(uR, uR * 0.55, r);
-          a += uGlow * 0.9 * exp(-r * r * 0.9);
-          gl_FragColor = vec4(vec3(0.42, 1.0, 0.62) * a, 1.0);
-          #include <colorspace_fragment>
-        }`,
-      transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false,
-    }))
-    water.name = 'water'; water.rotation.x = -Math.PI / 2; water.position.set(BASIN.x, 0.012, BASIN.z); this.scene.add(water)
-  }
   private buildRing() {
     const vs = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
     const fs = (halo: boolean) => `
@@ -299,15 +224,15 @@ export class FloorScene {
   /* ---------------- desks ---------------- */
   private deskMats = { top: this.std('#151718', 0.26, 0.4, 0.7), body: this.std('#141618', 0.45, 0.45), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
   /**
-   * Tidy rows facing the wall (as in the reference). Ids arrive busiest first: the back row (nearest the big screen)
-   * fills first, left to right, then the next row. Rows hold n/3 desks (extra ones go to the rows nearest the wall);
-   * more than fifteen desks start a fourth row.
+   * Tidy rows facing the wall (as in the reference). Ids arrive busiest first: the front row (nearest the viewer)
+   * fills first, left to right, then the rows behind it toward the wall. Rows hold n/3 desks (extra ones go to the
+   * rows nearest the wall); more than fifteen desks start a fourth row.
    */
   layout(n: number) {
     const rows = n <= 3 ? 1 : n <= 6 ? 2 : n <= 15 ? 3 : 4
     const base = Math.floor(n / rows), extra = n % rows
     const out: { x: number; z: number; s: number }[] = []
-    for (let r = 0; r < rows; r++) {
+    for (let r = rows - 1; r >= 0; r--) {
       const k = base + (r < extra ? 1 : 0), s = k >= 5 ? 0.78 : 0.88, gap = k >= 5 ? 3.3 : k === 4 ? 3.95 : 4.6
       for (let i = 0; i < k; i++) out.push({ x: (i - (k - 1) / 2) * gap, z: -6.6 + r * 4.0, s })
     }
@@ -381,15 +306,12 @@ export class FloorScene {
     this.add(new THREE.BoxGeometry(0.6, 0.1, 0.56), M.chair, 0, 0.47, 0, ch)
     const back = this.add(new THREE.BoxGeometry(0.58, 0.78, 0.09), M.chair, 0, 0.92, 0.27, ch); back.rotation.x = 0.14
     for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.05, 0.05, 0.38), M.chair, s * 0.31, 0.66, 0.02, ch)
-    // a warm desk lamp on one corner, a small plant on the other
+    // a warm desk lamp on one corner
     const side = x < 0 ? 1 : -1
     this.add(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), M.metal, side * 1.85, H + 0.045, 0.25, g)
     this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, side * 1.85, H + 0.2, 0.25, g)
     this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), side * 1.85, H + 0.38, 0.25, g)
     const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(side * 1.85, H + 0.04, 0.25); g.add(lg)
-    const pg = new THREE.Group(); pg.position.set(-side * 1.85, H + 0.03, 0.3); pg.scale.setScalar(0.32); g.add(pg)
-    this.add(new THREE.CylinderGeometry(0.34, 0.26, 0.5, 14), this.std('#d8d4cc', 0.5, 0.05), 0, 0.25, 0, pg)
-    for (let i = 0; i < 8; i++) { const a = i * 2.4; const m = this.add(new THREE.ConeGeometry(0.12, 0.7, 5), this.std('#2b7a39', 0.55, 0.05), Math.cos(a) * 0.12, 0.75, Math.sin(a) * 0.12, pg); m.rotation.set(Math.sin(a) * 0.6, a, Math.cos(a) * 0.6) }
     const anchor = new THREE.Vector3(0, H + 0.26 + MH + 0.08, -0.32); g.localToWorld(anchor)
     const target = new THREE.Vector3(0, H + 0.05, 0.2); g.localToWorld(target)
     glow.userData.keep = strip.userData.keep = scr.userData.keep = true
@@ -409,77 +331,9 @@ export class FloorScene {
   /* ---------------- timer ring, drop, splash ---------------- */
   /** prog 0..1 = how far the light has swept round from the back; fade 0..1 = overall brightness. */
   setRing(prog: number, fade: number) {
-    for (const m of [this.ringMat, this.haloMat, this.waterMat]) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
-  }
-  release(targets: string[], quiet: boolean, hit: (id: string) => void, done: () => void) {
-    if (this.reduced) { if (!quiet) targets.forEach((id) => { this.flashDesk(id); hit(id) }); this.ripple(0, 0, 0.6); done(); return }
-    this.drop = { t0: this.t, quiet, targets, hit, done }
-    this.dropMesh.visible = true; this.dropMesh.scale.setScalar(0.01); this.dropMesh.position.set(BASIN.x, RING_Y - 0.1, BASIN.z)
-  }
-  get busy() { return !!this.drop }
-  private ripple(x: number, z: number, s: number) { const v = this.imp[this.impIx++ % 4]; v.set(x, z, this.t, s) }
-  private splash() {
-    const d = this.drop!
-    this.ripple(0, 0, d.quiet ? 0.45 : 1)
-    this.basinLight.intensity = 50
-    if (!d.quiet) {
-      this.crownT0 = this.t; this.crown.visible = true; this.sheet.visible = true; this.jet.visible = true
-      d.targets.forEach((id, i) => {
-        const desk = this.desks.get(id); if (!desk) return
-        const n = 1 + (Math.abs(id.split('').reduce((a, c) => a + c.charCodeAt(0), 0)) % 3)
-        for (let j = 0; j < n; j++) {
-          const m = new THREE.Mesh(this.flyGeo, this.flyMat); this.scene.add(m)
-          const glint = new THREE.Sprite(new THREE.SpriteMaterial({ map: this.glowTex, color: '#b8ffd2', transparent: true, opacity: 0.85, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })); glint.scale.setScalar(0.55); m.add(glint)
-          const from = new THREE.Vector3(BASIN.x + (Math.random() - 0.5) * 0.4, 0.15, BASIN.z + (Math.random() - 0.5) * 0.4)
-          this.flies.push({ m, from, to: desk.target.clone(), t0: this.t + i * 0.06 + j * 0.14, T: 1.1 + from.distanceTo(desk.target) * 0.05, lift: 1.6 + from.distanceTo(desk.target) * 0.12, id, hit: j === 0 ? d.hit : undefined, done: false })
-        }
-      })
-    }
-    const done = d.done; this.drop = null; this.dropMesh.visible = false
-    setTimeout(done, 0)
+    for (const m of [this.ringMat, this.haloMat]) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
   }
   private stepFx(dt: number) {
-    const t = this.t
-    if (this.drop) {
-      const age = t - this.drop.t0
-      // the light gathers into a drop at the centre of the ring, swells, lets go and falls (with a faint trail)
-      const G = 0.9, y0 = RING_Y - 0.2
-      if (age < G) { const e = age / G, s = 0.15 + 0.85 * e * e * (3 - 2 * e); this.dropMesh.scale.set(s, s * (1 + 0.25 * e), s); this.dropMesh.position.y = y0 - e * 0.12; this.trail.visible = false }
-      else {
-        const u = age - G, y = y0 - 0.12 - 0.5 * 9.8 * u * u, v = 9.8 * u
-        this.dropMesh.scale.set(0.9, 1.15 + Math.min(0.35, v * 0.04), 0.9); this.dropMesh.position.y = y
-        const len = Math.min(2.2, 0.15 + v * 0.16); this.trail.visible = true; this.trail.scale.set(1, len, 1); this.trail.position.set(BASIN.x, y + len / 2 + 0.1, BASIN.z)
-        this.trail.lookAt(this.cam.position.x, this.trail.position.y, this.cam.position.z)
-        if (y <= 0.03) { this.trail.visible = false; this.splash() }
-      }
-    }
-    this.basinLight.intensity += (12 - this.basinLight.intensity) * Math.min(1, dt * 1.5)
-    this.waterMat.uniforms.uGlow.value = Math.max(0, Math.min(1, (this.basinLight.intensity - 12) / 38))
-    // crown: beads thrown up and out around the impact
-    const ca = t - this.crownT0
-    if (this.sheet.visible) {
-      // the crown: a thin sheet that rises and opens, then falls back; a jet climbs from the centre a beat later
-      const k = ca / 0.75
-      if (k >= 1) this.sheet.visible = false
-      else { const r = 0.22 + 0.75 * Math.sqrt(k), h = 0.55 * Math.sin(Math.PI * Math.min(1, k * 1.1)); this.sheet.scale.set(r, Math.max(0.01, h), r); this.sheet.position.set(BASIN.x, 0.02 + h / 2, BASIN.z); (this.sheet.material as THREE.MeshBasicMaterial).opacity = 0.42 * (1 - k) }
-      const j = (ca - 0.18) / 0.8
-      if (j >= 1) this.jet.visible = false
-      else if (j > 0) { const h = 0.75 * Math.sin(Math.PI * j); this.jet.scale.set(1, Math.max(0.01, h), 1); this.jet.position.set(BASIN.x, 0.02 + h / 2, BASIN.z); (this.jet.material as THREE.MeshBasicMaterial).opacity = 0.6 * (1 - j * 0.6) }
-      else this.jet.scale.set(1, 0.01, 1)
-    }
-    if (this.crown.visible) {
-      if (ca > 0.9) this.crown.visible = false
-      else { const m = new THREE.Matrix4(); for (let i = 0; i < 22; i++) { const a = (i / 22) * Math.PI * 2, r = 0.12 + ca * 0.9, y = 0.12 + 2.6 * ca - 4.9 * ca * ca * 1.6; const s = Math.max(0.01, 1 - ca / 0.9); m.makeScale(s, s * 1.3, s).setPosition(BASIN.x + Math.cos(a) * r, Math.max(0.02, y), BASIN.z + Math.sin(a) * r); this.crown.setMatrixAt(i, m) } this.crown.instanceMatrix.needsUpdate = true }
-    }
-    for (const f of this.flies) {
-      const u = (t - f.t0) / f.T
-      if (u < 0) { f.m.visible = false; continue }
-      f.m.visible = true
-      const e = Math.min(1, u)
-      f.m.position.lerpVectors(f.from, f.to, e); f.m.position.y += f.lift * 4 * e * (1 - e)
-      if (u >= 1 && !f.done) { f.done = true; this.scene.remove(f.m); (f.m.children[0] as THREE.Sprite | undefined)?.material.dispose(); this.flashDesk(f.id); f.hit?.(f.id) }
-    }
-    this.flies = this.flies.filter((f) => !f.done)
     for (const d of this.desks.values()) {
       d.flash = Math.max(0, d.flash - dt / 1.6)
       const k = 0.35 + 0.35 * d.lit + 0.6 * d.flash
@@ -507,14 +361,6 @@ export class FloorScene {
     this.cam.updateProjectionMatrix()
     this.renderOnce()
   }
-  /** Where the falling drop is on screen (px), so the HTML wall overlay can't hide it; null when no drop is in the air. */
-  dropScreen(): { x: number; y: number; r: number; tail: number } | null {
-    if (!this.dropMesh.visible) return null
-    const P = (v: THREE.Vector3) => { const p = v.clone().project(this.cam); return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h } }
-    const c = this.dropMesh.position, h = P(c), e = P(c.clone().add(new THREE.Vector3(0.16 * this.dropMesh.scale.x, 0, 0)))
-    const top = this.trail.visible ? P(new THREE.Vector3(c.x, c.y + this.trail.scale.y, c.z)) : h
-    return { x: h.x, y: h.y, r: Math.max(2, Math.abs(e.x - h.x)), tail: Math.max(0, h.y - top.y) }
-  }
   project(): Projected {
     const P = (v: THREE.Vector3) => { const p = v.clone().project(this.cam); return { x: (p.x + 1) / 2 * this.w, y: (1 - p.y) / 2 * this.h } }
     this.wallG.updateMatrixWorld(true)
@@ -539,8 +385,6 @@ export class FloorScene {
     if (!this.startedAt) this.startedAt = now
     // lite mode on a slow device: lower resolution, no floor reflections, ~24 fps
     if (!this.lite && this.gapAvg > 55 && now - this.startedAt > 4000) { this.lite = true; this.setSize(this.w, this.h) }
-    this.waterMat.uniforms.uTime.value = this.reduced ? 0 : this.t
-    for (const m of [this.ringMat, this.haloMat]) m.uniforms.uTime.value = this.reduced ? 0 : this.t
     this.stepFx(dt)
     this.onFrame?.()
     this.renderer.render(this.scene, this.cam)

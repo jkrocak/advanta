@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, idleUi, narrowlane: !portrait && laneW < 340 }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, narrowlane: !portrait && laneW < 340 }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -38,15 +38,16 @@
       </button>
     </header>
 
-    <!-- the trading floor: desks (one per strategy, in rows), market wall, ceiling-ring timer -->
-    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :ring="ring" :reduced="reduced" :flat="floorFlat" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <!-- the trading floor: desks (one per strategy, in rows), market wall -->
+    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
-        <div :key="wPage.page" class="lf-cards">
-          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+        <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
+          <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
+          <article v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <svg viewBox="0 0 32 32" class="lf-ring" :title="`${w.met} of ${w.of} conditions`">
               <circle cx="16" cy="16" r="13" class="bg" />
               <circle cx="16" cy="16" r="13" class="fg" :stroke-dasharray="81.7" :stroke-dashoffset="81.7 * (1 - (w.of ? w.met / w.of : 1))" />
@@ -62,17 +63,19 @@
             </svg>
             <span v-if="w.price" class="lf-px tabular-nums">{{ w.price.toFixed(2) }}</span>
           </article>
+          </div>
         </div>
       </Transition>
-      <div v-if="wPage.pages > 1" class="lf-dots"><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
+      <div v-if="phone && wGroups.length > 1" class="lf-dots"><button v-for="k in wGroups.length" :key="k" :class="{ on: k - 1 === swipeIx }" :title="`Group ${k}`" @click.stop="swipeTo(k - 1)" /></div>
+      <div v-else-if="!phone && wPage.pages > 1" class="lf-dots"><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
     </section>
 
     <!-- RIGHT: trades we are in -->
     <section class="lf-lane" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
-        <div :key="tPage.page" class="lf-cards">
-          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+        <div :key="phone ? 'all' : tPage.page" class="lf-cards">
+          <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
@@ -80,7 +83,7 @@
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
         </div>
       </Transition>
-      <div v-if="tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
+      <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
     <!-- slim footer: how many potential buys meet every condition right now -->
@@ -198,7 +201,6 @@ import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
 import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
-const DROP_MS = 5 * 60_000 // the center drop falls every 5 minutes (t2360u)
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
 const route = useRoute()
 const preview = route.query.preview === '1'
@@ -225,6 +227,13 @@ const slotGlow = ref(false)
 const floor = ref<InstanceType<typeof TradingFloor> | null>(null)
 
 const portrait = computed(() => H.value > W.value * 1.1)
+/** Phone (narrow portrait): one page that scrolls vertically; strategies and Potential buys swipe side to side. Tablets keep the fitted layout. */
+const phone = computed(() => portrait.value && W.value < 600)
+const PHONE_GROUP = 3
+const wTrack = ref<HTMLElement | null>(null)
+const swipeIx = ref(0)
+function onSwipe() { const el = wTrack.value; if (phone.value && el) swipeIx.value = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) }
+function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' }) }
 const waiting = computed<WaitItem[]>(() => deriveWaiting(prov.value, pf.value))
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
@@ -268,19 +277,26 @@ function laneRect(which: 'wait' | 'trades') {
 const glFailed = ref(false) // no WebGL (or the context was lost): the floor shows its 2D grid between the panels
 const floorFlat = computed(() => portrait.value || glFailed.value || W.value < 900 || W.value - 2 * (PAD() + laneW.value + 6) < 700)
 const roomStyle = computed(() => {
+  if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '8px 3% 0' } as unknown as { left: string; top: string; width: string; height: string }
   if (portrait.value) { const st = stage.value, sh = st.bottom - st.top; return { left: W.value * 0.03 + 'px', top: TOP + 8 + 'px', width: W.value * 0.94 + 'px', height: sh * 0.57 - 14 + 'px' } }
   if (floorFlat.value) { const l = PAD() + laneW.value + 12; return { left: l + 'px', top: ROW - HEAD + 'px', width: W.value - 2 * l + 'px', height: stage.value.bottom - (ROW - HEAD) + 'px' } }
   return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px' } // the room runs behind the framed side panels
 })
-const laneStyle = (k: 'wait' | 'trades') => { const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
+const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22)) / (cardH.value + 8)))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
 const wPage = computed(() => pageOf(waitCards.value, capOf('wait'), pages.wait, isPinnedW))
+/** Potential buys as groups: one page at a time on larger screens; every group side by side on a phone (swipe between them). */
+const wGroups = computed(() => {
+  if (!phone.value) return [wPage.value.shown]
+  const n = pageOf(waitCards.value, PHONE_GROUP, 0, isPinnedW).pages // same order as the paged lists (pinned first)
+  return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, isPinnedW).shown)
+})
 const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
-const emptySlots = computed(() => (trades.value.length ? 0 : Math.min(3, capOf('trades'))))
+const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
 
 /* ---------- side panels: KPIs and sectors ---------- */
@@ -505,23 +521,16 @@ const decode = (x: string) => { const t = document.createElement('textarea'); t.
 /* ---------- motion ---------- */
 const cardEl = (key: string) => root.value?.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? root.value?.querySelector(`[data-keys~="${CSS.escape(key)}"]`) ?? null
 /**
- * The drop falls every DROP_MS. If Potential buys gained items since the last drop it splashes out to the strategy
- * nodes that produced them, those nodes flash, and the new cards come into view (page one, glowing). Otherwise it just
- * lands with a soft ripple.
+ * New Potential buys (since the last load): the strategy desks that produced them flash, and the new cards glow on
+ * page one.
  */
-function dropNow(newKeys: string[], label?: string) {
-  const f = floor.value
-  if (!f) return
-  if (!newKeys.length) { f.release([], true, () => {}, () => {}); return } // nothing new: a soft ripple only
+function announce(newKeys: string[], label?: string) {
+  if (!newKeys.length) return
   const ids = [...new Set(newKeys.map((k) => k.split('|')[0]))].filter((id) => desks.value.some((d) => d.strategyId === id))
-  newKeys.forEach((k) => incoming.add(k))
-  let left = ids.length
-  const reveal = () => {
-    pages.wait = 0
-    newKeys.forEach((k, i) => setTimeout(() => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1600) }, 140 * i))
-  }
-  f.release(ids, false, () => { if (--left <= 0) setTimeout(reveal, 250) }, () => { if (!ids.length) reveal() })
-  lastSay.value = label ?? `${newKeys.length} new since the last drop`
+  floor.value?.flash(ids)
+  pages.wait = 0
+  newKeys.forEach((k, i) => setTimeout(() => { hits.add(k); setTimeout(() => hits.delete(k), 1600) }, 140 * i))
+  lastSay.value = label ?? `${newKeys.length} new ${newKeys.length === 1 ? 'potential buy' : 'potential buys'}`
 }
 /** A Waiting card that became a trade slides across the screen into the trades list. */
 function slideCard(ghost: HTMLElement, from: DOMRect, key: string | null, onDone: () => void = () => {}) {
@@ -547,7 +556,6 @@ const shotOf = (key: string) => { const el = cardEl(key) as HTMLElement | null; 
 /* ---------- data ---------- */
 let prevWait = new Set<string>(), prevOpen = new Set<string>()
 let lastChecked: string | null = null, first = true
-let dropKeys = new Set<string>(), dropSlot = -1
 async function load() {
   const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
@@ -560,6 +568,7 @@ async function load() {
   for (const t of nowOpen) loadSpark(t.symbol)
   if (!first) {
     await new Promise((r) => requestAnimationFrame(r))
+    announce(nowWait.map((w) => w.key).filter((k) => !prevWait.has(k)))
     for (const k of added(prevOpen, nowOpen)) {
       const b = before.get(k)
       lastSay.value = `${k.split('|')[1]} moved into a trade`
@@ -575,7 +584,6 @@ async function load() {
   prevConfirmed = conf
   prevWait = new Set(nowWait.map((w) => w.key)); prevOpen = new Set(nowOpen.map((t) => t.key))
   lastChecked = p?.lastCheckedAt ?? null
-  if (first) dropKeys = new Set(nowWait.map((w) => w.key))
   first = false
 }
 declare const __BUILD_ID__: string
@@ -613,47 +621,26 @@ async function loadSlow() {
 let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any
 const touchUntil = { wait: 0, trades: 0 }
 const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + 30000 }
-let pv0 = performance.now(), pvSplash = false, pvRiver = false // pvRiver = preview slide done
+let pv0 = performance.now(), pvAnnounce = false, pvRiver = false // pvRiver = preview slide done
 function tick() {
   now.value = Date.now() + skew.value
   stepWall()
   if (!floor.value || !prov.value) return
   if (preview) {
-    // preview: a 30 s cycle; the drop splashes to the strategies that have items and a card slides into trades
+    // preview: a 30 s cycle; strategies with items flash as if they had new buys, and a card slides into trades
     const t = ((performance.now() - pv0) / 1000) % 30
-    Object.assign(ring, ringOf(((t + 12.5) % 30) / 30)) // preview: the ring fills and the drop falls at t = 17.5 s
-    if (t >= 17.5 && !pvSplash) { pvSplash = true; dropNow(wPage.value.shown.slice(0, 4).flatMap((w) => w.keys), 'Preview: how new buys arrive') }
+    if (t >= 17.5 && !pvAnnounce) { pvAnnounce = true; announce(wPage.value.shown.slice(0, 4).flatMap((w) => w.keys), 'Preview: how new buys arrive') }
     if (t >= 23 && !pvRiver) {
       pvRiver = true
       const w = wPage.value.shown[1]
       const x = w ? shotOf(w.key) : null
       if (x) { lastSay.value = `Preview: ${w!.symbol} sliding into trades shows how a fill travels`; slideCard(x.el, x.r, null, () => { slotGlow.value = true; setTimeout(() => (slotGlow.value = false), 1500) }) }
     }
-    if (t < 1) { pvSplash = false; pvRiver = false }
+    if (t < 1) { pvAnnounce = false; pvRiver = false }
     return
-  }
-  const slot = Math.floor(now.value / DROP_MS), frac = (now.value % DROP_MS) / DROP_MS
-  Object.assign(ring, ringOf(frac))
-  if (dropSlot < 0) { dropSlot = slot; return }
-  if (slot !== dropSlot && !floor.value.busy()) {
-    dropSlot = slot
-    const cur = waiting.value.map((w) => w.key)
-    const fresh = cur.filter((k) => !dropKeys.has(k))
-    dropKeys = new Set(cur)
-    dropNow(fresh)
   }
 }
 function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS; setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
-/**
- * The ceiling ring is the five-minute timer (DROP_MS, the same clock the drop uses): after a drop the lit ring fades
- * out, then its light sweeps from the back round both sides and meets at the front as the next drop is due.
- */
-const RING_FADE = 0.08, RING_HOLD = 0.012
-function ringOf(frac: number) {
-  if (frac < RING_FADE) return { prog: 1, fade: frac < RING_HOLD ? 1 : 1 - (frac - RING_HOLD) / (RING_FADE - RING_HOLD) }
-  return { prog: (frac - RING_FADE) / (1 - RING_FADE), fade: 1 }
-}
-const ring = reactive({ prog: 0, fade: 1 })
 /** The list pages turn when the wall has shown that group (index first, then each card top to bottom). */
 function turnPage(k: 'wait' | 'trades') {
   const t = Date.now(), exSide = ex.value?.side // the list holding the selected card stays put while its detail is open
@@ -799,6 +786,15 @@ onBeforeUnmount(() => {
 .lf { position: fixed; inset: 0; overflow: hidden; color: #EDF5EF; user-select: none;
   background: radial-gradient(ellipse 120% 80% at 50% 110%, rgba(0,0,0,0.4), transparent 55%), #07110A; }
 .lf.idleUi { cursor: none; }
+/* phone: the whole page scrolls (no inner scrolling lists); header and footer stay put; overlays are fixed to the screen */
+.lf.phone { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 76px; }
+.phone .lf-top { position: sticky; z-index: 10; }
+.phone .lf-foot { position: fixed; top: auto !important; bottom: 0; height: 62px; background: linear-gradient(180deg, rgba(7,17,10,0), rgba(7,17,10,.96) 35%); }
+.phone .lf-ex, .phone .lf-join, .phone .lf-pops, .phone .lf-dash, .phone .lf-ghost { position: fixed; }
+.lf-grp { display: contents; }
+.lf-cards.swipe { flex-direction: row; gap: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
+.lf-cards.swipe::-webkit-scrollbar { display: none; }
+.lf-cards.swipe .lf-grp { display: flex; flex-direction: column; gap: 8px; flex: 0 0 100%; scroll-snap-align: start; padding-right: 1px; }
 .lf-top { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 24px; z-index: 10; border-bottom: 1px solid rgba(28,51,36,0.7); transition: opacity .8s; }
 .idleUi .lf-top { opacity: 0.45; }
 .lf-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -0.02em; }
