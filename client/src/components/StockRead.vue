@@ -13,6 +13,23 @@
         <p v-else class="muted text-sm">Charts load on the <RouterLink :to="`/stocks/${a.symbol}`" class="text-lq-soft hover:underline">stock page</RouterLink>.</p>
         <p v-if="charts" class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
       </div>
+      <div v-if="a.shelf && charts" class="card" data-testid="shelf-card">
+        <div class="card-title">Volume shelf (estimated from daily bars)</div>
+        <div class="grid gap-3 text-sm md:grid-cols-2">
+          <div v-for="p in shelves" :key="p.label" class="rounded-lg border border-lq-line p-3">
+            <div class="mb-1 flex items-center gap-2 font-semibold">{{ p.label }}
+              <span class="pill normal-case tracking-normal" :class="p.onShelf ? 'text-lq-soft bg-lq-green/15 ring-lq-green/40' : 'text-lq-muted bg-white/5 ring-white/10'">{{ p.onShelf ? 'price is on a shelf' : 'not on a shelf' }}</span></div>
+            <div class="muted text-xs">from {{ p.anchorDate }} · {{ p.bars }} sessions · {{ usd(p.lo, 0) }}–{{ usd(p.hi, 0) }}</div>
+            <dl class="mt-2 grid grid-cols-2 gap-y-0.5">
+              <dt class="muted">POC (busiest price)</dt><dd class="tabular-nums">{{ usd(p.poc) }}</dd>
+              <dt class="muted">Value area (70%)</dt><dd class="tabular-nums">{{ usd(p.val, 0) }}–{{ usd(p.vah, 0) }} <span class="muted text-xs">{{ p.inValueArea ? 'close inside' : 'close outside' }}</span></dd>
+              <dt class="muted">Volume at the close</dt><dd class="tabular-nums">{{ num(p.closeRelVolume, 2) }}× average · {{ pct(p.closePctOfPoc, 0) }} of POC · rank {{ p.closeRank }}/{{ a.shelf.params.bins }}</dd>
+              <dt class="muted">Busiest nodes</dt><dd class="tabular-nums text-xs">{{ p.nodes.map((n: any) => `${usd(n.price, 0)} (${pct(n.pctOfPoc, 0)}, ${pct(n.fromClosePct, 0, true)})`).join(' · ') }}</dd>
+            </dl>
+          </div>
+        </div>
+        <p class="muted mt-2 text-xs">Each day's volume is spread evenly over that day's high–low range, so this is an approximation of a true anchored volume profile (which uses intraday trades). "On a shelf" means the close's price bin holds at least {{ a.shelf.params.shelfRelVolume }}× the average bin volume. Chart lines: dashed gold = POC of the last {{ a.shelf.params.recentBars }} sessions with its value-area edges; dashed grey = POC since the peak. Context only; no strategy uses it yet.</p>
+      </div>
       <div v-if="a.cipher && charts" class="card">
         <div class="card-title">Cipher pieces — daily</div>
         <OscChart :data="a.cipher.daily" />
@@ -77,12 +94,18 @@ import { usd, pct, num } from '../format'
 
 const props = withDefaults(defineProps<{ a: any; headline?: string; charts?: boolean }>(), { charts: true })
 const brk = computed(() => props.a.strategies.find((s: any) => s.kind === 'base_breakout'))
-const lines = computed(() =>
-  brk.value?.plan
+const shelves = computed(() => [props.a.shelf?.peak, props.a.shelf?.recent].filter(Boolean) as any[])
+const lines = computed(() => {
+  const out: { price: number; title: string; color: string }[] = brk.value?.plan
     ? [
         { price: brk.value.plan.pivot, title: 'pivot', color: '#3ED67A' },
         { price: brk.value.plan.baseLow, title: 'base low', color: '#8FA396' },
       ]
-    : [],
-)
+    : []
+  const r = props.a.shelf?.recent
+  if (r) out.push({ price: r.poc, title: `POC ${r.bars}d`, color: '#c9a227' }, { price: r.vah, title: 'VA high', color: '#7a6a2a' }, { price: r.val, title: 'VA low', color: '#7a6a2a' })
+  const p = props.a.shelf?.peak
+  if (p) out.push({ price: p.poc, title: 'POC since peak', color: '#8FA396' })
+  return out
+})
 </script>

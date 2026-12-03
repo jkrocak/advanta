@@ -6,6 +6,7 @@ import { dailyOf, greenDot, redDot, resampleAt, wave, Wave } from './core/cipher
 import { Bar } from './core/types';
 import { NewsService } from './news.service';
 import { sizeBucket } from './core/news';
+import { volumeShelf } from './core/shelf';
 
 export const SCAN_VERSION = 2;
 /** SEC filing names are upper-case ("ASTERA LABS, INC."): show them title-cased. */
@@ -81,6 +82,7 @@ export class AnalysisService {
       lastEarnings: latestEvent(ctx, i),
       news: await this.news.read(symbol, bars, ind.atr14, i).catch((e) => ({ error: (e as Error).message })),
       phase,
+      shelf: volumeShelf(bars, i),
       strategies,
       market: mkt.summary,
       cipher: { daily: oscSeries(bars, dailyOf(bars).w, from), weekly: (() => { const wk = resampleAt(bars, i, 'week'); return oscSeries(wk, wave(wk), Math.max(0, wk.length - 104)); })() },
