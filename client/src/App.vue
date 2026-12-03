@@ -1,5 +1,5 @@
 <template>
-  <div class="min-h-screen bg-slate-950">
+  <div class="min-h-screen bg-lq-deep">
     <AppShell v-if="authStore.isAuthenticated" />
     <RouterView v-else />
   </div>

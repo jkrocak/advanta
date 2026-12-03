@@ -4,13 +4,19 @@ export default {
   theme: {
     extend: {
       colors: {
-        primary: { DEFAULT: '#6366f1', dark: '#4f46e5' },
-        surface: { DEFAULT: '#1e2130', card: '#252a3d', border: '#2e3450' },
-        bullish: '#22c55e',
-        bearish: '#ef4444',
-        warning: '#f59e0b',
-        target: '#3b82f6',
+        lq: {
+          deep: '#07110A',
+          bg: '#0C1810',
+          card: '#101F15',
+          line: '#1C3324',
+          green: '#168A3C',
+          hi: '#1FA64E',
+          soft: '#3ED67A',
+          text: '#EDF5EF',
+          muted: '#8FA396',
+        },
       },
+      fontFamily: { sans: ['Inter', 'ui-sans-serif', 'system-ui', 'sans-serif'] },
     },
   },
   plugins: [require('@tailwindcss/typography')],

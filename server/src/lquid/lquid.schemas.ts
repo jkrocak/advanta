@@ -1,0 +1,135 @@
+import { Schema } from 'mongoose';
+
+/** One doc per symbol with its full daily history (small: ~2.5k bars). */
+export const DailyBarsSchema = new Schema(
+  {
+    symbol: { type: String, required: true, unique: true },
+    source: String,
+    bars: [{ _id: false, d: String, o: Number, h: Number, l: Number, c: Number, v: Number }],
+    lastDate: String,
+    fetchedAt: Date,
+  },
+  { collection: 'lq_daily_bars' },
+);
+
+export const JobRunSchema = new Schema(
+  {
+    name: String,
+    key: String,
+    status: { type: String, enum: ['running', 'ok', 'error', 'skipped'] },
+    startedAt: Date,
+    finishedAt: Date,
+    summary: Schema.Types.Mixed,
+    error: String,
+  },
+  { collection: 'lq_job_runs' },
+);
+JobRunSchema.index({ name: 1, key: 1 });
+
+export const PaperAccountSchema = new Schema(
+  {
+    name: { type: String, unique: true },
+    strategyId: String,
+    strategyVersion: String,
+    strategyConfig: Schema.Types.Mixed,
+    startingEquity: Number,
+    cash: Number,
+    hwm: Number,
+    rules: Schema.Types.Mixed,
+    paused: { type: Boolean, default: false },
+    pauseReason: String,
+    startedOn: String,
+    lastProcessedDate: String,
+    createdAt: { type: Date, default: Date.now },
+  },
+  { collection: 'lq_paper_accounts' },
+);
+
+export const PaperPositionSchema = new Schema(
+  {
+    account: String,
+    symbol: String,
+    strategyId: String,
+    strategyVersion: String,
+    signalDate: String,
+    entryDate: String,
+    entry: Number,
+    shares: Number,
+    state: Schema.Types.Mixed, // PositionState
+    lastClose: Number,
+    status: { type: String, enum: ['open', 'closed'] },
+    exitDate: String,
+    exit: Number,
+    exitReason: String,
+    pnl: Number,
+    r: Number,
+    notes: [String],
+  },
+  { collection: 'lq_paper_positions', timestamps: true },
+);
+
+export const PaperOrderSchema = new Schema(
+  {
+    account: String,
+    symbol: String,
+    side: { type: String, enum: ['buy', 'sell'] },
+    type: { type: String, default: 'market_on_open' },
+    strategyId: String,
+    strategyVersion: String,
+    signalDate: String,
+    refPrice: Number,
+    pivot: Number,
+    maxEntry: Number,
+    score: Number,
+    notes: [String],
+    status: { type: String, enum: ['pending', 'filled', 'cancelled'] },
+    statusReason: String,
+    fillDate: String,
+    fillPrice: Number,
+    shares: Number,
+  },
+  { collection: 'lq_paper_orders', timestamps: true },
+);
+
+/** Append-only ledger. Never updated or deleted by the app. */
+export const LedgerSchema = new Schema(
+  {
+    account: String,
+    date: String,
+    kind: { type: String, enum: ['deposit', 'buy', 'sell', 'note'] },
+    symbol: String,
+    shares: Number,
+    price: Number,
+    amount: Number,
+    cashAfter: Number,
+    memo: String,
+    at: { type: Date, default: Date.now },
+  },
+  { collection: 'lq_ledger' },
+);
+LedgerSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('ledger is append-only');
+});
+
+export const EquitySnapshotSchema = new Schema(
+  {
+    account: String,
+    date: String,
+    equity: Number,
+    cash: Number,
+    positionsValue: Number,
+    hwm: Number,
+  },
+  { collection: 'lq_equity' },
+);
+EquitySnapshotSchema.index({ account: 1, date: 1 }, { unique: true });
+
+export const ScanSchema = new Schema(
+  {
+    date: String,
+    strategyId: String,
+    rows: Schema.Types.Mixed,
+    createdAt: { type: Date, default: Date.now },
+  },
+  { collection: 'lq_scans' },
+);

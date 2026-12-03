@@ -1,16 +1,60 @@
 <template>
-  <div class="flex h-screen">
-    <SideNav />
-    <div class="flex-1 flex flex-col overflow-hidden">
-      <TopNav />
-      <main class="flex-1 overflow-auto p-6">
-        <RouterView />
-      </main>
-    </div>
+  <div class="min-h-screen bg-lq-deep">
+    <header class="sticky top-0 z-20 border-b border-lq-line bg-lq-deep/90 backdrop-blur">
+      <div class="mx-auto flex max-w-7xl items-center gap-6 px-5 py-3">
+        <RouterLink to="/" class="flex items-center gap-2">
+          <LquidMark class="h-7 w-7" />
+          <span class="text-lg font-semibold tracking-tight">lquid</span>
+        </RouterLink>
+        <nav class="flex items-center gap-1 text-sm">
+          <RouterLink v-for="n in nav" :key="n.to" :to="n.to" class="rounded-lg px-3 py-1.5 text-lq-muted hover:text-lq-text" active-class="!text-lq-text bg-white/5" :exact="n.to === '/'">{{ n.label }}</RouterLink>
+        </nav>
+        <div class="ml-auto flex items-center gap-4 text-xs">
+          <span v-if="mkt" class="hidden md:inline muted">
+            SPY {{ num(mkt.close) }}
+            <span :class="mkt.uptrend ? 'up' : 'down'">{{ mkt.uptrend ? 'above' : 'below' }} 200d</span>
+            · {{ mkt.date }}
+          </span>
+          <span v-if="acct" class="hidden sm:inline">
+            Paper <b>{{ usd(acct.equity, 0) }}</b>
+            <span :class="acct.returnPct >= 0 ? 'up' : 'down'">{{ pct(acct.returnPct, 2, true) }}</span>
+          </span>
+          <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
+          <button class="muted hover:text-lq-text" @click="logout">Sign out</button>
+        </div>
+      </div>
+    </header>
+    <main class="mx-auto max-w-7xl px-5 py-6">
+      <RouterView />
+    </main>
   </div>
 </template>
 
 <script setup lang="ts">
-import SideNav from './SideNav.vue'
-import TopNav from './TopNav.vue'
+import { computed, onMounted } from 'vue'
+import { useRouter } from 'vue-router'
+import LquidMark from '../LquidMark.vue'
+import { useAuthStore } from '../../stores/auth'
+import { useLquidStore } from '../../stores/lquid'
+import { usd, num, pct } from '../../format'
+
+const nav = [
+  { to: '/', label: 'Overview' },
+  { to: '/stocks', label: 'Stocks' },
+  { to: '/strategy', label: 'Strategy' },
+  { to: '/paper', label: 'Paper trading' },
+]
+const store = useLquidStore()
+const auth = useAuthStore()
+const router = useRouter()
+const mkt = computed(() => store.status?.market)
+const acct = computed(() => store.paper?.account)
+onMounted(() => {
+  store.loadStatus().catch(() => {})
+  store.loadPaper().catch(() => {})
+})
+async function logout() {
+  await auth.logout()
+  router.push('/login')
+}
 </script>

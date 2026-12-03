@@ -6,13 +6,12 @@ const router = createRouter({
   routes: [
     { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
     { path: '/register', component: () => import('../views/RegisterView.vue'), meta: { public: true } },
-    { path: '/', component: () => import('../views/DashboardView.vue') },
-    { path: '/theses', component: () => import('../views/ThesisListView.vue') },
-    { path: '/theses/new', component: () => import('../views/NewThesisView.vue') },
-    { path: '/theses/:id', component: () => import('../views/ThesisDetailView.vue') },
-    { path: '/paper', component: () => import('../views/PaperTradingView.vue') },
-    { path: '/real-trades', component: () => import('../views/RealTradesView.vue') },
-    { path: '/memory', component: () => import('../views/MemoryView.vue') },
+    { path: '/', component: () => import('../views/OverviewView.vue') },
+    { path: '/stocks', component: () => import('../views/StocksView.vue') },
+    { path: '/stocks/:symbol', component: () => import('../views/StockView.vue') },
+    { path: '/strategy', component: () => import('../views/StrategyView.vue') },
+    { path: '/paper', component: () => import('../views/PaperView.vue') },
+    { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })
 

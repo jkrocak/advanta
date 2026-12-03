@@ -3,14 +3,21 @@
 @tailwind utilities;
 
 @layer base {
-  body { @apply bg-slate-950 text-slate-100 font-sans; }
-  * { @apply border-surface-border; }
+  body { @apply bg-lq-deep text-lq-text font-sans antialiased; }
+  * { @apply border-lq-line; }
 }
 
 @layer components {
-  .card { @apply bg-surface-card rounded-xl border border-surface-border p-4; }
-  .btn-primary { @apply bg-primary hover:bg-primary-dark text-white px-4 py-2 rounded-lg transition-colors font-medium; }
-  .btn-secondary { @apply bg-surface-card hover:bg-surface-border text-slate-200 px-4 py-2 rounded-lg transition-colors; }
-  .input { @apply bg-surface border border-surface-border rounded-lg px-3 py-2 text-slate-100 placeholder-slate-500 focus:outline-none focus:border-primary; }
-  .badge { @apply text-xs font-semibold px-2 py-0.5 rounded-full; }
+  .card { @apply bg-lq-card/80 rounded-2xl border border-lq-line p-5; }
+  .card-title { @apply text-xs font-semibold uppercase tracking-wider text-lq-muted mb-3; }
+  .btn { @apply inline-flex items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium transition-colors; }
+  .btn-primary { @apply btn bg-lq-green hover:bg-lq-hi text-white; }
+  .btn-ghost { @apply btn border border-lq-line text-lq-text hover:bg-white/5; }
+  .pill { @apply inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold ring-1; }
+  .tbl { @apply w-full text-sm; }
+  .tbl th { @apply text-left text-xs font-semibold uppercase tracking-wider text-lq-muted py-2 px-2 border-b border-lq-line; }
+  .tbl td { @apply py-2 px-2 border-b border-lq-line/60 tabular-nums; }
+  .up { @apply text-lq-soft; }
+  .down { @apply text-rose-300; }
+  .muted { @apply text-lq-muted; }
 }

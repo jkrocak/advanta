@@ -1,0 +1,87 @@
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import { LquidDataService } from './lquid-data.service';
+import { AnalysisService } from './analysis.service';
+import { PaperService } from './paper.service';
+import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
+import { MARKET_SYMBOL, UNIVERSE } from './lquid.config';
+
+const TICK_MS = 10 * 60 * 1000;
+const MAX_ATTEMPTS = 6;
+
+/**
+ * Persistent daily job: after 17:00 ET on weekdays, refresh bars, check
+ * freshness, advance the paper account, re-run the screener.
+ * Runs are recorded in Mongo (lq_job_runs) so restarts don't double-run.
+ */
+@Injectable()
+export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
+  private readonly log = new Logger('Scheduler');
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly data: LquidDataService,
+    private readonly analysis: AnalysisService,
+    private readonly paper: PaperService,
+    @InjectModel('JobRun') private readonly runs: Model<any>,
+  ) {}
+
+  onApplicationBootstrap() {
+    if (process.env.LQUID_SCHEDULER === 'off') return;
+    this.timer = setInterval(() => this.tick().catch((e) => this.log.error(e.message)), TICK_MS);
+    setTimeout(() => this.tick(true).catch((e) => this.log.error(e.message)), 5000);
+  }
+
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async tick(boot = false) {
+    const stored = await this.data.storedSymbols();
+    const needsSeed = !stored.includes(MARKET_SYMBOL);
+    if (!needsSeed && !isAfterCloseWindow()) return;
+    const key = lastCompletedSessionDate();
+    const done = await this.runs.findOne({ name: 'daily', key, status: { $in: ['ok', 'skipped'] } }).lean();
+    if (done && !needsSeed) return;
+    const attempts = await this.runs.countDocuments({ name: 'daily', key, status: 'error' });
+    if (attempts >= MAX_ATTEMPTS && !needsSeed) return;
+    if (boot || needsSeed || isAfterCloseWindow()) await this.runDaily(key);
+  }
+
+  /** Full pipeline. Also callable from the API. */
+  async runDaily(key = lastCompletedSessionDate()) {
+    if (this.running) return { status: 'busy' };
+    this.running = true;
+    const run = await this.runs.create({ name: 'daily', key, status: 'running', startedAt: new Date() });
+    try {
+      const refresh = await this.data.refresh([MARKET_SYMBOL, ...UNIVERSE]);
+      const spy = await this.data.meta(MARKET_SYMBOL);
+      const summary: any = { source: refresh.source, refreshed: refresh.ok.length, failed: refresh.failed, marketLastDate: spy?.lastDate, expected: key };
+      const mkt = await this.analysis.market();
+      const fresh = mkt.summary?.date === key;
+      summary.fresh = fresh;
+      if (!fresh) summary.note = `latest completed market bar is ${mkt.summary?.date}; expected ${key} (holiday or data delay). Paper engine processes completed bars only.`;
+      summary.paper = await this.paper.processThroughLatest();
+      const scan = await this.analysis.scan();
+      summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signal).map((r: any) => r.symbol) };
+      run.status = fresh ? 'ok' : 'skipped';
+      run.summary = summary;
+      this.log.log(`daily ${key}: ${run.status}; signals ${summary.scan.signals.join(',') || 'none'}`);
+    } catch (e) {
+      run.status = 'error';
+      run.error = (e as Error).message;
+      this.log.error(`daily ${key} failed: ${run.error}`);
+    } finally {
+      run.finishedAt = new Date();
+      await run.save();
+      this.running = false;
+    }
+    return run.toObject();
+  }
+
+  async recent() {
+    return this.runs.find({}).sort({ startedAt: -1 }).limit(10).lean();
+  }
+}

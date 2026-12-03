@@ -1,0 +1,65 @@
+import axios from 'axios';
+import { Bar } from './core/types';
+import { etDateOf } from './market-time';
+
+export interface DailyBarProvider {
+  readonly name: string;
+  /** Split-adjusted daily bars, oldest first. `years` of history. */
+  fetchDaily(symbol: string, years: number): Promise<Bar[]>;
+}
+
+/** Free, no-key source used until Alpaca paper keys are configured. */
+export class YahooDailyProvider implements DailyBarProvider {
+  readonly name = 'yahoo-chart';
+  async fetchDaily(symbol: string, years: number): Promise<Bar[]> {
+    const range = years >= 10 ? '10y' : years >= 5 ? '5y' : years >= 2 ? '2y' : '1y';
+    // long ranges sometimes lag the latest session; merge a short range on top
+    const long = await this.fetchRange(symbol, range);
+    const short = await this.fetchRange(symbol, '1mo').catch(() => [] as Bar[]);
+    return dedupe([...long, ...short]);
+  }
+
+  private async fetchRange(symbol: string, range: string): Promise<Bar[]> {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d&events=div%2Csplit`;
+    const res = await axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0 (lquid research)' } });
+    const r = res.data?.chart?.result?.[0];
+    if (!r?.timestamp) throw new Error(`no data for ${symbol}`);
+    const q = r.indicators.quote[0];
+    const out: Bar[] = [];
+    r.timestamp.forEach((t: number, i: number) => {
+      const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+      if ([o, h, l, c].some((x) => x == null || !isFinite(x))) return;
+      out.push({ d: etDateOf(new Date(t * 1000)), o, h, l, c, v: q.volume[i] || 0 });
+    });
+    return dedupe(out);
+  }
+}
+
+/** Alpaca market data (used automatically when ALPACA_PAPER_KEY/SECRET are set). */
+export class AlpacaDailyProvider implements DailyBarProvider {
+  readonly name: string;
+  constructor(private key: string, private secret: string, private feed = 'iex') {
+    this.name = `alpaca-${feed}`;
+  }
+  async fetchDaily(symbol: string, years: number): Promise<Bar[]> {
+    const start = new Date(Date.now() - years * 365.25 * 864e5).toISOString().slice(0, 10);
+    const out: Bar[] = [];
+    let token: string | undefined;
+    do {
+      const res = await axios.get(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(symbol)}/bars`, {
+        timeout: 20000,
+        params: { timeframe: '1Day', start, adjustment: 'split', feed: this.feed, limit: 10000, page_token: token },
+        headers: { 'APCA-API-KEY-ID': this.key, 'APCA-API-SECRET-KEY': this.secret },
+      });
+      for (const b of res.data?.bars || []) out.push({ d: etDateOf(new Date(b.t)), o: b.o, h: b.h, l: b.l, c: b.c, v: b.v });
+      token = res.data?.next_page_token || undefined;
+    } while (token);
+    return dedupe(out);
+  }
+}
+
+function dedupe(bars: Bar[]): Bar[] {
+  const m = new Map<string, Bar>();
+  for (const b of bars) m.set(b.d, b);
+  return [...m.values()].sort((a, b) => (a.d < b.d ? -1 : 1));
+}
