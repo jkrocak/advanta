@@ -1,6 +1,6 @@
 <template>
   <div class="grid gap-5 lg:grid-cols-5">
-    <div class="space-y-5 lg:col-span-3">
+    <div class="min-w-0 space-y-5 lg:col-span-3">
       <div class="card">
         <div class="mb-3 flex flex-wrap items-baseline gap-3">
           <h2 class="text-2xl font-semibold">{{ a.symbol }}</h2>
@@ -97,7 +97,7 @@
         </ul>
       </div>
     </div>
-    <div class="space-y-5 lg:col-span-2">
+    <div class="min-w-0 space-y-5 lg:col-span-2">
       <div v-for="s in a.strategies" :key="s.key" class="card">
         <div class="card-title flex items-center gap-2">
           <span>{{ s.name }}</span>
