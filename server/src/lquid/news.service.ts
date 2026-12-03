@@ -77,10 +77,11 @@ export class NewsService {
   }
 
   private cleanName(name: string) {
-    return name.replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return name.replace(/\/[A-Za-z]{2,3}\/?/g, ' ').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   }
 
   private backfilling = false;
+  private tried = new Map<string, number>();
   /**
    * Google News history for stocks that have none yet, a few per call (scheduler: 3 per 10 minutes).
    * One 45-day query; only if it hits Google's 100-item cap, six 7-day windows. Stops on 429.
@@ -89,16 +90,21 @@ export class NewsService {
     if (this.backfilling) return { done: 0 };
     this.backfilling = true;
     let done = 0;
+    // a stock with no results is retried at most every 6 hours
+    const tried = { has: (s: string) => Date.now() - (this.tried.get(s) ?? 0) < 6 * 3600e3, add: (s: string) => this.tried.set(s, Date.now()) };
     try {
       for (const s of universe) {
         if (done >= n) break;
         if (await this.news.exists({ symbol: s, source: 'google' })) continue;
+        if (tried.has(s)) continue;
+        tried.add(s);
         const c = await this.company.findOne({ symbol: s }).lean<any>();
         if (!c) continue;
-        let items = await this.google(s, c.name ?? null, 45);
+        let items = await this.google(s, c.name ?? null, 50);
         await sleep(2000);
         if (items.length >= 95) items = items.concat(await this.googleBackfill(s, c.name ?? null));
-        await this.store(s, items.length ? items : [{ source: 'google', publisher: 'Google News', title: `(no Google News results for ${s} in 45 days)`, publishedAt: new Date(0).toISOString(), broad: true }]);
+        if (!items.length) this.log.warn(`google backfill ${s}: no results (will retry on a later tick)`);
+        await this.store(s, items);
         done++;
       }
     } catch (e: any) {
@@ -111,7 +117,7 @@ export class NewsService {
 
   private async googleBackfill(symbol: string, name: string | null): Promise<NewsItem[]> {
     const out: NewsItem[] = [];
-    for (let k = 0; k < 6; k++) {
+    for (let k = 0; k < 7; k++) {
       const before = new Date(Date.now() - k * 7 * 864e5 + 864e5).toISOString().slice(0, 10);
       const after = new Date(Date.now() - (k + 1) * 7 * 864e5).toISOString().slice(0, 10);
       out.push(...(await this.google(symbol, name, 0, `after:${after} before:${before}`)));

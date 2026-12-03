@@ -7,7 +7,7 @@ import { Bar } from './types';
 export const NEWS_RULES = Object.freeze({
   version: 'news_v1@1.0.0',
   windowSessions: 3, // "recent" = after the close 3 sessions before the signal, through the evaluation time
-  normalSessions: 30, // trailing normal for news volume
+  normalSessions: 30, // trailing normal for news volume (≥ 20 covered sessions required)
   heavyVolumeRatio: 2, // news volume ≥ 2× its own 30-session normal = heavy
   heavySources: 2, // or a bad story carried by ≥ 2 distinct outlets
   absorptionMaxDropAtr: 1, // "small dip": move since the bad news no worse than −1 ATR
@@ -186,12 +186,16 @@ export function newsRead(items: NewsItem[], bars: Bar[], atr14: number[], i: num
   const today = stories.filter((s) => Date.parse(s.publishedAt) > (i > 0 ? closeUtc(bars[i - 1].d) : -Infinity) && Date.parse(s.publishedAt) <= endMs);
   const nStart = i - R.windowSessions - R.normalSessions;
   let normal: number | null = null;
-  if (nStart >= 0) {
-    const a = closeUtc(bars[nStart].d);
-    const n = stories.filter((s) => { const t = Date.parse(s.publishedAt); return t > a && t <= wStart; }).length;
-    // only meaningful if our stored history reaches that far back
-    const oldest = stories.length ? Date.parse(stories[0].publishedAt) : Infinity;
-    normal = oldest <= a + 5 * 864e5 ? n / R.normalSessions : null;
+  if (nStart >= 0 && stories.length) {
+    // average over the sessions our stored history actually covers (≥ 20 of the 30 required)
+    const oldest = Date.parse(stories[0].publishedAt);
+    let first = nStart;
+    while (first < i - R.windowSessions && closeUtc(bars[first].d) < oldest) first++;
+    const covered = i - R.windowSessions - first;
+    if (covered >= 20) {
+      const a = closeUtc(bars[first].d);
+      normal = stories.filter((s) => { const t = Date.parse(s.publishedAt); return t > a && t <= wStart; }).length / covered;
+    }
   }
   const perSessionRecent = recent.length / R.windowSessions;
   const volumeRatio = normal != null ? perSessionRecent / Math.max(normal, 1 / R.normalSessions) : null;

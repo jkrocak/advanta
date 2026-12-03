@@ -121,7 +121,7 @@ Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.t
 | Source | What | Status at go-live (2026-12-02) |
 |---|---|---|
 | Nasdaq RSS `nasdaq.com/feed/rssoutbound?symbol=X` | latest ~15 headlines per stock with time, outlet and ticker tags | works |
-| Google News RSS search `"<company>" (<TICKER> OR stock OR shares)` | multi-outlet headlines; history backfill 3 stocks per 10-min tick (one 45-day query, six 7-day windows only if it hits the 100-item cap, 2 s apart), then last 3 days in the daily run | works, but rate-limits bursts (HTTP 429 on the first full backfill; now paced) |
+| Google News RSS search `"<company>" (<TICKER> OR stock OR shares)` | multi-outlet headlines; history backfill 3 stocks per 10-min tick (one 50-day query, seven 7-day windows only if it hits the 100-item cap, 2 s apart), then last 3 days in the daily run | works, but rate-limits bursts (HTTP 429 on the first full backfill; now paced) |
 | SEC EDGAR `data.sec.gov/submissions/CIK….json` | 8-K (item codes), Form 144, S-1/S-3/424B filings; UA from `SEC_USER_AGENT` (default `LQUID research admin@lquid.ai`) | works |
 | Yahoo Finance search API | headlines | **fails (HTTP 429) from both the box and the droplet**; tried once per run then skipped |
 | Alpaca news (Benzinga) | headlines | used automatically when `ALPACA_PAPER_KEY/SECRET` are set |
@@ -130,7 +130,7 @@ Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google),
 
 **Per stock per session (window = after the close 3 sessions back through the evaluation time, so after-close news counts for a next-open buy):**
 1. Headlines, deduped: same story = title-token Jaccard ≥ 0.5 within 48 h, or same event category (offering, legal, guidance cut/raise, downgrade/upgrade, earnings) within 48 h. Distinct outlets per story are counted. Market round-ups tagged with > 5 tickers are context only. Google headlines must name the company (first word of its SEC name) or tag the ticker explicitly ("(SNAP)", "$SNAP", "NYSE:SNAP").
-2. News volume = distinct stories per session in the window ÷ the stock's own average over the prior 30 sessions (n/a until that much stored history exists).
+2. News volume = distinct stories per session in the window ÷ the stock's own average over the prior 30 sessions (averaged over the sessions actually covered; n/a until ≥ 20 are stored).
 3. Category by keyword rules, first match wins: law-firm solicitation → fund position change → insider → offering/dilution → legal/regulatory/SEC → guidance cut → downgrade → guidance raise → upgrade → earnings → M&A → product → other. Analyst headlines where the company is the broker ("… cut by JPMorgan") are "other" for that company. SEC 8-K item codes map directly (2.02 earnings, 3.02 equity sale = offering, 1.03/1.05/3.01/4.02 legal, 2.01/5.01 M&A).
 4. Sentiment = (positive − negative words) ÷ (positive + negative) per headline from a small finance lexicon (inspired by Loughran & McDonald 2011); averaged per story and over the window. No ML.
 5. Price vs. news: day move and gap in % and in ATR(14) units; move since the first bad story in ATR units.
