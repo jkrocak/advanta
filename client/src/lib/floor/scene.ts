@@ -16,14 +16,19 @@ export interface Projected { wall: Rect; desks: Record<string, { x: number; y: n
 /** The ceiling ring's centre (above the back row, in front of the wall). */
 const BASIN = new THREE.Vector3(0, 0, -6.2)
 const RING_Y = 10.4, RING_R = 3.0, CEIL = RING_Y + 0.4
-const WALL = { cx: 0, cy: 5.9, z: -8.6, w: 23.4, h: 5.6 }
+const WALL = { cx: 0, cy: 5.7, z: -8.4, w: 21.6, h: 5.4 }
 /** Half the room's width (the side glass walls). */
 const RX = 14.6
 /** A low camera near the floor, looking across the desks toward the wall (as in the reference). */
-const CAM = new THREE.Vector3(0, 6.3, 11.6), LOOK = new THREE.Vector3(0, 1.8, -4)
+const CAM = new THREE.Vector3(0, 6.0, 10.6), LOOK = new THREE.Vector3(0, 1.8, -4)
 const GREEN = new THREE.Color('#3ED67A')
 /** One desk (local units, before the row scale): front-edge width, depth, top height, top thickness, front chamfer. */
-const DESK = { W: 3.9, D: 1.4, H: 0.8, T: 0.12, C: 0.42 }
+const DESK = { W: 3.7, D: 1.4, H: 0.8, T: 0.12, C: 0.42 }
+/** The desk monitor: width, height, gap above the desk top, distance behind the desk centre (toward the wall). */
+const MON = { W: 2.8, H: 0.84, lift: 0.07, z: -0.38 }
+/** Where a desk's ticker pill sits (just above the monitor) and its event glow aims (local units). */
+const ANCHOR = () => new THREE.Vector3(0, DESK.H + MON.lift + MON.H + 0.06, MON.z)
+const TARGET = () => new THREE.Vector3(0, DESK.H + 0.05, 0.2)
 /** The desk top's outline seen from above (x, z; the room side is +z), chamfered at the front corners. */
 function deskOutline(inset = 0): [number, number][] {
   const w = DESK.W / 2 - inset, d = DESK.D / 2 - inset, c = DESK.C
@@ -292,7 +297,7 @@ export class FloorScene {
     // the wall (with its frame) and every desk must be in view; the ceiling ring may run off the top edge
     const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
     for (const d of this.desks.values()) {
-      for (const x of [-2.0, 2.0]) for (const z of [-0.65, 0.65]) for (const y of [0, 2.3]) pts.push(d.g.localToWorld(new THREE.Vector3(x, y, z)))
+      for (const x of [-DESK.W / 2, DESK.W / 2]) for (const z of [-DESK.D / 2, DESK.D / 2]) for (const y of [0, ANCHOR().y + 0.45]) pts.push(d.g.localToWorld(new THREE.Vector3(x, y, z)))
       for (const x of [-0.4, 0.4]) pts.push(d.g.localToWorld(new THREE.Vector3(x, 0, 1.4))) // the chair's base
     }
     for (const p of pts) { const c = p.clone().applyMatrix4(inv); const dz = -c.z; if (dz <= 0.1) continue; nh = Math.max(nh, Math.abs(c.x) / dz); const a = Math.atan2(c.y, dz); top = Math.max(top, a); bot = Math.min(bot, a) }
@@ -345,15 +350,16 @@ export class FloorScene {
     glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0); g.add(glow)
     // one large flat monitor on a centre stand
     const screens: THREE.Mesh[] = [], canv: HTMLCanvasElement[] = [], tex: THREE.CanvasTexture[] = []
-    const MW = 3.0, MH = 1.12
-    const mg = new THREE.Group(); mg.position.set(0, H + 0.2 + MH / 2, -0.32); g.add(mg)
-    const bez = this.add(new THREE.BoxGeometry(MW + 0.08, MH + 0.08, 0.05), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.35, metalness: 0.6 }), 0, 0, -0.03, mg); bez.renderOrder = 0
+    const MW = MON.W, MH = MON.H
+    const mg = new THREE.Group(); mg.position.set(0, H + MON.lift + MH / 2, MON.z); g.add(mg)
+    const bez = this.add(new THREE.BoxGeometry(MW + 0.06, MH + 0.06, 0.05), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.35, metalness: 0.6 }), 0, 0, -0.03, mg); bez.renderOrder = 0
     const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (MH / MW))
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
     const scr = this.add(new THREE.PlaneGeometry(MW, MH), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), 0, 0, 0, mg)
-    this.add(new THREE.BoxGeometry(0.08, 0.22, 0.06), M.metal, 0, -MH / 2 - 0.1, -0.06, mg)
-    this.add(new THREE.BoxGeometry(0.5, 0.014, 0.22), M.metal, 0, -MH / 2 - 0.2, -0.06, mg)
-    const sglow = this.glowQuad(this.glowTex, MW * 1.2, 0.9, 0.22); sglow.position.set(0, H + 0.02, -0.1); g.add(sglow)
+    // a short, low stand: the monitor sits on the desk rather than floating above it
+    this.add(new THREE.BoxGeometry(0.1, MON.lift + 0.12, 0.05), M.metal, 0, -MH / 2 - MON.lift / 2 + 0.06, -0.07, mg)
+    this.add(new THREE.BoxGeometry(0.6, 0.014, 0.24), M.metal, 0, -MH / 2 - MON.lift + 0.007, -0.04, mg)
+    const sglow = this.glowQuad(this.glowTex, MW * 1.15, 0.8, 0.22); sglow.position.set(0, H + 0.004, MON.z + 0.25); g.add(sglow)
     screens.push(scr); canv.push(c); tex.push(t)
     // chair (on the room side of the desk)
     const ch = new THREE.Group(); ch.position.set(0, 0, DESK.D / 2 + 0.42); g.add(ch)
@@ -363,21 +369,21 @@ export class FloorScene {
     const back = this.add(new THREE.BoxGeometry(0.56, 0.62, 0.1), M.chair, 0, 0.86, 0.27, ch); back.rotation.x = 0.12
     for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.05, 0.05, 0.38), M.chair, s * 0.31, 0.66, 0.02, ch)
     // a warm desk lamp on one corner
-    const side = x < 0 ? 1 : -1
-    this.add(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), M.metal, side * 1.85, H + 0.045, 0.25, g)
-    this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, side * 1.85, H + 0.2, 0.25, g)
-    this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), side * 1.85, H + 0.38, 0.25, g)
-    const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(side * 1.85, H + 0.04, 0.25); g.add(lg)
-    const anchor = new THREE.Vector3(0, H + 0.26 + MH + 0.08, -0.32); g.localToWorld(anchor)
-    const target = new THREE.Vector3(0, H + 0.05, 0.2); g.localToWorld(target)
+    const side = x < 0 ? 1 : -1, lx = side * (DESK.W / 2 - 0.2), lz = -0.2
+    this.add(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), M.metal, lx, H + 0.015, lz, g)
+    this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, lx, H + 0.17, lz, g)
+    this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), lx, H + 0.35, lz, g)
+    const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(lx, H + 0.004, lz); g.add(lg)
+    g.updateMatrixWorld(true)
+    const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
     glow.userData.keep = scr.userData.keep = true
     this.mergeStatic(g)
     return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, target }
   }
   private placeDesk(d: Desk, x: number, z: number, sc: number) {
     d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); d.g.updateMatrixWorld(true)
-    d.anchor.set(0, 0.76 + 0.26 + 1.12 + 0.08, -0.32); d.g.localToWorld(d.anchor)
-    d.target.set(0, 0.76 + 0.05, 0.2); d.g.localToWorld(d.target)
+    d.anchor.copy(d.g.localToWorld(ANCHOR()))
+    d.target.copy(d.g.localToWorld(TARGET()))
   }
   deskCanvases(id: string) { return this.desks.get(id)?.canv ?? [] }
   markScreens(id: string) { this.desks.get(id)?.tex.forEach((t) => (t.needsUpdate = true)) }

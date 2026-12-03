@@ -1,8 +1,6 @@
 /**
- * Desk monitor screens (2D canvas, mapped onto the 3D monitors): big type so a large TV can read them from the room.
- * Primary = the stock this strategy is looking at now (chart, price, move since it was flagged); left = its
- * conditions; right = the strategy's watch list with the current one highlighted. Empty, failed and inactive desks
- * say so plainly.
+ * Desk monitor screens (2D canvas, mapped onto the 3D monitors): the stock this strategy is looking at now as a
+ * full-bleed chart with a small ticker/price overlay. Empty, failed and inactive desks say so plainly.
  */
 import type { Candidate, DeskState, ScanInfo } from './desks'
 import { tfShort } from './desks'
@@ -12,9 +10,8 @@ const UP = '#3ED67A', DOWN = '#E8858F', INK = '#EDF5EF', MUTED = '#8FA396'
 const tm = (t: number | null) => (t == null ? '—' : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 
 function bg(x: CanvasRenderingContext2D, w: number, h: number, tint = 0) {
-  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tint ? '#0e2016' : '#0b1510'); g.addColorStop(1, '#050a07')
+  const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tint ? '#0c1d13' : '#0b1510'); g.addColorStop(1, '#030705')
   x.fillStyle = g; x.fillRect(0, 0, w, h)
-  x.strokeStyle = 'rgba(62,214,122,0.18)'; x.lineWidth = 2; x.strokeRect(1, 1, w - 2, h - 2)
 }
 function line(x: CanvasRenderingContext2D, v: number[], X: number, Y: number, w: number, h: number, col: string, fill = true, level?: number | null) {
   const s = v.filter((a) => isFinite(a))
@@ -31,12 +28,13 @@ const chg = (c: Candidate) => (c.price != null && c.firstPrice ? c.price / c.fir
 export interface Bar { o: number; h: number; l: number; c: number; v?: number }
 export interface DeskChart { bars: Bar[]; change: number | null; last: number | null }
 
-function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w: number, h: number) {
-  const vh = h * 0.16, ph = h - vh - 6
+/** Candles (and volume along the bottom) across the whole box; head = the share kept clear at the top for the overlay. */
+function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w: number, h: number, head = 0) {
+  const vh = h * 0.16, top = Y + h * head, ph = Y + h - vh - 4 - top
   const lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h)), sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
-  const bw = w / k.length, y = (v: number) => Y + ph - ((v - lo) / sp) * ph
-  x.strokeStyle = 'rgba(143,163,150,0.13)'; x.lineWidth = 1
-  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(X, Y + (ph * g) / 4); x.lineTo(X + w, Y + (ph * g) / 4); x.stroke() }
+  const bw = w / k.length, y = (v: number) => top + ph - ((v - lo) / sp) * ph
+  x.strokeStyle = 'rgba(143,163,150,0.12)'; x.lineWidth = 1
+  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(X, Y + (h * g) / 4); x.lineTo(X + w, Y + (h * g) / 4); x.stroke() }
   k.forEach((b, i) => {
     const col = b.c >= b.o ? UP : DOWN, cx = X + i * bw + bw / 2
     x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1.5, bw * 0.14)
@@ -47,34 +45,36 @@ function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w:
 }
 
 /**
- * One large curved monitor per desk: the stock this strategy is showing now as a candle chart that fills most of
- * the screen, with the ticker, price and day change across the top (the wall's centre panel, small). No filler:
- * empty, failed and inactive desks say so in one line.
+ * One large flat monitor per desk: the stock this strategy is showing now as a candle chart running edge to edge
+ * across the whole screen, with the ticker (top left) and price and day change (top right) as a small overlay inside
+ * the chart. No filler: empty, failed and inactive desks say so in one line.
  */
 export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan: ScanInfo, chart: DeskChart | null) {
   const P = cv[0]; if (!P) return
   const x = P.getContext('2d')!, w = P.width, h = P.height
   const c = d.candidates.length ? d.candidates[ix % d.candidates.length] : null
   bg(x, w, h, c ? 1 : 0)
-  const pad = w * 0.035
   if (!c) {
     const msg = d.status === 'disabled' ? 'Strategy inactive' : d.status === 'error' ? 'Last check failed' : 'No stocks on the list'
-    x.fillStyle = INK; x.font = `600 ${Math.round(h * 0.15)}px ${F}`; x.textAlign = 'center'; x.fillText(msg, w / 2, h * 0.5)
-    x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.09)}px ${F}`; x.fillText(`Next check ${tm(scan.nextAt)}`, w / 2, h * 0.68); x.textAlign = 'left'
+    x.fillStyle = INK; x.font = `600 ${Math.round(h * 0.17)}px ${F}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillText(msg, w / 2, h * 0.5)
+    x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.1)}px ${F}`; x.fillText(`Next check ${tm(scan.nextAt)}`, w / 2, h * 0.7); x.textAlign = 'left'
     return
   }
-  const top = h * 0.2
-  x.textBaseline = 'alphabetic'
-  x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.15)}px ${F}`; x.fillText(c.symbol, pad, top)
+  // the chart fills the whole face
+  if (chart && chart.bars.length > 1) candles(x, chart.bars.slice(-64), 0, 0, w, h, 0.2)
+  else line(x, c.spark, 0, h * 0.22, w, h * 0.74, (chg(c) ?? 0) >= 0 ? UP : DOWN, true) // real recent closes until the candles arrive
+  // the overlay: a soft dark fade behind it, ticker top left, price and change top right
+  const fade = x.createLinearGradient(0, 0, 0, h * 0.26); fade.addColorStop(0, 'rgba(3,8,5,0.82)'); fade.addColorStop(1, 'rgba(3,8,5,0)')
+  x.fillStyle = fade; x.fillRect(0, 0, w, h * 0.26)
+  const pad = w * 0.022, base = h * 0.15
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'
+  x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.13)}px ${F}`; x.fillText(c.symbol, pad, base)
   const symW = x.measureText(c.symbol).width
-  x.fillStyle = MUTED; x.font = `600 ${Math.round(h * 0.075)}px ${F}`; x.fillText(tfShort(c.tf), pad + symW + w * 0.015, top)
+  x.fillStyle = MUTED; x.font = `600 ${Math.round(h * 0.075)}px ${F}`; x.fillText(tfShort(c.tf), pad + symW + w * 0.012, base)
   const price = c.price ?? chart?.last ?? null, ch = chart?.change ?? null
   x.textAlign = 'right'
   let rx = w - pad
-  if (ch != null) { x.fillStyle = ch >= 0 ? UP : DOWN; x.font = `700 ${Math.round(h * 0.11)}px ${F}`; const t = `${ch >= 0 ? '▲' : '▼'} ${ch >= 0 ? '+' : '−'}${Math.abs(ch * 100).toFixed(2)}%`; x.fillText(t, rx, top); rx -= x.measureText(t).width + w * 0.03 }
-  if (price != null) { x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.13)}px ${F}`; x.fillText(price.toFixed(2), rx, top) }
+  if (ch != null) { x.fillStyle = ch >= 0 ? UP : DOWN; x.font = `700 ${Math.round(h * 0.1)}px ${F}`; const t = `${ch >= 0 ? '▲' : '▼'} ${ch >= 0 ? '+' : '−'}${Math.abs(ch * 100).toFixed(2)}%`; x.fillText(t, rx, base); rx -= x.measureText(t).width + w * 0.022 }
+  if (price != null) { x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.12)}px ${F}`; x.fillText(price.toFixed(2), rx, base) }
   x.textAlign = 'left'
-  const cy = top + h * 0.07, chH = h - cy - h * 0.06
-  if (chart && chart.bars.length > 1) candles(x, chart.bars.slice(-48), pad, cy, w - 2 * pad, chH)
-  else line(x, c.spark, pad, cy, w - 2 * pad, chH, (chg(c) ?? 0) >= 0 ? UP : DOWN, true) // real recent closes until the candles arrive
 }
