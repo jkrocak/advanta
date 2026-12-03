@@ -272,3 +272,12 @@ Dated entries, newest first, in Central Time (CT). Each entry covers what was bu
   4. cipher_confluence@1.1.0 account (v1.0.0 untouched).
   5. The 1h rung (4h derived), with a random-entry control and a combined exposure report.
 - **Rules kept:** the four locked v1.0 strategies do not change. All new work is record-only or runs in its own new paper account.
+
+## 2026-12-03 (afternoon): Live v4 + Lab
+- **2.5D pool:** the hub and spokes lie on a tilted pool. Strategy nodes stand on it (contact shadow, depth scale), and labels stay upright with potential buys on the left of the name and open trades on the right. Every drop sends ripple rings and a few directional wave fronts across the surface. When there are new buys, a glassy crown rises (beads on the spikes) and satellites arc across the pool to the strategy that produced each buy. The node pops on contact, then the card comes into the left list. No new buys: waves only.
+- **Header drop:** a thin film along the header's bottom edge; tiny beads draw together into one bulge that stretches into a teardrop and falls (5-minute cadence kept). Glassier drop (refraction crescent, rim, caustic).
+- **Card drops by water tier:** basic news is a film with a bead, more important news a small hanging drop, big news a full trembling teardrop. They sit on the top edge of the card (buys top-right, trades top-left). Shown only with a real score.
+- **Paging:** hot items lead page one only, then plain slices, so no item appears on two pages (verified on 34 live items, 3 pages, 0 repeats).
+- **Detail:** pinned at the top of the column and reaches down to the selected card; a bridge joins them so it reads as one piece. It stops before the KPI and sector panels, so they stay visible.
+- **Auto-reload:** each build writes `/version.json`. The dashboard checks it every minute and reloads quietly when a new build is live, but not with a detail open, a pop-up showing, or input in the last 45 s.
+- **Lab:** `momentum_first_pullback@1.0.0` record-only morning job, Lab view in the logo menu, and a first-look generator (see docs/LAB-MOMENTUM-FIRST-PULLBACK.md). Live Yahoo dry run OK: 255 movers screened, no errors.
