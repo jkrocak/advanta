@@ -43,6 +43,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
   }
 
   private async tick(boot = false) {
+    // News history backfill: a few stocks per 10-minute tick (Google News is rate-limited)
+    if (!this.running) await this.news.backfillSome(UNIVERSE, 3).catch(() => null);
     const stored = await this.data.storedSymbols();
     const needsSeed = !stored.includes(MARKET_SYMBOL);
     if (!needsSeed && !isAfterCloseWindow()) return;

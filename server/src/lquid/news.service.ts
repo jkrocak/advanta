@@ -80,14 +80,42 @@ export class NewsService {
     return name.replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
   }
 
-  /** First fetch for a symbol: six 7-day windows (Google returns ≤100 items per query). */
+  private backfilling = false;
+  /**
+   * Google News history for stocks that have none yet, a few per call (scheduler: 3 per 10 minutes).
+   * One 45-day query; only if it hits Google's 100-item cap, six 7-day windows. Stops on 429.
+   */
+  async backfillSome(universe: string[], n: number) {
+    if (this.backfilling) return { done: 0 };
+    this.backfilling = true;
+    let done = 0;
+    try {
+      for (const s of universe) {
+        if (done >= n) break;
+        if (await this.news.exists({ symbol: s, source: 'google' })) continue;
+        const c = await this.company.findOne({ symbol: s }).lean<any>();
+        if (!c) continue;
+        let items = await this.google(s, c.name ?? null, 45);
+        await sleep(2000);
+        if (items.length >= 95) items = items.concat(await this.googleBackfill(s, c.name ?? null));
+        await this.store(s, items.length ? items : [{ source: 'google', publisher: 'Google News', title: `(no Google News results for ${s} in 45 days)`, publishedAt: new Date(0).toISOString(), broad: true }]);
+        done++;
+      }
+    } catch (e: any) {
+      this.log.warn(`google backfill stopped: ${e?.response?.status ? `HTTP ${e.response.status}` : e.message}`);
+    } finally {
+      this.backfilling = false;
+    }
+    return { done };
+  }
+
   private async googleBackfill(symbol: string, name: string | null): Promise<NewsItem[]> {
     const out: NewsItem[] = [];
     for (let k = 0; k < 6; k++) {
       const before = new Date(Date.now() - k * 7 * 864e5 + 864e5).toISOString().slice(0, 10);
       const after = new Date(Date.now() - (k + 1) * 7 * 864e5).toISOString().slice(0, 10);
       out.push(...(await this.google(symbol, name, 0, `after:${after} before:${before}`)));
-      await sleep(400);
+      await sleep(2000);
     }
     return out;
   }
@@ -187,7 +215,7 @@ export class NewsService {
       const since = Date.now() - 45 * 864e5;
       const jobs: [string, () => Promise<NewsItem[]>][] = [
         ['nasdaq', () => this.nasdaq(s)],
-        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : this.googleBackfill(s, c?.name ?? null))],
+        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : Promise.resolve([]))], // history: backfillSome()
         ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve([]))],
         ['yahoo', () => this.yahoo(s)],
         ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[]>][]) : []),
@@ -204,7 +232,7 @@ export class NewsService {
           st.lastError = code ? `HTTP ${code}` : e.message;
           if (code === 429 || code === 403 || code === 401) st.skipped = true; // be polite: stop calling it this run
         }
-        await sleep(350);
+        await sleep(src === 'google' ? 1500 : 350);
       }
     }
     for (const [src, st] of Object.entries(stat)) {

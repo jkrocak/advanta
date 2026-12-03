@@ -121,12 +121,12 @@ Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.t
 | Source | What | Status at go-live (2026-12-02) |
 |---|---|---|
 | Nasdaq RSS `nasdaq.com/feed/rssoutbound?symbol=X` | latest ~15 headlines per stock with time, outlet and ticker tags | works |
-| Google News RSS search `"<company>" (<TICKER> OR stock OR shares)` | multi-outlet headlines; first fetch = six 7-day windows (≤100 items/query), then last 3 days daily | works |
+| Google News RSS search `"<company>" (<TICKER> OR stock OR shares)` | multi-outlet headlines; history backfill 3 stocks per 10-min tick (one 45-day query, six 7-day windows only if it hits the 100-item cap, 2 s apart), then last 3 days in the daily run | works, but rate-limits bursts (HTTP 429 on the first full backfill; now paced) |
 | SEC EDGAR `data.sec.gov/submissions/CIK….json` | 8-K (item codes), Form 144, S-1/S-3/424B filings; UA from `SEC_USER_AGENT` (default `LQUID research admin@lquid.ai`) | works |
 | Yahoo Finance search API | headlines | **fails (HTTP 429) from both the box and the droplet**; tried once per run then skipped |
 | Alpaca news (Benzinga) | headlines | used automatically when `ALPACA_PAPER_KEY/SECRET` are set |
 | Nasdaq quote summary | market cap (weekly cache) | works |
-Politeness: one stock at a time, ≥350 ms between calls, a source returning 401/403/429 is skipped for the rest of the run; everything is cached in Mongo (`lq_news`, `lq_companies`, `lq_news_status`).
+Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google), a source returning 401/403/429 is skipped for the rest of the run; everything is cached in Mongo (`lq_news`, `lq_companies`, `lq_news_status`).
 
 **Per stock per session (window = after the close 3 sessions back through the evaluation time, so after-close news counts for a next-open buy):**
 1. Headlines, deduped: same story = title-token Jaccard ≥ 0.5 within 48 h, or same event category (offering, legal, guidance cut/raise, downgrade/upgrade, earnings) within 48 h. Distinct outlets per story are counted. Market round-ups tagged with > 5 tickers are context only. Google headlines must name the company (first word of its SEC name) or tag the ticker explicitly ("(SNAP)", "$SNAP", "NYSE:SNAP").
