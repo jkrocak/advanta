@@ -854,7 +854,7 @@ onMounted(async () => {
   keepAwake(); poke()
 })
 onBeforeUnmount(() => {
-  engine?.stop(); ro?.disconnect(); cancelAnimationFrame(feedRaf)
+  engine?.dispose(); ro?.disconnect(); cancelAnimationFrame(feedRaf)
   for (const t of [pollTimer, exTimer, idleTimer, dashTimer]) clearTimeout(t)
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)

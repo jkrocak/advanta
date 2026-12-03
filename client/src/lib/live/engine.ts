@@ -41,6 +41,8 @@ export class LiveEngine {
   private rings: Ring[] = []
   private fronts: Ring[] = []
   private crown: { age: number; life: number } | null = null
+  private jet: { t0: number; shed: boolean } | null = null // the column that rises after impact (Worthington jet)
+  private spark = Array.from({ length: 46 }, (_, i) => ({ x: (Math.sin(i * 91.7) + 1) / 2, y: (Math.sin(i * 37.3) + 1) / 2, w: 0.6 + ((i * 0.618) % 1) * 1.4, p: i * 2.17 }))
   private ripples: Rip[] = [] // irregular rings on the water (impact, node dips)
   private waves: { t0: number; v: number; amp: number }[] = [] // swells that rock the moored nodes in turn
   private dips = new Map<number, number>() // node index → time a droplet landed on it
@@ -56,14 +58,32 @@ export class LiveEngine {
   private cost = 0 // smoothed draw time (ms)
   /** Slow device (e.g. a TV browser): lighter drawing so the water keeps ~30 fps. */
   lite = false
-  constructor(private canvas: HTMLCanvasElement, private reduced: boolean) { this.ctx = canvas.getContext('2d')! }
+  private lastDraw = 0
+  private gapAvg = 33
+  private liteAt = 0
+  /** The ocean lives on its own canvas behind the scene: lower resolution, redrawn ~12×/s (4×/s on slow devices). */
+  private bg: HTMLCanvasElement
+  private bgCtx: CanvasRenderingContext2D
+  private bgScale = 0.75
+  private bgLast = -1
+  constructor(private canvas: HTMLCanvasElement, private reduced: boolean) {
+    this.ctx = canvas.getContext('2d')!
+    this.bg = document.createElement('canvas'); this.bg.className = canvas.className + ' lf-ocean'; this.bg.setAttribute('aria-hidden', 'true')
+    for (const a of Array.from(canvas.attributes)) if (a.name.startsWith('data-v-')) this.bg.setAttribute(a.name, '') // scoped styles apply
+    canvas.parentNode?.insertBefore(this.bg, canvas)
+    this.bgCtx = this.bg.getContext('2d')!
+  }
+  dispose() { this.stop(); this.bg.remove() }
 
   setGeom(g: Geom) {
     this.g = g
     const px = g.w * g.h
-    this.dpr = Math.min(px > 3e6 ? 1.25 : 2, window.devicePixelRatio || 1) // big TVs: fewer pixels, steadier frame rate
+    // cap the device pixels the scene paints (~2.2 M): big TVs and high-density tablets stay smooth
+    this.dpr = Math.max(1, Math.min(window.devicePixelRatio || 1, Math.sqrt(2.2e6 / Math.max(1, px))))
     this.canvas.width = Math.round(g.w * this.dpr); this.canvas.height = Math.round(g.h * this.dpr)
     this.canvas.style.width = g.w + 'px'; this.canvas.style.height = g.h + 'px'
+    this.bg.width = Math.round(g.w * this.bgScale); this.bg.height = Math.round(g.h * this.bgScale)
+    this.bg.style.width = g.w + 'px'; this.bg.style.height = g.h + 'px'; this.bgLast = -1
     if (this.dots.length !== g.nodes.length * 3) { this.dots = []; g.nodes.forEach((_, n) => { for (let k = 0; k < 3; k++) this.dots.push({ n, u: Math.random(), s: 0.08 + Math.random() * 0.05 }) }) }
     if (!this.running) this.draw(0)
   }
@@ -80,15 +100,18 @@ export class LiveEngine {
   private loop = (now: number) => {
     if (!this.running) return
     this.raf = requestAnimationFrame(this.loop)
-    const active = this.phase !== 'form' || this.drops.length > 0 || this.rings.length > 0 || this.ripples.length > 0 || !!this.crown
+    const active = this.phase !== 'form' || this.drops.length > 0 || this.rings.length > 0 || this.ripples.length > 0 || !!this.crown || !!this.jet
     if (!active && (this.frameSkip++ & 1)) return // calm: ~30 fps
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     const t0 = performance.now()
+    const gap = now - this.lastDraw; this.lastDraw = now
     this.draw(dt)
     this.cost = this.cost * 0.95 + (performance.now() - t0) * 0.05
-    if (!this.lite && this.cost > 9) this.lite = true
-    else if (this.lite && this.cost < 3) this.lite = false
+    // slow device: judged by the real time between frames (painting counts, not just our JS)
+    if (gap < 500) this.gapAvg = this.gapAvg * 0.95 + gap * 0.05
+    if (!this.lite && (this.cost > 9 || this.gapAvg > 50)) { this.lite = true; this.liteAt = now }
+    else if (this.lite && this.cost < 3 && this.gapAvg < 36 && now - this.liteAt > 30000) this.lite = false
     LiveEngine.slow = this.lite
   }
   private scale() { return this.g ? this.g.h / 1080 : 1 }
@@ -103,11 +126,20 @@ export class LiveEngine {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     c.clearRect(0, 0, g.w, g.h)
     this.step(dt)
+    const every = this.reduced ? 1e9 : this.lite ? 0.25 : 1 / 12
+    if (this.bgLast < 0 || this.t - this.bgLast >= every) {
+      this.bgLast = this.t
+      const b = this.bgCtx
+      b.setTransform(this.bgScale, 0, 0, this.bgScale, 0, 0); b.clearRect(0, 0, g.w, g.h)
+      this.drawOcean(b, g)
+    }
     this.drawPool(c, g)
     for (const r of this.rings) this.drawRing(c, g, r)
     for (const r of this.ripples) this.drawRipple(c, g, r)
     this.drawCouncil(c, g, dt)
+    this.drawPlatform(c, g)
     if (this.crown) this.drawCrown(c, g)
+    if (this.jet) this.drawJet(c, g)
     for (const d of this.drops) this.drawDrop(c, d)
     this.drawFilm(c, g)
   }
@@ -169,8 +201,9 @@ export class LiveEngine {
     this.ripples.push({ x: hub.x, y: hub.y, t0: this.t, v, life: 4.2, a: this.quiet ? 0.3 : 0.5, ph: [rnd(), rnd(), rnd()], echo: this.quiet ? 1 : 2 })
     this.waves.push({ t0: this.t, v, amp: (this.quiet ? 3 : 5) * S })
     if (this.quiet) { this.pending = []; this.onImpact(); return }
-    // a small crown with beads on its tips
+    // a small crown with beads on its tips, then a column rises from the centre and throws off a droplet
     this.crown = { age: 0, life: 0.9 }
+    if (!this.lite) this.jet = { t0: this.t, shed: false }
     for (let i = 0; i < 10; i++) {
       const a = (i / 10) * Math.PI * 2, p = this.plane(Math.cos(a) * hub.r * 0.5, Math.sin(a) * hub.r * 0.5)
       const sp = (140 + Math.random() * 120) * S
@@ -211,9 +244,9 @@ export class LiveEngine {
     const wg = c.createLinearGradient(0, 0, 0, g.rMax * 2.6)
     wg.addColorStop(0, 'rgba(190,250,215,0.20)'); wg.addColorStop(0.5, 'rgba(62,214,122,0.26)'); wg.addColorStop(1, 'rgba(150,245,190,0.5)')
     // no stroke (it would outline each part separately); a soft light edge and glow define the one body of water
-    c.shadowColor = 'rgba(205,255,225,0.55)'; c.shadowBlur = 2.5 * S
+    c.shadowColor = 'rgba(205,255,225,0.55)'; c.shadowBlur = this.lite ? 0 : (2.5 * S)
     c.fillStyle = wg; c.fill(path, 'nonzero')
-    c.shadowColor = 'rgba(31,166,78,0.4)'; c.shadowBlur = 8 * S; c.fill(path, 'nonzero'); c.shadowBlur = 0
+    c.shadowColor = 'rgba(31,166,78,0.4)'; c.shadowBlur = this.lite ? 0 : (8 * S); c.fill(path, 'nonzero'); c.shadowBlur = 0
     const dd = dropDims(fin)
     if (fin.s > 0.05) { c.beginPath(); c.ellipse(W / 2 - dd.R * 0.38, dd.L * 0.6, dd.R * 0.16, dd.R * 0.28, -0.4, 0, Math.PI * 2); c.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, fin.s * 2)})`; c.fill() }
     c.restore()
@@ -239,7 +272,7 @@ export class LiveEngine {
 
   /** Glassy liquid: deep core, dark refraction crescent, bright rim, specular glint and a caustic. */
   private liquidFill(c: CanvasRenderingContext2D, x: number, y: number, R: number, glow: number) {
-    c.shadowColor = `rgba(31,166,78,${0.35 * glow})`; c.shadowBlur = R * 0.8
+    c.shadowColor = `rgba(31,166,78,${0.35 * glow})`; c.shadowBlur = this.lite ? 0 : (R * 0.8)
     const grd = c.createRadialGradient(x - R * 0.3, y - R * 0.35, R * 0.08, x, y, R * 1.2)
     grd.addColorStop(0, '#9BF2C0'); grd.addColorStop(0.3, '#2DBE63'); grd.addColorStop(0.75, '#0C6A2F'); grd.addColorStop(1, '#06401C')
     c.fillStyle = grd; c.fill(); c.shadowBlur = 0
@@ -273,7 +306,7 @@ export class LiveEngine {
       c.strokeStyle = 'rgba(110,231,160,0.25)'; c.lineWidth = Math.max(1, d.r * 0.7); c.lineCap = 'round'; c.stroke()
     }
     c.beginPath(); c.arc(d.x, d.y, d.r, 0, Math.PI * 2)
-    if (d.kind === 'sat') { c.shadowColor = 'rgba(62,214,122,0.8)'; c.shadowBlur = 6 + 6 * (1 - (d.to?.s ?? 1)) } // farther = softer
+    if (d.kind === 'sat') { c.shadowColor = 'rgba(62,214,122,0.8)'; c.shadowBlur = this.lite ? 0 : (6 + 6 * (1 - (d.to?.s ?? 1))) } // farther = softer
     this.liquidFill(c, d.x, d.y, d.r, 0.6)
     c.restore()
   }
@@ -293,19 +326,106 @@ export class LiveEngine {
       const u = ((t / 16 + k / 2) % 1), R = poolR * (0.3 + 0.9 * u), a = 0.08 * Math.sin(Math.PI * u)
       this.irregular(c, hub.x, hub.y, R, tilt, [k * 2.1 + t * 0.05, k * 1.3, k * 0.7 + t * 0.1], 0.02, '190,250,215', a, 1.1)
     }
-    // the hub: a calm glassy mound of water
-    const glow = 0.1 + 0.45 * this.hubGlow
+  }
+  /* ---------- the green ocean behind the hub (horizon haze, layered swells, sparkles, caustics) ---------- */
+  private drawOcean(c: CanvasRenderingContext2D, g: Geom) {
+    const S = this.scale(), t = this.reduced ? 0 : this.t, W = g.w
+    const yh = Math.max(g.anchor.y + 120 * S, g.hub.y - g.poolR * g.tilt - 90 * S) // horizon
+    const yb = g.h
+    // water body: haze at the horizon, deepening toward the viewer; nothing above the horizon (the HUD stays dark)
+    const og = c.createLinearGradient(0, yh - 40 * S, 0, yb)
+    og.addColorStop(0, 'rgba(20,70,38,0)'); og.addColorStop(0.06, 'rgba(36,120,64,0.22)'); og.addColorStop(0.22, 'rgba(14,62,32,0.30)'); og.addColorStop(0.7, 'rgba(6,30,15,0.35)'); og.addColorStop(1, 'rgba(4,16,8,0.2)')
+    c.fillStyle = og; c.fillRect(0, yh - 40 * S, W, yb - yh + 40 * S)
+    // horizon glow line
+    const hg = c.createLinearGradient(0, 0, W, 0)
+    hg.addColorStop(0, 'rgba(62,214,122,0)'); hg.addColorStop(0.5, 'rgba(110,231,160,0.22)'); hg.addColorStop(1, 'rgba(62,214,122,0)')
+    c.fillStyle = hg; c.fillRect(0, yh - 1, W, 2)
+    // layered swells: denser and flatter toward the horizon, bigger and slower up close
+    const B = this.lite ? 6 : 12
+    for (let j = 0; j < B; j++) {
+      const u = (j + 0.5) / B, y0 = yh + (yb - yh) * Math.pow(u, 1.7)
+      const amp = lerp(1.2, 10, u) * S, wl = lerp(70, 320, u) * S, sp = lerp(0.25, 0.6, u)
+      const step = this.lite ? 40 : 24
+      c.beginPath()
+      for (let x = -step; x <= W + step; x += step) {
+        const y = y0 + amp * (Math.sin(x / wl * 6.28 + t * sp + j * 1.7) * 0.7 + Math.sin(x / wl * 15.1 - t * sp * 1.6 + j) * 0.3)
+        x === -step ? c.moveTo(x, y) : c.lineTo(x, y)
+      }
+      const a = lerp(0.05, 0.13, u) * (1 - 0.5 * u)
+      c.strokeStyle = `rgba(140,235,175,${a})`; c.lineWidth = lerp(0.8, 2, u); c.stroke()
+      if (!this.lite) { c.save(); c.translate(0, amp * 0.9 + 2); c.strokeStyle = `rgba(0,10,4,${a * 1.6})`; c.lineWidth = lerp(1, 3, u); c.stroke(); c.restore() }
+    }
+    if (this.lite || this.reduced) return
+    // sparkles: brief glints on the swell
+    for (const p of this.spark) {
+      const k = Math.pow(Math.max(0, Math.sin(t * p.w + p.p)), 14)
+      if (k < 0.05) continue
+      const y = yh + (yb - yh) * Math.pow(0.08 + p.y * 0.9, 1.7), x = p.x * W, r = (1 + 2.2 * p.y) * S * k
+      c.fillStyle = `rgba(220,255,232,${0.75 * k})`
+      c.fillRect(x - r * 2.2, y - 0.5, r * 4.4, 1); c.fillRect(x - 0.5, y - r * 1.2, 1, r * 2.4)
+    }
+    // soft caustic light drifting on the surface around the hub
+    for (let i = 0; i < 3; i++) {
+      const a = t * 0.07 + i * 2.1, R = g.poolR * (0.45 + 0.2 * Math.sin(t * 0.11 + i))
+      const x = g.hub.x + Math.cos(a) * R, y = g.hub.y + Math.sin(a) * R * g.tilt, rr = g.poolR * 0.35
+      c.save(); c.translate(x, y); c.scale(1, g.tilt)
+      const cg = c.createRadialGradient(0, 0, 0, 0, 0, rr); cg.addColorStop(0, 'rgba(120,240,160,0.06)'); cg.addColorStop(1, 'rgba(120,240,160,0)')
+      c.fillStyle = cg; c.beginPath(); c.arc(0, 0, rr, 0, Math.PI * 2); c.fill(); c.restore()
+    }
+  }
+  /* ---------- the hub: a raised glowing platform with a water pool on top ---------- */
+  private drawPlatform(c: CanvasRenderingContext2D, g: Geom) {
+    const { hub, tilt } = g, S = this.scale(), R = hub.r * 1.15, H = hub.r * 0.3, x = hub.x, y = hub.y
+    const glow = 0.25 + 0.6 * this.hubGlow
     c.save()
-    c.beginPath(); c.ellipse(hub.x, hub.y, hub.r * 0.8, hub.r * 0.8 * tilt, 0, 0, Math.PI * 2)
-    c.shadowColor = `rgba(31,166,78,${glow})`; c.shadowBlur = 30 * S
-    const hg = c.createRadialGradient(hub.x - hub.r * 0.25, hub.y - hub.r * tilt * 0.35, 1, hub.x, hub.y, hub.r * 0.8)
-    hg.addColorStop(0, `rgba(200,255,225,${0.22 + 0.3 * this.hubGlow})`); hg.addColorStop(0.5, 'rgba(62,214,122,0.16)'); hg.addColorStop(1, 'rgba(20,90,45,0.10)')
-    c.fillStyle = hg; c.fill(); c.shadowBlur = 0
-    c.beginPath(); c.ellipse(hub.x, hub.y, hub.r * 0.72, hub.r * 0.72 * tilt, 0, Math.PI * 1.1, Math.PI * 1.55)
-    c.strokeStyle = 'rgba(235,255,242,0.35)'; c.lineWidth = 1.5; c.stroke()
+    // side wall
+    c.beginPath(); c.ellipse(x, y + H, R, R * tilt, 0, 0, Math.PI); c.lineTo(x - R, y); c.ellipse(x, y, R, R * tilt, 0, Math.PI, 0, true); c.closePath()
+    const sg = c.createLinearGradient(x - R, 0, x + R, 0)
+    sg.addColorStop(0, '#07160C'); sg.addColorStop(0.35, '#163A22'); sg.addColorStop(0.55, '#1F4C2D'); sg.addColorStop(1, '#06130A')
+    c.fillStyle = sg; c.shadowColor = 'rgba(0,0,0,0.6)'; c.shadowBlur = this.lite ? 0 : (18 * S); c.shadowOffsetY = 6 * S; c.fill()
+    c.shadowBlur = 0; c.shadowOffsetY = 0
+    // lights around the front of the wall
+    for (let i = 0; i < 9; i++) {
+      const a = Math.PI * (0.12 + (0.76 * i) / 8), lx = x + Math.cos(a) * R * 0.98, ly = y + H * 0.55 + Math.sin(a) * R * tilt
+      const k = 0.45 + 0.55 * (this.reduced ? 1 : (Math.sin(this.t * 1.4 - i * 0.7) + 1) / 2)
+      c.fillStyle = `rgba(160,255,190,${0.35 + 0.5 * k * glow})`; c.beginPath(); c.arc(lx, ly, 1.6 * S, 0, Math.PI * 2); c.fill()
+    }
+    // top: a glowing rim around a pool of clear green water
+    c.beginPath(); c.ellipse(x, y, R, R * tilt, 0, 0, Math.PI * 2)
+    c.fillStyle = '#0B2414'; c.fill()
+    c.shadowColor = `rgba(62,214,122,${glow})`; c.shadowBlur = this.lite ? 0 : (22 * S)
+    c.strokeStyle = `rgba(120,240,160,${0.45 + 0.45 * this.hubGlow})`; c.lineWidth = 2.2 * S; c.stroke(); c.shadowBlur = 0
+    c.beginPath(); c.ellipse(x, y, R * 0.84, R * 0.84 * tilt, 0, 0, Math.PI * 2)
+    const wg = c.createRadialGradient(x - R * 0.2, y - R * tilt * 0.3, 1, x, y, R * 0.84)
+    wg.addColorStop(0, `rgba(190,255,215,${0.3 + 0.3 * this.hubGlow})`); wg.addColorStop(0.45, 'rgba(46,190,100,0.35)'); wg.addColorStop(1, 'rgba(8,60,26,0.7)')
+    c.fillStyle = wg; c.fill()
+    c.strokeStyle = 'rgba(10,40,20,0.9)'; c.lineWidth = 1.2; c.stroke()
+    // gentle concentric shimmer on the platform pool and a specular arc
+    if (!this.reduced) { const u = (this.t * 0.35) % 1; c.beginPath(); c.ellipse(x, y, R * 0.8 * u + 2, (R * 0.8 * u + 2) * tilt, 0, 0, Math.PI * 2); c.strokeStyle = `rgba(200,255,220,${0.22 * (1 - u)})`; c.lineWidth = 1; c.stroke() }
+    c.beginPath(); c.ellipse(x, y, R * 0.76, R * 0.76 * tilt, 0, Math.PI * 1.1, Math.PI * 1.5); c.strokeStyle = 'rgba(235,255,242,0.4)'; c.lineWidth = 1.5; c.stroke()
+    c.restore()
+  }
+  /** After the crown: a clear column rises from the centre and throws off a droplet, then sinks back (splash reference). */
+  private drawJet(c: CanvasRenderingContext2D, g: Geom) {
+    const j = this.jet!, age = this.t - j.t0 - 0.22, S = this.scale()
+    if (age > 1.1) { this.jet = null; return }
+    if (age <= 0) return
+    const u = age / 1.1, h = g.hub.r * 1.5 * Math.sin(Math.PI * Math.min(1, u)), w0 = g.hub.r * 0.2, x = g.hub.x, y = g.hub.y
+    if (!j.shed && u > 0.42) { j.shed = true; this.drops.push({ kind: 'bead', x, y: y - h - 4 * S, vx: (Math.random() - 0.5) * 30 * S, vy: -260 * S, r: 3.2 * S + 1, age: 0, land: y, trail: [] }) }
+    c.save()
+    c.beginPath()
+    c.moveTo(x - w0, y)
+    c.bezierCurveTo(x - w0 * 0.35, y - h * 0.25, x - w0 * 0.22, y - h * 0.8, x - w0 * 0.2, y - h)
+    c.arc(x, y - h, w0 * 0.2, Math.PI, 0)
+    c.bezierCurveTo(x + w0 * 0.22, y - h * 0.8, x + w0 * 0.35, y - h * 0.25, x + w0, y)
+    c.closePath()
+    const jg = c.createLinearGradient(x - w0, 0, x + w0, 0)
+    jg.addColorStop(0, 'rgba(10,70,32,0.75)'); jg.addColorStop(0.4, 'rgba(170,250,200,0.75)'); jg.addColorStop(0.6, 'rgba(62,214,122,0.55)'); jg.addColorStop(1, 'rgba(6,50,22,0.8)')
+    c.globalAlpha = Math.min(1, (1 - u) * 3); c.fillStyle = jg; c.shadowColor = 'rgba(62,214,122,0.6)'; c.shadowBlur = this.lite ? 0 : (10 * S); c.fill()
     c.restore()
   }
   /**
+   * A roughly circular ring  /**
    * A roughly circular ring on the tilted surface: a slightly uneven radius, and peaks and troughs along it (crest
    * brightness and thickness rise and fall around the ring), so it reads as a real ripple, not a perfect circle.
    */
@@ -387,16 +507,21 @@ export class LiveEngine {
   private line(n: NodeG, i: number, hub: Pt) {
     // a slack mooring line: it sags and swings gently, following the node
     const p = this.posCache[i], S = this.scale(), t = this.t, ph = i * 2.399
-    const ctl = this.bez({ x: p.wx, y: p.wy }, hub, (12 + (this.reduced ? 0 : 6 * Math.sin(t * 0.5 + ph))) * S * n.s)
-    return { a: { x: p.wx, y: p.wy }, ctl: { x: ctl.x, y: ctl.y + 4 * S }, b: hub }
+    const g = this.g!, Rp = g.hub.r * 1.15, ang = Math.atan2((p.wy - hub.y) / g.tilt, p.wx - hub.x)
+    const b = { x: hub.x + Math.cos(ang) * Rp, y: hub.y + Math.sin(ang) * Rp * g.tilt + g.hub.r * 0.12 } // tied to the platform's rim
+    const a = { x: p.wx, y: p.y - (7 * S + 2) * n.s * 0.3 } // tied to the pad, so it moves with the bob
+    const ctl = this.bez(a, b, (12 + (this.reduced ? 0 : 6 * Math.sin(t * 0.5 + ph))) * S * n.s)
+    return { a, ctl: { x: ctl.x, y: ctl.y + 6 * S }, b }
   }
   private drawCouncil(c: CanvasRenderingContext2D, g: Geom, dt: number) {
     const hub = g.hub, S = this.scale()
     this.float(g)
+    // rope mooring lines: a dark core with a twisted lighter strand
     g.nodes.forEach((n, i) => {
       const L = this.line(n, i, hub)
       c.beginPath(); c.moveTo(L.a.x, L.a.y); c.quadraticCurveTo(L.ctl.x, L.ctl.y, L.b.x, L.b.y)
-      c.strokeStyle = n.lit ? `rgba(62,214,122,${0.14 + 0.08 * n.s})` : 'rgba(40,70,50,0.6)'; c.lineWidth = 0.8 + 0.5 * n.s; c.stroke()
+      c.strokeStyle = 'rgba(30,36,18,0.85)'; c.lineWidth = (1.6 + 1.2 * n.s) * S + 0.6; c.stroke()
+      if (!this.lite) { c.setLineDash([2.5 * S + 1, 2.5 * S + 1]); c.strokeStyle = n.lit ? 'rgba(190,200,120,0.55)' : 'rgba(150,150,100,0.3)'; c.lineWidth = (0.9 + 0.6 * n.s) * S; c.stroke(); c.setLineDash([]) }
     })
     if (!this.reduced) for (const d of this.dots) {
       const n = g.nodes[d.n]; if (!n) continue
@@ -407,22 +532,30 @@ export class LiveEngine {
       const edge = Math.min(1, k * 8, (1 - k) * 6)
       c.beginPath(); c.arc(x, y, (n.lit ? 2 : 1.3) * lerp(n.s, 1, k), 0, Math.PI * 2); c.fillStyle = `rgba(62,214,122,${(n.lit ? 0.7 : 0.22) * edge})`; c.fill()
     }
-    // floating nodes (back to front): a waterline ring on the surface and a glassy sphere riding the swell
+    // floating pads (back to front): a glowing-rim buoy riding the swell; lit strategies carry a light on top
     const order = g.nodes.map((_, i) => i).sort((a, b) => g.nodes[a].y - g.nodes[b].y)
     for (const i of order) {
-      const n = g.nodes[i], p = this.posCache[i], r = (7 * S + 2) * n.s
+      const n = g.nodes[i], p = this.posCache[i], r = (12 * S + 3) * n.s, hp = r * 0.32
       const f = this.flash.has(i) ? Math.max(0, 1 - (this.t - this.flash.get(i)!) / 1.2) : 0
       if (f <= 0) this.flash.delete(i)
-      const sub = Math.max(-0.35, Math.min(0.35, p.disp / (r * 2))) // how deep it sits this moment
-      c.beginPath(); c.ellipse(p.wx, p.wy, r * (1.35 + sub * 0.6), r * (1.35 + sub * 0.6) * g.tilt, 0, 0, Math.PI * 2)
-      c.fillStyle = n.lit ? 'rgba(62,214,122,0.12)' : 'rgba(150,220,180,0.05)'; c.fill()
-      c.strokeStyle = n.lit ? 'rgba(190,250,215,0.35)' : 'rgba(190,250,215,0.12)'; c.lineWidth = 1; c.stroke()
-      const y = p.y - r * 0.75
-      c.save(); c.beginPath(); c.arc(p.x, y, r * (1 + 0.3 * f), 0, Math.PI * 2)
-      if (n.lit || f) { c.shadowColor = `rgba(62,214,122,${0.55 + 0.4 * f})`; c.shadowBlur = 12 + 18 * f; this.liquidFill(c, p.x, y, r * (1 + 0.3 * f), 0.8) }
-      else { if (this.lite) c.fillStyle = 'rgba(80,130,100,0.32)'; else { const gg = c.createRadialGradient(p.x - r * 0.3, y - r * 0.35, r * 0.1, p.x, y, r); gg.addColorStop(0, 'rgba(200,240,215,0.28)'); gg.addColorStop(1, 'rgba(30,70,45,0.35)'); c.fillStyle = gg } c.fill(); c.strokeStyle = 'rgba(190,250,215,0.25)'; c.lineWidth = 1; c.stroke() }
+      const top = p.y - hp
+      // waterline ripple
+      c.beginPath(); c.ellipse(p.wx, p.wy + hp * 0.2, r * 1.45, r * 1.45 * g.tilt, 0, 0, Math.PI * 2)
+      c.strokeStyle = n.lit ? 'rgba(160,250,195,0.3)' : 'rgba(160,250,195,0.1)'; c.lineWidth = 1; c.stroke()
+      // pad body
+      c.save()
+      c.beginPath(); c.ellipse(p.x, p.y, r, r * g.tilt, 0, 0, Math.PI); c.lineTo(p.x - r, top); c.ellipse(p.x, top, r, r * g.tilt, 0, Math.PI, 0, true); c.closePath()
+      const bg = c.createLinearGradient(p.x - r, 0, p.x + r, 0); bg.addColorStop(0, '#06120A'); bg.addColorStop(0.45, '#183A24'); bg.addColorStop(1, '#050F08')
+      c.fillStyle = bg; c.fill()
+      c.beginPath(); c.ellipse(p.x, top, r, r * g.tilt, 0, 0, Math.PI * 2)
+      const tg = c.createRadialGradient(p.x - r * 0.3, top - r * g.tilt * 0.4, 1, p.x, top, r)
+      tg.addColorStop(0, n.lit ? '#1E4A2C' : '#152A1C'); tg.addColorStop(1, '#0A1A10'); c.fillStyle = tg; c.fill()
+      const lit = n.lit || f > 0
+      if (lit) { c.shadowColor = `rgba(62,214,122,${0.7 + 0.3 * f})`; c.shadowBlur = this.lite ? 0 : ((10 + 16 * f) * S) }
+      c.strokeStyle = lit ? `rgba(110,240,160,${0.75 + 0.25 * f})` : 'rgba(70,110,85,0.55)'; c.lineWidth = (lit ? 1.8 : 1.1) * S; c.stroke()
       c.restore()
-      if (n.usage > 0) { c.beginPath(); c.ellipse(p.wx, p.wy, r * 1.9, r * 1.9 * g.tilt, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.usage); c.strokeStyle = 'rgba(237,245,239,0.45)'; c.lineWidth = 1.3; c.stroke() }
+      if (lit) { const lr = r * 0.34 * (1 + 0.4 * f), ly = top - lr * 0.6; c.save(); c.beginPath(); c.arc(p.x, ly, lr, 0, Math.PI * 2); c.shadowColor = 'rgba(62,214,122,0.8)'; c.shadowBlur = this.lite ? 0 : (10 * S); this.liquidFill(c, p.x, ly, lr, 0.9); c.restore() }
+      if (n.usage > 0) { c.beginPath(); c.ellipse(p.x, top, r * 0.72, r * 0.72 * g.tilt, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.usage); c.strokeStyle = 'rgba(237,245,239,0.55)'; c.lineWidth = 1.3; c.stroke() }
     }
   }
 
