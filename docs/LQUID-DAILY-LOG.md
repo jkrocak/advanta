@@ -2,6 +2,13 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 11:15 CT: UX tightening (fe1e94f), record-only news direction capture (ef96606, 19592a8), anchor/trigger spec (docs only)
+
+- **UX (t2341u):** Waiting view opens with Last checked and Next check tiles (live countdown); the explanatory text is gone. Rows are tiles: status icon, one muted sleeve dot, timeframe chip, price, sparkline, closeness bar, short reason chip. Times are UTC in the DB and API and converted in the browser (`toLocaleTimeString` with the viewer's zone; no CT or ET labels). Palette: neutral base, one muted dot per strategy, green and red only for real gain/loss or good/bad state. Stocks has phone tiles and no footer text (moved behind "About this list"); Strategies are compact tiles with the rules behind a tap and the limits as chips; Overview "What happened" uses icons. Fixed a 4 px sideways scroll on the phone Stocks chip row. Tests 183 pass; no console errors at 1440 and 390.
+- **News direction capture (t2343u), record only:** `sentiment_dir@1.0.0` scores each headline bullish / bearish / neutral (price direction, not tone) into `lq_news_sentiment` (raw headline, source, UTC publish and first-seen time, score, method, rule hits). Per-stock headlines come from the news cache the existing polite job fills (Nasdaq RSS: 250/250 ok; Google News history: partial, 429s respected). Market series from MarketWatch Top Stories and Markets RSS. Not usable: Yahoo news (429 on all 250), CNBC RSS (403 from the server), Nasdaq Markets RSS (timeouts from the server), MarketWatch MarketPulse (stale, 2025 dates). Daily roll-up and 14/28-day bullish streak are computed on read (`GET /api/lquid/sentiment`), reproducible as-of. Job: a 3-hour gated pass plus one after the nightly news refresh. Nothing reads it to trade (a test checks that). Docs: [LQUID-NEWS-SENTIMENT.md](LQUID-NEWS-SENTIMENT.md).
+- **First load (2026-12-03):** 45,001 rows (cache backfill, all `phase = backfill`; forward rows start at 17:30 UTC). 174 of 250 stocks had a headline on the day (611 headlines: 57 bullish, 32 bearish, 522 neutral), 250 of 250 in the last 28 days; market series 60 headlines.
+- **Spec only:** [ANCHOR-TRIGGER-SPEC.md](ANCHOR-TRIGGER-SPEC.md) (Jeremy's weekly anchor wave and daily trigger wave). Nothing built, nothing backtested for tuning; for review.
+
 ## 2026-12-03 10:35 CT: provisional watch on the waiting list (06a3556)
 
 - **Request (Jeremy, t2339u, t2340u):**
