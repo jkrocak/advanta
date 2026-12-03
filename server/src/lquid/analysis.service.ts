@@ -9,7 +9,7 @@ import { sizeBucket } from './core/news';
 import { volumeShelf } from './core/shelf';
 import { alignment, breadthArrow, phaseMixArrow, phaseModel, trendArrow, vixArrow } from './core/phase-model';
 
-export const SCAN_VERSION = 7;
+export const SCAN_VERSION = 8;
 /** SEC filing names are upper-case ("ASTERA LABS, INC."): show them title-cased. */
 const cleanName = (n?: string | null) => (n ? (n === n.toUpperCase() ? n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()) : n) : null);
 import { DAILY_SLEEVE_FROM, evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
