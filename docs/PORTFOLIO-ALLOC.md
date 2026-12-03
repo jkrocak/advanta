@@ -54,7 +54,7 @@ With an 8% stop and 0.5% risk a trade wants 6.25% of equity, so the 5% position 
 
 ## When signals compete for room
 The ranking is fixed and never discretionary:
-1. Older sleeve first, in this order: pullback_rsi2, base_breakout, pead, cipher_confluence, range_reversion, cipher_confluence v1.1, range_reversion_1h, range_reversion_4h.
+1. Older sleeve first, in the order the sleeves joined: pullback_rsi2, base_breakout, pead, cipher_confluence, range_reversion, cipher_confluence v1.1, range_reversion_1h, range_reversion_4h, then double7_pullback and high52_momentum (added 2026-12-03, t2335u; appending a new sleeve at the end follows the same rule, so the version stays 1.0.0).
 2. Then the strategy's own signal score.
 3. Then the symbol, A→Z.
 
@@ -76,6 +76,12 @@ Reward:risk is not used because four of the six daily rule sets state no fixed t
 - **What is recorded:** every signal that gets no room is stored with status `skipped` and a plain reason: sleeve full, cash floor, stock cap, open risk cap, intraday cap, or portfolio paused.
 - **Fills:** each records which limit set its size (for example "position cap").
 - **On screen:** the Trades page shows skip counts by reason, which is what the limits cost.
+
+## History gate (history_gate@1.0.0, 2026-12-03)
+- A Cipher-family signal (cipher_confluence 1.0.0 and 1.1.0) on a stock with **under 2 years** of daily history is stored as **vetoed** ("low confidence: … years of history"), like a news veto. It is never traded.
+- The strategy's rule output is unchanged. Only the signal's fate is.
+- **Why:** these rules read monthly and weekly WaveTrend and a 3-year volume shelf. Under 2 years (the shelf's documented low-confidence line), that read is not trustworthy.
+- **More:** see [OPPORTUNITY-AUDIT.md](OPPORTUNITY-AUDIT.md).
 
 ## Not changed
 - The strategies' entry and exit rules, costs (5 bp per side), and fill timing (next open, or the next bar's open for 1h / 4h).

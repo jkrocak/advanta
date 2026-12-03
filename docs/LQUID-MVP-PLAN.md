@@ -23,6 +23,12 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
     the universe, 0.5% of daily green dots; max 2 on one day; 2018–2026 each 5–14; 41 of 85 stocks fired).
     The daily sequence alone matched 688 green dots; the monthly/weekly confluence filters cut that to 73.
   - `pead@1.0.0`: no replay (free earnings history is not available in bulk; checked with unit tests only).
+  - 2026-12-03 (t2335u): one counts-only replay of every rule set on the 250-stock universe, 2024-12-02 → 2026-12-02. Results are in [OPPORTUNITY-AUDIT.md](OPPORTUNITY-AUDIT.md). Pullback fired on 88% of sessions; Cipher 1.1 fired about twice a year.
+- **New sleeves (2026-12-03, forward from that close):**
+  - `double7_pullback@1.0.0`: Connors & Alvarez, "Double 7s".
+  - `high52_momentum@1.0.0`: George & Hwang, 52-week high.
+  - Both are portfolio sleeves under the same caps. Their rules are in `core/strategies.ts` and the audit doc.
+- **history_gate@1.0.0:** Cipher-family signals on stocks with under 2 years of history are vetoed as low confidence and never traded.
 - Rule changes ship as a **new version**. Every order/position records `strategyId@version`, so an A/B
   of two versions can be added later (not built now).
 

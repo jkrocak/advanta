@@ -135,3 +135,21 @@ Jeremy: "very obvious what's going on ... not a lot of information thrown at me 
 - **Controls** are labelled as shadow benchmarks.
 - **Archived per-strategy accounts** open read-only with `&archive=1`.
 - **On a phone,** the strategy chooser is a single select instead of 10 chips.
+
+## 8. Stocks: one Strategy column, Top 10 first (t2335u, 2026-12-03)
+- **Strategy column:** one chip per stock.
+  - It shows the **closest** strategy as its short name plus conditions met, e.g. "Cipher 1.1 8/9".
+  - A stock in a trade shows **In trade · <strategy>**.
+  - **Colors:** solid green = in a trade; green = signal; teal = at least 85% of conditions met; amber = at least 60%; grey = less.
+- **Condition counts:**
+  - Conditions are the rows of each strategy's documented entry checklist.
+  - Scored-only rows (the Cipher 1.1 shelf) and rows the rule skips for that stock (monthly WaveTrend under 40 months) are not counted.
+  - No rule changed.
+- **Closest:** the highest fraction met. Ties go to the older strategy, using the portfolio's sleeve order. A low-confidence read is never picked.
+- **Order:** in a trade first, then the fraction met, then strategy order, then A–Z. It is computed on the server, so it never looks random.
+- **Tap a chip** to open a sheet that lists every strategy's score and the missing conditions with their values.
+- **Top 10 (default):** the first 10 rows in that order, after any filters.
+  - **All** lists every stock A–Z by default.
+  - The sort toggle is **Closest / A–Z**. Column sorting, filters, saved views (which now also store Top 10/All) and CSV export still work.
+- **Per-strategy columns:** still available in Columns, off by default. The column preference key was bumped to v2 so the new default shows.
+- **<2y flag:** shown on stocks with under 2 years of history (low confidence).

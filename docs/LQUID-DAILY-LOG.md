@@ -2,6 +2,41 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 09:55 CT: Stocks list rebuilt around the closest strategy; "are there really no close strategies?" audit; two new sleeves (fb0757a, 7238df4, 9448762, docs)
+
+- **Request (Jeremy, t2335u):**
+  - Show one closest strategy, not all of them.
+  - Fix the random-looking order, with a Top 10 first.
+  - Review whether we are focused on something unrealistic.
+- **Stocks page:**
+  - One **Strategy** chip, e.g. "Cipher 1.1 8/9" or "In trade · Pullback".
+  - Tap the chip for every strategy's score and what is missing.
+  - **Top 10** by default (in a trade, then closest), with an **All** view (A–Z) and **Closest / A–Z** sort.
+  - Filters, saved views and CSV export are kept. A **<2y** low-confidence flag is shown.
+  - Details: [LQUID-UX-FEATURES.md](LQUID-UX-FEATURES.md) §8.
+- **Audit:** [OPPORTUNITY-AUDIT.md](OPPORTUNITY-AUDIT.md).
+  - **The Cipher 1.1 "9/10" stocks** (LCID, RDDT, CRWV) had all already printed their green dot 2–5 sessions earlier, so none is about to signal.
+    - LCID and CRWV fully matched on 11-30, before the forward start.
+    - Only CRWV is young (1.7 years). RDDT is 2.7 and LCID is 6.2.
+  - **Counts-only replay over 2 years and 250 stocks:**
+    - Pullback fires on 88% of sessions and breakout on 50%.
+    - Cipher 1.1 fires about 2 times a year.
+    - Zero signals on 12-02 was an ordinary quiet day, not a structural problem.
+    - PEAD waits for January earnings: the calendar is collected forward, and only 41 reports are on file.
+- **Added:**
+  - **history_gate@1.0.0:** Cipher signals on stocks under 2 years old are vetoed as low confidence.
+  - **New sleeves**, forward from the 12-03 close, under the same portfolio caps:
+    - `double7_pullback@1.0.0` (Connors & Alvarez, Double 7s);
+    - `high52_momentum@1.0.0` (George & Hwang, 52-week high).
+  - Locked strategies are unchanged: the golden-trace and portfolio tests pass, 152 tests in total.
+- **Verified:**
+  - Click-through behind the gate at 1440 and 390 px: Stocks Top 10, All A–Z, the Closest sort, the LCID and CRWV sheets, Overview, Strategies and Trades.
+  - No sideways scroll and no console errors.
+- **For Jeremy:**
+  - Raise the history gate to 40 months (a full monthly read)?
+  - Keep the 20% sleeve cap on the two new high-frequency sleeves? They will log many skipped signals.
+  - Build NR7 (it needs a buy-stop entry type) or a relative-strength rotation sleeve next?
+
 ## 2026-12-03 08:50 CT: one shared portfolio (portfolio_alloc@1.0.0) and a calm Overview (0b96ab1, 6212df9, 3a20df2)
 
 - **Request (Jeremy, t2327u):** one total amount instead of $10,000 per strategy, a balance across strategies, and a dashboard that is obvious at a glance with details one click away.

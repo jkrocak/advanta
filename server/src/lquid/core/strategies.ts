@@ -569,7 +569,7 @@ function evalDouble7(ctx: SignalContext, i: number, cfg: Double7Config): CheckRe
   const lo = i >= n - 1 ? minClose(bars, i - n + 1, i) : NaN;
   const items: CheckItem[] = [
     { rule: 'Close above the 200-day average', pass: b.c > ind.sma200[i], value: `${f2(b.c)} vs ${f2(ind.sma200[i])}` },
-    { rule: `Close is the lowest close of the last ${n} sessions`, pass: isFinite(lo) && b.c <= lo, value: isFinite(lo) ? `${f2(b.c)} vs ${n}-day low close ${f2(minClose(bars, i - n + 1, i - 1))}` : 'n/a' },
+    { rule: `Close is the lowest close of the last ${n} sessions`, pass: isFinite(lo) && b.c <= lo, value: isFinite(lo) ? `${f2(b.c)} vs the lowest of the prior ${n - 1} closes ${f2(minClose(bars, i - n + 1, i - 1))}` : 'n/a' },
     { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
   ];
   const allPass = ind.sma200[i] > 0 && items.every((x) => x.pass);
