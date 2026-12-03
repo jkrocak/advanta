@@ -286,7 +286,7 @@ export const NewsSentimentSchema = new Schema(
     symbol: { type: String, index: true },
     key: String,
     headline: String,
-    source: String, // nasdaq | google | cnbc | marketwatch | nasdaq-markets
+    source: String, // nasdaq | google | marketwatch-top | marketwatch-markets
     publisher: String,
     url: String,
     publishedAt: Date, // UTC

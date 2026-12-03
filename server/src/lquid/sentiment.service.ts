@@ -13,10 +13,12 @@ const UA = 'LQUID research (admin@lquid.ai)';
 const MIN_GAP_MS = 3 * 3600e3; // market feeds: at most every 3 hours (each is one small cached-by-us request)
 /** Market-wide public RSS feeds, one request each. */
 export const MARKET_FEEDS: { id: string; url: string }[] = [
-  { id: 'nasdaq-markets', url: 'https://www.nasdaq.com/feed/rssoutbound?category=Markets' },
-  { id: 'cnbc', url: 'https://www.cnbc.com/id/100003114/device/rss/rss.html' },
-  { id: 'marketwatch', url: 'https://feeds.content.dowjones.io/public/rss/mw_marketpulse' },
+  { id: 'marketwatch-top', url: 'https://feeds.content.dowjones.io/public/rss/mw_topstories' },
+  { id: 'marketwatch-markets', url: 'https://feeds.content.dowjones.io/public/rss/RSSMarketsMain' },
+  // tried and not used: CNBC (HTTP 403 from the server), Nasdaq "Markets" (timeouts from the server), MarketWatch MarketPulse and
+  // realtime-headlines (stale: items dated 2025), Yahoo RSS (404). Nothing is retried past a refusal.
 ];
+const MAX_AGE_MS = 3 * 864e5; // a feed whose items are older than this is stale, not news: such items are not stored
 const unxml = (s: string) => s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").trim();
 const tag = (x: string, t: string) => { const m = x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)); return m ? unxml(m[1]) : ''; };
 const keyOf = (source: string, s: string) => createHash('sha1').update(source + '|' + s).digest('hex').slice(0, 20);
@@ -86,7 +88,7 @@ export class SentimentService {
         const now = new Date();
         const rows = (String(r.data).match(/<item>[\s\S]*?<\/item>/g) || []).map((x) => {
           const t = tag(x, 'title'), at = new Date(tag(x, 'pubDate'));
-          return t && isFinite(+at) ? this.row(MARKET, f.id, f.id, t, tag(x, 'link') || undefined, at, now, false) : null;
+          return t && isFinite(+at) && +now - +at < MAX_AGE_MS && +at <= +now + 36e5 ? this.row(MARKET, f.id, f.id, t, tag(x, 'link') || undefined, at, now, false) : null;
         }).filter(Boolean) as any[];
         const n = await this.put(rows);
         out.stored += n; out.perFeed[f.id] = `${rows.length} items, ${n} new`;

@@ -12,7 +12,7 @@
 | Google News RSS (existing history backfill, paced, stops on 429) | extra per-stock headlines and ~45 days of history already cached | partial: 20 ok / 230 HTTP 429 in the last daily run; the paced backfill keeps filling it; we do not retry past a 429 |
 | Yahoo Finance news | not used | **HTTP 429 on all 250**; skipped for the run, not worked around |
 | SEC EDGAR filings | not scored (form-type titles, no headline) | works, excluded |
-| Market feeds, one GET each, at most every 3 hours, 12 h back-off after a 429/403: Nasdaq "Markets" RSS, CNBC Top News RSS, MarketWatch MarketPulse RSS | the `MARKET` series | works (HTTP 200 on all three) |
+| Market feeds, one GET each, at most every 3 hours, 12 h back-off after a 429/403: MarketWatch Top Stories RSS and MarketWatch Markets RSS (`feeds.content.dowjones.io`), items older than 3 days are ignored as stale | the `MARKET` series | **works** (HTTP 200, fresh items). Tried and not used: CNBC RSS (HTTP 403 from the server), Nasdaq "Markets" RSS (timeouts from the server), MarketWatch MarketPulse and realtime-headlines (stale, items dated 2025), Yahoo RSS (404) |
 
 No paid API, no key, no new per-stock request volume: the stock side re-reads headlines the news job already fetched and cached.
 
@@ -39,7 +39,7 @@ Per symbol and UTC day of `publishedAt`: headline count, bullish / bearish / neu
 
 ## Schedule
 
-`SchedulerService.tick` calls `SentimentService.tick` every 10 minutes; it is gated to one real pass per 3 hours (persisted in `lq_news_status` id `sentiment`). The nightly run also calls `capture` right after the news refresh and records coverage in the job summary. A pass = market feeds (3 GETs) + score whatever the news job stored since the last pass.
+`SchedulerService.tick` calls `SentimentService.tick` every 10 minutes; it is gated to one real pass per 3 hours (persisted in `lq_news_status` id `sentiment`). The nightly run also calls `capture` right after the news refresh and records coverage in the job summary. A pass = market feeds (2 GETs) + score whatever the news job stored since the last pass.
 
 ## Forward test (later, not now)
 
