@@ -2,7 +2,7 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
-## 2026-12-03 00:25 CT: item 4, cipher_confluence@1.1.0 live as a new paper account (f37023b, a92434d, 627a03e)
+## 2026-12-02 23:53 CT: item 4, cipher_confluence@1.1.0 live as a new paper account (f37023b, a92434d, 627a03e)
 
 - **Account:** `cipher_confluence@1.1.0` (account id `cipher_confluence_v1_1`) opened on the 2026-12-02 close with $10,000. `cipher_confluence@1.0.0` and its account are untouched, and the golden trace still matches.
 - **Rules (approved defaults):**
@@ -18,7 +18,7 @@ Dated entries, newest first, in Central Time (CT). Each entry covers what was bu
   - New `POST /api/lquid/jobs/paper` runs only the paper step. It is idempotent and refuses while the daily job runs. It is used to open new accounts without a 30-minute daily rerun.
   - The scan moved to version 6.
 
-## 2026-12-03 00:05 CT: item 3, range_reversion@1.0.0 live in its own paper account (5126c31)
+## 2026-12-02 23:50 CT: item 3, range_reversion@1.0.0 live in its own paper account (5126c31)
 
 - **Account:** `range_reversion@1.0.0` opened on the 2026-12-02 close with $10,000, forward only. The 2026-12-02 scan produced no signal.
 - **Engine:** managed positions, with tests for gaps, stop vs. target in one bar, a 1-share partial, breakeven, the trail moving only up, the time stops and R:
