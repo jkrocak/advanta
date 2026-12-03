@@ -50,6 +50,8 @@ Unknowns: where he anchored his profile; which lines he sees as "purple" and "gr
 | Since the listing (2024) | $88 | $48–210 | inside (top edge) | 39% of POC, rank 14/40 |
 Reading: **yes, price sits on a real node**, a shelf around **$205–217** (POC of the last 20/60 sessions, third-busiest node since the peak). It is *not* the dominant node since the peak: the big overhead volume is $288–296 (where July–October holders bought), 40% above. Only ~10% of all volume since the peak traded in $190–210 (a 6% slice of the price range), about 1.7× an even spread. So "where the holders are" is true for the recent base but the bulk of holders are underwater above. Whether this counts as "the" shelf depends on his anchor (unknown).
 
+By the proposed S1 test (close-bin volume ≥ 1.25× average) ALAB is on a shelf in both the since-peak profile (1.75× average) and the last-60 profile (2.22×), although outside the since-peak value area.
+
 The stock page now shows this (Volume shelf card + POC / value-area lines on the price chart, for the last-60-session profile and the since-peak POC).
 
 ## 5. Proposed v1.1.0 (for review; nothing is enabled)
