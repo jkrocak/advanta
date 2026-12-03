@@ -6,11 +6,11 @@
  */
 export interface Pt { x: number; y: number }
 export interface NodeG extends Pt { lit: number; usage: number }
-export interface Geom { w: number; h: number; anchor: Pt; rMax: number; ledge: number; hub: Pt & { r: number }; nodes: NodeG[] }
-interface Drop { x: number; y: number; vx: number; vy: number; r: number; age: number; osc: number; trail: Pt[]; target?: Pt & { key: string }; onHit?: (k: string) => void; kind: 'main' | 'sat' | 'crown' | 'drip' | 'mist'; land?: number; onLand?: () => void }
+export interface Geom { w: number; h: number; anchor: Pt; rMax: number; ledge: number; hub: Pt & { r: number }; nodes: NodeG[]; river: { x0: number; x1: number; y: number } | null }
+interface Drop { x: number; y: number; vx: number; vy: number; r: number; age: number; osc: number; trail: Pt[]; target?: Pt & { key: string }; onHit?: (k: string) => void; kind: 'main' | 'sat' | 'crown' | 'drip' | 'mist' | 'river'; land?: number; onLand?: () => void; stage?: 'fall' | 'flow' | 'rise'; to?: Pt }
 interface Ring { x: number; y: number; r0: number; age: number; life: number; max: number; a: number }
 
-const G_ACC = 2600 // px/s² at 1080 px height; scaled by layout
+const G_ACC = 3000 // px/s² at 1080 px height; scaled by layout
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const smax = (a: number, b: number, k: number) => Math.log(Math.exp(k * a) + Math.exp(k * b)) / k
 
@@ -66,6 +66,11 @@ export class LiveEngine {
     if (this.reduced) { onLand(); return }
     this.drops.push({ kind: 'drip', x: from.x, y: from.y, vx: 0, vy: -40, r: 6, age: 0, osc: 0.25, trail: [], land: toY, onLand })
   }
+  /** A confirmed buy: drips from its card into the river, flows left to right, then rises where its trade card appears. */
+  riverDrip(from: Pt, to: Pt, onArrive: () => void) {
+    if (this.reduced || !this.g?.river) { onArrive(); return }
+    this.drops.push({ kind: 'river', stage: 'fall', x: from.x, y: from.y, vx: 0, vy: -30, r: 7, age: 0, osc: 0.25, trail: [], to, onLand: onArrive })
+  }
   start() { if (this.running) return; this.running = true; this.last = performance.now(); this.raf = requestAnimationFrame(this.loop) }
   stop() { this.running = false; cancelAnimationFrame(this.raf) }
   private loop = (now: number) => {
@@ -88,6 +93,7 @@ export class LiveEngine {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     c.clearRect(0, 0, g.w, g.h)
     this.step(dt)
+    this.drawRiver(c, g)
     this.drawCouncil(c, g, dt)
     this.drawLedge(c, g)
     this.drawHanging(c, g)
@@ -107,7 +113,7 @@ export class LiveEngine {
     this.recoil += this.recoilV * dt
     if (this.phase === 'pinch') {
       this.pinchT += dt
-      if (this.pinchT > 0.16) {
+      if (this.pinchT > 0.2) {
         const { cy, R } = this.shape(g, 1)
         this.drops.push({ kind: 'main', x: g.anchor.x, y: cy, vx: 0, vy: 30 * S, r: R, age: 0, osc: 0.22, trail: [] })
         // Rayleigh–Plateau satellite: a tiny bead from the broken neck
@@ -118,8 +124,23 @@ export class LiveEngine {
       }
     }
     const grav = G_ACC * S
+    const rv = g.river
     for (const d of this.drops) {
       d.age += dt
+      if (d.kind === 'river' && rv && d.to) {
+        if (d.stage === 'fall') {
+          d.vy += grav * dt; d.y += d.vy * dt
+          if (d.y >= rv.y) { d.y = rv.y; d.stage = 'flow'; d.vy = 0; this.rings.push({ x: d.x, y: rv.y, r0: 2, age: 0, life: 0.9, max: 26 * S, a: 0.5 }) }
+        } else if (d.stage === 'flow') {
+          d.vx = lerp(d.vx, 520 * S, Math.min(1, dt * 2)); d.x += d.vx * dt; d.y = rv.y + this.wave(d.x) - d.r * 0.2
+          if (d.x >= d.to.x) { d.x = d.to.x; d.stage = 'rise'; d.vx = 0; d.vy = -40 * S; this.rings.push({ x: d.x, y: rv.y, r0: 2, age: 0, life: 0.9, max: 26 * S, a: 0.5 }) }
+        } else {
+          d.vy = lerp(d.vy, -620 * S, Math.min(1, dt * 3)); d.y += d.vy * dt
+          if (d.y <= d.to.y) { d.age = -1; this.rings.push({ x: d.x, y: d.to.y, r0: 3, age: 0, life: 0.9, max: 30 * S, a: 0.55 }); d.onLand?.() }
+        }
+        d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 9) d.trail.shift()
+        continue
+      }
       d.vy += grav * dt * (d.kind === 'mist' ? 0.9 : 1)
       d.x += d.vx * dt; d.y += d.vy * dt
       if (d.kind === 'sat' || d.kind === 'drip') { d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 7) d.trail.shift() }
@@ -127,6 +148,7 @@ export class LiveEngine {
     // collisions
     const hub = g.hub
     for (const d of this.drops) {
+      if (d.kind === 'river') continue
       if ((d.kind === 'main' || d.kind === 'mist') && d.y + d.r >= hub.y - hub.r * 0.15) {
         d.age = -1
         if (d.kind === 'main') this.splash()
@@ -183,18 +205,40 @@ export class LiveEngine {
   /** Hanging profile: bulb radius, center and neck from the volume. */
   private shape(g: Geom, v: number) {
     const R = g.rMax * Math.cbrt(0.06 + 0.94 * v)
-    const neckLen = R * (0.15 + 0.85 * Math.pow(v, 3))
+    const neckLen = R * (0.12 + 1.05 * Math.pow(v, 3.2)) * (this.ripe ? 1.12 : 1)
     const cy = g.anchor.y + neckLen + R * 0.92
     return { R, cy, neckLen }
   }
 
+  private wave(x: number) { const S = this.scale(); return Math.sin(x * 0.018 - this.t * 2.2) * 2.2 * S + Math.sin(x * 0.007 - this.t * 0.9) * 1.6 * S }
+  private drawRiver(c: CanvasRenderingContext2D, g: Geom) {
+    const rv = g.river
+    if (!rv) return
+    const grd = c.createLinearGradient(rv.x0, 0, rv.x1, 0)
+    grd.addColorStop(0, 'rgba(31,166,78,0)'); grd.addColorStop(0.08, 'rgba(31,166,78,0.38)'); grd.addColorStop(0.92, 'rgba(31,166,78,0.38)'); grd.addColorStop(1, 'rgba(31,166,78,0)')
+    c.beginPath()
+    for (let x = rv.x0; x <= rv.x1; x += 8) { const y = rv.y + this.wave(x); x === rv.x0 ? c.moveTo(x, y) : c.lineTo(x, y) }
+    c.strokeStyle = grd; c.lineWidth = 2; c.stroke()
+    // slow glints drifting left to right (the current)
+    if (!this.reduced) for (let k = 0; k < 9; k++) {
+      const u = ((this.t * 0.045 + k / 9) % 1)
+      const x = lerp(rv.x0, rv.x1, u)
+      const a = Math.sin(Math.PI * u) * 0.5
+      c.beginPath(); c.ellipse(x, rv.y + this.wave(x), 10, 1.2, 0, 0, Math.PI * 2)
+      c.fillStyle = `rgba(110,231,160,${a})`; c.fill()
+    }
+  }
+
   private drawLedge(c: CanvasRenderingContext2D, g: Geom) {
     const { x, y } = g.anchor
-    const w = g.ledge
-    const grd = c.createLinearGradient(x - w, 0, x + w, 0)
-    grd.addColorStop(0, 'rgba(31,166,78,0)'); grd.addColorStop(0.5, 'rgba(62,214,122,0.55)'); grd.addColorStop(1, 'rgba(31,166,78,0)')
-    c.fillStyle = grd
-    c.fillRect(x - w, y - 1.5, w * 2, 3)
+    const S = this.scale()
+    // a thin stem from the top edge ending in a small tip: the drop hangs from a point
+    const stem = c.createLinearGradient(0, y - 40 * S, 0, y)
+    stem.addColorStop(0, 'rgba(28,51,36,0)'); stem.addColorStop(1, 'rgba(62,214,122,0.55)')
+    c.fillStyle = stem
+    c.fillRect(x - 1.2, y - 40 * S, 2.4, 40 * S)
+    c.beginPath(); c.ellipse(x, y, 5 * S + 1, 2.2 * S + 0.6, 0, 0, Math.PI * 2)
+    c.fillStyle = '#1C3324'; c.fill(); c.strokeStyle = 'rgba(62,214,122,0.5)'; c.lineWidth = 1; c.stroke()
   }
 
   private drawHanging(c: CanvasRenderingContext2D, g: Geom) {
@@ -207,8 +251,8 @@ export class LiveEngine {
     const sx = 1 + amp * Math.sin(t * 7.3) + 0.25 * this.recoil
     const sy = 1 - amp * Math.sin(t * 7.3) * 0.9 - 0.2 * this.recoil
     const sway = this.reduced ? 0 : (0.6 + 3 * Math.pow(v, 3)) * Math.sin(t * 1.3) + (this.ripe ? 0.8 * Math.sin(t * 11) : 0)
-    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.16) : 0
-    const w0 = Math.max(R * 0.5, 7)
+    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.2) : 0
+    const w0 = Math.max(4, Math.min(R * 0.42, 9 * this.scale() + 3))
     const waist = R * Math.max(0.04, (0.55 - 0.42 * Math.pow(v, 2)) * (1 - pinch))
     const stretch = 1 + pinch * 0.25
     const bottom = cy + R * sy * stretch
@@ -258,7 +302,7 @@ export class LiveEngine {
 
   private drawDrop(c: CanvasRenderingContext2D, d: Drop) {
     const sp = Math.hypot(d.vx, d.vy)
-    if (d.kind === 'main' || d.kind === 'drip' || d.kind === 'mist') {
+    if (d.kind === 'main' || d.kind === 'drip' || d.kind === 'mist' || d.kind === 'river') {
       // fall stretch along velocity plus a decaying shape oscillation from the pinch-off
       const osc = d.osc * Math.exp(-d.age * 5) * Math.cos(d.age * 34)
       const st = Math.min(0.32, sp / 5000)
@@ -355,7 +399,8 @@ export class LiveEngine {
     c.fillStyle = hg; c.fill()
     c.shadowBlur = 0
     c.lineWidth = 1; c.strokeStyle = `rgba(62,214,122,${0.18 + 0.4 * this.hubGlow})`; c.stroke()
-    // surface wave inside the pool
+    // gentle surface shimmer only right after an impact
+    if (this.hubGlow > 0.05) {
     c.beginPath()
     const amp = (2 + 6 * this.hubGlow) * S
     for (let i = 0; i <= 40; i++) {
@@ -363,7 +408,8 @@ export class LiveEngine {
       const y = hub.y + hub.r * 0.15 + Math.sin(i * 0.5 + this.t * 2.2) * amp * Math.sin((Math.PI * i) / 40)
       i ? c.lineTo(x, y) : c.moveTo(x, y)
     }
-    c.strokeStyle = 'rgba(62,214,122,0.35)'; c.lineWidth = 1.2; c.stroke()
+    c.strokeStyle = `rgba(62,214,122,${0.4 * this.hubGlow})`; c.lineWidth = 1.2; c.stroke()
+    }
     c.restore()
     // nodes: orb + a thin usage ring (share of the strategy's money cap in use)
     for (const n of g.nodes) {

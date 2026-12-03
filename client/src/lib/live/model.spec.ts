@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added } from './model'
+import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -30,8 +30,28 @@ describe('live model', () => {
       { strategyId: 'd7', symbol: 'CCC', status: 'not_confirmed', firstSeen: '2026-12-03T16:00:00Z' },
     ] }
     expect(deriveWaiting(prov, pf).map((w) => w.symbol)).toEqual(['ZZZ', 'BBB', 'AAA'])
+    expect(deriveWaiting({ board: [{ strategyId: 'd7', symbol: 'NEAR', status: 'likely', met: 3, of: 3, firstSeen: '2026-12-03T15:00:00Z' }, { strategyId: 'd7', symbol: 'FAR', status: 'likely', met: 1, of: 3, firstSeen: '2026-12-03T16:00:00Z' }] }, pf).filter((w) => w.kind === 'likely').map((w) => w.symbol)).toEqual(['NEAR', 'FAR'])
     expect(deriveNodes(prov, pf)[0]).toMatchObject({ likely: 2, usage: 0.5 })
     expect(deriveEvents(prov, pf).map((e) => e.symbol)).toEqual(['BBB', 'AAA'])
     expect(added(new Set(['d7|AAA']), deriveWaiting(prov, pf))).toEqual(['d7|ZZZ', 'd7|BBB'])
+  })
+})
+
+describe('news droplets and paging', () => {
+  const now = Date.parse('2026-12-03T17:00:00Z')
+  const h = (symbol: string, score: number, label: any, hoursAgo = 1) => ({ symbol, headline: 'x', source: 'nasdaq', publishedAt: new Date(now - hoursAgo * 3600e3).toISOString(), score, label })
+  it('only scored headlines make a droplet; direction from the summed score; heat rises with burst and move', () => {
+    const d = newsDrops([h('A', 0, 'neutral'), h('B', -0.67, 'bearish'), h('C', 0.33, 'bullish'), h('C', 0.67, 'bullish'), h('C', 1, 'bullish'), h('C', 1, 'bullish'), h('C', 1, 'bullish'), h('D', -1, 'bearish', 60)], { C: 0.07 }, now)
+    expect(Object.keys(d).sort()).toEqual(['B', 'C'])
+    expect(d.B.dir).toBe('bear')
+    expect(d.C.dir).toBe('bull')
+    expect(d.C.heat).toBeGreaterThan(d.B.heat)
+  })
+  it('pages keep pinned items on top and cycle the rest', () => {
+    const xs = Array.from({ length: 10 }, (_, i) => i)
+    expect(pageOf(xs, 20, 3, () => false)).toEqual({ shown: xs, pages: 1, page: 0 })
+    const p1 = pageOf(xs, 4, 1, (x) => x === 7)
+    expect(p1.shown).toEqual([7, 3, 4, 5])
+    expect(p1.pages).toBe(3)
   })
 })

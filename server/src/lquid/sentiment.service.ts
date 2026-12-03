@@ -127,12 +127,25 @@ export class SentimentService {
   async recent(symbols: string[], hours: number) {
     const from = new Date(Date.now() - hours * 3600e3);
     const pick = 'symbol publishedAt score label broad headline source';
-    const [stocks, market] = await Promise.all([
-      symbols.length ? this.sent.find({ symbol: { $in: symbols }, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(400).lean<any[]>() : Promise.resolve([]),
+    // newest 12 per stock (scored ones first so a busy neutral stream cannot hide them), plus the market feed
+    const [groups, market, companies] = await Promise.all([
+      symbols.length
+        ? this.sent.aggregate([
+            { $match: { symbol: { $in: symbols }, publishedAt: { $gte: from } } },
+            { $addFields: { scored: { $cond: [{ $eq: ['$label', 'neutral'] }, 0, 1] } } },
+            { $sort: { scored: -1, publishedAt: -1 } },
+            { $group: { _id: '$symbol', rows: { $push: { symbol: '$symbol', headline: '$headline', source: '$source', publishedAt: '$publishedAt', score: '$score', label: '$label', broad: '$broad' } } } },
+            { $project: { rows: { $slice: ['$rows', 12] } } },
+          ])
+        : Promise.resolve([]),
       this.sent.find({ symbol: MARKET, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(20).lean<any[]>(),
+      symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1 }).lean<any[]>() : Promise.resolve([]),
     ]);
     const row = (r: any) => ({ symbol: r.symbol, headline: r.headline, source: r.source, publishedAt: r.publishedAt, score: r.score, label: r.label, broad: !!r.broad });
-    return { at: new Date().toISOString(), hours, method: SENTIMENT_METHOD, recordOnly: true, stocks: stocks.map(row), market: market.map(row) };
+    const stocks = (groups as any[]).flatMap((g) => g.rows).sort((x: any, y: any) => +new Date(y.publishedAt) - +new Date(x.publishedAt));
+    const names: Record<string, string> = {};
+    for (const c of companies as any[]) if (c?.symbol && c?.name) names[c.symbol] = c.name;
+    return { at: new Date().toISOString(), hours, method: SENTIMENT_METHOD, recordOnly: true, stocks: stocks.map(row), market: market.map(row), names };
   }
 
   async board(universe: string[], asOf = utcDay(new Date())) {

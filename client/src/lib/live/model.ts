@@ -4,7 +4,7 @@
  * All instants are UTC on the wire and shown in the viewer's own time zone.
  */
 export type WaitKind = 'likely' | 'confirmed' | 'order'
-export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number }
+export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
 export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null }
 export type EventKind = 'likely' | 'confirmed' | 'not_confirmed' | 'entry' | 'exit' | 'skip' | 'veto'
 export interface LiveEvent { key: string; at: number; kind: EventKind; symbol: string; short: string; pnl?: number | null }
@@ -52,24 +52,28 @@ export function deriveWaiting(prov: any, pf: any): WaitItem[] {
   const out = new Map<string, WaitItem>()
   for (const o of pf?.pending || []) {
     const key = `${o.strategyId}|${o.symbol}`
-    out.set(key, { key, symbol: o.symbol, strategyId: o.strategyId, short: short(o.strategyId), kind: 'order', firstSeen: toInstant(o.signalDate) })
+    out.set(key, { key, symbol: o.symbol, strategyId: o.strategyId, short: short(o.strategyId), kind: 'order', firstSeen: toInstant(o.signalDate), tf: rungOf(pf, o.strategyId), met: 1, of: 1, stillMet: true, spark: [], firstPrice: o.refPrice ?? null, price: o.refPrice ?? null })
   }
   for (const r of prov?.board || []) {
     if (r.status !== 'likely' && r.status !== 'confirmed') continue
     const key = `${r.strategyId}|${r.symbol}`
     if (out.has(key)) continue
-    out.set(key, { key, symbol: r.symbol, strategyId: r.strategyId, short: short(r.strategyId), kind: r.status, firstSeen: ms(r.firstSeen ?? r.createdAt) })
+    out.set(key, { key, symbol: r.symbol, strategyId: r.strategyId, short: short(r.strategyId), kind: r.status, firstSeen: ms(r.firstSeen ?? r.createdAt), tf: r.tf ?? 'daily', met: r.met ?? 0, of: r.of ?? 0, stillMet: r.stillMet !== false, spark: Array.isArray(r.spark) ? r.spark : [], firstPrice: r.firstPrice ?? null, price: r.price ?? null })
   }
   const rank = { order: 0, confirmed: 1, likely: 2 }
-  return [...out.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || (b.firstSeen || 0) - (a.firstSeen || 0) || a.symbol.localeCompare(b.symbol))
+  // importance: real orders, then confirmed, then closest to tripping (all conditions met right now first)
+  return [...out.values()].sort((a, b) => rank[a.kind] - rank[b.kind] || closeness(b) - closeness(a) || (b.firstSeen || 0) - (a.firstSeen || 0) || a.symbol.localeCompare(b.symbol))
 }
+
+export const closeness = (w: WaitItem) => (w.of ? w.met / w.of : 0) * (w.stillMet ? 1 : 0.8)
+const rungOf = (pf: any, id: string) => (pf?.sleeves || []).find((s: any) => s.id === id)?.rung ?? 'daily'
 
 export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
   return (pf?.open || []).map((p: any) => ({
     key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: short(p.strategyId),
     pnlPct: p.unrealizedPct ?? 0, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
-  })).sort((a: TradeItem, b: TradeItem) => b.pnlPct - a.pnlPct)
+  })).sort((a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct))
 }
 
 export function deriveEvents(prov: any, pf: any, limit = 24): LiveEvent[] {
@@ -131,3 +135,47 @@ export const clamp01 = (x: number) => (isFinite(x) ? Math.max(0, Math.min(1, x))
 
 /** Keys present now that were not present before. */
 export const added = (prev: Set<string>, now: { key: string }[]) => now.filter((x) => !prev.has(x.key)).map((x) => x.key)
+
+/* ---------- news droplets (record-only sentiment_dir scores + price move; nothing here trades) ---------- */
+export interface Headline { symbol: string; headline: string; source: string; publishedAt: string; score: number; label: 'bullish' | 'bearish' | 'neutral'; broad?: boolean }
+export interface NewsDrop { symbol: string; dir: 'bull' | 'bear'; importance: number; heat: 0 | 1 | 2 | 3; items: Headline[]; scored: number; move: number | null }
+
+/**
+ * One droplet per stock, only when at least one headline in the window was scored bullish or bearish.
+ * Direction = sign of the summed scores of the scored headlines. Importance mixes the mean |score|, how many
+ * scored headlines arrived (a burst) and today's price move. Heat 0–3 drives the tremble.
+ */
+export function newsDrops(rows: Headline[], moves: Record<string, number | null>, now: number, windowH = 48): Record<string, NewsDrop> {
+  const out: Record<string, NewsDrop> = {}
+  const by = new Map<string, Headline[]>()
+  for (const r of rows) if (r.headline) (by.get(r.symbol) ?? by.set(r.symbol, []).get(r.symbol)!).push(r)
+  for (const [sym, all] of by) {
+    const recent = all.filter((r) => now - Date.parse(r.publishedAt) <= windowH * 3600e3)
+    const scored = recent.filter((r) => r.label === 'bullish' || r.label === 'bearish')
+    if (!scored.length) continue
+    const sum = scored.reduce((a, r) => a + r.score, 0)
+    if (sum === 0) continue
+    const meanAbs = scored.reduce((a, r) => a + Math.abs(r.score), 0) / scored.length
+    const move = moves[sym] ?? null
+    const burst = Math.min(1, (scored.length - 1) / 4)
+    const moveBoost = move == null ? 0 : Math.min(1, Math.abs(move) / 0.06)
+    const importance = Math.min(1, 0.5 * meanAbs + 0.25 * burst + 0.25 * moveBoost)
+    const heat = (importance >= 0.75 ? 3 : importance >= 0.55 ? 2 : importance >= 0.35 ? 1 : 0) as NewsDrop['heat']
+    out[sym] = { symbol: sym, dir: sum > 0 ? 'bull' : 'bear', importance, heat, items: [...all].sort((a, b) => Date.parse(b.publishedAt) - Date.parse(a.publishedAt)).slice(0, 8), scored: scored.length, move }
+  }
+  return out
+}
+
+/** Today's move from a spark series (last vs the one before). */
+export const moveOf = (spark: number[] | undefined) => (spark && spark.length > 1 && spark[spark.length - 2] ? spark[spark.length - 1] / spark[spark.length - 2] - 1 : null)
+
+/** Pinned first (hot news / about to trip), then pages of `cap`. Pinned stay on every page (they are page one's head). */
+export function pageOf<T>(items: T[], cap: number, page: number, pinned: (x: T) => boolean): { shown: T[]; pages: number; page: number } {
+  if (items.length <= cap) return { shown: items, pages: 1, page: 0 }
+  const pin = items.filter(pinned).slice(0, Math.max(0, cap - 1))
+  const rest = items.filter((x) => !pin.includes(x))
+  const per = Math.max(1, cap - pin.length)
+  const pages = Math.max(1, Math.ceil(rest.length / per))
+  const p = ((page % pages) + pages) % pages
+  return { shown: [...pin, ...rest.slice(p * per, p * per + per)], pages, page: p }
+}
