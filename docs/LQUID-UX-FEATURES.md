@@ -191,3 +191,15 @@ The Live Floor is now the dashboard. `/` renders `LiveView.vue` and `/live` redi
 ## Live Floor (/live), v1 2026-12-03
 
 An always-on, read-only "watch it play" view. The droplet is the check clock: it fills toward the next result and hangs until results land. A splash sends drops to newly added Waiting items, and trades drip into the events ticker. Code: `client/src/views/LiveView.vue`, `client/src/lib/live/{model,engine}.ts`. Pure data logic is tested in `model.spec.ts`. `?preview=1` compresses the cycle for review.
+
+## Live: 3D trading floor (Dec 2026)
+
+The Live main screen is a 3D virtual trading floor (brief: lquid-trading-floor-brief.md).
+
+- **New dependency:** `three@^0.170` (+ `@types/three`, dev). Loaded lazily (`import('lib/floor/scene')`) only on the Live view, so other pages don't pay for it (~128 kB gzip chunk).
+- `lib/floor/desks.ts` builds one desk per configured strategy (`pf.sleeves`) from the provisional board (`prov.board`); nothing is hard-coded. Desk status: opportunities / idle / disabled (rung inactive) / error (last watch step failed).
+- `lib/floor/wall.ts` is the single market-wall rotation controller (brief §5): index first, then the visible cards top to bottom, alternating Potential Buys and In Trades; pauses on a manual selection and resumes after 45 s idle.
+- `lib/floor/scene.ts` renders the room (≈30 fps cap, pauses when hidden, lite mode on slow frames, DPR cap). `components/live/TradingFloor.vue` lays the live HTML (market wall, desk labels) over the projected scene; without WebGL, or on phones/portrait tablets, it shows a 2D strategy grid instead.
+- The ceiling ring is the drop timer (DROP_MS, 5 min): light sweeps from the back round both sides, the drop falls when they meet, then the ring fades and rebuilds.
+- Data limits: index chips show S&P 500 (SPY) and Nasdaq-100 (QQQ) daily change as of the last close; there is no Dow series in the data, so Dow is not shown.
+- Paper-only and all trading logic are unchanged; the floor is presentation only.
