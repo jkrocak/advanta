@@ -228,7 +228,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
@@ -242,27 +242,60 @@ import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
 import { added, bySymbol, closeness, cycleOf, deriveNodes, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type NewsDrop as ND, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Hanging news droplet: color = direction, size = importance, tremble = heat. */
+/**
+ * Card news water (condensation): tiny beads cling to the card's top edge; neighbours touch and merge, merge again,
+ * and group into one drop sized by importance. Basic news = a few small beads; more = beads merged into a small drop;
+ * big = one full teardrop about to fall, trembling. Red/green = bearish/bullish; never shown without a real score.
+ * Each bead is a unit circle moved with a CSS transform, so merging is a smooth transition (no per-frame JS).
+ */
+const BW = 34, BH = 30 // svg box (px); y = 0 is the card's top edge
+const GROUPS: number[][][] = [
+  [[0], [1], [2], [3], [4], [5], [6]],
+  [[0, 1], [2], [3, 4], [5, 6]],
+  [[0, 1, 2], [3, 4, 5, 6]],
+  [[0, 1, 2, 3, 4, 5, 6]],
+]
+function seedOf(sym: string) { let h = 2166136261; for (const ch of sym) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296) }
+const ndStage = new Map<string, number>() // merge stage per stock survives page turns (cards remount)
 const NewsDrop = defineComponent({
   props: { d: { type: Object as () => ND, required: true }, arriving: Boolean },
   emits: ['open'],
   setup(p, { emit }) {
-    // importance reads as water: basic news = a thin film with a bead; more = a small hanging drop; big = a full
-    // teardrop about to fall, trembling. Red/green = bearish/bullish; nothing at all without a real score.
-    const FILM = 'M1 1H31Q31 3.2 28.5 3.2H3.5Q1 3.2 1 1z'
-    const SHAPE = {
-      film: { w: 20, h: 8, d: FILM + 'M12 3C12 6.5 20 6.5 20 3z' },
-      drop: { w: 15, h: 19, d: FILM + 'M11 3Q14 4 14 8C7 10 6.5 21 16 22.5C25.5 21 25 10 18 8Q18 4 21 3z' },
-      tear: { w: 18, h: 27, d: FILM + 'M13 3Q15.5 5 15.5 8C9 17 3 23 3 31C3 38.5 9 43 16 43C23 43 29 38.5 29 31C29 23 23 17 16.5 8Q16.5 5 19 3z' },
-    }
+    const target = () => (p.d.heat >= 3 ? 4 : p.d.heat === 2 ? 3 : 1) // merge stage this importance grows to
+    const stage = ref(reduced ? target() : Math.min(target(), ndStage.get(p.d.symbol) ?? 0))
+    watch(stage, (v) => ndStage.set(p.d.symbol, v))
+    let timer: any
+    const grow = () => { clearInterval(timer); timer = setInterval(() => { if (stage.value < target()) stage.value++; else if (stage.value > target()) stage.value = target(); else clearInterval(timer) }, 2600) }
+    onMounted(grow)
+    onBeforeUnmount(() => clearInterval(timer))
+    watch([() => p.d.heat, () => p.arriving], ([, arr], [, was]) => { if (arr && !was && !reduced) stage.value = 0; grow() })
     return () => {
-      const tier = p.d.heat >= 3 ? 'tear' : p.d.heat === 2 ? 'drop' : 'film'
-      const sh = SHAPE[tier], hl = tier === 'film' ? null : tier === 'drop' ? h('ellipse', { cx: 13, cy: 14, rx: 2, ry: 3.2, class: 'hl' }) : h('ellipse', { cx: 11.5, cy: 28, rx: 2.6, ry: 5, class: 'hl' })
+      const rnd = seedOf(p.d.symbol)
+      const base = Array.from({ length: 7 }, (_, i) => ({ x: 4 + (i * (BW - 8)) / 6 + (rnd() - 0.5) * 2.4, r: 0.9 + rnd() * 0.9 }))
+      const st = Math.min(stage.value, 3), tear = stage.value >= 4
+      const grow = 1 + 0.35 * Math.min(stage.value, 3) // beads keep condensing as they merge
+      const groups = GROUPS[st]
+      const center = BW / 2
+      const beads = base.map((b, i) => {
+        const g = groups.find((gg) => gg.includes(i))!
+        const vol = g.reduce((a, j) => a + base[j].r ** 3, 0)
+        const x = st === 3 ? center : g.reduce((a, j) => a + base[j].x * base[j].r ** 3, 0) / vol
+        const r = Math.cbrt(vol) * grow * (st === 3 ? (p.d.heat >= 2 ? 1.25 : 1) : 1)
+        return { x, r, y: r * 0.55 } // centre just below the edge: the bead clings to the top edge
+      })
+      const R = 5.2, L = 17 // teardrop hanging from the edge
+      const td = `M${center - 1.6} 0 C${center - 1.2} 4 ${center - R} ${L - R * 1.6} ${center - R} ${L - R} A${R} ${R} 0 0 0 ${center + R} ${L - R} C${center + R} ${L - R * 1.6} ${center + 1.2} 4 ${center + 1.6} 0Z`
       return h('button', {
-        class: ['lf-nd', p.d.dir, 't-' + tier, { arriving: p.arriving }],
-        style: { width: sh.w + 'px', height: sh.h + 'px' },
+        class: ['lf-nd', p.d.dir, 'st' + stage.value, { tear }],
+        style: { width: BW + 'px', height: BH + 'px' },
         title: `${p.d.dir === 'bull' ? 'Bullish' : 'Bearish'} news · tap for headlines`,
         onClick: (e: MouseEvent) => { e.stopPropagation(); emit('open', e) },
-      }, [h('svg', { viewBox: tier === 'film' ? '0 0 32 8' : tier === 'drop' ? '0 0 32 24' : '0 0 32 44', preserveAspectRatio: 'none' }, [h('path', { d: sh.d }), hl])])
+      }, [h('svg', { viewBox: `0 0 ${BW} ${BH}`, width: BW, height: BH }, [
+        h('g', { class: 'beads', style: { opacity: tear ? 0 : 1 } }, beads.map((b, i) => h('g', { key: i, class: 'bd', style: { transform: `translate(${b.x}px, ${b.y}px) scale(${b.r})` } }, [
+          h('circle', { r: 1, class: 'body' }), h('circle', { r: 0.32, cx: -0.35, cy: -0.25, class: 'hl' }),
+        ]))),
+        h('g', { class: 'td', style: { opacity: tear ? 1 : 0 } }, [h('path', { d: td, class: 'body' }), h('ellipse', { cx: center - 2, cy: L - R - 1.5, rx: 1.3, ry: 2.2, class: 'hl' })]),
+      ])])
     }
   },
 })
@@ -894,18 +927,23 @@ onBeforeUnmount(() => {
 .lf-dots button { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .6s; padding: 0; }
 .lf-dots button:hover { background: rgba(237,245,239,.45); }
 .lf-dots button.on { background: rgba(237,245,239,.75); }
-:deep(.lf-nd) { position: absolute; top: 0; transform-origin: 50% 0; z-index: 4; padding: 0; cursor: pointer; }
-:deep(.lf-nd .hl) { fill: rgba(255,255,255,.55); }
-.lf-wc :deep(.lf-nd) { right: 30px; } /* Potential buys: top right, hanging above the price */
-.lf-tc :deep(.lf-nd) { left: 9px; }  /* trades: top left */
 .lf-wc.hasdrop .lf-px { align-self: flex-end; margin-bottom: 6px; }
 .lf-tc.hasdrop { padding-left: 34px; }
-:deep(.lf-nd svg) { width: 100%; height: 100%; overflow: visible; }
-:deep(.lf-nd.bull path) { fill: #2FBF68; filter: drop-shadow(0 0 4px rgba(47,191,104,.55)); }
-:deep(.lf-nd.bear path) { fill: #D9707E; filter: drop-shadow(0 0 4px rgba(217,112,126,.5)); }
-:deep(.lf-nd.t-drop) { animation: lfsway 3.2s ease-in-out infinite; }
-:deep(.lf-nd.t-tear) { animation: lfshake 0.5s ease-in-out infinite; --amp: 5deg; }
-:deep(.lf-nd.arriving) { animation: lfarrive 1.2s cubic-bezier(.2,.9,.3,1.4); }
+/* card news water: the svg's top edge sits exactly on the card's inner top edge */
+:deep(.lf-nd) { position: absolute; top: 0; display: block; padding: 0; margin: 0; border: 0; background: none; line-height: 0; z-index: 4; cursor: pointer; transform-origin: 50% 0; }
+.lf-wc :deep(.lf-nd) { right: 22px; } /* Potential buys: top right */
+.lf-tc :deep(.lf-nd) { left: 4px; }  /* trades: top left */
+:deep(.lf-nd svg) { display: block; overflow: hidden; }
+:deep(.lf-nd .bd) { transition: transform 1.6s cubic-bezier(.5,0,.3,1); }
+:deep(.lf-nd .beads), :deep(.lf-nd .td) { transition: opacity .8s; }
+:deep(.lf-nd .body) { stroke-width: .12; }
+:deep(.lf-nd .td .body) { stroke-width: .6; }
+:deep(.lf-nd.bull .body) { fill: rgba(47,191,104,.88); stroke: rgba(8,60,28,.9); }
+:deep(.lf-nd.bear .body) { fill: rgba(217,112,126,.88); stroke: rgba(80,20,30,.9); }
+:deep(.lf-nd .hl) { fill: rgba(255,255,255,.75); }
+:deep(.lf-nd.bull svg) { filter: drop-shadow(0 1px 2px rgba(47,191,104,.45)); }
+:deep(.lf-nd.bear svg) { filter: drop-shadow(0 1px 2px rgba(217,112,126,.4)); }
+:deep(.lf-nd.tear .td) { animation: lfquiver .5s ease-in-out infinite; transform-box: view-box; transform-origin: 50% 0; }
 .lf-foot { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
 .lf-bar { position: relative; width: min(560px, 60vw); height: 8px; border-radius: 999px; background: #14261A; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); overflow: hidden; }
 .lf-bar .inv { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #0B5C28, #168A3C); transition: width 1.2s; }
@@ -986,7 +1024,6 @@ onBeforeUnmount(() => {
 .portrait .lf-fs { width: 26px; }
 .portrait .lf-top .pill { padding: 1px 6px; font-size: 10px; }
 .portrait .lf-wc .lf-sx { display: none; }
-.portrait .lf-wc :deep(.lf-nd) { transform: scale(.75); right: 26px; }
 .portrait .lf-wc.hasdrop .lf-px { margin-bottom: 3px; }
 .lf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
 .lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }
@@ -1032,7 +1069,8 @@ onBeforeUnmount(() => {
 @keyframes lfhit { 0% { transform: scale(1); } 25% { transform: scale(1.025); } 100% { transform: scale(1); } }
 @keyframes lfpulse { 50% { opacity: .35; } }
 @keyframes lfsway { 0%, 100% { transform: translateY(78%) rotate(-3deg); } 50% { transform: translateY(78%) rotate(3deg); } }
+@keyframes lfquiver { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(3.5deg); } 75% { transform: rotate(-3.5deg); } }
 @keyframes lfshake { 0%, 100% { transform: translateY(78%) rotate(0); } 25% { transform: translateY(78%) rotate(var(--amp)); } 75% { transform: translateY(78%) rotate(calc(-1 * var(--amp))); } }
 @keyframes lfarrive { 0% { transform: translateY(40%) scale(.2); } 70% { transform: translateY(85%) scale(1.15, .9); } 100% { transform: translateY(78%) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .lf-live i, .lf-wc.hit, :deep(.lf-nd) { animation: none !important; } .pg-enter-active, .pg-leave-active { transition: opacity .4s; } }
+@media (prefers-reduced-motion: reduce) { .lf-live i, .lf-wc.hit, :deep(.lf-nd), :deep(.lf-nd .td) { animation: none !important; } .pg-enter-active, .pg-leave-active { transition: opacity .4s; } }
 </style>

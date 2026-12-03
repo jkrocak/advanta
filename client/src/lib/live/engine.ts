@@ -44,7 +44,6 @@ export class LiveEngine {
   private dots: { n: number; u: number; s: number }[] = []
   private flash = new Map<number, number>()
   private frameSkip = 0
-  private beads = [-1, -0.62, -0.28, 0.3, 0.66, 1].map((o, i) => ({ o, ph: i * 1.7 }))
   constructor(private canvas: HTMLCanvasElement, private reduced: boolean) { this.ctx = canvas.getContext('2d')! }
 
   setGeom(g: Geom) {
@@ -169,39 +168,59 @@ export class LiveEngine {
     this.onImpact()
   }
 
-  /* ---------- the drop forming out of the header ---------- */
+  /* ---------- the drop condensing on the header ---------- */
+  /**
+   * Condensation: tiny beads cling to the header's bottom edge; neighbours touch and merge, the merged beads merge
+   * again, and they group into one droplet that grows, stretches into a teardrop and falls. No film line.
+   * Stage s (continuous 0..3) follows the fill; between stages each bead glides to its group's volume-weighted centre
+   * and takes the group's merged radius, so overlapping beads read as one bigger bead.
+   */
+  private beadBase: { o: number; r: number }[] = [-1, -0.8, -0.58, -0.36, -0.12, 0.1, 0.34, 0.57, 0.79, 1].map((o, i) => ({ o: o + Math.sin(i * 12.9898) * 0.05, r: 0.55 + ((Math.sin(i * 78.233) + 1) / 2) * 0.65 }))
+  private static BEAD_GROUPS = [
+    [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9]],
+    [[0, 1], [2, 3], [4, 5], [6], [7, 8, 9]],
+    [[0, 1, 2, 3], [4, 5, 6, 7, 8, 9]],
+    [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
+  ]
+  private beadsAt(st: number, ax: number, half: number, S: number) {
+    const G = LiveEngine.BEAD_GROUPS[st], B = this.beadBase
+    return B.map((b, i) => {
+      const g = G.find((gg) => gg.includes(i))!
+      const vol = g.reduce((a, j) => a + B[j].r ** 3, 0)
+      const o = st === 3 ? 0 : g.reduce((a, j) => a + B[j].o * B[j].r ** 3, 0) / vol
+      return { x: ax + o * half * 0.85, r: Math.cbrt(vol) * 2.2 * S }
+    })
+  }
   private drawFilm(c: CanvasRenderingContext2D, g: Geom) {
-    const S = this.scale(), ax = g.anchor.x, ay = g.anchor.y, half = g.filmW / 2
+    const S = this.scale(), ax = g.anchor.x, ay = g.anchor.y, half = g.filmW / 2, t = this.t
     const v = this.phase === 'pinch' ? 1 : this.vol
-    const t = this.t
-    // the film: a thin sheet of water along the header's bottom edge
+    const MERGED = 0.62 // fill at which the beads have grouped into one droplet
+    const sv = Math.min(3, (Math.max(0, v - 0.04) / (MERGED - 0.04)) * 3)
+    const swell = 0.7 + 0.5 * Math.min(1, v / MERGED)
     c.save()
-    const fg = c.createLinearGradient(ax - half, 0, ax + half, 0)
-    fg.addColorStop(0, 'rgba(62,214,122,0)'); fg.addColorStop(0.2, 'rgba(62,214,122,0.35)'); fg.addColorStop(0.5, 'rgba(110,231,160,0.55)'); fg.addColorStop(0.8, 'rgba(62,214,122,0.35)'); fg.addColorStop(1, 'rgba(62,214,122,0)')
-    c.fillStyle = fg
-    c.beginPath(); c.moveTo(ax - half, ay)
-    for (let i = 0; i <= 24; i++) { const x = ax - half + (2 * half * i) / 24; const y = ay + (1.2 + 0.6 * Math.sin(i * 0.9 + t * 1.3)) * S * Math.sin((Math.PI * i) / 24); c.lineTo(x, y) }
-    c.lineTo(ax + half, ay); c.closePath(); c.fill()
-    c.restore()
-    // tiny beads that slowly draw together toward the middle
-    const gather = smooth(0.15, 0.75, v)
-    for (const b of this.beads) {
-      const x = ax + b.o * half * 0.8 * (1 - gather) + (this.reduced ? 0 : Math.sin(t * 0.7 + b.ph) * 1.5 * (1 - gather))
-      const rb = (1.4 + 3.2 * Math.min(1, v * 1.6)) * S * (1 - smooth(0.55, 0.85, v))
-      if (rb < 0.4) continue
-      c.save(); c.beginPath(); c.ellipse(x, ay + rb * 0.55, rb, rb * 1.1, 0, 0, Math.PI * 2)
-      this.liquidFill(c, x, ay + rb * 0.55, rb, 0.5); c.restore()
+    c.beginPath(); c.rect(0, ay, g.w, g.h - ay); c.clip() // beads cling to the edge: nothing above it
+    if (sv < 3 && this.phase === 'form') {
+      const s0 = Math.floor(sv), f = smooth(0.55, 1, sv - s0) // beads hold still, then slide together at the end of a stage
+      const A = this.beadsAt(s0, ax, half, S), Bn = this.beadsAt(Math.min(3, s0 + 1), ax, half, S)
+      A.forEach((a, i) => {
+        const b = Bn[i], x = lerp(a.x, b.x, f), r = lerp(a.r, b.r, f) * swell
+        const y = ay + r * 0.45
+        c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2)
+        this.liquidFill(c, x, y, r, 0.45); c.restore()
+      })
+      c.restore()
+      return
     }
-    // one bulge that stretches into a true teardrop (x = sin a · |sin(a/2)|^m, y = (1 − cos a)/2 · L)
-    const k = smooth(0.4, 1, v)
-    if (k <= 0.01 && this.phase === 'form') return
+    // one droplet: grows to full size and stretches into a teardrop (x = sin a · |sin(a/2)|^m, y = (1 − cos a)/2 · L)
+    const k = clamp01((v - MERGED) / (1 - MERGED))
     const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.07) : 0
-    const R = g.rMax * Math.cbrt(0.05 + 0.95 * Math.max(k, pinch))
+    const R0 = this.beadsAt(3, ax, half, S)[0].r * swell
+    const R = lerp(R0, g.rMax, Math.cbrt(Math.max(k, pinch)))
     const wob = this.reduced ? 0 : (0.01 + (this.ripe ? 0.025 : 0)) * Math.sin(t * 6.5)
-    const L = R * lerp(0.9, 2.5, Math.max(k, pinch)) * (1 + 0.15 * pinch) * (1 - wob) * (1 - 0.15 * this.recoil)
+    const L = R * lerp(1.45, 2.5, Math.max(k, pinch)) * (1 + 0.15 * pinch) * (1 - wob) * (1 - 0.15 * this.recoil)
     const Wd = R * (1 + wob * 0.8) * (1 - 0.1 * pinch)
-    const m = lerp(0.25, 1.7, Math.max(k, pinch)) + 0.5 * pinch
-    c.save(); c.beginPath()
+    const m = lerp(0.15, 1.7, Math.max(k, pinch)) + 0.5 * pinch
+    c.beginPath()
     for (let i = 0; i <= 64; i++) {
       const a = (i / 64) * Math.PI * 2
       const x = ax + Wd * Math.sin(a) * Math.pow(Math.abs(Math.sin(a / 2)), m)
@@ -209,7 +228,7 @@ export class LiveEngine {
       i ? c.lineTo(x, y) : c.moveTo(x, y)
     }
     c.closePath()
-    this.liquidFill(c, ax, ay + L * 0.66, R, 0.35 + 0.65 * k)
+    this.liquidFill(c, ax, ay + L * 0.66, R, 0.45 + 0.55 * k)
     c.restore()
   }
 
