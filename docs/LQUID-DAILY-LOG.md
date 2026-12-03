@@ -2,6 +2,42 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 10:35 CT: provisional watch on the waiting list (06a3556)
+
+- **Request (Jeremy, t2339u, t2340u):**
+  - Show what is likely to signal during the day, keep it until the next morning, then show what actually went through.
+  - Use one clear rule per timeframe.
+- **Built:** provisional_watch@1.0.0.
+  - **How it reads:**
+    - Every 15 minutes from 09:45 to 15:59 ET (8:45–2:59 CT), it fetches batch quotes for SPY and the 250 stocks. That is 13 Yahoo calls of 20 symbols, 1 s apart, cached for 5 minutes, with a back-off on 429.
+    - It uses the price now as a provisional close and re-checks the same entry conditions for every daily strategy and for the 1h / 4h range sleeves (the forming bar).
+    - It skips when the market is closed or the quotes are not from today.
+  - **Rows go on the waiting list:**
+    - **Likely (provisional):** all conditions are met right now.
+    - **Confirmed:** the nightly run, or the bar close for 1h / 4h, created the real order.
+    - **Didn't confirm:** with the condition that failed at the close.
+  - **Clear rule per timeframe** (`WATCH_TF`):
+    - Daily rows move to **Yesterday** at the next session morning, at the first step at or after 09:25 ET (8:25 CT).
+    - 1h / 4h rows move to **Last bar** once the next bar of their timeframe is processed.
+    - Weekly is configured but inactive: no weekly strategy exists yet.
+  - **The Yesterday section shows the outcome:** filled at the next open at $X, skipped by which limit, or didn't confirm.
+  - **Log:** `lq_provisional_signals` has the timeframe, strategy, stock, bar, first and last seen, confirmed, filled, skip reason and why it missed. It also records real signals the watch never saw.
+    - The match rate is shown on the page. It is record only; nothing is tuned on it.
+  - **Provisional rows never create orders:**
+    - The service only reads orders and positions.
+    - A test runs a watch step against read-only models and fails on any write.
+  - **Overview:** "Waiting: N likely (provisional), M confirmed" links to the list.
+- **Approximations (documented):**
+  - The provisional daily open is today's first 1h bar open.
+  - The forming 1h bar's open is the last 1h close, and its volume is today's volume minus the completed hours.
+  - Volume-based conditions such as breakout volume therefore read low early in the day.
+- **First live step:** 11:15 ET today. It read 251 quotes in about 60 s and found 28 likely rows, mostly the new Double 7s and 52-week-high sleeves, plus a Breakout (BIIB) and a Cipher 1.0 (TGT).
+- **First full test:**
+  - Tonight's nightly run settles them as Confirmed or Didn't confirm.
+  - The 09:25 ET step tomorrow (8:25 CT) moves them to Yesterday.
+  - Fills and skips show after tomorrow night's run.
+- **Not built:** the late-day 3:50 PM paper-buy variant. Not asked for.
+
 ## 2026-12-03 09:55 CT: Stocks list rebuilt around the closest strategy; "are there really no close strategies?" audit; two new sleeves (fb0757a, 7238df4, 9448762, docs)
 
 - **Request (Jeremy, t2335u):**

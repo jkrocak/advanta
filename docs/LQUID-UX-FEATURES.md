@@ -153,3 +153,14 @@ Jeremy: "very obvious what's going on ... not a lot of information thrown at me 
   - The sort toggle is **Closest / A–Z**. Column sorting, filters, saved views (which now also store Top 10/All) and CSV export still work.
 - **Per-strategy columns:** still available in Columns, off by default. The column preference key was bumped to v2 so the new default shows.
 - **<2y flag:** shown on stocks with under 2 years of history (low confidence).
+
+## 9. Waiting list: provisional watch (t2339u / t2340u, 2026-12-03)
+- **Location:** Trades → Waiting.
+- **"Watching today":**
+  - Rows with a chip: **Likely (provisional)**, **Confirmed** or **Didn't confirm**.
+  - Each row shows the strategy, timeframe, price now, trigger level, first seen (CT), and the reason when a row stops holding or does not confirm.
+- **Real orders** are listed below under "Orders for the next open (real)".
+- **Review sections:** "Yesterday (date)" for daily rows and "Last bar (1h / 4h)", each with the outcome.
+- **Honest label on screen:** provisional = not a signal, and it never buys anything.
+- **Overview:** the status card links "Waiting: N likely (provisional), M confirmed" to that tab.
+- **Rules and the log:** `core/provisional.ts` (`WATCH_TF`, `WATCH`) and `lq_provisional_signals`.
