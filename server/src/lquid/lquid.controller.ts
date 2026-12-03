@@ -6,6 +6,7 @@ import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
+import { PhaseService } from './phase.service';
 import { NEWS_RULES } from './core/news';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
@@ -21,6 +22,7 @@ export class LquidController {
     private readonly data: LquidDataService,
     private readonly earnings: EarningsService,
     private readonly news: NewsService,
+    private readonly phase: PhaseService,
   ) {}
 
   @Get('status')
@@ -59,7 +61,7 @@ export class LquidController {
   async stock(@Param('symbol') symbol: string) {
     const r = await this.analysis.analyze(symbol.toUpperCase());
     if (!r) throw new NotFoundException('no data for symbol (not in universe yet)');
-    return r;
+    return { ...r, phaseHistory: await this.phase.history(symbol.toUpperCase()).catch(() => null) };
   }
 
   @Get('compare')
@@ -89,6 +91,17 @@ export class LquidController {
   @Post('jobs/context-bars')
   contextBars() {
     return this.data.refresh(CONTEXT_SYMBOLS);
+  }
+
+  /** Seed / advance the phase state machine and block ledger for the whole universe (record only). */
+  @Post('jobs/phases')
+  phases() {
+    return this.phase.updateAll(UNIVERSE);
+  }
+
+  @Get('phases/ledger')
+  ledger() {
+    return this.phase.ledgerStats();
   }
 
   @Post('jobs/daily')

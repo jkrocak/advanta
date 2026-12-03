@@ -83,6 +83,12 @@ function groups(bars: Bar[], tf: Tf): Groups {
   return (c[tf] = { start, groupOf, full });
 }
 
+/** Completed weekly/monthly bars only (the current, possibly unfinished period is dropped). Each bar is dated by its last session. */
+export function periodBars(bars: Bar[], tf: Tf): Bar[] {
+  if (!bars.length) return [];
+  return groups(bars, tf).full.slice(0, -1);
+}
+
 /** Weekly/monthly bars as they looked at the close of daily bar i (current period partial). */
 export function resampleAt(bars: Bar[], i: number, tf: Tf): Bar[] {
   const G = groups(bars, tf);

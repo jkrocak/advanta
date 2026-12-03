@@ -7,6 +7,7 @@ import { closeUtc } from './core/news';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
+import { PhaseService } from './phase.service';
 import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './core/context-snapshot';
 import { phaseModel } from './core/phase-model';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
@@ -27,6 +28,7 @@ export class PaperService {
   constructor(
     private readonly analysis: AnalysisService,
     private readonly news: NewsService,
+    private readonly phase: PhaseService,
     @InjectModel('PaperAccount') private readonly accounts: Model<any>,
     @InjectModel('PaperPosition') private readonly positions: Model<any>,
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
@@ -76,7 +78,7 @@ export class PaperService {
   /** ctx_v1 record-only snapshot for one symbol on session d. Never throws (a failed snapshot is recorded as an error note). */
   private async ctxSnap(ctx: SignalContext, i: number, d: string, ctxs: Ctxs, extra: Record<string, unknown> = {}) {
     try {
-      return contextSnapshot(stockSnapshot(ctx.bars, ctx.ind, i), await this.marketSnap(d, ctxs), extra);
+      return contextSnapshot(stockSnapshot(ctx.bars, ctx.ind, i), await this.marketSnap(d, ctxs), { ...extra, phases: await this.phase.snapshot(ctx.symbol) });
     } catch (e) {
       return { v: 'ctx_v1', error: (e as Error).message };
     }

@@ -186,3 +186,9 @@ describe('ctxLine (record-only context)', () => {
     expect(ctxLine({ v: 'ctx_v1', stock: null, market: { alignment: 'leaning up' } })).toBe('market leaning up')
   })
 })
+
+describe('ctxLine with phase-machine history', () => {
+  it('adds the weekly state-machine phase when present', () => {
+    expect(ctxLine({ stock: { phase: 'DOWNTREND', shelf: { position: 'inside' } }, market: { alignment: 'aligned' }, phases: { week: { phase: 'BASING_ON_SHELF' }, month: 'n/a' } })).toBe('Downtrend · weekly basing on shelf · inside shelf · market aligned')
+  })
+})

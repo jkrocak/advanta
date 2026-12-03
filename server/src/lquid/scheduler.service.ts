@@ -6,6 +6,7 @@ import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
+import { PhaseService } from './phase.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
 import { CONTEXT_SYMBOLS, MARKET_SYMBOL, UNIVERSE } from './lquid.config';
 
@@ -29,6 +30,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly paper: PaperService,
     private readonly earnings: EarningsService,
     private readonly news: NewsService,
+    private readonly phase: PhaseService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
   ) {}
 
@@ -73,6 +75,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const fresh = mkt.summary?.date === key;
       summary.fresh = fresh;
       if (!fresh) summary.note = `latest completed market bar is ${mkt.summary?.date}; expected ${key} (holiday or data delay). Paper engine processes completed bars only.`;
+      // phase state machine + block ledger first, so ctx_v1 snapshots carry today's phase history (record only)
+      summary.phases = await this.phase.updateAll(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
       summary.paper = await this.paper.processAll(key);
       const scan = await this.analysis.scan();
       summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signals.length).map((r: any) => `${r.symbol}:${r.signals.join('+')}`) };

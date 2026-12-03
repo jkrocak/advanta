@@ -24,7 +24,9 @@ export const PHASE_PARAMS = Object.freeze({
   recoveryLookback: 30, // EARLY_RECOVERY needs a BASING_ON_SHELF read within the previous 30 sessions
   channelSide: 3, // short-term channel pivots: 3 bars each side
   channelLookback: 40,
+  advanceLookback: 120, // "big uptrend" measured from the lowest low of this many bars before the peak
 });
+export type PhaseParams = { [K in keyof typeof PHASE_PARAMS]: (typeof PHASE_PARAMS)[K] extends string ? string : number };
 export type StockPhase = 'UPTREND' | 'TOPPING' | 'DOWNTREND' | 'BASING_ON_SHELF' | 'EARLY_RECOVERY' | 'UNCLEAR';
 export interface PhaseCheck { id: string; label: string; pass: boolean; value: string }
 export interface PhaseModelRead { phase: StockPhase; date: string; checks: Record<string, PhaseCheck>; why: string[]; pivots: Pivots; channel: Channel | null }
@@ -75,7 +77,7 @@ function shelfText(shelf: ReturnType<typeof volumeShelf>): string {
 }
 
 /** The three BASING_ON_SHELF facts at bar i (used for the phase and for the "based recently" test). */
-function basingAt(bars: Bar[], ind: IndicatorSet, i: number, P: typeof PHASE_PARAMS) {
+function basingAt(bars: Bar[], ind: IndicatorSet, i: number, P: PhaseParams) {
   let pk = Math.max(0, i - P.peakLookback + 1);
   for (let k = pk; k <= i; k++) if (bars[k].h > bars[pk].h) pk = k;
   const dd = bars[i].c / bars[pk].h - 1;
@@ -93,7 +95,14 @@ function basingAt(bars: Bar[], ind: IndicatorSet, i: number, P: typeof PHASE_PAR
 }
 
 /** Phase at bar i. `ind` = computeIndicators(bars). */
-export function phaseModel(bars: Bar[], ind: IndicatorSet, i = bars.length - 1, P = PHASE_PARAMS): PhaseModelRead {
+export type BasingMemo = Map<number, ReturnType<typeof basingAt>>;
+export function phaseModel(bars: Bar[], ind: IndicatorSet, i = bars.length - 1, P: PhaseParams = PHASE_PARAMS, memo?: BasingMemo): PhaseModelRead {
+  const basing = (k: number) => {
+    if (!memo) return basingAt(bars, ind, k, P);
+    let v = memo.get(k);
+    if (!v) memo.set(k, (v = basingAt(bars, ind, k, P)));
+    return v;
+  };
   const b = bars[i];
   const c = b.c, s50 = ind.sma50[i], s200 = ind.sma200[i];
   const slope50 = i >= P.slopeBars ? s50 / ind.sma50[i - P.slopeBars] - 1 : NaN;
@@ -101,14 +110,14 @@ export function phaseModel(bars: Bar[], ind: IndicatorSet, i = bars.length - 1, 
   const [h1, h2] = pv.highs.slice(-2), [l1, l2] = pv.lows.slice(-2);
   const higherHigh = !!(h1 && h2 && h2.price > h1.price), lowerHigh = !!(h1 && h2 && h2.price < h1.price);
   const higherLow = !!(l1 && l2 && l2.price > l1.price), lowerLow = !!(l1 && l2 && l2.price < l1.price);
-  const B = basingAt(bars, ind, i, P);
+  const B = basing(i);
   const { pk, dd, RL, RH, widthAtr, lowV, highV, sideways, shelf, onShelf } = B;
   const peak = bars[pk].h;
   let lowBefore = Infinity;
-  for (let k = Math.max(0, pk - 120); k < pk; k++) lowBefore = Math.min(lowBefore, bars[k].l);
+  for (let k = Math.max(0, pk - P.advanceLookback); k < pk; k++) lowBefore = Math.min(lowBefore, bars[k].l);
   const advance = isFinite(lowBefore) ? peak / lowBefore - 1 : NaN;
   let basedRecently = '';
-  for (let k = i - 1; k >= Math.max(P.peakLookback > i ? 0 : 1, i - P.recoveryLookback) && !basedRecently; k--) if (basingAt(bars, ind, k, P).basing) basedRecently = bars[k].d;
+  for (let k = i - 1; k >= Math.max(P.peakLookback > i ? 0 : 1, i - P.recoveryLookback) && !basedRecently; k--) if (basing(k).basing) basedRecently = bars[k].d;
   // cipher state
   const wk = tfState(resampleAt(bars, i, 'week'));
   const D = dailyOf(bars).w;

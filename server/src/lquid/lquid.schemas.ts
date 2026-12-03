@@ -183,3 +183,22 @@ export const CompanySchema = new Schema(
 );
 
 export const NewsStatusSchema = new Schema({ _id: String, status: String, at: Date, ok: Number, failed: Number, lastError: String }, { collection: 'lq_news_status' });
+
+/** Phase state machine: persistent state per symbol + timeframe (phase_sm). */
+export const PhaseStateSchema = new Schema(
+  { symbol: String, tf: String, version: String, available: Boolean, bars: Number, minBars: Number, state: Schema.Types.Mixed, open: Schema.Types.Mixed },
+  { collection: 'lq_phase_state', timestamps: true },
+);
+PhaseStateSchema.index({ symbol: 1, tf: 1, version: 1 }, { unique: true });
+
+/** Block ledger: one row per completed phase block. Append-only (rows are inserted once, never edited). */
+export const PhaseBlockSchema = new Schema(
+  {
+    symbol: String, tf: String, version: String, phase: String, start: String, end: String, bars: Number,
+    startClose: Number, endClose: Number, changePct: Number, high: Number, low: Number, rangeAtr: Number, relVolume: Number, shelfShare: Number,
+    next: String, completed: Boolean, seeded: Boolean, beforeLock: Boolean,
+  },
+  { collection: 'lq_phase_blocks', timestamps: true },
+);
+PhaseBlockSchema.index({ symbol: 1, tf: 1, version: 1, start: 1 }, { unique: true });
+PhaseBlockSchema.index({ version: 1, tf: 1, phase: 1 });

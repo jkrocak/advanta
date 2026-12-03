@@ -2,7 +2,24 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
-## 2026-12-02 23:30 CT: defaults approved, build plan started
+## 2026-12-02 23:20 CT: item 2, phase state machine + block ledger (record only)
+
+- **Built:** `phase_sm@1.0.0` runs per stock on daily, weekly and monthly bars:
+  - It switches only after 5 daily, 3 weekly or 2 monthly reads in a row agree.
+  - A jump the sequence does not allow goes through Unclear first.
+  - State lives in `lq_phase_state`. Every completed block is written once to `lq_phase_blocks` (the block ledger).
+  - The nightly job advances it before the paper step, and every ctx_v1 snapshot now carries the phase per timeframe.
+  - The stock page has a "Phase history" card. No strategy reads any of it.
+- **Seeding:** the machine was seeded from the last 500 daily bars and from all completed weeks and months. Blocks that ended on or before 2026-12-02 are flagged `beforeLock` (seeded history). Only later blocks count as forward data for the adjustment protocol.
+- **ALAB on its first run:**
+  - Daily: still Downtrend since 2026-10-30. The stateless read says Basing on shelf, but that has to hold for 5 sessions to confirm.
+  - Weekly: Downtrend since 2026-08-21.
+  - Monthly: n/a (33 completed months; 36 needed).
+- **Known simplifications:**
+  - Hysteresis is the dwell rule only; there are no price buffers inside the classifier.
+  - A block's "on shelf" share counts reads while the machine was in that state.
+
+## 2026-12-02 23:05 CT: defaults approved, build plan started; item 1 shipped (13fa665)
 
 - **Approval:** Jeremy (t2317u) approved the defaults in the phase-model spec, the timeframe ladder, range_reversion and cipher v1.1 ("we're just paper trading, make adjustments"). Each doc carries the approval note.
 - **Build order:**

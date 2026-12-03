@@ -8,6 +8,8 @@ export function ctxLine(c: any): string {
   if (c.error) return 'context unavailable'
   const parts: string[] = []
   if (c.stock?.phase) parts.push(STAGE_LABEL[c.stock.phase] ?? c.stock.phase)
+  const wk = c.phases?.week?.phase
+  if (wk) parts.push(`weekly ${(STAGE_LABEL[wk] ?? wk).toLowerCase()}`)
   if (c.stock?.shelf?.position) parts.push(POS[c.stock.shelf.position] ?? c.stock.shelf.position)
   if (c.market?.alignment) parts.push(`market ${c.market.alignment}`)
   return parts.length ? parts.join(' · ') : '—'

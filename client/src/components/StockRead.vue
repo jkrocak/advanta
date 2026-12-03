@@ -20,6 +20,32 @@
         <Checklist :items="a.stage.checks.map((c: any) => ({ rule: c.label, pass: c.pass, value: c.value }))" />
         <p v-if="a.stage.channel" class="mt-2 text-xs muted">Channel ({{ a.stage.channel.slope }}): upper {{ usd(a.stage.channel.upper.atI) }}, lower {{ usd(a.stage.channel.lower.atI) }} at {{ a.stage.channel.date }}.</p>
       </div>
+      <div v-if="a.phaseHistory && charts" class="card" data-testid="phase-history">
+        <div class="card-title flex flex-wrap items-center gap-2"><span>Phase history (state machine, record only)</span><span v-if="a.phaseHistory.htfLabel" class="pill normal-case tracking-normal text-lq-muted bg-white/5 ring-white/10" data-testid="htf-label">{{ a.phaseHistory.htfLabel }}</span></div>
+        <div class="space-y-3 text-sm">
+          <div v-for="tf in TFS" :key="tf.key" class="rounded-lg border border-lq-line p-3" :data-testid="`phase-tf-${tf.key}`">
+            <template v-if="ph(tf.key)?.available">
+              <div class="mb-1 flex flex-wrap items-center gap-2"><span class="font-semibold">{{ tf.label }}</span>
+                <span class="pill normal-case tracking-normal" :class="STAGE_CLASS[ph(tf.key).phase]">{{ STAGE_LABEL[ph(tf.key).phase] }}</span>
+                <span class="muted text-xs">since {{ ph(tf.key).since }} · last bar {{ ph(tf.key).lastDate }}</span>
+                <span v-if="ph(tf.key).candidate" class="muted text-xs">· watching {{ STAGE_LABEL[ph(tf.key).candidate] }} ({{ ph(tf.key).candidateCount }}/{{ ph(tf.key).dwell }} {{ tf.unit }} to confirm)</span></div>
+              <div v-if="ph(tf.key).blocks.length" class="overflow-x-auto">
+                <table class="w-full text-xs tabular-nums">
+                  <thead class="muted text-left"><tr><th class="py-0.5 pr-3 font-normal">Phase</th><th class="pr-3 font-normal">From</th><th class="pr-3 font-normal">To</th><th class="pr-3 text-right font-normal">{{ tf.unit }}</th><th class="pr-3 text-right font-normal">Change</th><th class="pr-3 text-right font-normal">On shelf</th><th class="font-normal">Then</th></tr></thead>
+                  <tbody>
+                    <tr v-for="b in ph(tf.key).blocks.slice(0, 6)" :key="b.start" class="border-t border-lq-line/60">
+                      <td class="py-0.5 pr-3 whitespace-nowrap">{{ STAGE_LABEL[b.phase] }}</td><td class="pr-3 whitespace-nowrap">{{ b.start }}</td><td class="pr-3 whitespace-nowrap">{{ b.end }}</td><td class="pr-3 text-right">{{ b.bars }}</td>
+                      <td class="pr-3 text-right" :class="b.changePct >= 0 ? 'up' : 'down'">{{ pct(b.changePct, 1, true) }}</td><td class="pr-3 text-right">{{ pct(b.shelfShare, 0) }}</td><td class="whitespace-nowrap">{{ STAGE_LABEL[b.next] }}</td></tr>
+                  </tbody>
+                </table>
+              </div>
+              <p v-else class="muted text-xs">No completed blocks yet.</p>
+            </template>
+            <p v-else class="muted text-xs"><span class="font-semibold text-lq-text">{{ tf.label }}:</span> n/a — needs {{ ph(tf.key)?.minBars }} completed {{ tf.unit }}, has {{ ph(tf.key)?.bars ?? 0 }}.</p>
+          </div>
+        </div>
+        <p class="muted mt-2 text-xs">The daily read above is stateless (it can flip day to day). This machine only switches after {{ ph('day')?.dwell ?? 5 }} daily / 3 weekly / 2 monthly reads in a row agree, and a jump the sequence does not allow (e.g. downtrend straight to uptrend) goes through Unclear first. Every completed block is written to a ledger ({{ a.phaseHistory.version }}); blocks that ended on or before {{ a.phaseHistory.lockDate }} are seeded history, later ones are forward data. Weekly and monthly use completed periods only. No strategy uses this.</p>
+      </div>
       <div v-if="a.shelf && charts" class="card" data-testid="shelf-card">
         <div class="card-title">Volume shelf (estimated from daily bars)</div>
         <div v-if="fz" class="mb-3 rounded-lg border border-lq-line p-3 text-sm" data-testid="shelf-edges">
@@ -127,6 +153,8 @@ const segments = computed(() => {
   ]
 })
 const POS: Record<string, string> = { above: 'above the zone (thin air)', at_top_edge: 'at the top edge', inside: 'inside the zone', at_bottom_edge: 'at the bottom edge', below: 'below the zone', no_zone: 'no heavy zone' }
+const TFS = [{ key: 'day', label: 'Daily', unit: 'days' }, { key: 'week', label: 'Weekly', unit: 'weeks' }, { key: 'month', label: 'Monthly', unit: 'months' }]
+const ph = (k: string) => props.a.phaseHistory?.timeframes?.[k]
 const fz = computed(() => props.a.shelf?.zones?.lookback || null)
 const shelves = computed(() => (['lookback', 'peak', 'recent'] as const).map((k) => (props.a.shelf?.[k] ? { ...props.a.shelf[k], zone: props.a.shelf.zones?.[k] } : null)).filter(Boolean) as any[])
 const lines = computed(() => {

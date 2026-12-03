@@ -377,10 +377,24 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
   - Overview: market arrows panel.
   - Stock page: stage badge, a "Phase model (draft)" checklist card, dotted channel lines, a "Shelf edges" panel in the volume-shelf card (top / bottom edge, POC, share of volume, thin region above, position), and chart lines at the shelf top and bottom.
   - Stocks: a "Stage (draft)" column and filter.
+- Built after the t2317u approval (record only):
+  - **ctx_v1 snapshot** (`core/context-snapshot.ts`) on every order (at signal), fill and exit: stock phase and checks, channel, shelf position / edges, market arrows, breadth, phase mix and alignment, plus the phase-machine state per timeframe.
+  - **State machine** `phase_sm@1.0.0` (`core/phase-machine.ts`, `phase.service.ts`):
+    - Timeframes and settings:
+
+      | Timeframe | Bars | Averages | Dwell | Minimum completed bars |
+      |---|---|---|---|---|
+      | Daily | daily | 50/200 | 5 | 250 |
+      | Weekly | completed weeks | 10/40 | 3 | 60 |
+      | Monthly | completed months | 10/20 | 2 | 36 (young stocks are n/a) |
+
+    - The allowed transitions follow §6a. A disallowed jump passes through UNCLEAR.
+    - Hysteresis is implemented as the dwell rule only (no extra price buffers inside the classifier).
+    - A new block starts on the first bar of the run that confirmed it.
+  - **Block ledger:** `lq_phase_blocks`, one row per completed block. Each row holds: start, end, bars, change, high, low, range in ATR, relative volume, share of reads on a shelf, the next phase, and `beforeLock` (ended on or before 2026-12-02 = seeded history, not forward data). Rows are inserted once and never edited.
+  - **History log:** the last 12 blocks per timeframe, served with the stock (`phaseHistory`) and shown on the stock page with the higher-timeframe label (§6g). Ledger counts are at `GET /api/lquid/phases/ledger`.
+  - **Scheduling:** seeded from the last 500 daily bars and all completed weeks and months; advanced incrementally every night before the paper step (`POST /api/lquid/jobs/phases` reruns it). The update is idempotent.
 - Not built yet:
-  - the state machine (§6a);
-  - the block ledger and adjustment protocol (§6f);
-  - intraday / 4h data (§6g);
-  - the phase history log (§6b);
-  - the context tags (§6d);
-  - the `phaseSnapshot` on signals/orders/trades. That is the next step, and it touches the paper trading records, so it waits for an OK.
+  - intraday / 4h data (§6g), which is item 5 of the build plan;
+  - context tags beyond ctx_v1 (§6d);
+  - any gating (off by design).
