@@ -115,4 +115,18 @@ describe('random-entry control', () => {
     expect(x[1].plan.target).toBeNull();
     expect(hash01('a')).not.toBe(hash01('b'));
   });
+  it('shared portfolio hook: the portfolio sizes the entry; no room is recorded as skipped with its reason', () => {
+    const order = () => ({ symbol: 'X', signalDate: 'x', signalT: starts[0], refPrice: 100, maxEntry: null, score: 1, plan: { stop: 95, target: 110, atr: 2, rewardRisk: 2 }, notes: [], status: 'pending' as const });
+    const a = acct();
+    a.orders.push(order());
+    stepAccount(a, starts[1], one('X', hb(starts[1], 100, 101, 99, 100)), R, plan, null, { size: () => ({ shares: 3, binding: 'position cap' }) });
+    expect(a.positions[0].shares).toBe(3);
+    expect(a.cash).toBeCloseTo(10000 - 3 * 100 * 1.0005, 6);
+    expect(a.equity).toEqual({}); // no per-sleeve equity or drawdown rule: the portfolio does that
+    const b = acct();
+    b.orders.push(order());
+    stepAccount(b, starts[1], one('X', hb(starts[1], 100, 101, 99, 100)), R, plan, null, { size: () => ({ shares: 0, binding: 'intraday cap', skip: 'intraday cap (15% for all 1h / 4h sleeves)' }) });
+    expect(b.orders[0]).toMatchObject({ status: 'skipped', statusReason: 'intraday cap (15% for all 1h / 4h sleeves)' });
+    expect(b.positions).toHaveLength(0);
+  });
 });

@@ -56,7 +56,7 @@ export interface LOrder {
   score: number;
   plan: { stop: number; target: number | null; atr: number; rewardRisk: number };
   notes: string[];
-  status: 'pending' | 'filled' | 'cancelled' | 'vetoed';
+  status: 'pending' | 'filled' | 'cancelled' | 'vetoed' | 'skipped';
   statusReason?: string;
   fillDate?: string;
   fillPrice?: number;
@@ -81,6 +81,15 @@ export interface LAccount {
   equity: Record<string, { equity: number; cash: number; positionsValue: number; hwm: number }>; // per session date
   log: string[];
 }
+/**
+ * Shared-portfolio hook (portfolio_alloc@1.0.0): when given, sizing and room come from the portfolio (all sleeves,
+ * one cash), the account's own cash/caps/drawdown rule are not used, and an entry with no room is recorded as
+ * 'skipped' with the portfolio's reason. The service keeps `a.cash` equal to the portfolio cash.
+ */
+export interface PortfolioHook {
+  size: (o: LOrder, entry: number) => { shares: number; binding: string; skip?: string };
+  onFill?: (o: LOrder, p: LPos) => void;
+}
 export type SignalFn = (symbol: string, bar: IBar, i: number) => Omit<LOrder, 'status'> | null;
 
 const openRisk = (a: LAccount) => a.positions.filter((p) => p.status === 'open').reduce((s, p) => s + p.shares * Math.max(0, p.entry - p.state.stop), 0);
@@ -91,7 +100,7 @@ const value = (a: LAccount) => a.positions.filter((p) => p.status === 'open').re
  * Order: (1) open positions vs this bar, (2) pending orders fill at this bar's open, (3) mark to market and the
  * drawdown pause, (4) new signals at this bar's close (filled at the symbol's next bar).
  */
-export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBar; i: number }>, R: LadderRules, plan: Omit<ManagedPlan, 'stop' | 'target' | 'atr'>, signal: SignalFn | null): Omit<LOrder, 'status'>[] {
+export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBar; i: number }>, R: LadderRules, plan: Omit<ManagedPlan, 'stop' | 'target' | 'atr'>, signal: SignalFn | null, pf?: PortfolioHook): Omit<LOrder, 'status'>[] {
   const cost = R.costPerSide;
   const sess = [...bars.values()][0]?.bar.s;
   // 1) open positions
@@ -125,7 +134,7 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
     if (!x || !(x.bar.t > o.signalT)) continue;
     const cancel = (why: string) => { Object.assign(o, { status: 'cancelled', statusReason: why, dirty: true }); a.log.push(`${a.name} ${x.bar.d} skip ${o.symbol}: ${why}`); };
     if (x.bar.t - o.signalT > R.staleMs) { cancel('stale: next bar too far after the signal'); continue; }
-    if (a.paused) { cancel('account paused (drawdown rule)'); continue; }
+    if (a.paused) { if (pf) { Object.assign(o, { status: 'skipped', statusReason: 'portfolio paused (drawdown rule)', dirty: true }); a.log.push(`${a.name} ${x.bar.d} skip ${o.symbol}: portfolio paused`); } else cancel('account paused (drawdown rule)'); continue; }
     if (a.positions.some((p) => p.status === 'open' && p.symbol === o.symbol)) { cancel('already holding'); continue; }
     const day = (a.entries[x.bar.s] ??= { total: 0, bySym: {} });
     if (day.total >= R.maxEntriesPerDay) { cancel(`daily entry cap (${R.maxEntriesPerDay}) reached`); continue; }
@@ -133,8 +142,11 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
     if (o.maxEntry != null && x.bar.o > o.maxEntry) { cancel(`opened ${x.bar.o.toFixed(2)}, above the buy zone ${o.maxEntry.toFixed(2)}`); continue; }
     if (x.bar.o <= o.plan.stop) { cancel(`opened ${x.bar.o.toFixed(2)}, at or below the stop ${o.plan.stop.toFixed(2)}`); continue; }
     const entry = x.bar.o * (1 + cost);
-    const sz = ladderShares({ equity: eqStart, cash: a.cash, entry, stop: o.plan.stop, riskPerTrade: R.riskPerTrade, maxPositionPct: R.maxPositionPct, minCashReserve: R.minCashReserve, openRisk: openRisk(a), maxOpenRisk: R.maxOpenRisk });
-    if (sz.shares < 1) { cancel(`no capacity (${sz.binding})`); continue; }
+    const sz = pf ? pf.size(o, entry) : ladderShares({ equity: eqStart, cash: a.cash, entry, stop: o.plan.stop, riskPerTrade: R.riskPerTrade, maxPositionPct: R.maxPositionPct, minCashReserve: R.minCashReserve, openRisk: openRisk(a), maxOpenRisk: R.maxOpenRisk });
+    if (sz.shares < 1) {
+      if (pf) { Object.assign(o, { status: 'skipped', statusReason: (sz as any).skip ?? sz.binding, dirty: true }); a.log.push(`${a.name} ${x.bar.d} skip ${o.symbol}: ${(sz as any).skip ?? sz.binding}`); } else cancel(`no capacity (${sz.binding})`);
+      continue;
+    }
     a.cash -= sz.shares * entry;
     day.total++;
     day.bySym[o.symbol] = (day.bySym[o.symbol] ?? 0) + 1;
@@ -144,6 +156,7 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
     const st = openManaged(entry, sz.shares, { stop: o.plan.stop, target: o.plan.target, atr: o.plan.atr, ...plan });
     const p: LPos = { symbol: o.symbol, signalDate: o.signalDate, entryDate: x.bar.d, entry, shares: sz.shares, state: st, partials: [], lastClose: x.bar.c, status: 'open', notes: o.notes, context: o.context, news: o.news, dirty: true };
     a.positions.push(p);
+    pf?.onFill?.(o, p);
     // the entry bar itself: stop / target can trigger intrabar
     for (const e of stepManaged(st, x.bar, false, true)) {
       const px = e.price * (1 - cost);
@@ -160,7 +173,13 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
       }
     }
   }
-  // 3) mark to market + drawdown pause
+  // 3) mark to market + drawdown pause (shared portfolio: done once for the whole portfolio by the service)
+  if (pf) {
+    a.lastT = T;
+    const any0 = [...bars.values()][0];
+    if (any0) a.lastDate = any0.bar.d;
+    return signalsAt(a, bars, signal);
+  }
   const eq = a.cash + value(a);
   a.hwm = Math.max(a.hwm, eq);
   if (sess) a.equity[sess] = { equity: eq, cash: a.cash, positionsValue: eq - a.cash, hwm: a.hwm };
@@ -172,7 +191,11 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
   a.lastT = T;
   const any = [...bars.values()][0];
   if (any) a.lastDate = any.bar.d;
-  // 4) signals at this close
+  return signalsAt(a, bars, signal);
+}
+
+/** 4) signals at this close */
+function signalsAt(a: LAccount, bars: Map<string, { bar: IBar; i: number }>, signal: SignalFn | null): Omit<LOrder, 'status'>[] {
   const out: Omit<LOrder, 'status'>[] = [];
   if (a.paused || !signal) return out;
   for (const [s, x] of bars) {

@@ -42,6 +42,16 @@ export const PaperAccountSchema = new Schema(
     lastProcessedDate: String, // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET
     rung: String, // ladder accounts only ('1h' | '4h')
     lastT: Number, // ladder accounts: start time (epoch ms) of the last processed bar
+    kind: String, // 'portfolio' for the shared portfolio (portfolio_alloc); unset for per-strategy and control accounts
+    alloc: Schema.Types.Mixed, // portfolio: the PortfolioAlloc in force
+    allocKey: String,
+    sleeveT: Schema.Types.Mixed, // portfolio: intraday sleeve id -> last processed bar (epoch ms)
+    sleeveD: Schema.Types.Mixed, // portfolio: intraday sleeve id -> last processed bar 'YYYY-MM-DD HH:MM' ET
+    sleeveStart: Schema.Types.Mixed, // portfolio: intraday sleeve id -> first bar
+    migration: Schema.Types.Mixed, // portfolio: what the per-strategy accounts held when they were archived
+    archived: { type: Boolean, default: false }, // per-strategy accounts before the shared portfolio: read-only record
+    archivedAt: Date,
+    archiveNote: String,
     createdAt: { type: Date, default: Date.now },
   },
   { collection: 'lq_paper_accounts' },
@@ -59,6 +69,9 @@ export const PaperPositionSchema = new Schema(
     shares: Number,
     state: Schema.Types.Mixed, // PositionState (or ManagedState for range_reversion)
     lastClose: Number,
+    mark: Number, // latest known price (1h close during the session, the daily close at night)
+    markAt: String,
+    sizing: Schema.Types.Mixed, // { equity, binding, limits } at entry
     partials: Schema.Types.Mixed, // managed: [{ date, shares, price, reason }]
     finalExit: Number, // managed: price of the last fill (exit = average over all exit fills)
     status: { type: String, enum: ['open', 'closed'] },
@@ -93,7 +106,9 @@ export const PaperOrderSchema = new Schema(
     score: Number,
     plan: Schema.Types.Mixed, // managed strategies: { stop, target, atr, rewardRisk } from the signal
     notes: [String],
-    status: { type: String, enum: ['pending', 'filled', 'cancelled', 'vetoed'] },
+    status: { type: String, enum: ['pending', 'filled', 'cancelled', 'vetoed', 'skipped'] }, // skipped: no room in the shared portfolio
+    reserved: Schema.Types.Mixed, // daily orders: { shares, cost, risk, binding } held for the next open (0 shares = no room reserved)
+    sizing: Schema.Types.Mixed, // { equity, binding, limits } at the fill decision
     news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
     context: Schema.Types.Mixed, // ctx_v1 snapshot at signal time (phase, shelf, market arrows); record only
     statusReason: String,
@@ -110,6 +125,7 @@ export const LedgerSchema = new Schema(
     account: String,
     date: String,
     kind: { type: String, enum: ['deposit', 'buy', 'sell', 'note'] },
+    sleeve: String, // shared portfolio: the strategy sleeve the row belongs to
     symbol: String,
     shares: Number,
     price: Number,

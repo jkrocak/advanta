@@ -13,6 +13,8 @@ import { NewsService } from './news.service';
 import { LquidDataService } from './lquid-data.service';
 import { PhaseService } from './phase.service';
 import { UNIVERSE } from './lquid.config';
+import { DAILY_IDS, PaperService } from './paper.service';
+import { Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, sizeEntry, withPortfolioLock } from './core/portfolio';
 
 const TF = '1h';
 const SEED_RANGE = '1y';
@@ -44,6 +46,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     private readonly earnings: EarningsService,
     private readonly news: NewsService,
     private readonly phase: PhaseService,
+    private readonly paper: PaperService,
     @InjectModel('IntradayBars') private readonly barsModel: Model<any>,
     @InjectModel('JobRun') private readonly runs: Model<any>,
     @InjectModel('PaperAccount') private readonly accounts: Model<any>,
@@ -154,8 +157,18 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     return { symbols: docs.length, newestBar: lastDs[lastDs.length - 1] ?? null, oldestLastBar: lastDs[0] ?? null, lastRun: last ? { key: last.key, status: last.status, finishedAt: last.finishedAt, summary: last.summary?.refresh ? { ok: last.summary.refresh.ok, failed: last.summary.refresh.failed?.length, cutoff: last.summary.ladder?.cutoff } : null } : null, accounts: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), rung: c.rung })) };
   }
 
-  /** Advance every ladder account through completed bars up to the common cutoff. */
-  async processLadder() {
+  /**
+   * Advance the intraday sleeves of the shared portfolio (and the random controls, which keep their own shadow
+   * accounts) through completed bars up to the common cutoff. Serialized with the nightly job (one cash).
+   */
+  processLadder() {
+    return withPortfolioLock(() => this.processLadderLocked());
+  }
+
+  private async processLadderLocked() {
+    await this.paper.ensurePortfolio();
+    const P = PORTFOLIO_ACCOUNT;
+    const sleeveIds = LADDER.filter((c) => c.kind === 'range_reversion').map((c) => c.id);
     const out: Record<string, any> = {};
     let cutoffD = '';
     for (const rung of ['1h', '4h'] as Rung[]) {
@@ -184,8 +197,26 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
       for (const b of series.values()) for (const x of b) if (x.t <= cutoff) allT.add(x.t);
       const times = [...allT].sort((a, b) => a - b);
       const cfgs = LADDER.filter((c) => c.rung === rung);
+      const pf: any = await this.accounts.findOne({ name: P }).lean();
+      const wallet = { cash: pf.cash as number };
       const accts = new Map<string, LAccount>();
-      for (const cfg of cfgs) accts.set(cfg.id, await this.loadAccount(cfg, cutoff, series));
+      for (const cfg of cfgs) accts.set(cfg.id, cfg.kind === 'range_reversion' ? await this.loadSleeve(cfg, pf, cutoff, series) : await this.loadAccount(cfg, cutoff, series));
+      // the rest of the portfolio as the allocator sees it: daily positions, daily reservations, the other rung's sleeves
+      const mine = new Set(cfgs.map((c) => c.id));
+      const [restPos, resv] = await Promise.all([
+        this.positions.find({ account: P, status: 'open', strategyId: { $nin: [...mine] } }).lean<any[]>(),
+        this.orders.find({ account: P, status: 'pending', strategyId: { $in: DAILY_IDS }, 'reserved.shares': { $gt: 0 } }).lean<any[]>(),
+      ]);
+      const restH: Holding[] = [...restPos.map(PaperService.holdingOf), ...(resv.map(PaperService.reservationOf).filter(Boolean) as Holding[])];
+      const book = (): Book => {
+        const live: Holding[] = [];
+        for (const id of mine) {
+          if (!sleeveIds.includes(id)) continue;
+          for (const p of accts.get(id)!.positions) if (p.status === 'open') live.push({ sleeve: id, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * p.lastClose, risk: p.shares * Math.max(0, p.entry - p.state.stop), intraday: true });
+        }
+        const holdings = [...restH, ...live];
+        return { equity: bookEquity(wallet.cash, holdings), cash: wallet.cash, holdings, paused: !!pf.paused };
+      };
       for (const T of times) {
         if (cfgs.every((c) => accts.get(c.id)!.lastT >= T)) continue;
         const atT = new Map<string, { bar: IBar; i: number }>();
@@ -200,7 +231,11 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
           let sigs: Omit<LOrder, 'status'>[];
           if (cfg.kind === 'range_reversion') {
             const want: string[] = [];
-            stepAccount(a, T, atT, cfg.rules, cfg.plan, (s) => { want.push(s); return null; });
+            a.cash = wallet.cash;
+            a.paused = !!pf.paused;
+            const hook = { size: (o: LOrder, entry: number) => { const z = sizeEntry(book(), { sleeve: cfg.id, symbol: o.symbol, entry, stop: o.plan.stop, riskPerTrade: cfg.rules.riskPerTrade, intraday: true }, PORTFOLIO_ALLOC_V1); return { shares: z.shares, binding: z.binding, skip: z.skip }; } };
+            stepAccount(a, T, atT, cfg.rules, cfg.plan, (s) => { want.push(s); return null; }, hook);
+            wallet.cash = a.cash;
             sigs = [];
             for (const s of want) {
               const { ctx } = await ctxOf(s, cfg);
@@ -229,14 +264,90 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
           leaderOrders.set(cfg.id, accepted);
         }
       }
+      const sleeveT = { ...(pf.sleeveT ?? {}) }, sleeveD = { ...(pf.sleeveD ?? {}) };
       for (const cfg of cfgs) {
         const a = accts.get(cfg.id)!;
-        await this.saveAccount(cfg, a);
+        if (cfg.kind === 'range_reversion') {
+          await this.saveSleeve(cfg, a);
+          sleeveT[cfg.id] = a.lastT;
+          sleeveD[cfg.id] = a.lastDate;
+        } else await this.saveAccount(cfg, a);
         out[cfg.id] = { lastProcessed: a.lastDate, log: a.log.slice(-30) };
       }
+      await this.accounts.updateOne({ name: P }, { $set: { cash: wallet.cash, sleeveT, sleeveD } });
       if (rung === '1h') cutoffD = [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
     }
+    out.portfolio = await this.markPortfolio();
     return { cutoff: cutoffD, accounts: out };
+  }
+
+  /** Latest 1h close as the mark for every open portfolio position (daily ones too), then the portfolio drawdown rule. */
+  private async markPortfolio() {
+    const P = PORTFOLIO_ACCOUNT;
+    const open = await this.positions.find({ account: P, status: 'open' }).lean<any[]>();
+    const series = await this.series('1h');
+    for (const p of open) {
+      const b = series.get(p.symbol);
+      const last = b?.[b.length - 1];
+      if (!last) continue;
+      // never mark with a bar older than the position's own latest price
+      if (p.markAt && String(p.markAt) > last.d) continue;
+      if (String(p.entryDate) > last.d) continue;
+      await this.positions.updateOne({ _id: p._id }, { $set: { mark: last.c, markAt: last.d } });
+      p.mark = last.c;
+    }
+    const pf: any = await this.accounts.findOne({ name: P }).lean();
+    const equity = bookEquity(pf.cash, open.map(PaperService.holdingOf));
+    const hwm = Math.max(pf.hwm, equity);
+    const why = !pf.paused ? drawdownCheck(equity, hwm, PORTFOLIO_ALLOC_V1) : null;
+    await this.accounts.updateOne({ name: P }, { $set: { hwm, ...(why ? { paused: true, pauseReason: why } : {}) } });
+    if (why) await this.ledger.create({ account: P, date: etParts().date, kind: 'note', memo: why, cashAfter: pf.cash });
+    return { equity, cash: pf.cash, open: open.length };
+  }
+
+  /** An intraday sleeve of the shared portfolio as an engine account (cash is the portfolio's, synced per bar). */
+  private async loadSleeve(cfg: LadderConfig, pf: any, cutoff: number, series: Map<string, IBar[]>): Promise<LAccount> {
+    const P = PORTFOLIO_ACCOUNT;
+    let lastT: number | undefined = pf.sleeveT?.[cfg.id];
+    let lastDate: string | undefined = pf.sleeveD?.[cfg.id];
+    if (lastT == null) {
+      // first pass: start where the archived per-strategy account started (forward bars only), else at the cutoff
+      const start: string | undefined = pf.sleeveStart?.[cfg.id];
+      const hit = start ? [...series.values()].flatMap((b) => b.filter((x) => x.d === start)).map((x) => x.t)[0] : undefined;
+      lastT = hit ?? cutoff;
+      lastDate = start ?? [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
+      if (!pf.sleeveStart?.[cfg.id]) await this.accounts.updateOne({ name: P }, { $set: { [`sleeveStart.${cfg.id}`]: lastDate } });
+    }
+    const [pos, ord, recentFills] = await Promise.all([
+      this.positions.find({ account: P, strategyId: cfg.id, status: 'open' }).lean<any[]>(),
+      this.orders.find({ account: P, strategyId: cfg.id, status: 'pending' }).lean<any[]>(),
+      this.orders.find({ account: P, strategyId: cfg.id, status: 'filled' }).sort({ fillDate: -1 }).limit(60).lean<any[]>(),
+    ]);
+    const entries: LAccount['entries'] = {};
+    for (const o of recentFills) {
+      const e = (entries[String(o.fillDate).slice(0, 10)] ??= { total: 0, bySym: {} });
+      e.total++;
+      e.bySym[o.symbol] = (e.bySym[o.symbol] ?? 0) + 1;
+    }
+    return { name: cfg.id, cash: pf.cash, hwm: pf.hwm, paused: !!pf.paused, pauseReason: pf.pauseReason ?? null, lastT, lastDate: lastDate ?? '', positions: pos.map((p) => ({ ...p, partials: p.partials ?? [] }) as LPos), orders: ord as LOrder[], entries, ledger: [], equity: {}, log: [] };
+  }
+
+  private async saveSleeve(cfg: LadderConfig, a: LAccount) {
+    const P = PORTFOLIO_ACCOUNT;
+    for (const p of a.positions) {
+      if (!p.dirty) continue;
+      const { _id, dirty, ...doc } = p as any;
+      const mark = { mark: doc.lastClose, markAt: doc.status === 'open' ? a.lastDate : doc.exitDate };
+      if (_id) await this.positions.updateOne({ _id }, { $set: { ...doc, ...mark } });
+      else await this.positions.create({ ...doc, ...mark, account: P, strategyId: cfg.id, strategyVersion: cfg.version });
+    }
+    for (const o of a.orders) {
+      if (!o.dirty) continue;
+      const { _id, dirty, signalT, ...doc } = o as any;
+      if (_id) await this.orders.updateOne({ _id }, { $set: doc });
+      else await this.orders.create({ ...doc, signalT, account: P, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version });
+    }
+    if (a.ledger.length) await this.ledger.insertMany(a.ledger.map((x) => ({ ...x, account: P, sleeve: cfg.id, memo: `${cfg.short}: ${x.memo}` })));
   }
 
   private newsDaily = new Map<string, { bars: any[]; atr: number[] }>();

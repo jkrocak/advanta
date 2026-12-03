@@ -33,7 +33,7 @@ export class HealthController {
       checks.dailyJob = { ok: !!last && last.status === 'ok' && last.key === expected, detail: last ? `${last.key} ${last.status}${last.error ? `: ${last.error}` : ''} (finished ${last.finishedAt ? new Date(last.finishedAt).toISOString() : 'not yet'})` : 'never ran' };
       const intraday: any = await this.runs.findOne({ name: 'intraday' }).sort({ startedAt: -1 }).lean();
       if (intraday) checks.intradayJob = { ok: intraday.status === 'ok', detail: `${intraday.key} ${intraday.status}${intraday.error ? `: ${intraday.error}` : ''}` };
-      const accts = await this.accounts.find({}, { name: 1, paused: 1, lastProcessedDate: 1 }).lean<any[]>();
+      const accts = await this.accounts.find({ archived: { $ne: true } }, { name: 1, paused: 1, lastProcessedDate: 1 }).lean<any[]>();
       const behind = accts.filter((a) => a.lastProcessedDate && a.lastProcessedDate < expected);
       checks.paperAccounts = { ok: behind.length === 0, detail: `${accts.length} accounts; ${accts.filter((a) => a.paused).length} paused; ${behind.length} behind ${expected}${behind.length ? ` (${behind.map((a) => a.name).join(', ')})` : ''}` };
     } catch (e) {

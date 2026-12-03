@@ -1,4 +1,4 @@
-import { Controller, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
+import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -9,6 +9,7 @@ import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
 import { LADDER, ladderKey } from './core/ladder-config';
+import { allocKey, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
 import { lastCompletedSessionDate } from './market-time';
 import { NEWS_RULES } from './core/news';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
@@ -48,6 +49,7 @@ export class LquidController {
       market: mkt.summary,
       headline: HEADLINE.id,
       strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s) })),
+      alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       ladder: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), name: c.name, short: c.short, rung: c.rung, kind: c.kind, rulesText: c.rulesText, source: c.source, rules: c.rules, leader: c.leader ?? null })),
       universeSize: UNIVERSE.length,
       universe: { version: UNIVERSE_VERSION, date: UNIVERSE_SCREEN.date, effectiveFrom: UNIVERSE_ADDED_EFFECTIVE_FROM, original: UNIVERSE_BASE.length, added: UNIVERSE_ADDED.length, sources: UNIVERSE_SCREEN.sources, rules: UNIVERSE_SCREEN.rules },
@@ -69,14 +71,26 @@ export class LquidController {
     return { ...r, phaseHistory: await this.phase.history(symbol.toUpperCase()).catch(() => null) };
   }
 
+  /** The shared portfolio, high level first (Overview). */
+  @Get('portfolio')
+  portfolio() {
+    return this.paper.portfolio();
+  }
+
+  /** Clear the portfolio's drawdown pause. */
+  @Post('portfolio/resume')
+  portfolioResume() {
+    return this.paper.resume('portfolio');
+  }
+
   @Get('compare')
   compare() {
     return this.paper.compare();
   }
 
   @Get('paper/:id')
-  async paperSummary(@Param('id') id: string) {
-    const r = await this.paper.summary(id);
+  async paperSummary(@Param('id') id: string, @Query('archive') archive?: string) {
+    const r = await this.paper.summary(id, false, archive === '1');
     if (!r) throw new NotFoundException('unknown strategy');
     return r;
   }
@@ -128,7 +142,7 @@ export class LquidController {
     return this.intraday.status();
   }
 
-  /** Combined open exposure across all paper accounts (record only). */
+  /** Shared-portfolio exposure against its caps (enforced on every entry). */
   @Get('exposure')
   exposure() {
     return this.paper.exposure();
