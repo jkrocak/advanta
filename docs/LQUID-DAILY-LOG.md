@@ -2,6 +2,10 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 11:25 CT: anchor/trigger spec — weekly VWAP thrust (t2348u)
+
+- **Spec only:** [ANCHOR-TRIGGER-SPEC.md](ANCHOR-TRIGGER-SPEC.md) adds W7, a scored "VWAP thrust" (yellow VWAP crosses above zero, then a second larger peak after a pullback, both lines turning up). Checked on stored TGT weeks: the small-then-larger pattern is present in spring–summer 2025 (peaks +4.9 on 05-16 and +12.6 on 07-11), but the larger spike comes after the 06-06 daily trigger. Nothing built, nothing fitted.
+
 ## 2026-12-03 11:20 CT: anchor/trigger spec — yellow is VWAP, trigger may be daily or 4h (bf61125 follow-up)
 
 - **t2347u, spec only:** [ANCHOR-TRIGGER-SPEC.md](ANCHOR-TRIGGER-SPEC.md) now uses yellow = WaveTrend VWAP (`wt1 − wt2`); money flow stays its own line; the lower panel is read as a whole. A trigger may fire on the daily or, earlier, on the 4h when the weekly anchor and daily direction already agree; first fill wins, no second trade on the same anchor. Second TGT example (2025-06-06 daily trigger; 4h history does not go back that far). Nothing built, nothing fitted.
