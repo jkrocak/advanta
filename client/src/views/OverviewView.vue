@@ -36,6 +36,8 @@
       </div>
     </div>
 
+    <MarketArrows :ctx="status?.marketContext" />
+
     <div>
       <h2 class="mb-3 text-lg font-semibold">Side by side (forward paper results only)</h2>
       <CompareTable v-if="rows.length" :rows="rows" :headline="store.headline" />
@@ -99,6 +101,7 @@ import StockRead from '../components/StockRead.vue'
 import CompareTable from '../components/CompareTable.vue'
 import DataTable from '../components/DataTable.vue'
 import RowFilters from '../components/RowFilters.vue'
+import MarketArrows from '../components/MarketArrows.vue'
 import { useRoute } from 'vue-router'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
 import { filterRows, type Col } from '../lib/table'

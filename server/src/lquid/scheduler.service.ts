@@ -7,7 +7,7 @@ import { PaperService } from './paper.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
-import { MARKET_SYMBOL, UNIVERSE } from './lquid.config';
+import { CONTEXT_SYMBOLS, MARKET_SYMBOL, UNIVERSE } from './lquid.config';
 
 const TICK_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 6;
@@ -62,7 +62,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     this.running = true;
     const run = await this.runs.create({ name: 'daily', key, status: 'running', startedAt: new Date() });
     try {
-      const refresh = await this.data.refresh([MARKET_SYMBOL, ...UNIVERSE]);
+      const refresh = await this.data.refresh([MARKET_SYMBOL, ...CONTEXT_SYMBOLS, ...UNIVERSE]);
       const spy = await this.data.meta(MARKET_SYMBOL);
       const summary: any = { source: refresh.source, refreshed: refresh.ok.length, failed: refresh.failed, marketLastDate: spy?.lastDate, expected: key };
       // earnings reports for the last ~3 weeks (re-fetched so late actuals are captured)

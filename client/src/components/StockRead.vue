@@ -7,11 +7,18 @@
           <span class="text-xl tabular-nums">{{ usd(a.last.c) }}</span>
           <span :class="a.change1d >= 0 ? 'up' : 'down'" class="tabular-nums">{{ pct(a.change1d, 2, true) }}</span>
           <PhasePill :phase="a.phase.phase" />
+          <span v-if="a.stage" class="pill" :class="STAGE_CLASS[a.stage.phase]" :title="T.stage" data-testid="stage-badge">Stage: {{ STAGE_LABEL[a.stage.phase] }} <span class="opacity-60">(draft)</span></span>
           <span class="muted ml-auto text-xs">daily bars through {{ a.asOf }} · {{ a.source }}</span>
         </div>
-        <PriceChart v-if="charts" :bars="a.chart" :lines="lines" />
+        <PriceChart v-if="charts" :bars="a.chart" :lines="lines" :segments="segments" />
         <p v-else class="muted text-sm">Charts load on the <RouterLink :to="`/stocks/${a.symbol}`" class="text-lq-soft hover:underline">stock page</RouterLink>.</p>
-        <p v-if="charts" class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
+        <p v-if="charts" class="muted mt-2 text-xs">Dotted lines: short-term swing channel (last two confirmed swing highs / lows, 3 bars each side), display only. Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
+      </div>
+      <div v-if="a.stage" class="card" data-testid="stage-card">
+        <div class="card-title flex items-center gap-2"><span>Phase model (draft, context only)</span><span class="pill normal-case tracking-normal" :class="STAGE_CLASS[a.stage.phase]">{{ STAGE_LABEL[a.stage.phase] }}</span></div>
+        <p class="mb-2 text-sm muted">{{ a.stage.why.join('; ') }}. Sequence: uptrend → topping → downtrend → basing on a volume shelf → early recovery (confirmation). No strategy uses this yet.</p>
+        <Checklist :items="a.stage.checks.map((c: any) => ({ rule: c.label, pass: c.pass, value: c.value }))" />
+        <p v-if="a.stage.channel" class="mt-2 text-xs muted">Channel ({{ a.stage.channel.slope }}): upper {{ usd(a.stage.channel.upper.atI) }}, lower {{ usd(a.stage.channel.lower.atI) }} at {{ a.stage.channel.date }}.</p>
       </div>
       <div v-if="a.shelf && charts" class="card" data-testid="shelf-card">
         <div class="card-title">Volume shelf (estimated from daily bars)</div>
@@ -91,9 +98,19 @@ import Checklist from './Checklist.vue'
 import PhasePill from './PhasePill.vue'
 import NewsCard from './NewsCard.vue'
 import { usd, pct, num } from '../format'
+import { STAGE_CLASS, STAGE_LABEL } from '../lib/screener'
+import { METRIC_TIPS as T } from '../lib/metrics'
 
 const props = withDefaults(defineProps<{ a: any; headline?: string; charts?: boolean }>(), { charts: true })
 const brk = computed(() => props.a.strategies.find((s: any) => s.kind === 'base_breakout'))
+const segments = computed(() => {
+  const ch = props.a.stage?.channel
+  if (!ch) return []
+  return [
+    { title: 'channel top', color: '#c9a227', points: [{ time: ch.upper.from.d, value: ch.upper.from.price }, { time: ch.date, value: ch.upper.atI }] },
+    { title: 'channel bottom', color: '#c9a227', points: [{ time: ch.lower.from.d, value: ch.lower.from.price }, { time: ch.date, value: ch.lower.atI }] },
+  ]
+})
 const shelves = computed(() => [props.a.shelf?.peak, props.a.shelf?.recent].filter(Boolean) as any[])
 const lines = computed(() => {
   const out: { price: number; title: string; color: string }[] = brk.value?.plan

@@ -6,7 +6,7 @@
 import { onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { createChart, CandlestickSeries, LineSeries, HistogramSeries, LineStyle, type IChartApi } from 'lightweight-charts'
 
-const props = defineProps<{ bars: any[]; lines?: { price: number; title: string; color: string }[] }>()
+const props = defineProps<{ bars: any[]; lines?: { price: number; title: string; color: string }[]; segments?: { points: { time: string; value: number }[]; color: string; title: string }[] }>()
 const el = ref<HTMLDivElement>()
 let chart: IChartApi | null = null
 
@@ -36,6 +36,13 @@ function render() {
   sma('sma200', '#c9a227')
   for (const l of props.lines || []) {
     if (l.price && isFinite(l.price)) candles.createPriceLine({ price: l.price, color: l.color, lineWidth: 1, lineStyle: LineStyle.Dashed, axisLabelVisible: true, title: l.title })
+  }
+  const first = props.bars[0]?.d
+  for (const sg of props.segments || []) {
+    const pts = sg.points.filter((p) => isFinite(p.value) && (!first || p.time >= first)).sort((a, b) => (a.time < b.time ? -1 : 1))
+    if (pts.length < 2 || pts[0].time === pts[1].time) continue
+    const ls = chart.addSeries(LineSeries, { color: sg.color, lineWidth: 1, lineStyle: LineStyle.Dotted, priceLineVisible: false, lastValueVisible: false, title: sg.title })
+    ls.setData(pts)
   }
   chart.timeScale().fitContent()
 }

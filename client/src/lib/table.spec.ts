@@ -167,3 +167,12 @@ describe('driven by the registered strategy list (5 strategies)', () => {
     expect(filterChips({}, strategies)).toEqual([])
   })
 })
+
+describe('stage filter (draft phase model)', () => {
+  it('filters by stage and labels the chip', () => {
+    const ctx = { held: new Set<string>(), favs: new Set<string>() }
+    const rows = [{ symbol: 'A', stage: 'BASING_ON_SHELF' }, { symbol: 'B', stage: 'UPTREND' }, { symbol: 'C' }]
+    expect(rows.filter((r) => m2(r, { stg: 'BASING_ON_SHELF' }, ctx)).map((r) => r.symbol)).toEqual(['A'])
+    expect(filterChips({ stg: 'BASING_ON_SHELF' }, []).map((c) => c.label)).toEqual(['Stage: Basing on shelf'])
+  })
+})

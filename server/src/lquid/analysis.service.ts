@@ -7,15 +7,16 @@ import { Bar } from './core/types';
 import { NewsService } from './news.service';
 import { sizeBucket } from './core/news';
 import { volumeShelf } from './core/shelf';
+import { alignment, breadthArrow, phaseMixArrow, phaseModel, trendArrow, vixArrow } from './core/phase-model';
 
-export const SCAN_VERSION = 2;
+export const SCAN_VERSION = 3;
 /** SEC filing names are upper-case ("ASTERA LABS, INC."): show them title-cased. */
 const cleanName = (n?: string | null) => (n ? (n === n.toUpperCase() ? n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()) : n) : null);
 import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
-import { eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
+import { CONTEXT_SYMBOLS, eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
 
 @Injectable()
 export class AnalysisService {
@@ -42,6 +43,25 @@ export class AnalysisService {
       marketClose: (d: string) => close.get(d) ?? NaN,
       summary: i >= 0 ? { symbol: MARKET_SYMBOL, date: spy[i].d, close: spy[i].c, sma200: ind.sma200[i], uptrend: up.get(spy[i].d) === true, change1d: i > 0 ? spy[i].c / spy[i - 1].c - 1 : null } : null,
     };
+  }
+
+  private ctxCache: { at: number; value: any } | null = null;
+  /** Market "arrows" (display / record-only context). Cached 5 minutes. Uses only stored bars and the latest scan. */
+  async marketContext(now = Date.now()) {
+    if (this.ctxCache && now - this.ctxCache.at < 5 * 60 * 1000) return this.ctxCache.value;
+    const [spy, qqq, vix, scan] = await Promise.all([this.data.getBars(MARKET_SYMBOL), this.data.getBars(CONTEXT_SYMBOLS[0]), this.data.getBars(CONTEXT_SYMBOLS[1]), this.latestScan()]);
+    const rows: any[] = (scan as any)?.rows || [];
+    const spyA = trendArrow(spy), qqqA = trendArrow(qqq), vixA = vixArrow(vix), br = breadthArrow(rows), mix = phaseMixArrow(rows);
+    const arrows = [
+      { id: 'spy', label: 'S&P 500 (SPY) trend', ...spyA, source: 'daily bars (Yahoo chart)', tip: 'up = close > 50-day > 200-day; down = close and 50-day below the 200-day' },
+      { id: 'qqq', label: 'Nasdaq-100 (QQQ) trend', ...qqqA, source: 'daily bars (Yahoo chart)', tip: 'same test as SPY' },
+      { id: 'breadth', label: 'Breadth: universe above 200-day', arrow: br.arrow, value: br.value, source: `latest scan (${(scan as any)?.date ?? 'n/a'})`, tip: 'up ≥ 60%, down ≤ 40% of the 250 stocks above their 200-day average' },
+      { id: 'phases', label: 'Breadth: phase mix', arrow: mix.arrow, value: mix.value, mix: mix.mix, source: `latest scan (${(scan as any)?.date ?? 'n/a'})`, tip: 'draft phase model; up when uptrend+recovery share beats downtrend+topping by 10 points' },
+      { id: 'vix', label: 'Volatility (VIX) — sentiment proxy', ...vixA, source: 'daily closes of ^VIX (Yahoo chart; CBOE CSV as fallback later)', tip: 'up (calm) = VIX < 20 and not above its 50-day; down (fear) = VIX > 30 or > 1.2× its 50-day' },
+    ];
+    const value = { date: spy.at(-1)?.d ?? null, arrows, alignment: alignment(arrows.map((a) => a.arrow as any)), note: 'Context only (draft phase model). No strategy uses it; nothing here is advice.' };
+    this.ctxCache = { at: now, value };
+    return value;
   }
 
   async context(symbol: string, mkt?: Awaited<ReturnType<AnalysisService['market']>>): Promise<SignalContext | null> {
@@ -83,6 +103,7 @@ export class AnalysisService {
       news: await this.news.read(symbol, bars, ind.atr14, i).catch((e) => ({ error: (e as Error).message })),
       phase,
       shelf: volumeShelf(bars, i),
+      stage: (() => { const r = phaseModel(bars, ind, i); return { phase: r.phase, date: r.date, why: r.why, checks: Object.values(r.checks), channel: r.channel, pivots: { highs: r.pivots.highs.slice(-3), lows: r.pivots.lows.slice(-3) } }; })(),
       strategies,
       market: mkt.summary,
       cipher: { daily: oscSeries(bars, dailyOf(bars).w, from), weekly: (() => { const wk = resampleAt(bars, i, 'week'); return oscSeries(wk, wave(wk), Math.max(0, wk.length - 104)); })() },
@@ -131,6 +152,7 @@ export class AnalysisService {
         marketCap: companies.get(s)?.marketCap ?? null,
         sizeBucket: sizeBucket(companies.get(s)?.marketCap ?? null),
         adv50: (() => { let t = 0, n = 0; for (let k = Math.max(0, i - 49); k <= i; k++) { t += ctx.bars[k].c * ctx.bars[k].v; n++; } return n ? t / n : null; })(),
+        stage: (() => { try { return phaseModel(ctx.bars, ctx.ind, i).phase; } catch { return null; } })(),
         strategies: per,
         signals: STRATEGIES.filter((c) => per[c.id].signal).map((c) => c.id),
       });

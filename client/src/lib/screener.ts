@@ -13,8 +13,9 @@ export interface Filters {
   ph?: string // phase
   held?: string // '1'
   fav?: string // '1'
+  stg?: string // draft phase-model stage
 }
-export const FILTER_KEYS = ['q', 'sig', 'news', 'trend', 'rsi', 'sec', 'size', 'adv', 'ph', 'held', 'fav'] as const
+export const FILTER_KEYS = ['q', 'sig', 'news', 'trend', 'rsi', 'sec', 'size', 'adv', 'ph', 'stg', 'held', 'fav'] as const
 
 export interface Ctx {
   held: Set<string>
@@ -51,6 +52,7 @@ export function matches(r: any, f: Filters, ctx: Ctx): boolean {
     if (isFinite(min) && !(r.adv50 != null && r.adv50 >= min * 1e6)) return false
   }
   if (f.ph && r.phase !== f.ph) return false
+  if (f.stg && r.stage !== f.stg) return false
   if (f.held && !ctx.held.has(r.symbol)) return false
   if (f.fav && !ctx.favs.has(r.symbol)) return false
   return true
@@ -96,7 +98,21 @@ export function filterChips(f: Filters, strategies: { id: string; short: string 
   if (val('size')) add('size', `Size: ${val('size')}`)
   if (val('adv')) add('adv', `$ volume ≥ $${val('adv')}M/day`)
   if (val('ph')) add('ph', `Phase: ${val('ph')}`)
+  if (val('stg')) add('stg', `Stage: ${STAGE_LABEL[val('stg')] ?? val('stg')}`)
   if (val('held')) add('held', 'Held')
   if (val('fav')) add('fav', 'Favourites')
   return out
+}
+
+/** Draft phase-model stages (docs/LQUID-PHASE-MODEL-SPEC.md). Display only. */
+export const STAGE_LABEL: Record<string, string> = {
+  UPTREND: 'Uptrend', TOPPING: 'Topping', DOWNTREND: 'Downtrend', BASING_ON_SHELF: 'Basing on shelf', EARLY_RECOVERY: 'Early recovery', UNCLEAR: 'Unclear',
+}
+export const STAGE_CLASS: Record<string, string> = {
+  UPTREND: 'text-lq-soft bg-lq-green/15 ring-lq-green/40',
+  TOPPING: 'text-amber-200 bg-amber-500/10 ring-amber-400/30',
+  DOWNTREND: 'text-rose-300 bg-rose-500/10 ring-rose-400/30',
+  BASING_ON_SHELF: 'text-sky-300 bg-sky-500/10 ring-sky-400/30',
+  EARLY_RECOVERY: 'text-emerald-200 bg-emerald-500/10 ring-emerald-400/30',
+  UNCLEAR: 'text-lq-muted bg-white/5 ring-white/10',
 }

@@ -11,6 +11,8 @@ const ADDED = new Set(UNIVERSE_ADDED.map((x) => x[0]));
 export const eligibleFrom = (symbol: string): string => (ADDED.has(symbol) ? UNIVERSE_ADDED_EFFECTIVE_FROM : '0000-00-00');
 
 export const MARKET_SYMBOL = 'SPY';
+/** Context-only series for the market arrows panel (never traded): Nasdaq-100 ETF and the CBOE volatility index. */
+export const CONTEXT_SYMBOLS = ['QQQ', '^VIX'];
 export const FOCUS_SYMBOL = 'ALAB';
 
 /** Locked strategy versions paper-traded side by side. First = headline. */

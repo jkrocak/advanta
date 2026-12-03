@@ -7,7 +7,7 @@ import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { NEWS_RULES } from './core/news';
-import { FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE, UNIVERSE_SCREEN, UNIVERSE_VERSION } from './universe';
 
@@ -31,6 +31,7 @@ export class LquidController {
     return {
       mode: TRADING_MODE,
       vetoes,
+      marketContext: await this.analysis.marketContext().catch(() => null),
       liveTradingEnabled: false,
       dataSource: this.data.sourceName,
       earningsSource: 'nasdaq-earnings-calendar',
@@ -82,6 +83,12 @@ export class LquidController {
   async companies() {
     await this.news.ensureCompanies(UNIVERSE);
     return { ok: true };
+  }
+
+  /** Seed / refresh the context-only series (QQQ, ^VIX) without running the whole nightly job. */
+  @Post('jobs/context-bars')
+  contextBars() {
+    return this.data.refresh(CONTEXT_SYMBOLS);
   }
 
   @Post('jobs/daily')

@@ -11,6 +11,7 @@ export const METRIC_TIPS = {
   close: 'Latest completed daily close (end-of-day data, not a live feed)',
   change1d: 'Change vs. the previous close',
   phase: 'Wyckoff-style phase read (context only; changes no rule)',
+  stage: 'Draft phase model: uptrend → topping → downtrend → basing on a volume shelf → early recovery. Context only; no strategy uses it yet.',
   rsi2: '2-period RSI; the pullback rule needs a close below 5 above the 200-day average',
   trend: 'Close above the 200-day average',
   pivot: 'Distance to the 25-day base high (breakout pivot)',

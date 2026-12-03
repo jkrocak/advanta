@@ -1,0 +1,298 @@
+# LQUID phase model: draft spec (first pass)
+
+Status: **draft for Jeremy's review**. It is display and record only. No strategy reads it, and no rule, size or exit changes because of it. Paper trading only, tested forward. The rules below are fixed in advance. Nothing here was tuned on past P&L.
+
+Honest note: I checked the first draft against ALAB's chart history and made two logic fixes from that. BASING now has to come after a real decline, and EARLY_RECOVERY has to come after a recent BASING. These were fixes to the logic. I did not optimise any profit or loss figure. Code: `server/src/lquid/core/phase-model.ts` with tests in `phase-model.spec.ts`.
+
+Jeremy's picture, which this spec tries to make mechanical: a big uptrend, then a top, then a downtrend, then price hits the volume shelf, then it goes sideways, then you wait for confirmation of the next uptrend. MarketCipher states line up with these phases. Market, sentiment and economy are "arrows": all pointing one way is a steady breeze, and mixed arrows are swirling wind. Each stock's ebb and flow is a sequence of roughly 6–12 blocks, like Lego bricks. Each block has its own playbook and a few dials. Higher timeframes set the direction and shape the smaller ones.
+
+## 1. Stock phase classifier
+
+Inputs are daily bars, plus weekly bars built from those daily bars. All indicators are already in the code: 50/200-day averages, ATR(14), the WaveTrend "cipher" and the daily-bar volume profile. Everything is computed on bar *i* using only bars up to *i*, and a test checks there is no look-ahead.
+
+### Building blocks
+
+| Check | Rule (default) |
+|---|---|
+| stack | close > 50-day > 200-day |
+| belowS50 / belowS200 | close below the 50-day / below the 200-day |
+| slope50 | change in the 50-day over the last 20 sessions (> 0 means rising) |
+| swing pivots | a bar's high (low) is the highest (lowest) of the 5 bars on each side. Only confirmed pivots count, so a pivot is 5 bars late. Lookback is 120 sessions. |
+| structureUp / structureDown | last two swing highs and lows: higher high or higher low / lower high **and** lower low |
+| nearPeak | close within 20% of the 250-session high |
+| declined | close ≥ 20% below the 250-session high |
+| priorAdvance | the 250-session high was ≥ 30% above the low that came before it (a real run-up happened) |
+| afterDecline | 50-day not rising, or close < 200-day |
+| sideways | the last 20 sessions span ≤ 8 × ATR, with ≥ 2 closes in the bottom third and ≥ 2 in the top third |
+| shelf | the close bin has ≥ 1.25× the average bin volume in the anchored profile (see the anchor below) |
+| weeklyCipher / dailyCipher | WaveTrend wt1 > wt2 (not bearish) on the weekly / daily |
+| basedRecently | BASING_ON_SHELF was true at some point in the last 30 sessions |
+| breakout | close above the last swing high made after the peak |
+
+### Phases, tested in this order (first match wins)
+
+1. **EARLY_RECOVERY**: declined, priorAdvance, basedRecently, breakout, weekly cipher not bearish, and daily wt1 > wt2.
+2. **BASING_ON_SHELF**: declined, afterDecline, sideways and shelf.
+3. **UPTREND**: stack, slope50 > 0, and no downward structure.
+4. **TOPPING**: nearPeak, 50-day > 200-day, and any one of: close below the 50-day, downward structure, or weekly cipher bearish.
+5. **DOWNTREND**: close below the 50-day, 50-day not rising, and any one of: downward structure, close below the 200-day, or declined.
+6. Otherwise **UNCLEAR**. This is shown honestly and is not forced into a phase.
+
+### Volume shelf anchor
+
+The profile is estimated from daily bars. Each bar's volume is spread across its high–low range in 40 bins.
+
+- **Default:** a profile anchored at the **highest high of the last 250 sessions** ("since the peak"), **or** a profile of the **last 60 sessions**. Either one can qualify the shelf.
+- **Options:** anchor at the first bar we have (all-time, or the IPO for young stocks), or at the last confirmed swing peak.
+
+All-time is a poor default because old volume from a different price regime outweighs recent volume. The last swing peak moves too often.
+
+### ALAB today (2026-12-02 close, $207.54): **BASING_ON_SHELF**
+
+| Check | Result | Detail |
+|---|---|---|
+| stack | ✗ | 207.54 vs 50-day 272.89 vs 200-day 260.83 |
+| belowS50 / belowS200 | ✓ / ✓ | |
+| slope50 | ✗ | 50-day down 10.9% over 20 sessions |
+| structureUp | ✓ | swing highs 237.76 → 240.05 (higher high); lows 251.63 → 177.61 |
+| structureDown | ✗ | lower low, but no lower high yet |
+| nearPeak | ✗ | 58.4% below the 250-session high of 499.48 (2026-06-30) |
+| declined | ✓ | |
+| priorAdvance | ✓ | +410% run-up into the peak |
+| afterDecline | ✓ | |
+| sideways | ✓ | 20-session range 167.14–240.05 = 2.9 × ATR; 3 closes in the low third, 5 in the high third |
+| shelf | ✓ | close bin 1.75× the average (since-peak profile), 2.22× (last 60) |
+| weeklyCipher | ✗ | wt1 −33.6 below wt2 −29.0: weekly still bearish |
+| dailyCipher | ✓ | wt1 −27.3 above wt2 −35.2 |
+| basedRecently | ✓ | first BASING read 2026-12-01 |
+| breakout | ✗ | 207.54 vs swing high 240.05 (2026-11-19) |
+
+**Confirmation for EARLY_RECOVERY:** a close above **240.05** and the weekly WaveTrend turning up (wt1 > wt2).
+
+**Shelf numbers:**
+- Last 20 sessions: POC about 210, value area 189–224.
+- Last 60 sessions: POC 211, value area 179–302.
+- Since the peak: POC about 296, and the close is below that value area. About 10% of the volume since the peak traded at 190–210.
+
+Jeremy's shelf of about 185–215 matches the recent high-volume node at roughly 190–217. **So yes, I see the same thing**, with one difference: on the since-peak profile the heaviest volume sits higher, around 296. The 185–215 shelf is the dominant node only in the recent (20–60 session) profiles.
+
+**Honest unknowns:**
+- I could not view his screenshots.
+- His anchored volume uses intraday data. Mine is estimated from daily bars.
+- His anchor may be a date I don't know.
+
+**ALAB's daily phase history** (sampled every 5 sessions, stateless classifier):
+
+| Period | Phase |
+|---|---|
+| Apr 16–23 | EARLY_RECOVERY |
+| Apr 30–May 21 | UNCLEAR |
+| May 29–Jul 14 | UPTREND |
+| Jul 21–Aug 18 | UNCLEAR |
+| Aug 25–Sep 9 | DOWNTREND |
+| Sep 16 | BASING |
+| Sep 23–Oct 7 | EARLY_RECOVERY (a **failed** bounce) |
+| Oct 14–28 | UNCLEAR |
+| Nov 4–25 | DOWNTREND |
+| Dec 2 | BASING |
+
+Two weak spots:
+- **No TOPPING was detected.** The July drop went through −20% before the topping checks fired. Topping is the weakest rule.
+- The Sep–Oct EARLY_RECOVERY failed. Confirmation reduces false starts but does not remove them.
+
+## 2. Swing-pivot trend channel (display only)
+
+- The upper line runs through the last two confirmed swing highs, and the lower line through the last two swing lows. A pivot needs 3 bars on each side, within the last 40 sessions. Both lines are extended to today.
+- **Slope label:** rising, falling, flat (|slope| < 0.1 ATR per day), converging or diverging. If the lines cross, no channel is shown.
+- **ALAB today:**
+  - Upper line: 237.76 (11-11) → 240.05 (11-19), about 243 at today.
+  - Lower line: 177.61 (11-05) → 167.14 (11-25), about 164 at today.
+  - Label: diverging (a broadening range).
+- The channel is drawn as dotted lines on the stock page chart. No rule uses it.
+
+## 3. Market "arrows" (free data we actually have)
+
+Built now from stored end-of-day data only. It is cached for 5 minutes and served in `/api/lquid/status` as `marketContext`.
+
+| Arrow | Source (verified from the droplet) | Up / down rule |
+|---|---|---|
+| SPY trend | Yahoo daily chart (already used) | up if close > 50-day > 200-day; down if close < 200-day and 50-day < 200-day |
+| QQQ trend | Yahoo daily chart (new context symbol) | same |
+| Breadth: share above the 200-day | latest scan of the 250-stock universe | up if ≥ 60%; down if ≤ 40% |
+| Breadth: phase mix | latest scan (`stage` per row) | up if uptrend + recovery beats downtrend + topping by ≥ 10 points; down if the reverse |
+| VIX (sentiment proxy) | Yahoo `^VIX` daily (CBOE VIX history CSV works as a fallback) | up (calm) if VIX < 20 and not above its 50-day; down (fear) if VIX > 30 or > 1.2× its 50-day |
+
+**Alignment:**
+- **Steady breeze:** ≥ 4 arrows point the same way and none point the opposite way.
+- **Leaning:** ≥ 3 arrows point one way and they outnumber the other side.
+- **Swirling:** anything else.
+
+**Later sources (not built):**
+
+| Source | Status |
+|---|---|
+| FRED (rates, the yield curve 10y–2y, unemployment claims, credit spreads) | needs a free **FRED API key**; the keyless CSV endpoint timed out from the droplet |
+| AAII sentiment survey | the page is reachable, but needs parsing and a check of the terms |
+| CNN Fear & Greed | blocks bots (HTTP 418); not usable without a licensed feed |
+| Alpaca data | needs Alpaca keys (planned for live data anyway) |
+| Economic calendar (CPI, FOMC dates) | a static yearly list is enough to start; a paid API is optional |
+
+## 4. Phases × strategies (record first; gating is a later switch)
+
+| Phase | pullback_rsi2 | pead | base_breakout | cipher_confluence | range_reversion (not enabled) |
+|---|---|---|---|---|---|
+| UPTREND | **fits** (dip buying in a trend) | fits | fits (continuation bases) | weak fit | no |
+| TOPPING | stand aside | only with a strong surprise | no | no | no |
+| DOWNTREND | no (its 200-day rule already blocks it) | no | no (SPY / 200-day rule) | no: it waits for the shelf | no |
+| BASING_ON_SHELF | no | neutral | watch the range top | **fits** (the shelf plus a cipher turn) | **fits** (trade inside the range) |
+| EARLY_RECOVERY | not yet (below the 200-day) | fits | **fits** (breakout from the base) | fits (second dot / weekly turn) | stop new entries: the range is broken |
+| UNCLEAR | as now | as now | as now | as now | no |
+
+**Record-only first.** Every signal, order and trade stores a `phaseSnapshot`, just like the news snapshot:
+- stock phase and its checks, per timeframe;
+- channel values;
+- the last N phases (§6b);
+- market arrows and the alignment verdict;
+- context tags (§6d).
+
+After about 1 quarter of forward paper trades we compare results by phase. Then Jeremy decides whether to switch gating on, strategy by strategy. Gating is off by default.
+
+## 5. Breakout handling per phase (playbook)
+
+| Phase | Playbook | Breakout up | Breakout down |
+|---|---|---|---|
+| UPTREND | ride the trend; buy pullbacks | follow | wait (the 50-day test decides) |
+| TOPPING | protect gains; no new buys | wait for a retest | stand aside |
+| DOWNTREND | no longs; wait for the shelf | stand aside (likely a bear rally) | stand aside |
+| BASING_ON_SHELF | find the range; trade inside it (range_reversion) until it breaks | **wait for a retest** of the range top (default) | stand aside; the shelf failed, so the next shelf down becomes the target |
+| EARLY_RECOVERY | breakout and confirmation entries | follow (base_breakout / cipher) | stand aside; back to the phase machine |
+
+## 6. Addendum (Jeremy, t2312u): blocks, timeframes and dials
+
+### 6a. Phase state machine per timeframe
+
+The classifier in §1 is stateless. It reads one bar at a time, so it can flip between readings. The state machine sits on top of it, separately for the **monthly, weekly and daily** timeframes.
+
+**Allowed transitions** (anything else goes through UNCLEAR):
+
+| From | To | Rule for the transition |
+|---|---|---|
+| UPTREND | TOPPING | topping checks hold for the dwell period |
+| UPTREND | DOWNTREND | fast crash: declined and below the 200-day (this is what ALAB did in July) |
+| TOPPING | UPTREND | a new 250-session high on a close |
+| TOPPING | DOWNTREND | downtrend checks hold |
+| DOWNTREND | BASING_ON_SHELF | basing checks hold (decline, sideways, shelf) |
+| BASING_ON_SHELF | EARLY_RECOVERY | close above the range high / last swing high, and the weekly cipher not bearish |
+| BASING_ON_SHELF | DOWNTREND | close below the range low − 0.5 ATR (the shelf failed) |
+| EARLY_RECOVERY | UPTREND | stack holds (close > 50-day > 200-day), with the 50-day rising |
+| EARLY_RECOVERY | BASING_ON_SHELF | close back inside the range (failed breakout) |
+| any | UNCLEAR | no phase's checks hold for the dwell period |
+
+**Minimum dwell (default):** daily 5 sessions; weekly 3 weeks; monthly 2 months. A new phase is accepted only after its rule has held for that long.
+
+**Hysteresis:**
+- A phase is left only when its own checks fail **and** the next phase's checks pass.
+- Price levels use a buffer: 0.5 ATR on the daily, 0.25 ATR on the weekly.
+- Crossings of a moving average count only after 2 closes in a row.
+
+**Higher timeframe constrains the lower:**
+- **Monthly DOWNTREND:** a daily UPTREND is shown as "counter-trend rally".
+- **Weekly BASING:** a daily breakout is labelled "inside a weekly base".
+- **The weekly phase sets the direction label; the daily sets the timing.**
+
+This is a label only for now, because there is no gating.
+
+**History needed:**
+- **Daily:** 250 sessions for the 200-day and the peak lookback.
+- **Weekly:** about 60 weeks.
+- **Monthly:** at least **36 monthly bars**. That covers a 10/20-month trend, a 12-month peak lookback and confirmed pivots. Anything shorter is reported as **n/a**, and the weekly timeframe takes over as the top timeframe.
+
+**ALAB:** listed in March 2024. We have 679 daily bars, about 33–34 months. **Monthly: n/a. Top timeframe: weekly.**
+
+### 6b. Per-stock phase history log
+
+For each timeframe, store the last N = 12 accepted phases (12 covers Jeremy's 6–12 blocks). Each entry has:
+- phase, start date, end date;
+- duration in sessions;
+- entry price and the price range during the phase;
+- the reason for the transition.
+
+The log is computed nightly from the state machine. A snapshot of it is attached to every signal, order and trade.
+
+### 6c. Playbooks
+
+The tables in §4 and §5 are the per-phase playbooks. The default breakout handling is:
+- in BASING_ON_SHELF: **wait for a retest**;
+- in EARLY_RECOVERY: **follow**;
+- in DOWNTREND or TOPPING: **stand aside**.
+
+### 6d. Context tags (recorded only, never used to adjust anything)
+
+- **Stock age / history:** months of history; "young" if under 36 months (so the monthly phase is n/a).
+- **Market state:** the arrow alignment verdict, plus the SPY and QQQ phases.
+- **Calendar:**
+  - month and quarter;
+  - year-end window (Nov 15 – Jan 15);
+  - earnings season;
+  - US election-cycle year (2026 = midterm year, 2027 = pre-election year, 2028 = election year).
+- **Prior block:** the previous phase and how long it lasted.
+
+### 6e. Dials (few, defaults fixed; none tuned on the past)
+
+| Dial | Default | Overfitting note |
+|---|---|---|
+| Drawdown that counts as "declined" | 20% | a round number; changing it per stock would fit history |
+| Sideways width | ≤ 8 × ATR over 20 sessions | ALAB is 2.9×; very volatile names make this easy to pass |
+| Shelf strength | ≥ 1.25× the average bin | daily-bar estimate; review only with intraday data |
+| Shelf anchor | 250-session high, or the last 60 sessions | a per-stock anchor date is a discretionary input; log it if used |
+| Pivot size | 5 bars (phase) / 3 bars (channel) | smaller means more noise and more flips |
+| Minimum dwell | 5 days / 3 weeks / 2 months | trades lag against flip-flops |
+| Breakout default | wait for a retest | follow vs. retest is the biggest behavioural choice |
+
+Rules for the dials:
+- Each dial is set once, before forward results exist.
+- Any change is a new **version**, recorded with the date.
+- Per-stock dials are not allowed in the first pass.
+
+## 7. One decision list for Jeremy (my defaults in bold)
+
+**Phase model**
+1. Phase names and order as in §1: **accept as the draft**. TOPPING is the weakest rule; ALAB's crash skipped it.
+2. Shelf anchor: **250-session high + last 60 sessions**; all-time/IPO as an option.
+3. Breakout handling in BASING: **wait for a retest** (alternatives: follow, or stand aside).
+4. Gating: **off**. Record snapshots for about 1 quarter, then decide strategy by strategy.
+5. Minimum dwell: **5 days / 3 weeks / 2 months**. Monthly n/a under **36 months** of history.
+6. The FRED key: **get a free key later** (needed only for the economy arrows).
+
+**range_reversion** (from docs/RANGE-REVERSION-SPEC.md; still **not enabled**)
+7. The floor: the **highest-volume node** in the lower third (vs a low-volume node).
+8. Window: **20 sessions**.
+9. Target: **the upper edge of the value area** (vs the POC).
+10. Stop cap **12%**, reward:risk **≥ 1.5**.
+11. Market filter: **none** (or require SPY > its 200-day). This could later become "phase = BASING_ON_SHELF".
+12. Earnings blackout of 5 sessions: **yes**.
+13. Partial exit **50%**, trailing stop **3 × ATR**, time stops **15 / 40** sessions.
+
+**cipher_confluence v1.1** (from docs/CIPHER-V1.1-PROPOSAL.md; **not enabled**)
+14. (A) Shelf **scored** (vs required) for the first quarter.
+15. (B) Weekly leg: **require only "not bearish"** (as v1.0) vs a weekly green dot / improving gap. Recorded via the phase snapshot either way.
+16. (C) The second dot may count within 2 sessions: **no** (exact dot day) unless Jeremy prefers yes.
+17. (D) Anchor: same as decision 2.
+18. (E) The yellow line on his chart: wt1 − wt2 or the 200-day average? **I assume wt1 − wt2**; it is display only either way.
+
+## 8. What is built (display / record only)
+
+- Server:
+  - `phaseModel` + channel added to the stock analysis;
+  - `stage` per scan row (scan version 3);
+  - QQQ and ^VIX added to the nightly data refresh as **context-only** symbols (never traded), plus `POST jobs/context-bars` to seed them;
+  - `marketContext` in the status endpoint.
+- Client:
+  - Overview: market arrows panel.
+  - Stock page: stage badge, a "Phase model (draft)" checklist card, and dotted channel lines.
+  - Stocks: a "Stage (draft)" column and filter.
+- Not built yet:
+  - the state machine (§6a);
+  - the phase history log (§6b);
+  - the context tags (§6d);
+  - the `phaseSnapshot` on signals/orders/trades. That is the next step, and it touches the paper trading records, so it waits for an OK.

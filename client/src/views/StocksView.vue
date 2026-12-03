@@ -50,6 +50,8 @@
           <select :value="filters.size || ''" class="inp" @change="set('size', val($event))"><option value="">All</option><option v-for="b in sizes" :key="b[0]" :value="b[0]">{{ b[1] }}</option></select></label>
         <label><span class="lbl">Min $ volume (M/day)</span>
           <input type="number" min="0" :value="filters.adv ?? ''" placeholder="e.g. 500" class="inp" @input="set('adv', val($event))" /></label>
+        <label><span class="lbl" :title="T.stage">Stage (draft)</span>
+          <select :value="filters.stg || ''" class="inp" @change="set('stg', val($event))"><option value="">All</option><option v-for="(l, k) in STAGE_LABEL" :key="k" :value="k">{{ l }}</option></select></label>
         <label><span class="lbl">Phase</span>
           <select :value="filters.ph || ''" class="inp" @change="set('ph', val($event))"><option value="">All</option><option v-for="p in phases" :key="p" :value="p">{{ p }}</option></select></label>
         <label class="flex items-end gap-2 pb-1.5"><input type="checkbox" :checked="!!filters.held" @change="set('held', ($event.target as HTMLInputElement).checked ? '1' : '')" /> <span>Held</span></label>
@@ -70,6 +72,7 @@
           <template v-if="col.key === 'fav'"><button class="text-base leading-none" :class="favs.has(row.symbol) ? 'text-amber-300' : 'text-lq-muted/40 hover:text-amber-200'" :title="favs.has(row.symbol) ? 'Remove from favourites' : 'Add to favourites'" @click.stop="toggleFav(row.symbol)">{{ favs.has(row.symbol) ? '★' : '☆' }}</button></template>
           <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-soft" title="Open position in a paper account">●</span></template>
           <template v-else-if="col.key === 'phase'"><PhasePill :phase="row.phase" /></template>
+          <template v-else-if="col.key === 'stage'"><span v-if="row.stage" class="pill whitespace-nowrap" :class="STAGE_CLASS[row.stage]">{{ STAGE_LABEL[row.stage] }}</span><span v-else class="muted">n/a</span></template>
           <template v-else-if="col.key.startsWith('st:')">
             <span v-if="strategyCell(row, col.key.slice(3)).state === 'signal'" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
             <span v-else class="muted">{{ strategyCell(row, col.key.slice(3)).text }}</span>
@@ -101,7 +104,7 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 import { mergeQuery, pickQuery, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
-import { activeCount, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, type Filters, type Preset } from '../lib/screener'
+import { activeCount, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, STAGE_CLASS, STAGE_LABEL, type Filters, type Preset } from '../lib/screener'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -198,6 +201,7 @@ const allCols = computed<Col[]>(() => [
   { key: 'close', label: 'Close', unit: 'USD', tip: T.close, get: (r: any) => r.close, fmt: (v: any) => usd(v), align: 'right', default: true },
   { key: 'chg', label: '1d', unit: '%', tip: T.change1d, get: (r: any) => r.change1d, csv: (r: any) => (r.change1d == null ? null : r.change1d * 100), fmt: (v: any) => pct(v, 1, true), align: 'right', default: true },
   { key: 'phase', label: 'Phase', tip: T.phase, get: (r: any) => r.phase, default: true },
+  { key: 'stage', label: 'Stage (draft)', tip: T.stage, get: (r: any) => r.stage ?? null, csv: (r: any) => r.stage ?? null, default: true },
   ...stratCols.value,
   { key: 'rsi2', label: 'RSI(2)', tip: T.rsi2, get: (r: any) => r.rsi2, fmt: (v: any) => num(v, 1), align: 'right', default: true },
   { key: 'trend', label: '> 200d', tip: T.trend, get: (r: any) => r.aboveSma200, csv: (r: any) => yn(r.aboveSma200), default: true },
