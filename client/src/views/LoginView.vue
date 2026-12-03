@@ -1,26 +1,28 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center p-4">
-    <div class="card w-full max-w-sm">
-      <h1 class="text-2xl font-bold text-white mb-1">Advanta</h1>
-      <p class="text-slate-400 text-sm mb-6">AI Thesis Validator</p>
-      <form @submit.prevent="handleLogin" class="space-y-4">
-        <input v-model="email" type="email" placeholder="Email" class="input w-full" required />
-        <input v-model="password" type="password" placeholder="Password" class="input w-full" required />
-        <p v-if="error" class="text-red-400 text-sm">{{ error }}</p>
-        <BaseButton type="submit" :loading="loading" class="w-full">Sign In</BaseButton>
-      </form>
-      <p class="text-center text-sm text-slate-400 mt-4">
-        No account? <RouterLink to="/register" class="text-primary hover:underline">Register</RouterLink>
-      </p>
-    </div>
-  </div>
+  <LquidAuthLayout>
+    <h1>Sign in</h1>
+    <p class="lq-lede">Restricted access. Authorized personnel only.</p>
+    <form @submit.prevent="handleLogin" class="lq-form">
+      <label class="lq-label">Email
+        <input v-model="email" type="email" class="lq-input" autocomplete="username" required />
+      </label>
+      <label class="lq-label">Password
+        <input v-model="password" type="password" class="lq-input" autocomplete="current-password" required />
+      </label>
+      <p v-if="error" class="lq-error">{{ error }}</p>
+      <button type="submit" class="lq-btn" :disabled="loading">{{ loading ? 'Signing in…' : 'Sign in' }}</button>
+    </form>
+    <p class="lq-foot">
+      No account? <RouterLink to="/register">Create one</RouterLink>
+    </p>
+  </LquidAuthLayout>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import BaseButton from '../components/ui/BaseButton.vue'
+import LquidAuthLayout from '../components/LquidAuthLayout.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

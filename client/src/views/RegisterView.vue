@@ -1,27 +1,31 @@
 <template>
-  <div class="min-h-screen flex items-center justify-center p-4">
-    <div class="card w-full max-w-sm">
-      <h1 class="text-2xl font-bold text-white mb-1">Create Account</h1>
-      <p class="text-slate-400 text-sm mb-6">Join Advanta — AI Thesis Validator</p>
-      <form @submit.prevent="handleRegister" class="space-y-4">
-        <input v-model="email" type="email" placeholder="Email" class="input w-full" required />
-        <input v-model="username" type="text" placeholder="Username" class="input w-full" required />
-        <input v-model="password" type="password" placeholder="Password (8+ chars)" class="input w-full" required />
-        <p v-if="error" class="text-red-400 text-sm">{{ error }}</p>
-        <BaseButton type="submit" :loading="loading" class="w-full">Create Account</BaseButton>
-      </form>
-      <p class="text-center text-sm text-slate-400 mt-4">
-        Have an account? <RouterLink to="/login" class="text-primary hover:underline">Sign in</RouterLink>
-      </p>
-    </div>
-  </div>
+  <LquidAuthLayout>
+    <h1>Create account</h1>
+    <p class="lq-lede">Restricted access. Authorized personnel only.</p>
+    <form @submit.prevent="handleRegister" class="lq-form">
+      <label class="lq-label">Email
+        <input v-model="email" type="email" class="lq-input" autocomplete="email" required />
+      </label>
+      <label class="lq-label">Username
+        <input v-model="username" type="text" class="lq-input" autocomplete="username" required />
+      </label>
+      <label class="lq-label">Password
+        <input v-model="password" type="password" class="lq-input" autocomplete="new-password" placeholder="8+ characters" required />
+      </label>
+      <p v-if="error" class="lq-error">{{ error }}</p>
+      <button type="submit" class="lq-btn" :disabled="loading">{{ loading ? 'Creating…' : 'Create account' }}</button>
+    </form>
+    <p class="lq-foot">
+      Have an account? <RouterLink to="/login">Sign in</RouterLink>
+    </p>
+  </LquidAuthLayout>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRouter, RouterLink } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
-import BaseButton from '../components/ui/BaseButton.vue'
+import LquidAuthLayout from '../components/LquidAuthLayout.vue'
 
 const router = useRouter()
 const authStore = useAuthStore()

@@ -21,7 +21,8 @@ async function bootstrap() {
   });
 
   const port = configService.get<number>('PORT') || 3001;
-  await app.listen(port);
-  console.log(`Server running on http://localhost:${port}/api`);
+  const host = configService.get<string>('LISTEN_HOST') || '127.0.0.1';
+  await app.listen(port, host);
+  console.log(`Server running on http://${host}:${port}/api`);
 }
 bootstrap();
