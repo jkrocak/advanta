@@ -336,6 +336,54 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 - 4h bars would be built from 1h bars (regular session: 09:30–13:30 and 13:30–16:00 ET, two bars a day, or a fixed 4h grid; **default: two session halves**).
 - **Not built:** intraday ingestion, storage (about 250 symbols × 7 bars/day) and a 4h classifier. They wait for Jeremy's go-ahead and the Alpaca keys.
 
+## 6h. Structural review: daily checks on weekly / monthly bars (2026-12-03)
+
+**Why this review:** in the seeded ledger (phase_sm@1.0.0), weekly and monthly never reach Basing on shelf or Early recovery (0 of 10,650 weekly and 0 of 3,105 monthly blocks).
+
+**How it was done:** this review reasons only about what a bar means. It looks at no outcomes or returns, and no number was picked by checking results.
+
+**What v1.0.0 does:** it divides every bar-count setting by the bars per period (5 for weekly, 21 for monthly, minimum 2). The exceptions are:
+- the trend averages (10/40 weeks, 10/20 months);
+- ATR(14), which stays 14 bars;
+- the visit count, which stays 2.
+
+**Two kinds of settings got the same treatment, and they shouldn't have:**
+- **Horizon settings say how far back to look in calendar time:**
+  - how far back the peak is searched;
+  - the window for the prior advance;
+  - "based recently";
+  - the averages' slope window.
+  Dividing them by bars per period keeps the calendar span, which is right.
+- **Shape settings say how many observations a pattern needs before it can be seen at all:**
+  - the sideways window;
+  - the number of visits to each outer third;
+  - the swing-pivot side;
+  - the ATR length.
+  Dividing these by bars per period does not keep the meaning; it removes the observations.
+
+**What goes wrong:**
+1. **The sideways test cannot work on short windows.** It needs at least 2 separate runs of closes in the lower third *and* 2 in the upper third. That is 4 alternating runs, so at least 4 bars, and in practice about 8 or more.
+   - Weekly: the 20-session window became 4 weekly bars. Only an exact low-high-low-high (or high-low-high-low) sequence passes, which is close to impossible.
+   - Monthly: the window became 2 bars, so the test can never pass.
+   - Because Early recovery needs a recent Basing read, it cannot occur either.
+   - A weekly bar already contains the week's back-and-forth, so it cannot "visit" both thirds by itself.
+2. **The width test and the visit test now disagree.** The width limit (≤ 8× ATR) uses ATR(14), which is still 14 bars. So on weekly bars it compares a 4-bar range with a 14-week average range, and almost always passes. The real filter has silently become the visit count.
+3. **Early recovery counts the same signal twice.** It requires "weekly WaveTrend not bearish" and "daily wt1 above wt2". On weekly bars both become the weekly WaveTrend. On monthly bars the "weekly" one is resampled from monthly bars, so it is the monthly WaveTrend. The confirmation is not independent.
+4. **Settings that are fine as they are:**
+   - The shelf check uses a date-based lookback (3 years on any timeframe) and an edge tolerance in that timeframe's ATR. That is consistent.
+   - Pivots on weekly bars use a side of 2 (the minimum), which is reasonable.
+   - The 20%-below-the-high and 30%-prior-advance tests are percentages, so they do not depend on the timeframe.
+
+**Proposed fix:** shape-detector version `phase_tf_scaling@1.1` (state machine `phase_sm@1.1.0`). Forward only, run side by side with 1.0.0 (both write to the ledger under their own version); 1.0.0 is not edited.
+- The sideways window has a floor: `rangeBars = max(converted, 10)`, which gives 10 weekly bars (about 2.5 months) and 10 monthly bars. The visit count stays at 2. Ten is the smallest window where two separate visits to each outer third means something. It comes from the structure of the test, not from any result.
+- ATR stays 14 bars. With the larger window the width test (≤ 8× ATR) compares like with like again.
+- The Early-recovery momentum check on timeframe T uses T's WaveTrend plus the next higher timeframe's: weekly + monthly on weekly bars, and monthly only on monthly bars, where the check is labelled "monthly". This removes the double count.
+- Horizon settings keep the v1.0.0 conversion.
+- **Before it ships:**
+  - The test file gets a weekly and a monthly synthetic base that should read as Basing.
+  - Seeded blocks under 1.1.0 are flagged `beforeLock`, the same as for 1.0.0.
+  - Only blocks after the switch-on date count when the two versions are compared.
+
 ## 7. One decision list for Jeremy (my defaults in bold)
 
 **Phase model**

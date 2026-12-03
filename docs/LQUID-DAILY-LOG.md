@@ -2,6 +2,24 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 00:05 CT: item 3, range_reversion@1.0.0 live in its own paper account (5126c31)
+
+- **Account:** `range_reversion@1.0.0` opened on the 2026-12-02 close with $10,000, forward only. The 2026-12-02 scan produced no signal.
+- **Engine:** managed positions, with tests for gaps, stop vs. target in one bar, a 1-share partial, breakeven, the trail moving only up, the time stops and R:
+  - per-trade stop and target prices;
+  - 50% sold at the target, then the stop moves to breakeven;
+  - the rest trails at the highest high − 3× ATR;
+  - time stops at 15 / 40 sessions.
+- **Locked strategies:** before the engine changed, a golden trace of the four locked v1.0.0 strategies was recorded (`ce836c4`): 5 synthetic series × 4 strategies covering signals, scores, buy zones, stops, targets, exit signals and every position exit. It still matches exactly, so they behave identically.
+- **Earnings calendar:**
+  - It now also fetches the next 14 days, which the 5-session blackout needs. The first run stored 10 scheduled reports (e.g. AVGO and ADBE on 12-09).
+  - Rescheduled reports are removed from their old date when that date is fetched again. This is a data-quality fix that also helps PEAD.
+- **Other changes:** the stock chart shows the range floor and target (VAH) when the 20-session window is a valid range. The scan moved to version 5.
+- **Not done:** no backtest was run and no numbers were tuned.
+- **Gap task:** wrote the structural review of the weekly/monthly scaling as section 6h of the phase-model spec, and proposed `phase_sm@1.1.0` (sideways window of at least 10 bars, no duplicated WaveTrend check), to apply forward only.
+  - Cause: the visit test needs about 8 or more bars, but the window was cut to 4 weekly bars and 2 monthly bars.
+  - Nothing has changed yet.
+
 ## 2026-12-02 23:20 CT: item 2, phase state machine + block ledger (record only)
 
 - **Built:** `phase_sm@1.0.0` runs per stock on daily, weekly and monthly bars:
