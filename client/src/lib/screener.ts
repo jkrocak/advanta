@@ -111,11 +111,11 @@ export const STAGE_LABEL: Record<string, string> = {
   UPTREND: 'Uptrend', TOPPING: 'Topping', DOWNTREND: 'Downtrend', BASING_ON_SHELF: 'Basing on shelf', EARLY_RECOVERY: 'Early recovery', UNCLEAR: 'Unclear',
 }
 export const STAGE_CLASS: Record<string, string> = {
-  UPTREND: 'text-lq-soft bg-lq-green/15 ring-lq-green/40',
-  TOPPING: 'text-amber-200 bg-amber-500/10 ring-amber-400/30',
-  DOWNTREND: 'text-rose-300 bg-rose-500/10 ring-rose-400/30',
-  BASING_ON_SHELF: 'text-sky-300 bg-sky-500/10 ring-sky-400/30',
-  EARLY_RECOVERY: 'text-emerald-200 bg-emerald-500/10 ring-emerald-400/30',
+  UPTREND: 'text-lq-soft bg-white/5 ring-white/10',
+  TOPPING: 'text-lq-text/80 bg-white/5 ring-white/10',
+  DOWNTREND: 'text-rose-300 bg-white/5 ring-white/10',
+  BASING_ON_SHELF: 'text-lq-text/80 bg-white/5 ring-white/10',
+  EARLY_RECOVERY: 'text-lq-text/80 bg-white/5 ring-white/10',
   UNCLEAR: 'text-lq-muted bg-white/5 ring-white/10',
 }
 
@@ -137,10 +137,10 @@ export function closestChip(row: any, shortOf: (id: string) => string): Chip {
   return { label: `${shortOf(c.id)} ${c.met}/${c.of}`, tone, frac: c.frac, title: `${shortOf(c.id)}: ${c.met} of ${c.of} entry conditions met${st?.signal ? ' (signal)' : ''}. Tap for every strategy.` }
 }
 export const CHIP_CLASS: Record<Chip['tone'], string> = {
-  trade: 'text-white bg-lq-green ring-lq-hi font-semibold',
-  signal: 'text-lq-soft bg-lq-green/20 ring-lq-green/60',
-  near: 'text-teal-100 bg-teal-400/15 ring-teal-300/40',
-  mid: 'text-amber-100 bg-amber-400/10 ring-amber-300/30',
-  far: 'text-lq-muted bg-white/5 ring-lq-line',
-  none: 'text-lq-muted ring-lq-line',
+  trade: 'text-lq-soft bg-white/5 ring-lq-green/60',
+  signal: 'text-lq-soft bg-white/5 ring-lq-green/60',
+  near: 'text-lq-text bg-white/5 ring-white/25',
+  mid: 'text-lq-text/80 bg-white/5 ring-white/15',
+  far: 'text-lq-muted bg-white/5 ring-white/10',
+  none: 'text-lq-muted ring-white/10',
 }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { ProvisionalService } from './provisional.service';
-import { formingSlots, morningClearDate, outcomeOf, parseSpark, provisionalDailyBar, WATCH, WATCH_TF, watchSlot } from './core/provisional';
+import { formingSlots, morningClearDate, nextWatchAt, outcomeOf, parseSpark, provisionalDailyBar, WATCH, WATCH_TF, watchSlot } from './core/provisional';
 import { UNIVERSE } from './lquid.config';
 import { Bar } from './core/types';
 
@@ -80,6 +80,12 @@ describe('provisional_watch@1.0.0 helpers', () => {
     expect(watchSlot(new Date('2026-12-05T16:00:00Z'))).toBeNull(); // Saturday
     expect(morningClearDate(new Date('2026-12-04T14:20:00Z'))).toBeNull(); // 09:20 ET
     expect(morningClearDate(new Date('2026-12-04T14:26:00Z'))).toBe('2026-12-04');
+  });
+  it('next check: next quarter hour in the window; after the close or a weekend, the next open slot (UTC instants)', () => {
+    expect(nextWatchAt(new Date('2026-12-03T16:07:00Z')).toISOString()).toBe('2026-12-03T16:15:00.000Z');
+    expect(nextWatchAt(new Date('2026-12-03T14:00:00Z')).toISOString()).toBe('2026-12-03T14:45:00.000Z'); // 09:00 ET → 09:45 ET
+    expect(nextWatchAt(new Date('2026-12-03T20:59:30Z')).toISOString()).toBe('2026-12-04T14:45:00.000Z'); // 15:59 ET: next is tomorrow 09:45
+    expect(nextWatchAt(new Date('2026-12-04T22:00:00Z')).toISOString()).toBe('2026-12-07T14:45:00.000Z'); // Friday evening → Monday
   });
   it('forming 1h and 4h slots', () => {
     const s = formingSlots(new Date('2026-12-03T19:10:00Z'))!; // 14:10 ET

@@ -252,6 +252,9 @@ export const ProvisionalSignalSchema = new Schema(
     firstPrice: Number,
     price: Number, // latest price at a watch step
     trigger: String,
+    met: Number, // conditions met / of, at the latest watch step (screener counting)
+    of: Number,
+    spark: [Number], // recent closes + the price now (display)
     stillMet: Boolean, // at the latest watch step
     missingNow: [String],
     status: { type: String, enum: ['likely', 'confirmed', 'not_confirmed'] },

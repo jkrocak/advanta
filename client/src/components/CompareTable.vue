@@ -1,17 +1,42 @@
 <template>
-  <div class="card overflow-hidden p-0">
-    <DataTable :cols="cols" :rows="rows" prefix="c_" :default-size="25" clickable :row-key="(r: any) => r.id" @row="(r: any) => $router.push(`/paper?s=${r.id}`)">
-      <template #cell="{ col, row, value }">
-        <template v-if="col.key === 'name'">
-          <span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" :style="{ background: sleeveColor(row.id) }" /><span class="font-semibold">{{ row.name }}</span>
-          <span v-if="row.paused" class="pill ml-2 text-amber-200 bg-amber-500/10 ring-amber-400/30">paused</span>
-          <div class="muted text-xs">{{ row.key }}</div>
+  <div>
+    <!-- phone: one tile per strategy -->
+    <div class="space-y-2 sm:hidden" data-testid="sleeve-tiles">
+      <RouterLink v-for="r in rows" :key="r.id" :to="`/paper?s=${r.id}`" class="block rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line">
+        <div class="flex items-center gap-2.5">
+          <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: sleeveColor(r.id) }" />
+          <span class="min-w-0 flex-1 truncate font-semibold">{{ r.short || r.name }}</span>
+          <span class="rounded-full bg-white/5 px-1.5 py-0.5 text-[10px] uppercase tracking-wide muted ring-1 ring-white/10">{{ r.rung ?? 'daily' }}</span>
+          <span class="font-semibold tabular-nums" :class="(r.pnl ?? 0) > 0 ? 'up' : (r.pnl ?? 0) < 0 ? 'down' : 'muted'">{{ usd(r.pnl) }}</span>
+        </div>
+        <div class="mt-2.5 flex items-center gap-3">
+          <div class="relative h-1.5 flex-1 rounded-full bg-white/10" :title="`${usd(r.inUse, 0)} in trades, cap ${pct(r.capPct ?? 0.2, 0)}`">
+            <div class="h-full rounded-full bg-lq-text/60" :style="{ width: Math.min(100, ((r.inUsePct ?? 0) / (r.capPct || 0.2)) * 100) + '%' }" />
+          </div>
+          <span class="text-[11px] tabular-nums muted">{{ usd(r.inUse, 0) }}</span>
+        </div>
+        <div class="mt-2 flex flex-wrap gap-1.5 text-[11px] muted">
+          <span class="rounded-md bg-white/5 px-1.5 py-0.5">{{ r.open }} open</span>
+          <span class="rounded-md bg-white/5 px-1.5 py-0.5">{{ r.pending }} waiting</span>
+          <span class="rounded-md bg-white/5 px-1.5 py-0.5">{{ r.scorecard?.trades ?? 0 }} closed</span>
+          <span v-if="r.skipped" class="rounded-md bg-white/5 px-1.5 py-0.5">{{ r.skipped }} skipped</span>
+          <span v-if="r.paused" class="rounded-md bg-white/10 px-1.5 py-0.5 text-lq-text">paused</span>
+        </div>
+      </RouterLink>
+    </div>
+    <div class="card hidden overflow-hidden p-0 sm:block">
+      <DataTable :cols="cols" :rows="rows" prefix="c_" :default-size="25" clickable :row-key="(r: any) => r.id" @row="(r: any) => $router.push(`/paper?s=${r.id}`)">
+        <template #cell="{ col, row, value }">
+          <template v-if="col.key === 'name'">
+            <span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" :style="{ background: sleeveColor(row.id) }" /><span class="font-semibold">{{ row.name }}</span>
+            <span v-if="row.paused" class="pill ml-2 text-lq-text bg-white/10 ring-white/25">paused</span>
+            <div class="muted text-xs">{{ row.key }}</div>
+          </template>
+          <span v-else-if="col.key === 'pnl'" :class="(row.pnl ?? 0) > 0 ? 'up' : (row.pnl ?? 0) < 0 ? 'down' : 'muted'">{{ usd(row.pnl) }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
         </template>
-        <span v-else-if="col.key === 'pnl'" :class="(row.pnl ?? 0) > 0 ? 'up' : (row.pnl ?? 0) < 0 ? 'down' : 'muted'">{{ usd(row.pnl) }}</span>
-        <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
-      </template>
-    </DataTable>
-    <p class="px-5 py-3 text-xs muted">One shared $10,000 paper portfolio, forward only. Each strategy: at most 20% of equity, one trade at most 5%; daily strategies risk 0.5% per trade, 1h / 4h 0.25% and 15% together; at least 20% cash, 4% total risk to stops, 15% per stock, pause at −10%. No backtest numbers.</p>
+      </DataTable>
+    </div>
   </div>
 </template>
 

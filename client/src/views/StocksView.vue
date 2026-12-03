@@ -1,28 +1,22 @@
 <template>
   <div class="space-y-4">
-    <div class="flex flex-wrap items-end gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">Stocks</h1>
-        <p class="muted text-sm">{{ rowsAll.length }} stocks against {{ store.strategies.length }} daily strategies. The Strategy chip shows the closest one: conditions met out of its entry conditions. Tap a chip for all of them.</p>
-        <p class="mt-1 text-xs" :class="stale ? 'text-amber-200' : 'muted'" data-testid="asof">
-          <span v-if="stale" class="pill mr-1 text-amber-200 bg-amber-500/10 ring-amber-400/30">stale</span>{{ asOfText }}
-        </p>
-        <p class="muted text-xs">{{ PAPER_NOTE }}</p>
-      </div>
+    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <h1 class="text-2xl font-semibold">Stocks</h1>
+      <span class="text-sm muted" data-testid="asof"><span v-if="stale" class="pill mr-1 text-lq-text bg-white/10 ring-white/25">stale</span>{{ rowsAll.length }} stocks · {{ asOfShort }}</span>
     </div>
 
     <!-- presets + saved views -->
-    <div class="flex flex-wrap items-center gap-2 text-sm">
+    <div class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
       <span class="muted text-xs uppercase tracking-wider">Views</span>
       <button v-for="p in PRESETS" :key="p.id" :title="p.tip" class="rounded-full px-3 py-1 ring-1 ring-lq-line hover:bg-white/5" :class="isPreset(p) ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" @click="applyQuery(p.q)">{{ p.label }}</button>
-      <span v-if="saved.length" class="muted text-xs" title="Saved views live in this browser's local storage only">saved (this browser only):</span>
-      <button v-for="v in saved" :key="v.name" class="group rounded-full px-3 py-1 ring-1 ring-lq-hi/40 text-lq-soft hover:bg-white/5" :title="'Saved view: ' + v.qs" @click="applyQuery(parse(v.qs))">{{ v.name }}<span class="ml-1.5 opacity-40 hover:opacity-100" title="Delete this saved view" @click.stop="delView(v.name)">×</span></button>
-      <button class="rounded-full px-3 py-1 text-lq-muted ring-1 ring-dashed ring-lq-line hover:bg-white/5" title="Save the current filters and sort as a view. Stored in this browser only (not synced to other devices)." @click="saveView">＋ Save view <span class="text-[10px] opacity-60">(this browser only)</span></button>
+      
+      <button v-for="v in saved" :key="v.name" class="group rounded-full px-3 py-1 ring-1 ring-white/20 text-lq-text hover:bg-white/5" :title="'Saved view: ' + v.qs" @click="applyQuery(parse(v.qs))">{{ v.name }}<span class="ml-1.5 opacity-40 hover:opacity-100" title="Delete this saved view" @click.stop="delView(v.name)">×</span></button>
+      <button class="rounded-full px-3 py-1 text-lq-muted ring-1 ring-dashed ring-lq-line hover:bg-white/5" title="Save the current filters and sort as a view. Stored in this browser only (not synced to other devices)." @click="saveView">＋ Save view</button>
     </div>
 
     <!-- Top 10 / All, and the sort -->
     <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="viewbar">
-      <div class="inline-flex rounded-full p-0.5 ring-1 ring-lq-line">
+      <div class="inline-flex rounded-full p-0.5 ring-1 ring-lq-line" title="Top 10: in a trade first, then closest to a signal">
         <button class="rounded-full px-3 py-1" :class="top ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="view-top" @click="setView('')">Top 10</button>
         <button class="rounded-full px-3 py-1" :class="!top ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="view-all" @click="setView('all')">All {{ filtered.length }}</button>
       </div>
@@ -31,7 +25,6 @@
         <button class="rounded-full px-3 py-1" :class="sortMode === 'closest' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-closest" @click="setSort('closest')">Closest</button>
         <button class="rounded-full px-3 py-1" :class="sortMode === 'az' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-az" @click="setSort('az')">A–Z</button>
       </div>
-      <span v-if="top" class="muted text-xs">In a trade first, then the closest to a signal.</span>
     </div>
 
     <!-- active filters, result count, reset -->
@@ -80,24 +73,49 @@
       </div>
     </details>
 
-    <div class="card overflow-hidden p-0">
+    <!-- phone: one tile per stock -->
+    <div class="space-y-2 sm:hidden" data-testid="stock-tiles">
+      <p v-if="!scan && !err" class="card muted text-sm">Loading…</p>
+      <p v-else-if="err" class="card text-sm text-rose-300">{{ err }}</p>
+      <p v-else-if="!phoneRows.length" class="card text-center text-sm muted">No stocks match these filters.</p>
+      <article v-for="r in phoneRows" :key="r.symbol" class="rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line" data-testid="stock-tile" @click="$router.push(`/stocks/${r.symbol}`)">
+        <div class="flex items-center gap-2.5">
+          <button class="text-lg leading-none" :class="favs.has(r.symbol) ? 'text-amber-300' : 'text-lq-muted/40'" @click.stop="toggleFav(r.symbol)">{{ favs.has(r.symbol) ? '★' : '☆' }}</button>
+          <div class="min-w-0 flex-1">
+            <div class="flex items-baseline gap-2"><span class="text-base font-semibold">{{ r.symbol }}</span><span v-if="r.lowConfidence" class="rounded bg-white/10 px-1 text-[10px] muted" title="Under 2 years of history: low confidence">&lt;2y</span><span class="truncate text-xs muted">{{ r.name }}</span></div>
+          </div>
+          <div class="text-right"><div class="font-semibold tabular-nums">{{ usd(r.close) }}</div><div class="text-xs tabular-nums" :class="r.change1d >= 0 ? 'up' : 'down'">{{ pct(r.change1d, 1, true) }}</div></div>
+        </div>
+        <div class="mt-2 flex items-center justify-between gap-2">
+          <button class="inline-flex min-w-0 items-center gap-2 rounded-full px-2.5 py-1 text-xs ring-1" :class="CHIP_CLASS[chipOf(r).tone]" data-testid="strategy-chip" @click.stop="sheet = r">
+            <span v-if="r.inTrade" class="font-semibold">In trade</span>
+            <template v-if="r.closest && !r.inTrade || r.inTrade && r.closest"><span class="h-2 w-2 shrink-0 rounded-full" :style="{ background: sleeveColor((r.inTrade ? r.inTrade.sleeves[0] : r.closest.id)) }" /><span class="truncate">{{ shortOf(r.inTrade ? r.inTrade.sleeves[0] : r.closest.id) }}</span></template>
+            <ClosenessBar v-if="!r.inTrade && r.closest" :met="r.closest.met" :of="r.closest.of" />
+          </button>
+          <span v-if="r.stage" class="truncate rounded-full px-2 py-0.5 text-[11px] ring-1" :class="STAGE_CLASS[r.stage]">{{ STAGE_LABEL[r.stage] }}</span>
+        </div>
+      </article>
+      <button v-if="!top && phoneAll.length > phoneMax" class="btn-ghost w-full text-sm" @click="phoneMax += 50">Show 50 more ({{ phoneAll.length - phoneMax }} left)</button>
+    </div>
+
+    <div class="card hidden overflow-hidden p-0 sm:block">
       <DataTable :cols="cols" :rows="shownRows" :default-sort="top ? null : { key: 'symbol', dir: 'asc' }" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => $router.push(`/stocks/${r.symbol}`)">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'fav'"><button class="text-base leading-none" :class="favs.has(row.symbol) ? 'text-amber-300' : 'text-lq-muted/40 hover:text-amber-200'" :title="favs.has(row.symbol) ? 'Remove from favourites' : 'Add to favourites'" @click.stop="toggleFav(row.symbol)">{{ favs.has(row.symbol) ? '★' : '☆' }}</button></template>
-          <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-soft" title="Open position in the paper portfolio">●</span><span v-if="row.lowConfidence" class="ml-1 rounded bg-amber-400/15 px-1 text-[10px] font-normal text-amber-200" :title="`Only ${row.historyYears?.toFixed(1)} years of history: low confidence. Cipher reads (monthly/weekly WaveTrend, 3-year shelf) are not trusted and never traded.`">&lt;2y</span></template>
-          <template v-else-if="col.key === 'strategy'"><button class="pill whitespace-nowrap" :class="CHIP_CLASS[chipOf(row).tone]" :title="chipOf(row).title" data-testid="strategy-chip" @click.stop="sheet = row">{{ chipOf(row).label }}</button></template>
+          <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-text" title="Open position in the paper portfolio">●</span><span v-if="row.lowConfidence" class="ml-1 rounded bg-white/10 px-1 text-[10px] font-normal muted" :title="`Only ${row.historyYears?.toFixed(1)} years of history: low confidence. Cipher reads (monthly/weekly WaveTrend, 3-year shelf) are not trusted and never traded.`">&lt;2y</span></template>
+          <template v-else-if="col.key === 'strategy'"><button class="inline-flex items-center gap-2 whitespace-nowrap rounded-full px-2.5 py-0.5 text-xs ring-1" :class="CHIP_CLASS[chipOf(row).tone]" :title="chipOf(row).title" data-testid="strategy-chip" @click.stop="sheet = row"><template v-if="row.inTrade"><span class="font-semibold">In trade</span><span class="muted">{{ shortOf(row.inTrade.sleeves[0]) }}</span></template><template v-else-if="row.closest"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(row.closest.id) }" />{{ shortOf(row.closest.id) }}<ClosenessBar :met="row.closest.met" :of="row.closest.of" label /></template><template v-else>—</template></button></template>
           <template v-else-if="col.key === 'phase'"><PhasePill :phase="row.phase" /></template>
           <template v-else-if="col.key === 'stage'"><span v-if="row.stage" class="pill whitespace-nowrap" :class="STAGE_CLASS[row.stage]">{{ STAGE_LABEL[row.stage] }}</span><span v-else class="muted">n/a</span></template>
           <template v-else-if="col.key.startsWith('st:')">
-            <span v-if="strategyCell(row, col.key.slice(3)).state === 'signal'" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
+            <span v-if="strategyCell(row, col.key.slice(3)).state === 'signal'" class="pill text-lq-soft bg-white/5 ring-lq-green/50">signal</span>
             <span v-else class="muted">{{ strategyCell(row, col.key.slice(3)).text }}</span>
           </template>
           <template v-else-if="col.key === 'chg'"><span :class="row.change1d >= 0 ? 'up' : 'down'">{{ pct(row.change1d, 1, true) }}</span></template>
           <template v-else-if="col.key === 'rsi2'"><span :class="row.rsi2 < 5 ? 'up' : ''">{{ num(row.rsi2, 1) }}</span></template>
           <template v-else-if="col.key === 'trend'"><span :class="row.aboveSma200 ? 'up' : 'down'">{{ row.aboveSma200 ? 'yes' : 'no' }}</span></template>
           <template v-else-if="col.key === 'newsState'">
-            <span v-if="row.news?.veto" class="pill text-red-200 bg-red-500/10 ring-red-400/30">veto</span>
-            <span v-else-if="row.news?.absorption" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">absorbed</span>
+            <span v-if="row.news?.veto" class="pill text-rose-300 bg-white/5 ring-white/10">veto</span>
+            <span v-else-if="row.news?.absorption" class="pill text-lq-text/80 bg-white/5 ring-white/10">absorbed</span>
             <span v-else-if="row.news" class="muted">—</span><span v-else class="muted">n/a</span>
           </template>
           <template v-else-if="col.key === 'name'"><span class="block max-w-[14rem] truncate" :title="row.name">{{ row.name ?? '—' }}</span></template>
@@ -111,31 +129,33 @@
         <div class="flex items-start justify-between gap-3">
           <div>
             <div class="text-lg font-semibold">{{ sheet.symbol }} <span class="muted text-sm font-normal">{{ sheet.name }}</span></div>
-            <div class="muted text-xs">Entry conditions met on the {{ scan?.date }} close. Closest first.</div>
+            <div class="muted text-xs">{{ scan?.date }} close · closest first</div>
           </div>
           <button class="btn-ghost !px-2.5 !py-0.5" @click="sheet = null">Close</button>
         </div>
-        <p v-if="sheet.inTrade" class="mt-2 text-sm text-lq-soft">In a trade: {{ chipOf(sheet).title }}.</p>
-        <p v-if="sheet.lowConfidence" class="mt-2 rounded-lg bg-amber-400/10 p-2 text-xs text-amber-100">Low confidence: only {{ sheet.historyYears?.toFixed(1) }} years of history (under 2). The Cipher strategies read monthly and weekly WaveTrend and a 3-year volume shelf, so their read here is not trusted and is never traded.</p>
+        <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
+          <span v-if="sheet.inTrade" class="pill text-lq-soft bg-white/5 ring-lq-green/50">In trade</span>
+          <span v-if="sheet.lowConfidence" class="pill text-lq-muted bg-white/5 ring-white/10" title="Cipher reads need more history; never traded">only {{ sheet.historyYears?.toFixed(1) }} y of history · Cipher not trusted</span>
+        </div>
         <ul class="mt-3 space-y-2">
           <li v-for="x in sheetRows" :key="x.id" class="rounded-lg bg-white/5 p-2 text-sm">
             <div class="flex items-center justify-between gap-2">
               <span class="flex items-center gap-2"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }"></span>{{ x.short }}</span>
               <span class="whitespace-nowrap">
-                <span v-if="x.signal" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
-                <span v-else-if="x.lowConfidence" class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">low confidence</span>
-                <span class="ml-1 font-semibold">{{ x.met }}/{{ x.of }}</span>
+                <span v-if="x.signal" class="pill text-lq-soft bg-white/5 ring-lq-green/50">signal</span>
+                <span v-else-if="x.lowConfidence" class="pill text-lq-muted bg-white/5 ring-white/10">low confidence</span>
+                <ClosenessBar :met="x.met" :of="x.of" label class="ml-1" />
               </span>
             </div>
-            <div v-if="x.missing.length" class="muted mt-1 text-xs">Missing: <span v-for="(m, k) in x.missing" :key="k">{{ m.rule }} <span class="text-lq-text/70">({{ m.value }})</span><span v-if="k < x.missing.length - 1">; </span></span></div>
-            <div v-else-if="!x.signal" class="muted mt-1 text-xs">All conditions met but not a paper signal: {{ notSignalWhy(x) }}</div>
+            <div v-if="x.missing.length" class="mt-1.5 flex flex-wrap gap-1"><span v-for="(m, k) in x.missing" :key="k" class="rounded-md bg-white/5 px-1.5 py-0.5 text-[11px] muted" :title="`${m.rule}: ${m.value}`">✕ {{ shortRule(m.rule) }}</span></div>
+            <div v-else-if="!x.signal" class="muted mt-1 text-xs" :title="notSignalWhy(x)">All met · not a paper signal</div>
           </li>
         </ul>
         <RouterLink :to="`/stocks/${sheet.symbol}`" class="btn-ghost mt-3 inline-block text-sm">Open {{ sheet.symbol }} →</RouterLink>
       </div>
     </div>
-    <p class="text-xs muted">Strategy chip: the strategy with the highest share of its entry conditions met (ties go to the older strategy); a stock in a trade shows "In trade". Conditions are counted, not distances: the missing one is usually the trigger itself. &lt;2y = under 2 years of history (low confidence). ● = open paper position. ★ favourites, saved views and column choices are stored in this browser only. Sector, size and market cap come from Nasdaq quote data {{ factsText }}; $ volume is the 50-day average from the stored daily bars. End-of-day data, not a live feed.</p>
-  </div>
+    <details class="text-xs muted"><summary class="cursor-pointer select-none">About this list</summary><p class="mt-2">Chip = closest strategy (most entry conditions met; ties go to the older one). Conditions are counted, not distances. &lt;2y = under 2 years of history. Sector, size and market cap: Nasdaq quote data {{ factsText }}. End-of-day data, not a live feed. Favourites, saved views and column choices stay in this browser.</p></details>
+</div>
 </template>
 
 <script setup lang="ts">
@@ -148,6 +168,7 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 import { mergeQuery, pickQuery, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
+import ClosenessBar from '../components/ClosenessBar.vue'
 import { sleeveColor } from '../lib/sleeves'
 import { activeCount, CHIP_CLASS, closestChip, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, STAGE_CLASS, STAGE_LABEL, type Filters, type Preset } from '../lib/screener'
 
@@ -191,6 +212,11 @@ function setSort(m: 'closest' | 'az') { router.replace({ query: mergeQuery(route
 const shortOf = (id: string) => store.strategies.find((s: any) => s.id === id)?.short ?? (store.compare || []).find((r: any) => r.id === id)?.short ?? id
 const chipOf = (row: any) => closestChip(row, shortOf)
 const sheet = ref<any>(null)
+const shortRule = (r: string) => String(r).replace(/^Daily: /, '').split(/[:(]/)[0].trim().slice(0, 38)
+// phone tiles: same order as the table (Top 10 = server order; All = A–Z unless Closest)
+const phoneMax = ref(50)
+const phoneAll = computed(() => (top.value ? shownRows.value : sortMode.value === 'closest' ? filtered.value : [...filtered.value].sort((a, b) => a.symbol.localeCompare(b.symbol))))
+const phoneRows = computed(() => (top.value ? phoneAll.value : phoneAll.value.slice(0, phoneMax.value)))
 const sheetRows = computed(() => {
   const r = sheet.value
   if (!r) return []
@@ -218,6 +244,7 @@ watch(() => route.query.q, (v) => { const n = String(v ?? ''); if (n !== qText.v
 const lastDaily = computed(() => (store.status?.jobs || []).find((j: any) => j.name === 'daily'))
 const stale = computed(() => !!scan.value && ((lastDaily.value && lastDaily.value.status !== 'ok' && lastDaily.value.status !== 'running') || (!!store.status?.market?.date && scan.value.date < store.status.market.date)))
 const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const asOfShort = computed(() => (scan.value ? `${new Date(scan.value.date + 'T12:00:00').toLocaleDateString([], { month: 'short', day: 'numeric' })} close` : 'loading'))
 const asOfText = computed(() => {
   if (!scan.value) return 'Loading…'
   const bits = [`Data as of ${scan.value.date} close (end-of-day bars)`, `scan computed ${ct(scan.value.createdAt)}`]

@@ -2,7 +2,6 @@
   <div class="mx-auto max-w-6xl space-y-4">
     <div>
       <h1 class="text-2xl font-semibold">Trades</h1>
-      <p class="text-sm muted">The one shared paper portfolio: every strategy's trades, what is waiting for the next open, and what the limits made us skip.</p>
     </div>
     <div class="flex flex-wrap gap-1.5" role="tablist">
       <RouterLink v-for="t in tabs" :key="t.id" :to="{ query: { ...route.query, tab: t.id } }" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="tab === t.id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'" role="tab" :data-testid="`tab-${t.id}`">{{ t.label }} <span class="muted">{{ t.n }}</span></RouterLink>
@@ -27,18 +26,25 @@
     </div>
 
     <ProvisionalList v-else-if="tab === 'pending'" :b="prov" :short-of="shortOf">
-    <div class="card overflow-hidden px-0 pb-0" data-testid="pending-table">
-      <h2 class="card-title px-4">Orders for the next open (real)</h2>
-      <p class="px-4 pb-2 text-xs muted">Signals decided at a close, filled at the next open (daily) or the next bar's open (1h / 4h). Daily signals hold room in the portfolio until then, in the fixed order: older strategy first, then the strategy's own score.</p>
-      <DataTable :cols="pendCols" :rows="bySleeve(pf.pending)" prefix="p_" :default-sort="{ key: 'signal', dir: 'desc' }" :row-key="(r: any) => r._id" empty-text="Nothing waiting for the next open.">
-        <template #cell="{ col, row, value }">
-          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
-          <span v-else-if="col.key === 'sleeve'" class="inline-flex items-center gap-1.5"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(row.strategyId) }" />{{ value }}</span>
-          <span v-else-if="col.key === 'why'" class="muted text-xs">{{ value }}</span>
-          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
-        </template>
-      </DataTable>
-    </div>
+      <section class="space-y-2" data-testid="pending-table">
+        <div class="flex items-baseline justify-between"><h2 class="card-title !mb-0">Orders for the next open</h2><span class="text-xs muted">{{ bySleeve(pf.pending).length }}</span></div>
+        <div v-if="!bySleeve(pf.pending).length" class="card text-center text-sm muted">No orders waiting.</div>
+        <div class="grid gap-2 sm:grid-cols-2">
+          <article v-for="r in bySleeve(pf.pending)" :key="r._id" class="rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line">
+            <div class="flex items-center gap-2.5">
+              <StatusIcon kind="confirmed" title="Real order" />
+              <RouterLink :to="`/stocks/${r.symbol}`" class="text-base font-semibold hover:underline">{{ r.symbol }}</RouterLink>
+              <span class="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-xs ring-1 ring-white/10"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(r.strategyId) }" />{{ shortOf(r.strategyId) }}</span>
+              <span class="ml-auto font-semibold tabular-nums">{{ usd(r.refPrice) }}</span>
+            </div>
+            <div class="mt-2 flex flex-wrap gap-1.5 text-xs">
+              <span class="rounded-md bg-white/5 px-2 py-1 muted">signal {{ day(r.signalDate) }}</span>
+              <span class="rounded-md bg-white/5 px-2 py-1" :class="r.reserved?.shares ? '' : 'muted'">{{ r.reserved?.shares ? `${r.reserved.shares} sh · ${usd(r.reserved.cost, 0)} held` : 'no room held' }}</span>
+              <span v-if="r.maxEntry != null" class="rounded-md bg-white/5 px-2 py-1 muted">max {{ usd(r.maxEntry) }}</span>
+            </div>
+          </article>
+        </div>
+      </section>
     </ProvisionalList>
 
     <div v-else-if="tab === 'skipped'" class="space-y-3" data-testid="skipped">
@@ -90,8 +96,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ProvisionalList from '../components/ProvisionalList.vue'
+import StatusIcon from '../components/StatusIcon.vue'
 import { lquidApi } from '../api'
 import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
@@ -99,7 +106,7 @@ import DataTable from '../components/DataTable.vue'
 import { usd, pct, r as rr } from '../format'
 import type { Col } from '../lib/table'
 import { METRIC_TIPS as T } from '../lib/metrics'
-import { sleeveColor } from '../lib/sleeves'
+import { day, sleeveColor } from '../lib/sleeves'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -147,8 +154,12 @@ const skipCols: Col[] = [
   { key: 'px', label: 'Signal price', unit: 'USD', get: (r) => r.refPrice, fmt: (v) => usd(v), align: R },
 ]
 const prov = ref<any>(null)
+const loadProv = () => lquidApi.provisional().then((r) => (prov.value = r.data)).catch(() => { if (!prov.value) prov.value = { board: [], review: [] } })
+let poll: any
 onMounted(() => {
   store.loadPortfolio().catch(() => {})
-  lquidApi.provisional().then((r) => (prov.value = r.data)).catch(() => (prov.value = { board: [], review: [] }))
+  loadProv()
+  poll = setInterval(loadProv, 30000)
 })
+onBeforeUnmount(() => clearInterval(poll))
 </script>

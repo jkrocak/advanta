@@ -67,6 +67,17 @@ export function watchSlot(now = new Date()): string | null {
   return `${p.date} ${String(p.hour).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
 }
 
+/** Next watch step strictly after `now` (a real instant, UTC on the wire; the browser shows it in the viewer's zone). */
+export function nextWatchAt(now = new Date()): Date {
+  const step = WATCH.everyMin * 60e3;
+  let t = Math.floor(now.getTime() / step) * step + step;
+  for (let k = 0; k < 8 * 96; k++, t += step) {
+    const { p, hm } = hmOf(new Date(t));
+    if (weekday(p) && hm >= WATCH.firstHm && hm <= WATCH.lastHm) return new Date(t);
+  }
+  return new Date(t);
+}
+
 /** Morning clear due: a weekday at or after 09:25 ET. Returns today's ET date (rows from earlier sessions clear). */
 export function morningClearDate(now = new Date()): string | null {
   const { p, hm } = hmOf(now);

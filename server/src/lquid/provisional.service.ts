@@ -2,11 +2,12 @@ import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/commo
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
+import { countConditions } from './core/closeness';
 import { computeIndicators } from './core/indicators';
 import { derive4h, IBar } from './core/intraday';
 import { LADDER } from './core/ladder-config';
 import { historyGate, PORTFOLIO_ACCOUNT } from './core/portfolio';
-import { formingHourBar, formingSlots, missingOf, morningClearDate, outcomeOf, parseSpark, provisionalDailyBar, Quote, quoteIsToday, triggerText, WATCH, WATCH_TF, watchSlot } from './core/provisional';
+import { formingHourBar, formingSlots, missingOf, morningClearDate, nextWatchAt, outcomeOf, parseSpark, provisionalDailyBar, Quote, quoteIsToday, triggerText, WATCH, WATCH_TF, watchSlot } from './core/provisional';
 import { DAILY_SLEEVE_FROM, evaluate, makeContext } from './core/strategies';
 import { Bar } from './core/types';
 import { EarningsService } from './earnings.service';
@@ -152,7 +153,9 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
           if (date < eligibleFrom(s) || busy.has(`${cfg.id}|${s}`)) continue;
           const ev = evaluate(ctx, i, cfg);
           const ok = !!ev.setup && !historyGate(cfg.kind, all[0].d, date);
-          summary.likely += (await this.mark({ tf: 'daily', strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, barKey: date }, ok, q.price, triggerText(cfg.kind, ev.items), missingOf(ev.items), now)) ? 1 : 0;
+          const cc = countConditions(ev.items);
+          const spark = [...daily.slice(-24).map((b: Bar) => b.c), q.price].map((x) => +x.toFixed(2));
+          summary.likely += (await this.mark({ tf: 'daily', strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, barKey: date }, ok, q.price, triggerText(cfg.kind, ev.items), missingOf(ev.items), now, { met: cc.met, of: cc.of, spark })) ? 1 : 0;
         }
         // 1h / 4h range sleeves on the forming bar
         if (slots && h1.length > 50) {
@@ -173,7 +176,7 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
             }
             const c2 = makeContext(s, series, computeIndicators(series), () => true, () => NaN, earnings);
             const ev = evaluate(c2, series.length - 1, cfg.base!);
-            summary.likely += (await this.mark({ tf: cfg.rung, strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, barKey: slot.d, barT: slot.t }, !!ev.setup?.plan, q.price, triggerText('range_reversion', ev.items), missingOf(ev.items), now)) ? 1 : 0;
+            summary.likely += (await this.mark({ tf: cfg.rung, strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, barKey: slot.d, barT: slot.t }, !!ev.setup?.plan, q.price, triggerText('range_reversion', ev.items), missingOf(ev.items), now, { ...(() => { const cc = countConditions(ev.items); return { met: cc.met, of: cc.of }; })(), spark: [...series.slice(-24).map((b) => b.c), q.price].map((x) => +x.toFixed(2)) })) ? 1 : 0;
           }
         }
         await yieldNow();
@@ -194,16 +197,16 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
   }
 
   /** Met → insert or refresh a "likely" row. Not met → only note it on an existing still-open row (a likely row stays until settled). */
-  private async mark(key: any, met: boolean, price: number, trigger: string, missing: string[], now: Date): Promise<boolean> {
+  private async mark(key: any, met: boolean, price: number, trigger: string, missing: string[], now: Date, extra: { met: number; of: number; spark: number[] }): Promise<boolean> {
     if (met) {
       await this.rows.updateOne(
         { ...key },
-        { $setOnInsert: { ...key, status: 'likely', seenIntraday: true, firstSeen: now, firstPrice: price }, $set: { lastSeen: now, price, trigger, stillMet: true, missingNow: [] }, $inc: { checks: 1 } },
+        { $setOnInsert: { ...key, status: 'likely', seenIntraday: true, firstSeen: now, firstPrice: price }, $set: { lastSeen: now, price, trigger, stillMet: true, missingNow: [], ...extra }, $inc: { checks: 1 } },
         { upsert: true },
       );
       return true;
     }
-    await this.rows.updateOne({ ...key, status: 'likely' }, { $set: { price, stillMet: false, missingNow: missing.slice(0, 3) } });
+    await this.rows.updateOne({ ...key, status: 'likely' }, { $set: { price, stillMet: false, missingNow: missing.slice(0, 3), met: extra.met, of: extra.of, spark: extra.spark } });
     return false;
   }
 
@@ -284,6 +287,8 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
       if (last) review.push(...(await this.rows.find({ tf, barT: last.barT, clearedAt: { $ne: null } }).lean<any[]>()));
     }
     const lastRun: any = await this.runs.findOne({ name: 'watch' }).sort({ startedAt: -1 }).lean();
+    const lastOk: any = await this.runs.findOne({ name: 'watch', status: { $in: ['ok', 'partial'] } }).sort({ startedAt: -1 }).lean();
+    const now = new Date();
     const [seen, seenConfirmed, unseen] = await Promise.all([
       this.rows.countDocuments({ seenIntraday: true, status: { $ne: 'likely' } }),
       this.rows.countDocuments({ seenIntraday: true, status: 'confirmed' }),
@@ -294,6 +299,11 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
       version: WATCH.version,
       rules: WATCH_TF,
       everyMin: WATCH.everyMin,
+      /** all instants are UTC ISO strings; the browser converts to the viewer's zone */
+      now: now.toISOString(),
+      marketOpen: watchSlot(now) != null,
+      lastCheckedAt: lastOk?.finishedAt ?? null,
+      nextCheckAt: nextWatchAt(now).toISOString(),
       note: 'Provisional = not a signal. It never creates an order or a trade. Only the nightly run (daily) or the bar close (1h / 4h) does.',
       lastRun: lastRun ? { key: lastRun.key, status: lastRun.status, finishedAt: lastRun.finishedAt, summary: lastRun.summary } : null,
       counts: { likely: n('likely'), confirmed: n('confirmed'), notConfirmed: n('not_confirmed') },

@@ -45,24 +45,22 @@
         <div class="card-title">What happened · {{ day(pf.session) }}</div>
         <RouterLink to="/trades?tab=activity" class="text-xs text-lq-soft hover:underline">all activity →</RouterLink>
       </div>
-      <ul v-if="happened.length" class="mt-1 space-y-1 text-sm">
-        <li v-for="(e, k) in happened" :key="k" class="flex items-start gap-2">
-          <span class="mt-1.5 h-2 w-2 shrink-0 rounded-full" :style="{ background: sleeveColor(e.sleeve) }" />
-          <span class="min-w-0">
-            <b class="font-medium" :class="e.kind === 'entry' ? 'text-lq-soft' : e.kind === 'exit' ? '' : 'text-amber-200'">{{ verb(e) }}</b>
-            <RouterLink :to="`/stocks/${e.symbol}`" class="font-semibold hover:underline">{{ e.symbol }}</RouterLink>
-            <span class="muted"> · {{ e.sleeveName }}{{ e.kind === 'entry' || e.kind === 'exit' ? ` · ${e.shares} @ ${usd(e.price)}` : ` · ${e.memo}` }}</span>
-          </span>
+      <ul v-if="happened.length" class="mt-1 space-y-1.5 text-sm">
+        <li v-for="(e, k) in happened" :key="k" class="flex items-center gap-2.5">
+          <StatusIcon :kind="e.kind === 'entry' ? 'filled' : e.kind === 'exit' ? 'confirmed' : e.kind === 'veto' ? 'missed' : 'skipped'" :title="verb(e)" />
+          <RouterLink :to="`/stocks/${e.symbol}`" class="font-semibold hover:underline">{{ e.symbol }}</RouterLink>
+          <span class="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-xs ring-1 ring-white/10"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(e.sleeve) }" />{{ shortName(e.sleeve) }}</span>
+          <span class="ml-auto truncate text-xs muted" :title="e.memo">{{ e.kind === 'entry' || e.kind === 'exit' ? `${verb(e)} ${e.shares} @ ${usd(e.price)}` : verb(e) }}</span>
         </li>
       </ul>
-      <p v-else class="mt-1 text-sm muted">No entries or exits yet. {{ pf.pending.length ? `${pf.pending.length} signal${pf.pending.length === 1 ? '' : 's'} waiting for the next open.` : 'No signals waiting.' }}</p>
+      <p v-else class="mt-1 text-sm muted">Nothing yet{{ pf.pending.length ? ` · ${pf.pending.length} waiting` : '' }}</p>
     </section>
 
     <!-- details: everything that used to be on this page, one click away -->
     <details ref="det" class="card" data-testid="details" :open="detailsOpen" @toggle="onToggle">
       <summary class="cursor-pointer select-none text-sm font-semibold">Details <span class="font-normal muted">· strategies side by side, signals, controls, market, data &amp; jobs, ALAB</span></summary>
       <div v-if="detailsOpen" class="mt-4 space-y-5">
-        <p class="text-xs muted">Data as of {{ status?.market?.date || '—' }} close (end-of-day bars) · 1h bars through {{ pf?.intradayThrough?.range_reversion_1h || '—' }} ET · last nightly run {{ lastDaily ? `${lastDaily.status} ${ct(lastDaily.finishedAt || lastDaily.startedAt)}` : '—' }} · PAPER · {{ PAPER_NOTE }}</p>
+        <p class="text-xs muted">Data as of {{ status?.market?.date || '—' }} close (end-of-day bars) · 1h bars through {{ pf?.intradayThrough?.range_reversion_1h?.slice(0, 10) || '—' }} · last nightly run {{ lastDaily ? `${lastDaily.status} ${ct(lastDaily.finishedAt || lastDaily.startedAt)}` : '—' }}</p>
 
         <div>
           <h2 class="mb-2 text-base font-semibold">Strategies side by side (sleeves of the one portfolio)</h2>
@@ -131,7 +129,7 @@
             <ul v-if="health" class="mt-2 space-y-0.5 text-xs">
               <li v-for="(c, k) in health.checks" :key="k" :class="c.ok ? 'muted' : 'text-amber-200'">{{ c.ok ? '✓' : '!' }} {{ k }}: {{ c.detail }}</li>
             </ul>
-            <p class="mt-2 text-xs muted">Nightly job after 5 PM ET; hourly job during market hours.</p>
+            
           </div>
         </div>
 
@@ -155,6 +153,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
+import StatusIcon from '../components/StatusIcon.vue'
 import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
@@ -236,7 +235,8 @@ const sigCols: Col[] = [
 ]
 const vetoes = computed(() => store.status?.vetoes)
 const lastDaily = computed(() => (store.status?.jobs || []).find((j: any) => j.name === 'daily'))
-const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const shortName = (id: string) => pf.value?.sleeves?.find((x: any) => x.id === id)?.short ?? id
 const expo = ref<any>(null)
 const expoErr = ref('')
 const alab = ref<any>(null)
