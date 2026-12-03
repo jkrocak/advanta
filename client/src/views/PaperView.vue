@@ -4,8 +4,12 @@
       <h1 class="text-2xl font-semibold">Paper trading</h1>
       <div class="my-3 flex flex-wrap gap-2">
         <RouterLink v-for="x in store.strategies" :key="x.id" :to="`/paper?s=${x.id}`" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'">{{ x.name }}<span v-if="x.id === store.headline" class="muted"> · headline</span></RouterLink>
+        <template v-if="store.status?.ladder?.length">
+          <span class="muted basis-full pt-1 text-xs" data-testid="ladder-tabs">Timeframe ladder (1h / 4h bars, forward only):</span>
+          <RouterLink v-for="x in store.status.ladder" :key="x.id" :to="`/paper?s=${x.id}`" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'">{{ x.name }}</RouterLink>
+        </template>
       </div>
-      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.id }}@{{ p.strategy.version }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed session {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only — nothing is sent to a broker.</p>
+      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only — nothing is sent to a broker.</p>
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
     </div>
     <p v-if="p && !p.account" class="card muted">This account opens on the next daily run.</p>

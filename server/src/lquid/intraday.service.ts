@@ -1,0 +1,312 @@
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { InjectModel } from '@nestjs/mongoose';
+import { Model } from 'mongoose';
+import axios from 'axios';
+import { derive4h, dueKey, IBar, mergeBars, parseYahooHourly, Rung } from './core/intraday';
+import { controlOrders, LAccount, LOrder, LPos, stepAccount } from './core/ladder-engine';
+import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
+import { computeIndicators, IndicatorSet } from './core/indicators';
+import { evaluate, makeContext, SignalContext } from './core/strategies';
+import { etParts } from './market-time';
+import { EarningsService } from './earnings.service';
+import { NewsService } from './news.service';
+import { LquidDataService } from './lquid-data.service';
+import { PhaseService } from './phase.service';
+import { UNIVERSE } from './lquid.config';
+
+const TF = '1h';
+const SEED_RANGE = '1y';
+const INCR_RANGE = '5d';
+const KEEP_MS = 400 * 864e5;
+const SPACING_MS = 400; // polite: one Yahoo call at a time, 0.4 s apart
+const TICK_MS = 5 * 60e3;
+const MAX_ATTEMPTS = 3;
+const HELD_STALE_MS = 3 * 24 * 3600e3; // a symbol whose last bar is this much older than the newest is left out of the cutoff
+
+class RateLimited extends Error {}
+
+/**
+ * Timeframe ladder, first rungs (1h, and 4h built from it). Market-hours loop beside the nightly job:
+ * every 5 minutes on weekdays it checks whether a 1h bar has closed (plus a 2-minute data delay), then
+ * (1) refreshes Yahoo 1h bars for the universe, politely, with 429 back-off, and
+ * (2) advances the ladder paper accounts bar by bar up to the latest timestamp every live symbol has (so a failed
+ *     fetch can delay processing but never skips a bar for a held stock).
+ * Runs are recorded in lq_job_runs as name 'intraday'. Paper only.
+ */
+@Injectable()
+export class IntradayService implements OnModuleInit, OnModuleDestroy {
+  private readonly log = new Logger('Intraday');
+  private timer: NodeJS.Timeout | null = null;
+  private running = false;
+
+  constructor(
+    private readonly data: LquidDataService,
+    private readonly earnings: EarningsService,
+    private readonly news: NewsService,
+    private readonly phase: PhaseService,
+    @InjectModel('IntradayBars') private readonly barsModel: Model<any>,
+    @InjectModel('JobRun') private readonly runs: Model<any>,
+    @InjectModel('PaperAccount') private readonly accounts: Model<any>,
+    @InjectModel('PaperPosition') private readonly positions: Model<any>,
+    @InjectModel('PaperOrder') private readonly orders: Model<any>,
+    @InjectModel('Ledger') private readonly ledger: Model<any>,
+    @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
+  ) {}
+
+  onModuleInit() {
+    if (process.env.LQUID_INTRADAY === 'off' || process.env.NODE_ENV === 'test') return;
+    this.timer = setInterval(() => this.tick().catch((e) => this.log.error(e.message)), TICK_MS);
+    setTimeout(() => this.tick().catch((e) => this.log.error(e.message)), 20000);
+  }
+  onModuleDestroy() {
+    if (this.timer) clearInterval(this.timer);
+  }
+
+  private async tick() {
+    if (this.running) return;
+    const seeded = await this.barsModel.countDocuments({ tf: TF });
+    const key = dueKey() ?? (seeded < UNIVERSE.length / 2 ? `seed ${etParts().date}` : null);
+    if (!key) return;
+    if (await this.runs.findOne({ name: 'intraday', key, status: { $in: ['ok', 'running'] } }).lean()) return;
+    if ((await this.runs.countDocuments({ name: 'intraday', key })) >= MAX_ATTEMPTS) return;
+    await this.runPass(key);
+  }
+
+  get busy() {
+    return this.running;
+  }
+
+  /** One pass: refresh bars, then advance the ladder accounts. Also callable from the API. */
+  async runPass(key = dueKey() ?? `manual ${new Date().toISOString()}`) {
+    if (this.running) return { status: 'busy' };
+    this.running = true;
+    const run = await this.runs.create({ name: 'intraday', key, status: 'running', startedAt: new Date() });
+    try {
+      const refresh = await this.refresh(UNIVERSE);
+      const ladder = await this.processLadder();
+      run.summary = { refresh, ladder };
+      run.status = refresh.rateLimited ? 'partial' : 'ok';
+      this.log.log(`intraday ${key}: ${run.status}; bars ${refresh.ok} ok / ${refresh.failed.length} failed; processed to ${ladder.cutoff}`);
+    } catch (e) {
+      run.status = 'error';
+      run.error = (e as Error).message;
+      this.log.error(`intraday ${key} failed: ${run.error}`);
+    } finally {
+      run.finishedAt = new Date();
+      await run.save();
+      this.running = false;
+    }
+    return run.toObject();
+  }
+
+  private async fetchHourly(symbol: string, range: string): Promise<IBar[]> {
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=60m`;
+    for (let attempt = 0; ; attempt++) {
+      try {
+        const res = await axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0 (lquid research)' } });
+        return parseYahooHourly(res.data, Date.now());
+      } catch (e: any) {
+        if (e?.response?.status !== 429) throw e;
+        if (attempt >= 2) throw new RateLimited('HTTP 429');
+        await new Promise((r) => setTimeout(r, attempt === 0 ? 15000 : 45000));
+      }
+    }
+  }
+
+  /** Incremental 1h refresh (seed = 1 year for symbols without data). Stops the batch on repeated 429s. */
+  async refresh(symbols: string[]) {
+    const t0 = Date.now();
+    const failed: string[] = [];
+    let ok = 0, seeded = 0, rateLimited = false;
+    const docs = new Map((await this.barsModel.find({ tf: TF }, { symbol: 1, lastT: 1 }).lean<any[]>()).map((d) => [d.symbol, d]));
+    for (const s of symbols) {
+      if (rateLimited) { failed.push(s); continue; }
+      try {
+        const have = docs.get(s);
+        const fresh = await this.fetchHourly(s, have ? INCR_RANGE : SEED_RANGE);
+        if (!fresh.length) throw new Error('no bars');
+        const old = have ? ((await this.barsModel.findOne({ symbol: s, tf: TF }, { bars: 1 }).lean<any>())?.bars ?? []) : [];
+        const merged = mergeBars(old, fresh).filter((b) => b.t >= Date.now() - KEEP_MS);
+        await this.barsModel.updateOne({ symbol: s, tf: TF }, { $set: { bars: merged, lastT: merged[merged.length - 1].t, lastD: merged[merged.length - 1].d, source: 'yahoo-chart-60m', updatedAt: new Date() } }, { upsert: true });
+        ok++;
+        if (!have) seeded++;
+      } catch (e) {
+        failed.push(s);
+        if (e instanceof RateLimited) rateLimited = true;
+        else this.log.warn(`${s}: ${(e as Error).message}`);
+      }
+      await new Promise((r) => setTimeout(r, SPACING_MS));
+    }
+    if (rateLimited) this.log.warn(`1h refresh stopped after HTTP 429 (${failed.length} symbols not refreshed)`);
+    return { ok, seeded, failed, rateLimited, ms: Date.now() - t0 };
+  }
+
+  /** Bars per symbol for a rung (1h as stored; 4h derived). */
+  async series(rung: Rung): Promise<Map<string, IBar[]>> {
+    const docs = await this.barsModel.find({ tf: TF }, { symbol: 1, bars: 1 }).lean<any[]>();
+    return new Map(docs.map((d) => [d.symbol, rung === '1h' ? (d.bars as IBar[]) : derive4h(d.bars as IBar[])]));
+  }
+
+  async status() {
+    const docs = await this.barsModel.find({ tf: TF }, { symbol: 1, lastT: 1, lastD: 1, updatedAt: 1 }).lean<any[]>();
+    const last: any = await this.runs.findOne({ name: 'intraday' }).sort({ startedAt: -1 }).lean();
+    const lastDs = docs.map((d) => d.lastD).sort();
+    return { symbols: docs.length, newestBar: lastDs[lastDs.length - 1] ?? null, oldestLastBar: lastDs[0] ?? null, lastRun: last ? { key: last.key, status: last.status, finishedAt: last.finishedAt, summary: last.summary?.refresh ? { ok: last.summary.refresh.ok, failed: last.summary.refresh.failed?.length, cutoff: last.summary.ladder?.cutoff } : null } : null, accounts: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), rung: c.rung })) };
+  }
+
+  /** Advance every ladder account through completed bars up to the common cutoff. */
+  async processLadder() {
+    const out: Record<string, any> = {};
+    let cutoffD = '';
+    for (const rung of ['1h', '4h'] as Rung[]) {
+      const series = await this.series(rung);
+      // cutoff: the newest timestamp that every live symbol already has (a failed fetch delays, never skips)
+      const lasts = [...series.values()].filter((b) => b.length).map((b) => b[b.length - 1].t);
+      if (!lasts.length) continue;
+      const newest = Math.max(...lasts);
+      const live = lasts.filter((t) => t >= newest - HELD_STALE_MS);
+      const cutoff = Math.min(...live);
+      const idx = new Map<string, Map<number, number>>();
+      for (const [s, b] of series) idx.set(s, new Map(b.map((x, i) => [x.t, i])));
+      const ctxCache = new Map<string, { ctx: SignalContext; ind: IndicatorSet }>();
+      const earnings = new Map<string, any[]>();
+      const ctxOf = async (s: string, cfg: LadderConfig) => {
+        if (!ctxCache.has(s)) {
+          const bars = series.get(s)!;
+          const ind = computeIndicators(bars);
+          if (!earnings.has(s)) earnings.set(s, await this.earnings.forSymbol(s));
+          ctxCache.set(s, { ctx: makeContext(s, bars, ind, () => true, () => NaN, earnings.get(s)!), ind });
+        }
+        return ctxCache.get(s)!;
+      };
+      // all timestamps
+      const allT = new Set<number>();
+      for (const b of series.values()) for (const x of b) if (x.t <= cutoff) allT.add(x.t);
+      const times = [...allT].sort((a, b) => a - b);
+      const cfgs = LADDER.filter((c) => c.rung === rung);
+      const accts = new Map<string, LAccount>();
+      for (const cfg of cfgs) accts.set(cfg.id, await this.loadAccount(cfg, cutoff, series));
+      for (const T of times) {
+        if (cfgs.every((c) => accts.get(c.id)!.lastT >= T)) continue;
+        const atT = new Map<string, { bar: IBar; i: number }>();
+        for (const [s, b] of series) {
+          const i = idx.get(s)!.get(T);
+          if (i != null) atT.set(s, { bar: b[i], i });
+        }
+        const leaderOrders = new Map<string, Omit<LOrder, 'status'>[]>();
+        for (const cfg of cfgs) {
+          const a = accts.get(cfg.id)!;
+          if (a.lastT >= T) continue;
+          let sigs: Omit<LOrder, 'status'>[];
+          if (cfg.kind === 'range_reversion') {
+            const want: string[] = [];
+            stepAccount(a, T, atT, cfg.rules, cfg.plan, (s) => { want.push(s); return null; });
+            sigs = [];
+            for (const s of want) {
+              const { ctx } = await ctxOf(s, cfg);
+              const x = atT.get(s)!;
+              const ev = evaluate(ctx, x.i, cfg.base!);
+              if (ev.setup?.plan) sigs.push({ symbol: s, signalDate: x.bar.d, signalT: x.bar.t, refPrice: x.bar.c, maxEntry: ev.setup.maxEntry, score: ev.setup.score, plan: ev.setup.plan, notes: ev.setup.notes });
+            }
+          } else {
+            stepAccount(a, T, atT, cfg.rules, cfg.plan, null);
+            const lead = leaderOrders.get(cfg.leader!) ?? [];
+            sigs = lead.length ? controlOrders(cfg.id, T, lead, new Map([...atT].filter(([s]) => !a.positions.some((p) => p.status === 'open' && p.symbol === s) && !a.orders.some((o) => o.status === 'pending' && o.symbol === s))), (s, i) => { const b = series.get(s)!; return computeAtrAt(b, i); }) : [];
+          }
+          const accepted: Omit<LOrder, 'status'>[] = [];
+          for (const o of sigs) {
+            const veto = await this.newsVeto(o.symbol, atT.get(o.symbol)!.bar);
+            const context = { v: 'ladder_ctx_v1', rung, bar: o.signalDate, phases: await this.phase.snapshot(o.symbol) };
+            if (cfg.kind === 'range_reversion' && veto?.veto) {
+              a.orders.push({ ...o, status: 'vetoed', statusReason: `news veto: ${veto.vetoReason}`, news: veto, context, dirty: true });
+              a.log.push(`${a.name} ${o.signalDate} VETO ${o.symbol}: ${veto.vetoReason}`);
+              continue;
+            }
+            a.orders.push({ ...o, status: 'pending', news: veto, context, notes: [...o.notes, veto ? `news: ${veto.vetoReason}` : 'news: unavailable'], dirty: true });
+            accepted.push(o);
+            a.log.push(`${a.name} ${o.signalDate} SIGNAL ${o.symbol} close ${o.refPrice.toFixed(2)} stop ${o.plan.stop.toFixed(2)}`);
+          }
+          leaderOrders.set(cfg.id, accepted);
+        }
+      }
+      for (const cfg of cfgs) {
+        const a = accts.get(cfg.id)!;
+        await this.saveAccount(cfg, a);
+        out[cfg.id] = { lastProcessed: a.lastDate, log: a.log.slice(-30) };
+      }
+      if (rung === '1h') cutoffD = [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
+    }
+    return { cutoff: cutoffD, accounts: out };
+  }
+
+  private newsDaily = new Map<string, { bars: any[]; atr: number[] }>();
+  /** News read as of the bar end, on the daily bars before the bar's session (stored news only). */
+  private async newsVeto(symbol: string, bar: IBar) {
+    try {
+      let d = this.newsDaily.get(symbol);
+      if (!d) {
+        const bars = await this.data.getBars(symbol);
+        d = { bars, atr: computeIndicators(bars).atr14 };
+        this.newsDaily.set(symbol, d);
+      }
+      let i = d.bars.length - 1;
+      while (i > 0 && d.bars[i].d >= bar.s) i--;
+      if (i < 1) return null;
+      const endMs = bar.t + 3600e3;
+      return NewsService.snapshot(await this.news.read(symbol, d.bars, d.atr, i, endMs));
+    } catch {
+      return null;
+    }
+  }
+
+  private async loadAccount(cfg: LadderConfig, cutoff: number, series: Map<string, IBar[]>): Promise<LAccount> {
+    let acct: any = await this.accounts.findOne({ name: cfg.id }).lean();
+    if (!acct) {
+      // forward only: start at the current cutoff, no replay
+      const d = [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
+      const eq = cfg.rules.startingEquity;
+      acct = await this.accounts.create({ name: cfg.id, strategyId: cfg.id, strategyVersion: cfg.version, strategyConfig: cfg, rung: cfg.rung, startingEquity: eq, cash: eq, hwm: eq, rules: cfg.rules, startedOn: d, lastProcessedDate: d, lastT: cutoff });
+      await this.ledger.create({ account: cfg.id, date: d, kind: 'deposit', amount: eq, cashAfter: eq, memo: `paper account opened; strategy ${ladderKey(cfg)} (${cfg.rung} bars, forward only)` });
+      acct = acct.toObject();
+    }
+    const [pos, ord, recentFills] = await Promise.all([
+      this.positions.find({ account: cfg.id, status: 'open' }).lean<any[]>(),
+      this.orders.find({ account: cfg.id, status: 'pending' }).lean<any[]>(),
+      this.orders.find({ account: cfg.id, status: 'filled' }).sort({ fillDate: -1 }).limit(60).lean<any[]>(),
+    ]);
+    const entries: LAccount['entries'] = {};
+    for (const o of recentFills) {
+      const s = String(o.fillDate).slice(0, 10);
+      const e = (entries[s] ??= { total: 0, bySym: {} });
+      e.total++;
+      e.bySym[o.symbol] = (e.bySym[o.symbol] ?? 0) + 1;
+    }
+    return {
+      name: cfg.id, cash: acct.cash, hwm: acct.hwm, paused: !!acct.paused, pauseReason: acct.pauseReason ?? null, lastT: acct.lastT ?? 0, lastDate: acct.lastProcessedDate,
+      positions: pos.map((p) => ({ ...p, partials: p.partials ?? [] }) as LPos), orders: ord as LOrder[], entries, ledger: [], equity: {}, log: [],
+    };
+  }
+
+  private async saveAccount(cfg: LadderConfig, a: LAccount) {
+    for (const p of a.positions) {
+      if (!p.dirty) continue;
+      const { _id, dirty, ...doc } = p as any;
+      if (_id) await this.positions.updateOne({ _id }, { $set: doc });
+      else await this.positions.create({ ...doc, account: cfg.id, strategyId: cfg.id, strategyVersion: cfg.version });
+    }
+    for (const o of a.orders) {
+      if (!o.dirty) continue;
+      const { _id, dirty, signalT, ...doc } = o as any;
+      if (_id) await this.orders.updateOne({ _id }, { $set: doc });
+      else await this.orders.create({ ...doc, signalT, account: cfg.id, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version });
+    }
+    if (a.ledger.length) await this.ledger.insertMany(a.ledger.map((x) => ({ ...x, account: cfg.id })));
+    for (const [date, e] of Object.entries(a.equity)) await this.equity.updateOne({ account: cfg.id, date }, { $set: e }, { upsert: true });
+    await this.accounts.updateOne({ name: cfg.id }, { $set: { cash: a.cash, hwm: a.hwm, paused: a.paused, pauseReason: a.pauseReason ?? null, lastT: a.lastT, lastProcessedDate: a.lastDate } });
+  }
+}
+
+/** Wilder ATR(14) at bar i (computed on demand for the control's chosen stock). */
+function computeAtrAt(bars: IBar[], i: number): number {
+  return computeIndicators(bars.slice(0, i + 1)).atr14[i];
+}

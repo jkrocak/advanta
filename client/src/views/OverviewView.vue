@@ -2,7 +2,7 @@
   <div class="space-y-6">
     <div>
       <h1 class="text-2xl font-semibold">Overview</h1>
-      <p class="muted text-sm">{{ store.strategies.length || '…' }} locked rule sets, each forward paper-traded in its own simulated $10k account. Forward paper results are the only scorecard.</p>
+      <p class="muted text-sm">{{ store.strategies.length || '…' }} locked daily rule sets, plus the 1h / 4h timeframe-ladder accounts, each forward paper-traded in its own simulated $10k account. Forward paper results are the only scorecard.</p>
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
       <p class="mt-1 text-xs" :class="staleRun ? 'text-amber-200' : 'muted'" data-testid="asof"><span v-if="staleRun" class="pill mr-1 text-amber-200 bg-amber-500/10 ring-amber-400/30">stale</span>Data as of {{ status?.market?.date || '—' }} close (end-of-day bars) · last nightly run {{ lastDaily ? `${lastDaily.status} ${ct(lastDaily.finishedAt || lastDaily.startedAt)}` : '—' }}</p>
     </div>
@@ -42,6 +42,22 @@
       <h2 class="mb-3 text-lg font-semibold">Side by side (forward paper results only)</h2>
       <CompareTable v-if="rows.length" :rows="rows" :headline="store.headline" />
       <div v-else class="card muted">Loading…</div>
+    </div>
+
+    <div class="card" data-testid="exposure-card">
+      <div class="card-title">Combined exposure across all paper accounts (record only)</div>
+      <template v-if="expo">
+        <p class="text-sm">{{ expo.accounts }} accounts · combined equity {{ usd(expo.combinedEquity, 0) }} · invested {{ usd(expo.invested, 0) }} ({{ pct(expo.combinedEquity ? expo.invested / expo.combinedEquity : 0, 1) }}) · open risk to stops {{ usd(expo.openRisk, 0) }} = {{ pct(expo.openRiskPct, 2) }} <span class="muted">(ladder limit 4%)</span></p>
+        <div v-if="expo.rows.length" class="mt-2 overflow-x-auto">
+          <table class="w-full text-xs tabular-nums">
+            <thead class="muted text-left"><tr><th class="py-0.5 pr-3 font-normal">Stock</th><th class="pr-3 text-right font-normal">Value</th><th class="pr-3 text-right font-normal">% of combined</th><th class="pr-3 text-right font-normal">Risk to stops</th><th class="font-normal">Accounts</th></tr></thead>
+            <tbody><tr v-for="r in expo.rows" :key="r.symbol" class="border-t border-lq-line/60"><td class="py-0.5 pr-3"><RouterLink :to="`/stocks/${r.symbol}`" class="font-semibold hover:underline">{{ r.symbol }}</RouterLink></td><td class="pr-3 text-right">{{ usd(r.value, 0) }}</td><td class="pr-3 text-right" :class="r.overCap ? 'text-amber-200' : ''">{{ pct(r.pctOfCombined, 1) }}</td><td class="pr-3 text-right">{{ usd(r.risk, 0) }}</td><td class="whitespace-nowrap">{{ r.accounts.map((x: any) => `${x.account} ${x.shares}`).join(' · ') }}</td></tr></tbody>
+          </table>
+        </div>
+        <p v-else class="muted text-xs">No open positions in any account.</p>
+        <p class="muted mt-1 text-xs">Each account enforces its own caps. These combined numbers (15% per stock across rungs, 4% total open risk) are reported, not enforced.</p>
+      </template>
+      <p v-else class="muted text-sm">{{ expoErr || 'Loading…' }}</p>
     </div>
 
     <div v-for="r in rows.filter((x) => x.paused)" :key="r.id" class="card border-amber-500/40 text-amber-200">
@@ -133,11 +149,14 @@ const vetoes = computed(() => store.status?.vetoes)
 const lastDaily = computed(() => (store.status?.jobs || []).find((j: any) => j.name === 'daily'))
 const staleRun = computed(() => !!lastDaily.value && lastDaily.value.status !== 'ok' && lastDaily.value.status !== 'running')
 const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const expo = ref<any>(null)
+const expoErr = ref('')
 const alab = ref<any>(null)
 const alabErr = ref('')
 onMounted(async () => {
   store.loadStatus().catch(() => {})
   store.loadCompare().catch(() => {})
+  lquidApi.exposure().then((r) => (expo.value = r.data)).catch(() => (expoErr.value = 'Exposure report unavailable right now.'))
   try {
     alab.value = (await lquidApi.stock('ALAB')).data
   } catch (e: any) {

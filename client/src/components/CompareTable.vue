@@ -24,6 +24,7 @@ import { METRIC_TIPS as T } from '../lib/metrics'
 defineProps<{ rows: any[]; headline?: string }>()
 const cols: Col[] = [
   { key: 'name', label: 'Strategy (paper, $10k each)', tip: 'Each strategy trades its own simulated $10,000 paper account', get: (r) => r.name, sticky: true },
+  { key: 'rung', label: 'Bars', tip: 'Timeframe the account trades on: daily bars, or the ladder rungs (1h, 4h)', get: (r) => r.rung ?? 'daily' },
   { key: 'since', label: 'Since', tip: T.since, get: (r) => r.startedOn },
   { key: 'equity', label: 'Equity', unit: 'USD', tip: T.equity, get: (r) => r.equity, fmt: (v) => usd(v), align: 'right' },
   { key: 'ret', label: 'Return', unit: '%', csv: (r) => (r.returnPct == null ? null : r.returnPct * 100), tip: T.returnPct, get: (r) => r.returnPct, fmt: (v) => pct(v, 2, true), align: 'right' },

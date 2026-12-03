@@ -16,7 +16,7 @@ export const JobRunSchema = new Schema(
   {
     name: String,
     key: String,
-    status: { type: String, enum: ['running', 'ok', 'error', 'stale'] },
+    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial'] },
     startedAt: Date,
     finishedAt: Date,
     summary: Schema.Types.Mixed,
@@ -39,7 +39,9 @@ export const PaperAccountSchema = new Schema(
     paused: { type: Boolean, default: false },
     pauseReason: String,
     startedOn: String,
-    lastProcessedDate: String,
+    lastProcessedDate: String, // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET
+    rung: String, // ladder accounts only ('1h' | '4h')
+    lastT: Number, // ladder accounts: start time (epoch ms) of the last processed bar
     createdAt: { type: Date, default: Date.now },
   },
   { collection: 'lq_paper_accounts' },
@@ -84,6 +86,7 @@ export const PaperOrderSchema = new Schema(
     strategyId: String,
     strategyVersion: String,
     signalDate: String,
+    signalT: Number, // ladder orders: signal bar start (epoch ms); fills only on a later bar
     refPrice: Number,
     pivot: Number,
     maxEntry: Number,
@@ -205,3 +208,10 @@ export const PhaseBlockSchema = new Schema(
 );
 PhaseBlockSchema.index({ symbol: 1, tf: 1, version: 1, start: 1 }, { unique: true });
 PhaseBlockSchema.index({ version: 1, tf: 1, phase: 1 });
+
+/** Intraday bars (timeframe ladder): one document per symbol and timeframe, completed regular-session bars only. */
+export const IntradayBarsSchema = new Schema(
+  { symbol: String, tf: String, bars: Schema.Types.Mixed, lastT: Number, lastD: String, source: String, updatedAt: Date },
+  { collection: 'lq_intraday_bars' },
+);
+IntradayBarsSchema.index({ symbol: 1, tf: 1 }, { unique: true });

@@ -11,6 +11,7 @@ import { AnalysisService } from './analysis.service';
 import { PhaseService } from './phase.service';
 import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './core/context-snapshot';
 import { phaseModel } from './core/phase-model';
+import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 
 type Ctxs = Map<string, SignalContext>;
@@ -87,6 +88,14 @@ export class PaperService {
 
   strategy(id: string) {
     return STRATEGIES.find((s) => s.id === id) || null;
+  }
+
+  /** Daily strategy or ladder (1h / 4h) account config by id. */
+  anyConfig(id: string): { cfg: StrategyConfig | LadderConfig; ladder: boolean; key: string; account: string } | null {
+    const d = this.strategy(id);
+    if (d) return { cfg: d, ladder: false, key: strategyKey(d), account: accountFor(d) };
+    const l = LADDER.find((c) => c.id === id);
+    return l ? { cfg: l, ladder: true, key: ladderKey(l), account: l.id } : null;
   }
 
   async buildContexts(): Promise<{ ctxs: Ctxs; mkt: Awaited<ReturnType<AnalysisService['market']>> }> {
@@ -317,9 +326,9 @@ export class PaperService {
   }
 
   async resume(id: string) {
-    const cfg = this.strategy(id);
-    if (!cfg) return null;
-    const account = accountFor(cfg);
+    const x = this.anyConfig(id);
+    if (!x) return null;
+    const account = x.account;
     await this.accounts.updateOne({ name: account }, { $set: { paused: false, pauseReason: null } });
     await this.ledger.create({ account, date: new Date().toISOString().slice(0, 10), kind: 'note', memo: 'drawdown pause cleared by user' });
     return this.summary(id);
@@ -328,11 +337,12 @@ export class PaperService {
   /** Side-by-side, live results only. */
   async compare() {
     const rows = [];
-    for (const cfg of STRATEGIES) {
+    for (const cfg of [...STRATEGIES, ...LADDER]) {
       const s = await this.summary(cfg.id, true);
       rows.push({
         id: cfg.id,
-        key: strategyKey(cfg),
+        rung: (cfg as LadderConfig).rung ?? 'daily',
+        key: (cfg as LadderConfig).rung ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
         name: cfg.name,
         short: cfg.short,
         startedOn: s.account?.startedOn ?? null,
@@ -350,17 +360,50 @@ export class PaperService {
     return rows;
   }
 
+  /**
+   * Combined exposure across every paper account (daily and ladder), record only: the ladder's portfolio caps
+   * (15% per stock across rungs, 4% total open risk) are reported here against the combined equity.
+   */
+  async exposure() {
+    const [accts, open] = await Promise.all([this.accounts.find({}).lean<any[]>(), this.positions.find({ status: 'open' }).lean<any[]>()]);
+    const eqByAcct = new Map<string, number>();
+    for (const a of accts) eqByAcct.set(a.name, a.cash + open.filter((p) => p.account === a.name).reduce((s, p) => s + p.shares * p.lastClose, 0));
+    const total = [...eqByAcct.values()].reduce((s, x) => s + x, 0);
+    const bySym = new Map<string, { symbol: string; value: number; risk: number; accounts: { account: string; shares: number; value: number; risk: number }[] }>();
+    for (const p of open) {
+      const v = p.shares * p.lastClose, r = p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry));
+      const row = bySym.get(p.symbol) ?? { symbol: p.symbol, value: 0, risk: 0, accounts: [] };
+      row.value += v;
+      row.risk += r;
+      row.accounts.push({ account: p.account, shares: p.shares, value: v, risk: r });
+      bySym.set(p.symbol, row);
+    }
+    const rows = [...bySym.values()].map((r) => ({ ...r, pctOfCombined: total ? r.value / total : 0, overCap: total ? r.value / total > 0.15 : false })).sort((a, b) => b.value - a.value);
+    const openRisk = rows.reduce((s, r) => s + r.risk, 0);
+    return {
+      accounts: accts.length,
+      combinedEquity: total,
+      invested: rows.reduce((s, r) => s + r.value, 0),
+      openRisk,
+      openRiskPct: total ? openRisk / total : 0,
+      limits: { perStockPct: 0.15, totalOpenRiskPct: 0.04, note: 'record only: each account enforces its own caps; these combined limits are reported, not enforced' },
+      rows,
+    };
+  }
+
   /** Buys blocked by the news veto for one signal date, across all accounts. */
   vetoedOn(signalDate: string) {
     return this.orders.countDocuments({ status: 'vetoed', signalDate });
   }
 
   async summary(id: string, light = false): Promise<any> {
-    const cfg = this.strategy(id);
-    if (!cfg) return null;
-    const account = accountFor(cfg);
+    const x = this.anyConfig(id);
+    if (!x) return null;
+    const cfg: any = x.cfg;
+    const account = x.account;
+    const strategy = { ...cfg, key: x.key, rung: x.ladder ? cfg.rung : 'daily' };
     const acct = await this.accounts.findOne({ name: account }).lean<any>();
-    if (!acct) return { mode: TRADING_MODE, strategy: cfg, account: null };
+    if (!acct) return { mode: TRADING_MODE, strategy, account: null };
     const [openPos, closed, pending, curve] = await Promise.all([
       this.positions.find({ account, status: 'open' }).lean<any[]>(),
       this.positions.find({ account, status: 'closed' }).sort({ exitDate: -1 }).lean<any[]>(),
@@ -376,7 +419,7 @@ export class PaperService {
     }
     const base = {
       mode: TRADING_MODE,
-      strategy: cfg,
+      strategy,
       account: { ...acct, strategyConfig: undefined, equity, positionsValue, returnPct: equity / acct.startingEquity - 1, drawdown: 1 - equity / Math.max(acct.hwm, equity), maxDrawdown: maxDD },
       scorecard: scorecard(closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
       open: openPos.map((x) => ({ ...x, stop: x.state?.stop, target: x.state?.partialDone ? null : x.state?.target, barsHeld: x.state?.barsHeld, unrealized: x.shares * (x.lastClose - x.entry) + (x.partials ?? []).reduce((a: number, p: any) => a + p.shares * (p.price - x.entry), 0), openR: x.state?.managed ? managedResult(x.entry, x.state.initialStop, x.state.sharesInitial, [...(x.partials ?? []), { shares: x.shares, price: x.lastClose }]).r : (x.lastClose - x.entry) / (x.entry * cfg.exit.stopLossPct) })),

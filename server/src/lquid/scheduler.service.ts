@@ -101,7 +101,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     return run.toObject();
   }
 
+  /** Recent nightly runs (the intraday loop's runs are in intraday/status). */
   async recent() {
-    return this.runs.find({}).sort({ startedAt: -1 }).limit(10).lean();
+    return this.runs.find({ name: 'daily' }).sort({ startedAt: -1 }).limit(10).lean();
   }
 }

@@ -7,6 +7,8 @@ import { LquidDataService } from './lquid-data.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
+import { IntradayService } from './intraday.service';
+import { LADDER, ladderKey } from './core/ladder-config';
 import { lastCompletedSessionDate } from './market-time';
 import { NEWS_RULES } from './core/news';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
@@ -24,6 +26,7 @@ export class LquidController {
     private readonly earnings: EarningsService,
     private readonly news: NewsService,
     private readonly phase: PhaseService,
+    private readonly intraday: IntradayService,
   ) {}
 
   @Get('status')
@@ -45,6 +48,7 @@ export class LquidController {
       market: mkt.summary,
       headline: HEADLINE.id,
       strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s) })),
+      ladder: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), name: c.name, short: c.short, rung: c.rung, kind: c.kind, rulesText: c.rulesText, source: c.source, rules: c.rules, leader: c.leader ?? null })),
       universeSize: UNIVERSE.length,
       universe: { version: UNIVERSE_VERSION, date: UNIVERSE_SCREEN.date, effectiveFrom: UNIVERSE_ADDED_EFFECTIVE_FROM, original: UNIVERSE_BASE.length, added: UNIVERSE_ADDED.length, sources: UNIVERSE_SCREEN.sources, rules: UNIVERSE_SCREEN.rules },
       focus: FOCUS_SYMBOL,
@@ -110,6 +114,24 @@ export class LquidController {
   paperStep() {
     if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running; it includes the paper step' };
     return this.paper.processAll(lastCompletedSessionDate());
+  }
+
+  /** Timeframe ladder: one 1h refresh + ladder step now (normally run by the market-hours loop). */
+  @Post('jobs/intraday')
+  intradayPass() {
+    if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running' };
+    return this.intraday.runPass();
+  }
+
+  @Get('intraday/status')
+  intradayStatus() {
+    return this.intraday.status();
+  }
+
+  /** Combined open exposure across all paper accounts (record only). */
+  @Get('exposure')
+  exposure() {
+    return this.paper.exposure();
   }
 
   @Post('jobs/daily')
