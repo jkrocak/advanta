@@ -20,8 +20,15 @@ export function lastCompletedSessionDate(now = new Date()): string {
   const p = etParts(now);
   const weekend = p.weekday === 'Sat' || p.weekday === 'Sun';
   if (!weekend && (p.hour > 16 || (p.hour === 16 && p.minute >= 30))) return p.date;
-  // otherwise: the latest bar strictly before today is final
-  return prevDay(p.date);
+  // otherwise the previous weekday is the last final session (holidays show up as stale data)
+  let d = prevDay(p.date);
+  while (isWeekend(d)) d = prevDay(d);
+  return d;
+}
+
+function isWeekend(d: string): boolean {
+  const wd = new Date(d + 'T12:00:00Z').getUTCDay();
+  return wd === 0 || wd === 6;
 }
 
 function prevDay(d: string): string {

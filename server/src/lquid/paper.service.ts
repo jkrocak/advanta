@@ -34,7 +34,7 @@ export class PaperService {
   }
 
   /** Advance through every completed session not yet processed. */
-  async processThroughLatest() {
+  async processThroughLatest(expectedDate?: string) {
     const mkt = await this.analysis.market();
     if (!mkt.summary) throw new Error('no market bars');
     const latest = mkt.summary.date;
@@ -45,6 +45,9 @@ export class PaperService {
     }
     const acct = await this.account();
     const cfg = ACTIVE_STRATEGY;
+    if (!acct && expectedDate && latest !== expectedDate) {
+      return { processed: [], latest, log: [`not opening the paper account on stale data (latest ${latest}, expected ${expectedDate})`] };
+    }
     if (!acct) {
       const eq = cfg.risk.startingEquity;
       await this.accounts.create({ name: ACCOUNT, strategyId: cfg.id, strategyVersion: cfg.version, strategyConfig: cfg, startingEquity: eq, cash: eq, hwm: eq, rules: cfg.risk, startedOn: latest, lastProcessedDate: latest });

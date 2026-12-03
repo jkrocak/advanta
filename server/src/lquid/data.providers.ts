@@ -1,6 +1,6 @@
 import axios from 'axios';
 import { Bar } from './core/types';
-import { etDateOf } from './market-time';
+import { etDateOf, etParts } from './market-time';
 
 export interface DailyBarProvider {
   readonly name: string;
@@ -26,10 +26,26 @@ export class YahooDailyProvider implements DailyBarProvider {
     if (!r?.timestamp) throw new Error(`no data for ${symbol}`);
     const q = r.indicators.quote[0];
     const out: Bar[] = [];
+    const m = r.meta || {};
+    const n = r.timestamp.length;
     r.timestamp.forEach((t: number, i: number) => {
-      const o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i];
+      let o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i], v = q.volume[i] || 0;
+      const d = etDateOf(new Date(t * 1000));
+      // Yahoo sometimes leaves the latest daily bar's close null after the close.
+      // Complete it from the quote meta only if that quote is from this date at/after 16:00 ET.
+      if (i === n - 1 && [h, l, c].some((x) => x == null) && m.regularMarketTime) {
+        const qt = new Date(m.regularMarketTime * 1000);
+        const p = etParts(qt);
+        if (p.date === d && p.hour >= 16 && [m.regularMarketPrice, m.regularMarketDayHigh, m.regularMarketDayLow].every((x) => typeof x === 'number')) {
+          c = m.regularMarketPrice;
+          h = Math.max(m.regularMarketDayHigh, o ?? -Infinity, c);
+          l = Math.min(m.regularMarketDayLow, o ?? Infinity, c);
+          o = o ?? c;
+          v = m.regularMarketVolume || v;
+        }
+      }
       if ([o, h, l, c].some((x) => x == null || !isFinite(x))) return;
-      out.push({ d: etDateOf(new Date(t * 1000)), o, h, l, c, v: q.volume[i] || 0 });
+      out.push({ d, o, h, l, c, v });
     });
     return dedupe(out);
   }

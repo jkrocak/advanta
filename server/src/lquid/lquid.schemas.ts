@@ -16,7 +16,7 @@ export const JobRunSchema = new Schema(
   {
     name: String,
     key: String,
-    status: { type: String, enum: ['running', 'ok', 'error', 'skipped'] },
+    status: { type: String, enum: ['running', 'ok', 'error', 'stale'] },
     startedAt: Date,
     finishedAt: Date,
     summary: Schema.Types.Mixed,

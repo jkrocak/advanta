@@ -43,9 +43,9 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     const needsSeed = !stored.includes(MARKET_SYMBOL);
     if (!needsSeed && !isAfterCloseWindow()) return;
     const key = lastCompletedSessionDate();
-    const done = await this.runs.findOne({ name: 'daily', key, status: { $in: ['ok', 'skipped'] } }).lean();
+    const done = await this.runs.findOne({ name: 'daily', key, status: 'ok' }).lean();
     if (done && !needsSeed) return;
-    const attempts = await this.runs.countDocuments({ name: 'daily', key, status: 'error' });
+    const attempts = await this.runs.countDocuments({ name: 'daily', key, status: { $in: ['error', 'stale'] } });
     if (attempts >= MAX_ATTEMPTS && !needsSeed) return;
     if (boot || needsSeed || isAfterCloseWindow()) await this.runDaily(key);
   }
@@ -63,10 +63,10 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const fresh = mkt.summary?.date === key;
       summary.fresh = fresh;
       if (!fresh) summary.note = `latest completed market bar is ${mkt.summary?.date}; expected ${key} (holiday or data delay). Paper engine processes completed bars only.`;
-      summary.paper = await this.paper.processThroughLatest();
+      summary.paper = await this.paper.processThroughLatest(key);
       const scan = await this.analysis.scan();
       summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signal).map((r: any) => r.symbol) };
-      run.status = fresh ? 'ok' : 'skipped';
+      run.status = fresh ? 'ok' : 'stale'; // stale = retried on later ticks (max attempts)
       run.summary = summary;
       this.log.log(`daily ${key}: ${run.status}; signals ${summary.scan.signals.join(',') || 'none'}`);
     } catch (e) {
