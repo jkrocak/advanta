@@ -58,6 +58,10 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     if (boot || needsSeed || isAfterCloseWindow()) await this.runDaily(key);
   }
 
+  get busy() {
+    return this.running;
+  }
+
   /** Full pipeline. Also callable from the API. */
   async runDaily(key = lastCompletedSessionDate()) {
     if (this.running) return { status: 'busy' };

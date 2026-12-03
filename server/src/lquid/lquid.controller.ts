@@ -108,6 +108,7 @@ export class LquidController {
   /** Paper step only (idempotent): advances every account through completed sessions and opens new accounts. */
   @Post('jobs/paper')
   paperStep() {
+    if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running; it includes the paper step' };
     return this.paper.processAll(lastCompletedSessionDate());
   }
 
