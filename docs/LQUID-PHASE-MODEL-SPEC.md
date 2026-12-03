@@ -107,7 +107,7 @@ Two weak spots:
 - **ALAB today:**
   - Upper line: 237.76 (11-11) → 240.05 (11-19), about 243 at today.
   - Lower line: 177.61 (11-05) → 167.14 (11-25), about 164 at today.
-  - Label: diverging (a broadening range).
+  - Label: flat (each line moves less than 0.1 ATR per day; the range is slightly widening).
 - The channel is drawn as dotted lines on the stock page chart. No rule uses it.
 
 ## 3. Market "arrows" (free data we actually have)
@@ -251,8 +251,58 @@ The tables in §4 and §5 are the per-phase playbooks. The default breakout hand
 
 Rules for the dials:
 - Each dial is set once, before forward results exist.
-- Any change is a new **version**, recorded with the date.
+- After that, a dial changes only through the forward protocol in §6f.
+- Every change is a new version.
 - Per-stock dials are not allowed in the first pass.
+
+
+## 6f. Addendum 2 (Jeremy, t2313u): forward learning, never backwards
+
+The dials may be adjusted, but **only forward**: from blocks that finish after the lock date. This works like a model that keeps training on new data and is never re-trained on the old. We do not fit trends to the past.
+
+**Block ledger.** Every block that completes is written to an append-only log, per stock and per timeframe. Each entry records:
+- phase, start, end, duration;
+- magnitude: % move and range width in ATR;
+- volume behaviour: relative volume, and whether it stayed on the shelf;
+- how the block ended: which transition, and whether a breakout held after 10 sessions;
+- the config version that was live at the time;
+- for any paper trades taken inside the block: their outcome.
+
+**Adjustment protocol:**
+1. **Lock date.** Each config version has a lock date. Any adjustment may use only ledger blocks that *started* after the lock date of the version being changed. Older history is never used.
+2. **Minimum sample.** No dial moves until **≥ 30 completed blocks** of the relevant phase and timeframe are in the ledger (default) **and** at least one review cycle has passed.
+3. **One dial at a time.** Each proposal changes exactly one dial.
+4. **Bounded step.** At most **±10%** of the current value, or one unit for counts and lengths (e.g. 20% → 18% or 22%, 20 → 18 or 22 sessions). No dial may move more than 25% from its @1.0.0 value without Jeremy's explicit OK.
+5. **Reason recorded.** Each proposal records: the ledger evidence (block count, statistic before and after), what was expected, the date, and who approved it.
+6. **Versioned configs.** Example: `phase-model@1.0.0` → `@1.1.0` (a dial change); `@2.0.0` = a rule change. Old versions are never edited.
+7. **Side by side.** The new version runs in its **own paper account** next to the old one, on the same signals. The old one is retired only after a full review cycle shows no harm.
+8. **Review cadence.** Monthly ledger review. Dial proposals are quarterly at most; nothing changes in between.
+9. **Rollback.** If the new version does worse than the old over a review cycle, revert. The revert is also a new version.
+
+Overfitting guard: with one dial, a small step and a fresh sample each time, the model can drift only slowly, and every step stays explainable.
+
+## 6g. Cross-timeframe hypothesis (to test forward; not assumed)
+
+**Hypothesis:** the same block patterns appear at every timeframe (self-similarity). **This is a hypothesis, not an established fact.** Intraday blocks can be dominated by noise, the market open and close, and news. Monthly blocks are few. The two ways of testing it:
+
+| | Bottom-up | Top-down |
+|---|---|---|
+| Idea | find and refine block patterns on **4-hour** bars, where there are many more instances, then check whether the same rules and dial values hold on daily and weekly | the monthly/weekly phase sets the direction; the daily/4h blocks are read only inside that context |
+| Forward test | run the classifier on 4h, daily and weekly in parallel from the lock date. Compare per-phase statistics (duration in bars, magnitude in ATR, breakout hold rate) across timeframes, using the same dial values scaled by bar count | split daily/4h blocks by the higher-timeframe phase. Check whether their outcomes differ (e.g. a daily breakout inside a weekly BASING vs a weekly DOWNTREND) |
+| What it would show | if the statistics match after scaling, the 4h data can calibrate the slower timeframes faster. If not, each timeframe needs its own dials | if outcomes differ by higher-timeframe phase, the HTF constraint is worth turning into gating later |
+| Risk | intraday microstructure does not carry over; there is a temptation to over-fit the many 4h samples | small samples at the top; a young stock has no monthly phase |
+
+Both tests use only ledger blocks after the lock date. Nothing is tuned on the past.
+
+**Data needed for 4h:**
+- **Alpaca market data (IEX feed, free with paper keys):** 1-minute and 1-hour bars, several years of history. Needs `ALPACA_KEY_ID` / `ALPACA_SECRET`, which are **not on the droplet yet** (Jeremy to add paper keys). IEX is one exchange, about 2–3% of volume, so intraday volume profiles would be partial. The full SIP feed is a paid plan.
+- **Yahoo chart (checked from the droplet today):**
+  - `interval=60m` works for about the last **730 days**: ALAB `range=2y` returned 3,498 hourly bars from 2024-12-03.
+  - `1m` works for 7 days.
+  - Ranges past 730 days are refused.
+  - Unofficial and rate-limited: fine for research, not as the sole source.
+- 4h bars would be built from 1h bars (regular session: 09:30–13:30 and 13:30–16:00 ET, two bars a day, or a fixed 4h grid; **default: two session halves**).
+- **Not built:** intraday ingestion, storage (about 250 symbols × 7 bars/day) and a 4h classifier. They wait for Jeremy's go-ahead and the Alpaca keys.
 
 ## 7. One decision list for Jeremy (my defaults in bold)
 
@@ -263,6 +313,8 @@ Rules for the dials:
 4. Gating: **off**. Record snapshots for about 1 quarter, then decide strategy by strategy.
 5. Minimum dwell: **5 days / 3 weeks / 2 months**. Monthly n/a under **36 months** of history.
 6. The FRED key: **get a free key later** (needed only for the economy arrows).
+   - 6a. Forward-learning protocol (§6f): **≥ 30 blocks, one dial, ±10% step, quarterly, side-by-side paper accounts**.
+   - 6b. Cross-timeframe test (§6g): **record both** (bottom-up 4h and top-down HTF split) once intraday data exists. Add Alpaca paper keys: **yes, when convenient**.
 
 **range_reversion** (from docs/RANGE-REVERSION-SPEC.md; still **not enabled**)
 7. The floor: the **highest-volume node** in the lower third (vs a low-volume node).
@@ -293,6 +345,8 @@ Rules for the dials:
   - Stocks: a "Stage (draft)" column and filter.
 - Not built yet:
   - the state machine (§6a);
+  - the block ledger and adjustment protocol (§6f);
+  - intraday / 4h data (§6g);
   - the phase history log (§6b);
   - the context tags (§6d);
   - the `phaseSnapshot` on signals/orders/trades. That is the next step, and it touches the paper trading records, so it waits for an OK.
