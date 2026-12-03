@@ -32,7 +32,7 @@ cipher_confluence@1.0.0: **no signal, 6 of 8 rules pass** (monthly counted as pa
 
 Piece by piece against his description:
 1. *Green-wave peak in July*: ✓ present. Weekly money flow peaked +17.4 (week of 06-12) and stayed green into October; weekly wt1 peaked 56.8 (07-02) and printed a red dot 07-17 from overbought (wt2 54.7 ≥ 53), which is also what our exit rule looks for.
-2. *Slide into red/blue*: ✓ weekly money flow went below zero 10-30 (−0.6 → −4.7 on 11-06) and is −1.6 now; daily money flow has been red since 09-30.
+2. *Slide into red/blue*: ✓ weekly money flow went below zero 10-30 (−0.6 → −4.7 on 11-06) and is −1.6 now; daily money flow was already red on 09-30 (-9.1) and has stayed red.
 3. *Green dot after the slide*: daily ✓ (four dots since 11-10, the first under mf −2.1); weekly ✗ (none yet).
 4. *Lines converge and turn up*: daily ✓; weekly ✗ not yet.
 5. *Both weekly and daily*: daily yes, weekly not yet — so by his own standard the weekly leg is still pending.
