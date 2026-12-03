@@ -16,7 +16,7 @@
             · {{ mkt.date }}
           </span>
           <span v-if="acct" class="hidden sm:inline">
-            {{ acct.short }} <b>{{ usd(acct.equity, 0) }}</b>
+            {{ acct.short }} <b>{{ usd(acct.equity, 0) }}</b>&nbsp;
             <span :class="acct.returnPct >= 0 ? 'up' : 'down'">{{ pct(acct.returnPct, 2, true) }}</span>
           </span>
           <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
