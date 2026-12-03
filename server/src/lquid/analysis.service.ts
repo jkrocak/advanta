@@ -5,6 +5,11 @@ import { computeIndicators } from './core/indicators';
 import { dailyOf, greenDot, redDot, resampleAt, wave, Wave } from './core/cipher';
 import { Bar } from './core/types';
 import { NewsService } from './news.service';
+import { sizeBucket } from './core/news';
+
+export const SCAN_VERSION = 2;
+/** SEC filing names are upper-case ("ASTERA LABS, INC."): show them title-cased. */
+const cleanName = (n?: string | null) => (n ? (n === n.toUpperCase() ? n.toLowerCase().replace(/\b([a-z])/g, (m) => m.toUpperCase()) : n) : null);
 import { evaluate, latestEvent, makeContext, SignalContext, strategyKey } from './core/strategies';
 import { stablePhase } from './core/phase';
 import { LquidDataService } from './lquid-data.service';
@@ -87,6 +92,7 @@ export class AnalysisService {
   async scan() {
     const mkt = await this.market();
     const rows: any[] = [];
+    const companies = await this.news.companies();
     for (const s of UNIVERSE) {
       const ctx = await this.context(s, mkt);
       if (!ctx) continue;
@@ -117,13 +123,19 @@ export class AnalysisService {
         news: await this.news.read(s, ctx.bars, ctx.ind.atr14, i).then((n) => ({ recent: n.storiesRecent, ratio: n.volumeRatio, sentiment: n.sentiment, bad: n.bad.length, veto: n.veto, absorption: n.absorption, bigDropMinorNews: n.bigDropMinorNews })).catch(() => null),
         lastEarnings: le ? { date: le.date, surprisePct: le.surprisePct, epsActual: le.epsActual, epsEstimate: le.epsEstimate } : null,
         added: eligibleFrom(s) !== '0000-00-00',
+        name: cleanName(companies.get(s)?.name) ?? null,
+        sector: companies.get(s)?.sector ?? null,
+        industry: companies.get(s)?.industry ?? null,
+        marketCap: companies.get(s)?.marketCap ?? null,
+        sizeBucket: sizeBucket(companies.get(s)?.marketCap ?? null),
+        adv50: (() => { let t = 0, n = 0; for (let k = Math.max(0, i - 49); k <= i; k++) { t += ctx.bars[k].c * ctx.bars[k].v; n++; } return n ? t / n : null; })(),
         strategies: per,
         signals: STRATEGIES.filter((c) => per[c.id].signal).map((c) => c.id),
       });
     }
     rows.sort((a, b) => b.signals.length - a.signals.length || (a.rsi2 ?? 100) - (b.rsi2 ?? 100));
     const date = mkt.summary?.date;
-    const doc = { date, strategyId: 'all', strategies: STRATEGIES.map(strategyKey), rows, createdAt: new Date() };
+    const doc = { date, v: SCAN_VERSION, strategyId: 'all', strategies: STRATEGIES.map(strategyKey), rows, createdAt: new Date() };
     await this.scanModel.updateOne({ date, strategyId: 'all' }, { $set: doc }, { upsert: true });
     return { ...doc, market: mkt.summary };
   }

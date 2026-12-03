@@ -132,6 +132,7 @@ export const ScanSchema = new Schema(
     date: String,
     strategyId: String,
     strategies: [String],
+    v: Number,
     rows: Schema.Types.Mixed,
     createdAt: { type: Date, default: Date.now },
   },
@@ -173,7 +174,7 @@ NewsSchema.index({ symbol: 1, key: 1 }, { unique: true });
 NewsSchema.index({ symbol: 1, publishedAt: -1 });
 
 export const CompanySchema = new Schema(
-  { symbol: { type: String, unique: true }, cik: String, name: String, cikAt: Date, marketCap: Number, marketCapSource: String, marketCapAt: Date },
+  { symbol: { type: String, unique: true }, cik: String, name: String, cikAt: Date, sector: String, industry: String, metaV: Number, marketCap: Number, marketCapSource: String, marketCapAt: Date },
   { collection: 'lq_companies' },
 );
 

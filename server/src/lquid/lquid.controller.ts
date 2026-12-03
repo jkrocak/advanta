@@ -1,6 +1,6 @@
 import { Controller, Get, NotFoundException, Param, Post, UseGuards } from '@nestjs/common';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
-import { AnalysisService } from './analysis.service';
+import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
@@ -47,7 +47,8 @@ export class LquidController {
 
   @Get('stocks')
   async stocks() {
-    return (await this.analysis.latestScan()) || this.analysis.scan();
+    const s: any = await this.analysis.latestScan();
+    return s && s.v === SCAN_VERSION ? s : this.analysis.scan();
   }
 
   @Get('stocks/:symbol')
@@ -72,6 +73,12 @@ export class LquidController {
   @Post('paper/:id/resume')
   resume(@Param('id') id: string) {
     return this.paper.resume(id);
+  }
+
+  @Post('jobs/companies')
+  async companies() {
+    await this.news.ensureCompanies(UNIVERSE);
+    return { ok: true };
   }
 
   @Post('jobs/daily')

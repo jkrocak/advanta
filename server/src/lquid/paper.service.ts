@@ -234,6 +234,7 @@ export class PaperService {
         open: s.open?.length ?? 0,
         pending: s.pending?.length ?? 0,
         pendingOrders: s.pending ?? [],
+        openSymbols: (s.open ?? []).map((x: any) => x.symbol),
         scorecard: s.scorecard ?? null,
       });
     }
@@ -269,9 +270,9 @@ export class PaperService {
     };
     if (light) return base;
     const [recentOrders, ledger] = await Promise.all([
-      this.orders.find({ account, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(30).lean<any[]>(),
-      this.ledger.find({ account }).sort({ at: -1 }).limit(60).lean<any[]>(),
+      this.orders.find({ account, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(500).lean<any[]>(),
+      this.ledger.find({ account }).sort({ at: -1 }).limit(500).lean<any[]>(),
     ]);
-    return { ...base, closed: closed.slice(0, 100), recentOrders, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })), ledger };
+    return { ...base, closed: closed.slice(0, 500), recentOrders, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })), ledger };
   }
 }

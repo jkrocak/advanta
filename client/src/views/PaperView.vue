@@ -16,60 +16,70 @@
       <div class="card"><div class="card-title">Max drawdown</div><div class="text-xl font-semibold">{{ pct(p.account.maxDrawdown, 1) }}</div><div class="text-sm muted">{{ num(p.scorecard.maxDrawdownR, 1) }}R in trade terms</div></div>
     </div>
 
-    <div class="card">
-      <div class="card-title">Open positions</div>
-      <table v-if="p?.open?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Entry</th><th>Shares</th><th>Last</th><th>Stop</th><th>Target</th><th>Days</th><th>Open P&amp;L</th><th>R</th></tr></thead>
-        <tbody>
-          <tr v-for="x in p.open" :key="x._id">
-            <td><RouterLink :to="`/stocks/${x.symbol}`" class="font-semibold hover:underline">{{ x.symbol }}</RouterLink> <span class="muted text-xs">{{ x.entryDate }}</span></td>
-            <td>{{ usd(x.entry) }}</td><td>{{ x.shares }}</td><td>{{ usd(x.lastClose) }}</td><td>{{ usd(x.stop) }}</td><td>{{ x.target ? usd(x.target) : '—' }}</td><td>{{ x.barsHeld ?? 0 }}</td>
-            <td :class="x.unrealized >= 0 ? 'up' : 'down'">{{ usd(x.unrealized) }}</td><td>{{ rr(x.openR) }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted text-sm">None.</p>
+    <div v-if="p?.account" class="card">
+      <div class="card-title">Equity curve</div>
+      <EquityChart :curve="p.equityCurve || []" />
     </div>
 
-    <div class="card">
-      <div class="card-title">Pending (fill at next open)</div>
-      <table v-if="p?.pending?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Signal</th><th>Buy up to</th><th>Why</th><th>News at signal</th></tr></thead>
-        <tbody><tr v-for="o in p.pending" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }} @ {{ usd(o.refPrice) }}</td><td>{{ o.maxEntry != null ? usd(o.maxEntry) : 'any' }}</td><td class="muted text-xs">{{ o.notes?.join(' · ') }}</td><td class="muted text-xs">{{ newsLine(o.news) }}</td></tr></tbody>
-      </table>
-      <p v-else class="muted text-sm">None.</p>
+    <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
+      <div class="card-title px-4">Open positions ({{ p.open.length }})</div>
+      <DataTable :cols="openCols" :rows="p.open" prefix="o_" :default-sort="{ key: 'pnl', dir: 'desc' }" csv-name="lquid-open-positions" :row-key="(r: any) => r._id" empty-text="No open positions.">
+        <template #cell="{ col, row, value }">
+          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <span v-else-if="col.key === 'pnl'" :class="row.unrealized >= 0 ? 'up' : 'down'">{{ usd(row.unrealized) }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
+        </template>
+      </DataTable>
     </div>
 
-    <div class="card">
-      <div class="card-title">Closed trades</div>
-      <table v-if="p?.closed?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Entry</th><th>Exit</th><th>Reason</th><th>P&amp;L</th><th>R</th><th>News at entry</th><th>Version</th></tr></thead>
-        <tbody>
-          <tr v-for="x in p.closed" :key="x._id">
-            <td class="font-semibold">{{ x.symbol }}</td>
-            <td>{{ x.entryDate }} @ {{ usd(x.entry) }}</td><td>{{ x.exitDate }} @ {{ usd(x.exit) }}</td><td class="capitalize">{{ x.exitReason }}</td>
-            <td :class="x.pnl >= 0 ? 'up' : 'down'">{{ usd(x.pnl) }}</td><td>{{ rr(x.r) }}</td><td class="muted text-xs">{{ newsLine(x.news) }}</td><td class="muted text-xs">{{ x.strategyId }}@{{ x.strategyVersion }}</td>
-          </tr>
-        </tbody>
-      </table>
-      <p v-else class="muted text-sm">No closed trades yet. Win rate and average R appear here as trades close.</p>
+    <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
+      <div class="card-title px-4">Pending, fill at next open ({{ p.pending.length }})</div>
+      <DataTable :cols="pendCols" :rows="p.pending" prefix="p_" :default-sort="{ key: 'signal', dir: 'desc' }" :row-key="(r: any) => r._id" empty-text="No pending orders.">
+        <template #cell="{ col, row, value }">
+          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <span v-else-if="col.key === 'why' || col.key === 'news'" class="muted text-xs">{{ value }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
+        </template>
+      </DataTable>
     </div>
 
-    <div class="card">
-      <div class="card-title">Skipped / filled orders</div>
-      <table v-if="p?.recentOrders?.length" class="tbl">
-        <thead><tr><th>Stock</th><th>Signal</th><th>Status</th><th>Detail</th><th>News at signal</th></tr></thead>
-        <tbody><tr v-for="o in p.recentOrders" :key="o._id"><td class="font-semibold">{{ o.symbol }}</td><td>{{ o.signalDate }}</td><td class="capitalize" :class="o.status === 'vetoed' ? 'text-red-300' : ''">{{ o.status }}</td><td class="muted text-xs">{{ o.status === 'filled' ? `${o.shares} @ ${usd(o.fillPrice)} on ${o.fillDate}` : o.statusReason }}</td><td class="muted text-xs">{{ newsLine(o.news) }}</td></tr></tbody>
-      </table>
-      <p v-else class="muted text-sm">None yet.</p>
+    <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
+      <div class="card-title px-4">Closed trades ({{ p.closed.length }})</div>
+      <RowFilters prefix="t" cat-label="Exit reason" :options="reasons" dates :shown="closedF.length" :total="p.closed.length" />
+      <DataTable :cols="closedCols" :rows="closedF" prefix="t_" :default-sort="{ key: 'exit', dir: 'desc' }" csv-name="lquid-closed-trades" :row-key="(r: any) => r._id" empty-text="No closed trades match. Win rate and average R appear here as trades close.">
+        <template #cell="{ col, row, value }">
+          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <span v-else-if="col.key === 'pnl'" :class="row.pnl >= 0 ? 'up' : 'down'">{{ usd(row.pnl) }}</span>
+          <span v-else-if="col.key === 'reason'" class="capitalize">{{ value }}</span>
+          <span v-else-if="col.key === 'news' || col.key === 'ver'" class="muted text-xs">{{ value }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
+        </template>
+      </DataTable>
     </div>
 
-    <div class="card">
-      <div class="card-title">Ledger (append-only)</div>
-      <table v-if="p?.ledger?.length" class="tbl">
-        <thead><tr><th>Date</th><th>Type</th><th>Stock</th><th>Shares</th><th>Price</th><th>Amount</th><th>Cash after</th><th>Memo</th></tr></thead>
-        <tbody><tr v-for="l in p.ledger" :key="l._id"><td>{{ l.date }}</td><td class="capitalize">{{ l.kind }}</td><td>{{ l.symbol || '' }}</td><td>{{ l.shares ?? '' }}</td><td>{{ l.price ? usd(l.price) : '' }}</td><td>{{ l.amount != null ? usd(l.amount) : '' }}</td><td>{{ usd(l.cashAfter) }}</td><td class="muted text-xs">{{ l.memo }}</td></tr></tbody>
-      </table>
+    <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
+      <div class="card-title px-4">Orders: filled and skipped ({{ p.recentOrders.length }})</div>
+      <RowFilters prefix="r" cat-label="Status" :options="statuses" dates :shown="ordersF.length" :total="p.recentOrders.length" />
+      <DataTable :cols="orderCols" :rows="ordersF" prefix="r_" :default-sort="{ key: 'signal', dir: 'desc' }" csv-name="lquid-orders" :row-key="(r: any) => r._id" empty-text="No orders match.">
+        <template #cell="{ col, row, value }">
+          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <span v-else-if="col.key === 'status'" class="capitalize" :class="row.status === 'vetoed' ? 'text-red-300' : ''">{{ value }}</span>
+          <span v-else-if="col.key === 'detail' || col.key === 'news'" class="muted text-xs">{{ value }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
+        </template>
+      </DataTable>
+    </div>
+
+    <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
+      <div class="card-title px-4">Ledger, append-only ({{ p.ledger.length }})</div>
+      <RowFilters prefix="l" cat-label="Type" :options="kinds" dates :shown="ledgerF.length" :total="p.ledger.length" />
+      <DataTable :cols="ledgerCols" :rows="ledgerF" prefix="l_" :default-sort="{ key: 'date', dir: 'desc' }" csv-name="lquid-ledger" :row-key="(r: any) => r._id" empty-text="No ledger rows match.">
+        <template #cell="{ col, row, value }">
+          <span v-if="col.key === 'kind'" class="capitalize">{{ value }}</span>
+          <span v-else-if="col.key === 'memo'" class="muted text-xs">{{ value }}</span>
+          <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '') }}</template>
+        </template>
+      </DataTable>
     </div>
   </div>
 </template>
@@ -79,11 +89,71 @@ import { computed, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
+import DataTable from '../components/DataTable.vue'
+import EquityChart from '../components/EquityChart.vue'
+import RowFilters from '../components/RowFilters.vue'
 import { usd, pct, num, r as rr } from '../format'
+import { filterRows, type Col } from '../lib/table'
 
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
 const route = useRoute()
+const qv = (k: string) => (route.query[k] ? String(route.query[k]) : undefined)
+const rf = (p: string) => ({ q: qv(p + '_q'), cat: qv(p + '_cat'), from: qv(p + '_from'), to: qv(p + '_to') })
+const uniq = (a: any[]) => [...new Set(a.filter(Boolean))].sort() as string[]
+const reasons = computed(() => uniq((p.value?.closed || []).map((x: any) => x.exitReason)))
+const statuses = computed(() => uniq((p.value?.recentOrders || []).map((x: any) => x.status)))
+const kinds = computed(() => uniq((p.value?.ledger || []).map((x: any) => x.kind)))
+const closedF = computed(() => filterRows(p.value?.closed || [], rf('t'), { text: (r: any) => r.symbol, cat: (r: any) => r.exitReason, date: (r: any) => r.exitDate }))
+const ordersF = computed(() => filterRows(p.value?.recentOrders || [], rf('r'), { text: (r: any) => r.symbol, cat: (r: any) => r.status, date: (r: any) => r.signalDate }))
+const ledgerF = computed(() => filterRows(p.value?.ledger || [], rf('l'), { text: (r: any) => r.symbol || '', cat: (r: any) => r.kind, date: (r: any) => r.date }))
+const R = 'right' as const
+const openCols: Col[] = [
+  { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
+  { key: 'entryDate', label: 'Entered', get: (r) => r.entryDate },
+  { key: 'entry', label: 'Entry', get: (r) => r.entry, fmt: (v) => usd(v), align: R },
+  { key: 'shares', label: 'Shares', get: (r) => r.shares, align: R },
+  { key: 'last', label: 'Last', tip: 'Last daily close', get: (r) => r.lastClose, fmt: (v) => usd(v), align: R },
+  { key: 'stop', label: 'Stop', get: (r) => r.stop, fmt: (v) => usd(v), align: R },
+  { key: 'target', label: 'Target', get: (r) => r.target, fmt: (v) => (v ? usd(v) : '—'), align: R },
+  { key: 'days', label: 'Days', tip: 'Sessions held', get: (r) => r.barsHeld ?? 0, align: R },
+  { key: 'pnl', label: 'Open P&L', get: (r) => r.unrealized, fmt: (v) => usd(v), align: R },
+  { key: 'r', label: 'R', tip: 'Open profit in units of initial risk', get: (r) => r.openR, fmt: (v) => rr(v), align: R },
+]
+const pendCols: Col[] = [
+  { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
+  { key: 'signal', label: 'Signal', tip: 'Signal date', get: (r) => r.signalDate, fmt: (v, r) => `${v} @ ${usd(r.refPrice)}` },
+  { key: 'max', label: 'Buy up to', get: (r) => r.maxEntry, fmt: (v) => (v != null ? usd(v) : 'any'), align: R },
+  { key: 'why', label: 'Why', get: (r) => (r.notes || []).join(' · '), sortable: false },
+  { key: 'news', label: 'News at signal', get: (r) => newsLine(r.news), sortable: false },
+]
+const closedCols: Col[] = [
+  { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
+  { key: 'entry', label: 'Entry', get: (r) => r.entryDate, fmt: (v, r) => `${v} @ ${usd(r.entry)}` },
+  { key: 'exit', label: 'Exit', get: (r) => r.exitDate, fmt: (v, r) => `${v} @ ${usd(r.exit)}` },
+  { key: 'reason', label: 'Reason', get: (r) => r.exitReason },
+  { key: 'pnl', label: 'P&L', get: (r) => r.pnl, fmt: (v) => usd(v), align: R },
+  { key: 'r', label: 'R', get: (r) => r.r, fmt: (v) => rr(v), align: R },
+  { key: 'news', label: 'News at entry', get: (r) => newsLine(r.news), sortable: false },
+  { key: 'ver', label: 'Version', get: (r) => `${r.strategyId}@${r.strategyVersion}` },
+]
+const orderCols: Col[] = [
+  { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
+  { key: 'signal', label: 'Signal', get: (r) => r.signalDate },
+  { key: 'status', label: 'Status', get: (r) => r.status },
+  { key: 'detail', label: 'Detail', get: (r) => (r.status === 'filled' ? `${r.shares} @ ${usd(r.fillPrice)} on ${r.fillDate}` : r.statusReason), sortable: false },
+  { key: 'news', label: 'News at signal', get: (r) => newsLine(r.news), sortable: false },
+]
+const ledgerCols: Col[] = [
+  { key: 'date', label: 'Date', get: (r) => r.date },
+  { key: 'kind', label: 'Type', get: (r) => r.kind },
+  { key: 'symbol', label: 'Stock', get: (r) => r.symbol || '' },
+  { key: 'shares', label: 'Shares', get: (r) => r.shares, align: R },
+  { key: 'price', label: 'Price', get: (r) => r.price, fmt: (v) => (v ? usd(v) : ''), align: R },
+  { key: 'amount', label: 'Amount', get: (r) => r.amount, fmt: (v) => (v != null ? usd(v) : ''), align: R },
+  { key: 'cash', label: 'Cash after', get: (r) => r.cashAfter, fmt: (v) => usd(v), align: R },
+  { key: 'memo', label: 'Memo', get: (r) => r.memo, sortable: false },
+]
 const id = computed(() => String(route.query.s || store.headline || 'pullback_rsi2'))
 const p = ref<any>(null)
 if (!store.status) store.loadStatus().catch(() => {})

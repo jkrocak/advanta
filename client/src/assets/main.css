@@ -21,3 +21,8 @@
   .down { @apply text-rose-300; }
   .muted { @apply text-lq-muted; }
 }
+
+@layer components {
+  .lbl { @apply mb-0.5 block text-[11px] font-semibold uppercase tracking-wider text-lq-muted; }
+  .inp { @apply w-full rounded-lg border border-lq-line bg-lq-deep px-2 py-1.5 text-sm text-lq-text outline-none focus:border-lq-hi; }
+}

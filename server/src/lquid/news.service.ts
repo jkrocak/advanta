@@ -43,6 +43,12 @@ export class NewsService {
     return process.env.SEC_USER_AGENT || 'LQUID research admin@lquid.ai';
   }
 
+  /** name / sector / industry / market cap per symbol, for the screener. */
+  async companies(): Promise<Map<string, any>> {
+    const rows = await this.company.find({}).lean<any[]>();
+    return new Map(rows.map((c) => [c.symbol, c]));
+  }
+
   async sourceStatus(): Promise<Record<string, string>> {
     const rows = await this.statusModel.find().lean<any[]>();
     const out: Record<string, string> = {};
@@ -56,14 +62,15 @@ export class NewsService {
   }
 
   private async store(symbol: string, items: NewsItem[]) {
-    let n = 0;
-    for (const it of items) {
-      if (!it.title || !isFinite(Date.parse(it.publishedAt))) continue;
-      const doc = { symbol, ...it, publishedAt: new Date(it.publishedAt), category: it.category ?? categorize(it.title), sentiment: it.sentiment ?? sentiment(it.title), fetchedAt: new Date() };
-      const r = await this.news.updateOne({ symbol, key: this.key(it.source, it.url || it.title) }, { $setOnInsert: doc }, { upsert: true });
-      n += r.upsertedCount;
-    }
-    return n;
+    const ops = items
+      .filter((it) => it.title && isFinite(Date.parse(it.publishedAt)))
+      .map((it) => {
+        const doc = { symbol, ...it, publishedAt: new Date(it.publishedAt), category: it.category ?? categorize(it.title), sentiment: it.sentiment ?? sentiment(it.title), fetchedAt: new Date() };
+        return { updateOne: { filter: { symbol, key: this.key(it.source, it.url || it.title) }, update: { $setOnInsert: doc }, upsert: true } };
+      });
+    if (!ops.length) return 0;
+    const r = await this.news.bulkWrite(ops as any, { ordered: false }); // one round trip per source instead of one per headline
+    return r.upsertedCount ?? 0;
   }
 
   // ---------------- sources ----------------
@@ -178,7 +185,7 @@ export class NewsService {
   }
 
   // ---------------- company meta (CIK, name, market cap) ----------------
-  private async ensureCompanies(universe: string[]) {
+  async ensureCompanies(universe: string[]) {
     const have = await this.company.find({ symbol: { $in: universe } }).lean<any[]>();
     const by = new Map(have.map((c) => [c.symbol, c]));
     const week = 7 * 864e5;
@@ -196,12 +203,15 @@ export class NewsService {
     }
     for (const s of universe) {
       const c = await this.company.findOne({ symbol: s }).lean<any>();
-      if (c?.marketCapAt && Date.now() - +new Date(c.marketCapAt) < week) continue;
+      if (c?.marketCapAt && c.metaV === 2 && Date.now() - +new Date(c.marketCapAt) < week) continue;
       try {
         const r = await axios.get(`https://api.nasdaq.com/api/quote/${s}/summary`, { params: { assetclass: 'stocks' }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA, Accept: 'application/json' } });
         const v = r.data?.data?.summaryData?.MarketCap?.value;
         const mc = v ? parseFloat(String(v).replace(/[^0-9.]/g, '')) : NaN;
-        await this.company.updateOne({ symbol: s }, { $set: { marketCap: isFinite(mc) && mc > 0 ? mc : null, marketCapSource: 'nasdaq-quote-summary', marketCapAt: new Date() } }, { upsert: true });
+        const sd = r.data?.data?.summaryData || {};
+        const sector = String(sd.Sector?.value || '').trim() || null;
+        const industry = String(sd.Industry?.value || '').trim() || null;
+        await this.company.updateOne({ symbol: s }, { $set: { marketCap: isFinite(mc) && mc > 0 ? mc : null, sector, industry, metaV: 2, marketCapSource: 'nasdaq-quote-summary', marketCapAt: new Date() } }, { upsert: true });
       } catch (e) {
         this.log.warn(`market cap ${s}: ${(e as Error).message}`);
       }
@@ -219,18 +229,20 @@ export class NewsService {
       const c = await this.company.findOne({ symbol: s }).lean<any>();
       const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
       const since = Date.now() - 45 * 864e5;
-      const jobs: [string, () => Promise<NewsItem[]>][] = [
+      const jobs: [string, () => Promise<NewsItem[] | null>][] = [
         ['nasdaq', () => this.nasdaq(s)],
-        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : Promise.resolve([]))], // history: backfillSome()
-        ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve([]))],
+        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : Promise.resolve(null))], // no history yet: backfillSome() handles it
+        ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve(null))],
         ['yahoo', () => this.yahoo(s)],
-        ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[]>][]) : []),
+        ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[] | null>][]) : []),
       ];
       for (const [src, fn] of jobs) {
         const st = stat[src];
         if (st.skipped) continue;
         try {
-          stored += await this.store(s, await fn());
+          const got = await fn();
+          if (got == null) continue; // not applicable for this stock (not counted, no wait)
+          stored += await this.store(s, got);
           st.ok++;
         } catch (e: any) {
           st.failed++;
