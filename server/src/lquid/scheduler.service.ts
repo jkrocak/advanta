@@ -6,6 +6,7 @@ import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
+import { SentimentService } from './sentiment.service';
 import { PhaseService } from './phase.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
 import { CONTEXT_SYMBOLS, MARKET_SYMBOL, UNIVERSE } from './lquid.config';
@@ -30,6 +31,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly paper: PaperService,
     private readonly earnings: EarningsService,
     private readonly news: NewsService,
+    private readonly sentiment: SentimentService,
     private readonly phase: PhaseService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
   ) {}
@@ -47,6 +49,8 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
   private async tick(boot = false) {
     // News history backfill: a few stocks per 10-minute tick (Google News is rate-limited)
     if (!this.running) await this.news.backfillSome(UNIVERSE, 3).catch(() => null);
+    // record-only headline direction capture (own 3-hour gate; never touches trading)
+    await this.sentiment.tick(UNIVERSE).catch((e) => this.log.warn(`sentiment: ${e.message}`));
     const stored = await this.data.storedSymbols();
     const needsSeed = !stored.includes(MARKET_SYMBOL);
     if (!needsSeed && !isAfterCloseWindow()) return;
@@ -77,6 +81,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const to = new Date(new Date(key + 'T12:00:00Z').getTime() + 14 * 864e5).toISOString().slice(0, 10);
       summary.earnings = await this.earnings.refresh(from, to, UNIVERSE);
       summary.news = await this.news.refresh(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
+      summary.sentiment = await this.sentiment.capture(UNIVERSE).then(async (c: any) => ({ ...c, coverage: (await this.sentiment.board(UNIVERSE)).coverage })).catch((e) => ({ error: (e as Error).message }));
       const mkt = await this.analysis.market();
       const fresh = mkt.summary?.date === key;
       summary.fresh = fresh;

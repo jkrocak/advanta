@@ -6,7 +6,7 @@
     </div>
 
     <!-- presets + saved views -->
-    <div class="-mx-4 flex items-center gap-2 overflow-x-auto px-4 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
+    <div class="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
       <span class="muted text-xs uppercase tracking-wider">Views</span>
       <button v-for="p in PRESETS" :key="p.id" :title="p.tip" class="rounded-full px-3 py-1 ring-1 ring-lq-line hover:bg-white/5" :class="isPreset(p) ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" @click="applyQuery(p.q)">{{ p.label }}</button>
       

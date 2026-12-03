@@ -3,6 +3,7 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { byClosest } from './core/closeness';
 import { ProvisionalService } from './provisional.service';
+import { SentimentService } from './sentiment.service';
 import { DAILY_SLEEVE_FROM } from './core/strategies';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
@@ -32,7 +33,15 @@ export class LquidController {
     private readonly phase: PhaseService,
     private readonly intraday: IntradayService,
     private readonly provisional: ProvisionalService,
+    private readonly sentiment: SentimentService,
   ) {}
+
+  /** Record-only headline direction capture: coverage, market roll-up, longest bullish streaks. Nothing trades on it. */
+  @Get('sentiment')
+  async sentimentBoard(@Query('asof') asof?: string, @Query('full') full?: string) {
+    const b = await this.sentiment.board(UNIVERSE, /^\d{4}-\d\d-\d\d$/.test(asof ?? '') ? asof : undefined);
+    return full === '1' ? b : { ...b, stocks: undefined };
+  }
 
   /** Provisional watch: the waiting list's Likely / Confirmed / Didn't confirm rows and the review sections. Read only. */
   @Get('provisional')

@@ -122,6 +122,8 @@ The phase read (accumulation / markup / distribution / markdown) is shown for co
 not change the rules.
 
 
+> Record-only headline direction scores (bullish / bearish / neutral per headline, daily roll-up, bullish streak) live in [LQUID-NEWS-SENTIMENT.md](LQUID-NEWS-SENTIMENT.md). They feed nothing.
+
 ## News layer `news_v1@1.0.0` — a filter and recorded context, not a strategy
 Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.ts` (fetch + cache).
 

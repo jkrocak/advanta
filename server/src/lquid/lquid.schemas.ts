@@ -274,3 +274,32 @@ export const ProvisionalSignalSchema = new Schema(
 );
 ProvisionalSignalSchema.index({ tf: 1, strategyId: 1, symbol: 1, barKey: 1 }, { unique: true });
 ProvisionalSignalSchema.index({ clearedAt: 1, tf: 1 });
+
+/**
+ * RECORD-ONLY headline direction scores (sentiment_dir@1.0.0). One row per headline per symbol ('MARKET' = market-wide).
+ * Nothing reads this table to trade. `firstSeenAt` is when LQUID first stored the headline (so an as-of roll-up can
+ * exclude anything not yet seen); `phase` = 'forward' if first seen after the capture start, else 'backfill'
+ * (history that Google News returned for the existing news cache; usable for streak context, never for the forward test).
+ */
+export const NewsSentimentSchema = new Schema(
+  {
+    symbol: { type: String, index: true },
+    key: String,
+    headline: String,
+    source: String, // nasdaq | google | cnbc | marketwatch | nasdaq-markets
+    publisher: String,
+    url: String,
+    publishedAt: Date, // UTC
+    firstSeenAt: Date, // UTC
+    score: Number, // −1..1
+    label: String, // bullish | bearish | neutral
+    method: String, // sentiment_dir@1.0.0
+    hits: [String],
+    broad: Boolean, // round-up tagged with many tickers: stored, not counted in roll-ups
+    phase: String, // forward | backfill
+  },
+  { collection: 'lq_news_sentiment' },
+);
+NewsSentimentSchema.index({ symbol: 1, key: 1 }, { unique: true });
+NewsSentimentSchema.index({ symbol: 1, publishedAt: -1 });
+NewsSentimentSchema.index({ firstSeenAt: -1 });
