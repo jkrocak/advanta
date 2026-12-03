@@ -1,6 +1,6 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -11,6 +11,7 @@ import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
+import { ProvisionalService } from './provisional.service';
 
 @Module({
   imports: [
@@ -30,9 +31,10 @@ import { IntradayService } from './intraday.service';
       { name: 'PhaseState', schema: PhaseStateSchema },
       { name: 'PhaseBlock', schema: PhaseBlockSchema },
       { name: 'IntradayBars', schema: IntradayBarsSchema },
+      { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService],
+  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService],
   controllers: [LquidController, HealthController],
 })
 export class LquidModule {}

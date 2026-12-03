@@ -2,6 +2,7 @@ import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } fro
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { byClosest } from './core/closeness';
+import { ProvisionalService } from './provisional.service';
 import { DAILY_SLEEVE_FROM } from './core/strategies';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
@@ -30,7 +31,14 @@ export class LquidController {
     private readonly news: NewsService,
     private readonly phase: PhaseService,
     private readonly intraday: IntradayService,
+    private readonly provisional: ProvisionalService,
   ) {}
+
+  /** Provisional watch: the waiting list's Likely / Confirmed / Didn't confirm rows and the review sections. Read only. */
+  @Get('provisional')
+  provisionalBoard() {
+    return this.provisional.board();
+  }
 
   @Get('status')
   async status() {

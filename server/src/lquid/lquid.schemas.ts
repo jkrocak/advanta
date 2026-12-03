@@ -231,3 +231,43 @@ export const IntradayBarsSchema = new Schema(
   { collection: 'lq_intraday_bars' },
 );
 IntradayBarsSchema.index({ symbol: 1, tf: 1 }, { unique: true });
+
+/**
+ * provisional_signals log (provisional_watch@1.0.0, t2339u / t2340u): one row per (timeframe, strategy, stock, bar)
+ * that met every entry condition on a provisional (intraday) read, or that became a real signal without being seen
+ * intraday. Record only: it never creates orders. Used to measure how often the intraday read matches the close.
+ */
+export const ProvisionalSignalSchema = new Schema(
+  {
+    tf: { type: String, enum: ['daily', 'weekly', '1h', '4h'] },
+    strategyId: String,
+    strategyVersion: String,
+    symbol: String,
+    barKey: String, // daily: session date; 1h / 4h: bar start 'YYYY-MM-DD HH:MM' ET
+    barT: Number, // 1h / 4h: bar start epoch ms
+    seenIntraday: Boolean, // false = a real signal the watch never saw provisionally
+    firstSeen: Date,
+    lastSeen: Date,
+    checks: Number,
+    firstPrice: Number,
+    price: Number, // latest price at a watch step
+    trigger: String,
+    stillMet: Boolean, // at the latest watch step
+    missingNow: [String],
+    status: { type: String, enum: ['likely', 'confirmed', 'not_confirmed'] },
+    settledAt: Date,
+    confirmed: Boolean,
+    orderId: String,
+    orderStatus: String,
+    filled: Boolean,
+    fillPrice: Number,
+    fillDate: String,
+    skipReason: String,
+    outcome: String,
+    missing: [String], // at settle, why it did not confirm
+    clearedAt: Date, // moved off the waiting list (review section)
+  },
+  { collection: 'lq_provisional_signals', timestamps: true },
+);
+ProvisionalSignalSchema.index({ tf: 1, strategyId: 1, symbol: 1, barKey: 1 }, { unique: true });
+ProvisionalSignalSchema.index({ clearedAt: 1, tf: 1 });

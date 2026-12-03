@@ -22,6 +22,7 @@
       <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" :class="attention.length ? 'bg-amber-400' : 'bg-lq-soft'" />
       <div class="min-w-0 text-sm">
         <p>{{ statusLine }}</p>
+        <RouterLink v-if="prov" to="/trades?tab=pending" class="mt-0.5 inline-block text-xs text-lq-soft hover:underline" data-testid="waiting-count">Waiting: {{ prov.counts.likely }} likely (provisional), {{ prov.counts.confirmed }} confirmed{{ prov.counts.notConfirmed ? `, ${prov.counts.notConfirmed} didn't confirm` : '' }} →</RouterLink>
         <ul v-if="attention.length" class="mt-1 space-y-0.5 text-amber-200">
           <li v-for="a in attention.slice(0, 3)" :key="a.text">
             {{ a.text }}
@@ -191,6 +192,7 @@ const attention = computed(() => {
   for (const [k, c] of Object.entries((health.value?.checks || {}) as Record<string, any>)) if (!c.ok) out.push({ text: CHECK_TEXT[k] || k, details: true })
   return out
 })
+const prov = ref<any>(null)
 const statusLine = computed(() => {
   const p = pf.value
   if (!p?.ready) return ''
@@ -255,6 +257,7 @@ onMounted(() => {
   store.loadStatus().catch(() => {})
   store.loadPortfolio().catch((e: any) => (pfErr.value = e?.response?.data?.message || 'Portfolio not available yet.'))
   lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
+  lquidApi.provisional().then((r) => (prov.value = r.data)).catch(() => {})
   if (detailsOpen.value) loadDetails()
 })
 async function resume() {

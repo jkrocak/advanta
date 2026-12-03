@@ -26,7 +26,9 @@
       </DataTable>
     </div>
 
-    <div v-else-if="tab === 'pending'" class="card overflow-hidden px-0 pb-0" data-testid="pending-table">
+    <ProvisionalList v-else-if="tab === 'pending'" :b="prov" :short-of="shortOf">
+    <div class="card overflow-hidden px-0 pb-0" data-testid="pending-table">
+      <h2 class="card-title px-4">Orders for the next open (real)</h2>
       <p class="px-4 pb-2 text-xs muted">Signals decided at a close, filled at the next open (daily) or the next bar's open (1h / 4h). Daily signals hold room in the portfolio until then, in the fixed order: older strategy first, then the strategy's own score.</p>
       <DataTable :cols="pendCols" :rows="bySleeve(pf.pending)" prefix="p_" :default-sort="{ key: 'signal', dir: 'desc' }" :row-key="(r: any) => r._id" empty-text="Nothing waiting for the next open.">
         <template #cell="{ col, row, value }">
@@ -37,6 +39,7 @@
         </template>
       </DataTable>
     </div>
+    </ProvisionalList>
 
     <div v-else-if="tab === 'skipped'" class="space-y-3" data-testid="skipped">
       <div class="card">
@@ -87,7 +90,9 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, ref } from 'vue'
+import ProvisionalList from '../components/ProvisionalList.vue'
+import { lquidApi } from '../api'
 import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import DataTable from '../components/DataTable.vue'
@@ -107,7 +112,7 @@ const bySleeve = (rows: any[]) => (sleeve.value ? rows.filter((r) => (r.strategy
 const activity = computed(() => bySleeve((pf.value?.activity || []).map((e: any) => ({ ...e, strategyId: e.sleeve }))))
 const tabs = computed(() => [
   { id: 'open', label: 'Open', n: bySleeve(pf.value?.open || []).length },
-  { id: 'pending', label: 'Waiting', n: bySleeve(pf.value?.pending || []).length },
+  { id: 'pending', label: 'Waiting', n: bySleeve(pf.value?.pending || []).length + (prov.value?.counts?.likely ?? 0) },
   { id: 'skipped', label: 'Skipped', n: (pf.value?.skipReasons || []).reduce((a: number, r: any) => a + r.n, 0) },
   { id: 'sleeves', label: 'By strategy', n: '' },
   { id: 'activity', label: 'Activity', n: '' },
@@ -141,5 +146,9 @@ const skipCols: Col[] = [
   { key: 'reason', label: 'Reason', get: (r) => r.statusReason },
   { key: 'px', label: 'Signal price', unit: 'USD', get: (r) => r.refPrice, fmt: (v) => usd(v), align: R },
 ]
-onMounted(() => store.loadPortfolio().catch(() => {}))
+const prov = ref<any>(null)
+onMounted(() => {
+  store.loadPortfolio().catch(() => {})
+  lquidApi.provisional().then((r) => (prov.value = r.data)).catch(() => (prov.value = { board: [], review: [] }))
+})
 </script>

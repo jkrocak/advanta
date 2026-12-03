@@ -20,6 +20,7 @@ export const lquidApi = {
   portfolio: () => api.get('/lquid/portfolio'),
   portfolioResume: () => api.post('/lquid/portfolio/resume'),
   health: () => api.get('/lquid/health'),
+  provisional: () => api.get('/lquid/provisional'),
   intradayStatus: () => api.get('/lquid/intraday/status'),
   paper: (id: string, archive = false) => api.get(`/lquid/paper/${encodeURIComponent(id)}${archive ? '?archive=1' : ''}`),
   resume: (id: string) => api.post(`/lquid/paper/${encodeURIComponent(id)}/resume`),
