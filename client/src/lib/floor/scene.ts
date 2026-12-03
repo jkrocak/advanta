@@ -13,11 +13,14 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 export interface Rect { left: number; top: number; width: number; height: number }
 export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number }>; ring: { x: number; y: number } }
 
-/** The ceiling ring's centre (over the aisle between the back and middle rows). */
-const BASIN = new THREE.Vector3(0, 0, -4.4)
-const RING_Y = 9.7, RING_R = 2.5, CEIL = RING_Y + 0.4
-const WALL = { cx: 0, cy: 4.7, z: -9.3, w: 15.6, h: 4.3 }
-const CAM = new THREE.Vector3(0, 10.8, 16.0), LOOK = new THREE.Vector3(0, 1.2, -2.6)
+/** The ceiling ring's centre (above the back row, in front of the wall). */
+const BASIN = new THREE.Vector3(0, 0, -6.2)
+const RING_Y = 10.4, RING_R = 3.0, CEIL = RING_Y + 0.4
+const WALL = { cx: 0, cy: 5.9, z: -8.6, w: 23.4, h: 5.6 }
+/** Half the room's width (the side glass walls). */
+const RX = 14.6
+/** A low camera near the floor, looking across the desks toward the wall (as in the reference). */
+const CAM = new THREE.Vector3(0, 6.3, 11.6), LOOK = new THREE.Vector3(0, 1.8, -4)
 const GREEN = new THREE.Color('#3ED67A')
 
 function radialTex(stops: [number, string][], size = 128) {
@@ -64,7 +67,8 @@ export class FloorScene {
   private inset = 1
   private needH = 0
   private needV = 0
-  private pitch = 0
+  private top = 0
+  private bot = 0
   frames = 0
   private ringMat: THREE.ShaderMaterial
   private haloMat: THREE.ShaderMaterial
@@ -125,10 +129,10 @@ export class FloorScene {
     this.floorMat = new THREE.MeshStandardMaterial({ color: '#030404', roughness: 0.3, metalness: 0.4, envMapIntensity: 0.12, transparent: true, opacity: 0.8 })
     const floor = this.add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
-    for (const z of [-4.4, -0.5]) { const l = this.add(new THREE.PlaneGeometry(17, 0.05), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
+    for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
-    this.add(new THREE.PlaneGeometry(40, 13), this.std('#060807', 0.8, 0.1, 0.15), 0, 6, -10.7)
-    const ceil = this.add(new THREE.PlaneGeometry(40, 40), this.std('#070908', 0.8, 0.1, 0.2), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
+    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#060807', 0.8, 0.1, 0.15), 0, 6, WALL.z - 1.3)
+    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#070908', 0.8, 0.1, 0.2), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
     for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
     for (const [r, o] of [[RING_R + 1.6, 0.65], [RING_R + 2.45, 0.38]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
@@ -148,22 +152,22 @@ export class FloorScene {
     // glass walls with city windows at the sides, between dark pillars with warm up-lights
     for (const s of [-1, 1]) {
       const city = cityTex(s > 0 ? 7 : 3)
-      this.add(new THREE.PlaneGeometry(11, 4.6), this.std('#080a09', 0.8, 0.1, 0.1), s * 10.45, 9.7, -5.4).rotation.y = -s * Math.PI / 2 // wall above the windows
+      this.add(new THREE.PlaneGeometry(11, 4.6), this.std('#080a09', 0.8, 0.1, 0.1), s * (RX + 0.05), 9.7, -5.4).rotation.y = -s * Math.PI / 2 // wall above the windows
       for (let k = 0; k < 3; k++) {
-        const z = -8.6 + k * 3.2, x = s * 10.4
+        const z = -8.6 + k * 3.2, x = s * RX
         const win = this.add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshBasicMaterial({ map: city, toneMapped: false, color: '#5d6a62' }), x, 3.8, z); win.rotation.y = -s * Math.PI / 2
         const glass = this.add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshPhysicalMaterial({ color: '#0d1a14', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, envMapIntensity: 1.2 }), x - s * 0.04, 3.8, z); glass.rotation.y = -s * Math.PI / 2
         this.add(new THREE.BoxGeometry(0.5, 12, 0.5), this.std('#0e1210', 0.45, 0.5), x, 6, z + 1.6)
         const up = this.glowQuad(this.glowTex, 1.0, 2.8, 0.3); up.rotation.set(0, -s * Math.PI / 2, 0); up.position.set(x - s * 0.27, 1.6, z + 1.6); this.scene.add(up)
       }
       // back corner glass panes beside the wall
-      this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * 9.2, 6, -10.0)
-      this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * 8.3, 3.6, -9.86)
+      this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * (RX - 1.2), 6, WALL.z - 0.7)
+      this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * (RX - 2.1), 3.6, WALL.z - 0.56)
       // the front side walls (solid, darker)
-      this.add(new THREE.PlaneGeometry(14, 12), this.std('#0a0c0b', 0.8, 0.1), s * 10.5, 6, 7).rotation.y = -s * Math.PI / 2
+      this.add(new THREE.PlaneGeometry(14, 12), this.std('#0a0c0b', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
     }
     // ceiling light strips along the side walls
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.6 }), s * 8.6, CEIL - 0.06, -1)
+    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.6 }), s * (RX - 1.8), CEIL - 0.06, -1)
   }
   /**
    * Fewer draw calls: merge a group's static meshes that look the same (same material settings) into one mesh each.
@@ -224,17 +228,17 @@ export class FloorScene {
   /* ---------------- desks ---------------- */
   private deskMats = { top: this.std('#151718', 0.26, 0.4, 0.7), body: this.std('#141618', 0.45, 0.45), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
   /**
-   * Tidy rows facing the wall (as in the reference). Ids arrive busiest first: the front row (nearest the viewer)
-   * fills first, left to right, then the rows behind it toward the wall. Rows hold n/3 desks (extra ones go to the
-   * rows nearest the wall); more than fifteen desks start a fourth row.
+   * Tidy, compact rows facing the wall (as in the reference). Ids arrive busiest first: the front row (nearest the
+   * viewer) fills first, left to right, then the rows behind it toward the wall. Rows hold n/3 desks (extra ones go
+   * to the rows nearest the wall); more than fifteen desks start a fourth row.
    */
   layout(n: number) {
     const rows = n <= 3 ? 1 : n <= 6 ? 2 : n <= 15 ? 3 : 4
-    const base = Math.floor(n / rows), extra = n % rows
+    const base = Math.floor(n / rows), extra = n % rows, step = rows >= 4 ? 2.9 : 3.35
     const out: { x: number; z: number; s: number }[] = []
     for (let r = rows - 1; r >= 0; r--) {
-      const k = base + (r < extra ? 1 : 0), s = k >= 5 ? 0.78 : 0.88, gap = k >= 5 ? 3.3 : k === 4 ? 3.95 : 4.6
-      for (let i = 0; i < k; i++) out.push({ x: (i - (k - 1) / 2) * gap, z: -6.6 + r * 4.0, s })
+      const k = base + (r < extra ? 1 : 0), s = k >= 5 ? 0.8 : 1, gap = k >= 5 ? 3.3 : 4.05
+      for (let i = 0; i < k; i++) out.push({ x: (i - (k - 1) / 2) * gap, z: 0.9 - (rows - 1 - r) * step, s })
     }
     return out
   }
@@ -257,17 +261,27 @@ export class FloorScene {
   private measureNeed() {
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK); this.cam.updateMatrixWorld(); const inv = this.cam.matrixWorldInverse
     let nh = Math.abs(WALL.w / 2 + 0.3) / Math.abs(WALL.z - CAM.z), top = -9, bot = 9
-    // the ring may run off the top edge a little (as in the reference); its centre line must be in view
-    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.2, WALL.z), new THREE.Vector3(0, RING_Y + 0.15, BASIN.z + RING_R + 0.3)]
-    for (const d of this.desks.values()) for (const x of [-2.0, 2.0]) for (const z of [-0.8, 1.55]) for (const y of [0, 2.3]) pts.push(d.g.localToWorld(new THREE.Vector3(x, y, z)))
+    // the wall (with its frame) and every desk must be in view; the ceiling ring may run off the top edge
+    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
+    for (const d of this.desks.values()) {
+      for (const x of [-2.0, 2.0]) for (const z of [-0.65, 0.65]) for (const y of [0, 2.3]) pts.push(d.g.localToWorld(new THREE.Vector3(x, y, z)))
+      for (const x of [-0.4, 0.4]) pts.push(d.g.localToWorld(new THREE.Vector3(x, 0, 1.4))) // the chair's base
+    }
     for (const p of pts) { const c = p.clone().applyMatrix4(inv); const dz = -c.z; if (dz <= 0.1) continue; nh = Math.max(nh, Math.abs(c.x) / dz); const a = Math.atan2(c.y, dz); top = Math.max(top, a); bot = Math.min(bot, a) }
-    // tilt the camera so the content sits centred vertically, then the lens only needs half the span
-    this.pitch = (top + bot) / 2
-    this.cam.rotateX(this.pitch); this.cam.updateMatrixWorld()
+    this.top = top; this.bot = bot
+    this.needH = nh; this.needV = Math.tan((top - bot) / 2)
+    this.aim(Math.atan(this.needV))
+  }
+  /**
+   * Tilt the camera so the nearest desks sit at the bottom edge of the view (any spare height goes to the ceiling
+   * above the wall, as in the reference), then square the wall screen to the camera.
+   */
+  private aim(half: number) {
+    this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
+    this.cam.rotateX(this.bot + half * 0.985); this.cam.updateMatrixWorld()
     // the wall screen faces the camera square-on, so it projects to an exact rectangle and the HTML overlay fits it
     const f = this.cam.getWorldDirection(new THREE.Vector3())
     this.wallG.lookAt(this.wallG.position.clone().sub(f)); this.wallG.updateMatrixWorld(true)
-    this.needH = nh; this.needV = Math.tan((top - bot) / 2)
   }
   /** The share of the canvas width the room is actually seen through (the side panels cover the rest). */
   setInset(frac: number) { const f = Math.max(0.3, Math.min(1, frac)); if (Math.abs(f - this.inset) > 0.005) { this.inset = f; this.setSize(this.w, this.h) } }
@@ -356,6 +370,7 @@ export class FloorScene {
     const base = Math.tan(THREE.MathUtils.degToRad(19)), a = this.cam.aspect
     const vt = Math.max(base, (this.needH * 1.03) / (this.inset * a), this.needV * 1.02)
     this.cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(vt))
+    this.aim(Math.atan(vt))
     const pr = this.renderer.getPixelRatio(); this.mirror.getRenderTarget().setSize(Math.round(this.w * pr * 0.6), Math.round(this.h * pr * 0.6))
     this.mirror.visible = !this.lite; this.floorMat.opacity = this.lite ? 1 : 0.8
     this.cam.updateProjectionMatrix()
