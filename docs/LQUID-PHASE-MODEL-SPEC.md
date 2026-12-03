@@ -1,5 +1,7 @@
 # LQUID phase model: draft spec (first pass)
 
+See also: [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (strategies per timeframe, sizing, costs), [LQUID-MVP-PLAN.md](LQUID-MVP-PLAN.md).
+
 Status: **draft for Jeremy's review**. It is display and record only. No strategy reads it, and no rule, size or exit changes because of it. Paper trading only, tested forward. The rules below are fixed in advance. Nothing here was tuned on past P&L.
 
 Honest note: I checked the first draft against ALAB's chart history and made two logic fixes from that. BASING now has to come after a real decline, and EARLY_RECOVERY has to come after a recent BASING. These were fixes to the logic. I did not optimise any profit or loss figure. Code: `server/src/lquid/core/phase-model.ts` with tests in `phase-model.spec.ts`.
@@ -344,7 +346,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
    - 6a. Forward-learning protocol (§6f): **≥ 30 blocks, one dial, ±10% step, quarterly, side-by-side paper accounts**.
    - 6b. Cross-timeframe test (§6g): **record both** (bottom-up 4h and top-down HTF split) once intraday data exists. Add Alpaca paper keys: **yes, when convenient**.
 
-**range_reversion** (from docs/RANGE-REVERSION-SPEC.md; still **not enabled**)
+**range_reversion** (from [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md); still **not enabled**)
 7. The floor: the **highest-volume node** in the lower third (vs a low-volume node).
    - 7b. Shelf edge in range_reversion: **record and display only** (alternatives: cap the target at the shelf top edge; require the range inside the full-history zone).
 8. Window: **20 sessions**.
@@ -354,7 +356,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 12. Earnings blackout of 5 sessions: **yes**.
 13. Partial exit **50%**, trailing stop **3 × ATR**, time stops **15 / 40** sessions.
 
-**cipher_confluence v1.1** (from docs/CIPHER-V1.1-PROPOSAL.md; **not enabled**)
+**cipher_confluence v1.1** (from [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md); **not enabled**)
 14. (A) Shelf **scored** (vs required) for the first quarter.
 15. (B) Weekly leg: **require only "not bearish"** (as v1.0) vs a weekly green dot / improving gap. Recorded via the phase snapshot either way.
 16. (C) The second dot may count within 2 sessions: **no** (exact dot day) unless Jeremy prefers yes.

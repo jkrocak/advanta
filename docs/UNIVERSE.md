@@ -2,7 +2,7 @@
 
 Version `universe_v1`, built 2026-12-02, effective for new names from the 2026-12-03 session. **250 stocks = 85 original + 165 added.**
 
-Code: `server/src/lquid/universe.ts` (the list), `lquid.config.ts` (`UNIVERSE`, `eligibleFrom`). Machine-readable copy with screen results: `docs/universe-v1.json`. Changing the list means a new version with its own date; it is never tuned on performance.
+Code: `server/src/lquid/universe.ts` (the list), `lquid.config.ts` (`UNIVERSE`, `eligibleFrom`). Machine-readable copy with screen results: [universe-v1.json](universe-v1.json). Changing the list means a new version with its own date; it is never tuned on performance.
 
 ## Sources (real lists, not memory)
 - **S&P 500 constituents** (503 rows): Wikipedia, "List of S&P 500 companies", revision 1384572480 (2026-11-08T23:01:02Z), table id=constituents

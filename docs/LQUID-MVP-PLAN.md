@@ -3,6 +3,7 @@
 Updated 2026-12-02: the locked strategies (currently four; range_reversion is a draft, not enabled) in forward paper trading side by side, plus a news filter (news_v1).
 
 Goal: see [BUSINESS-GOAL.md](BUSINESS-GOAL.md) — make profit on trades by finding an edge and magnifying it.
+Related docs: [LQUID-UX-FEATURES.md](LQUID-UX-FEATURES.md), [RANGE-REVERSION-SPEC.md](RANGE-REVERSION-SPEC.md) (draft), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md) (proposal), [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (draft, display only), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (exploration), [UNIVERSE.md](UNIVERSE.md).
 Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user.
 
 ## How we judge the strategies
@@ -183,4 +184,4 @@ Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google),
 
 ## Later (not now)
 Alpaca paper order routing behind the same broker seam; A/B of two versions of one strategy; intraday
-stop checks; live trading only with Jeremy's explicit approval.
+stop checks (see [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md)); live trading only with Jeremy's explicit approval.
