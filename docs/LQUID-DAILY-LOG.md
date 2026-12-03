@@ -2,6 +2,23 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 11:30 CT: Live Floor v1 shipped at /live (cbadc77)
+
+- **What:** an always-on, read-only view for a tablet or TV (Jeremy t2349u). A "Live" entry is now in the navigation. There is no new trading logic and no orders.
+- **Real data:** `/lquid/provisional` drives the Waiting list, the strategy nodes and the check clock. `/lquid/portfolio` drives the pending orders, open trades, invested vs cash and the events. Times show in the viewer's zone.
+- **Droplet clock:**
+  - In market hours it fills from the last finished check to the next one (the 15-minute slot plus the usual finish lag).
+  - It hangs heavy until fresh results land (at most 6 minutes), then detaches and falls with gravity, a pinch-off satellite and a stretch.
+  - On impact: a crown and ripples, plus ballistic satellite drops that hit the Waiting items added by that check.
+  - Off hours it drips slowly between session milestones (9:30, 9:45, 16:00 and 17:00 ET).
+- **Other parts:**
+  - A council of strategy nodes; lit nodes show how many likely signals they have, plus a sleeve-usage ring.
+  - In trades cards with a sparkline and a stop→target bar.
+  - A ticker of recent events, where a new trade drips in from the Waiting list.
+  - A narration line and the invested vs cash bar with the cap.
+- **Screen:** full screen, wake lock, paused when hidden, about 30 fps when calm, and reduced motion respected. `?preview=1` compresses the cycle to 26 seconds for review and labels itself.
+- **Next (v2, per t2351u–t2353u):** potential buys on the left and trades on the right as richer auto-paging cards, a river along the bottom instead of the ticker, and news flowing top-down that collapses into news droplets on the stock cards.
+
 ## 2026-12-03 11:25 CT: anchor/trigger spec — weekly VWAP thrust (t2348u)
 
 - **Spec only:** [ANCHOR-TRIGGER-SPEC.md](ANCHOR-TRIGGER-SPEC.md) adds W7, a scored "VWAP thrust" (yellow VWAP crosses above zero, then a second larger peak after a pullback, both lines turning up). Checked on stored TGT weeks: the small-then-larger pattern is present in spring–summer 2025 (peaks +4.9 on 05-16 and +12.6 on 07-11), but the larger spike comes after the 06-06 daily trigger. Nothing built, nothing fitted.

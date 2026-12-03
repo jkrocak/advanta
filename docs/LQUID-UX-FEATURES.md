@@ -164,3 +164,8 @@ Jeremy: "very obvious what's going on ... not a lot of information thrown at me 
 - **Honest label on screen:** provisional = not a signal, and it never buys anything.
 - **Overview:** the status card links "Waiting: N likely (provisional), M confirmed" to that tab.
 - **Rules and the log:** `core/provisional.ts` (`WATCH_TF`, `WATCH`) and `lq_provisional_signals`.
+
+
+## Live Floor (/live), v1 2026-12-03
+
+An always-on, read-only "watch it play" view. The droplet is the check clock: it fills toward the next result and hangs until results land. A splash sends drops to newly added Waiting items, and trades drip into the events ticker. Code: `client/src/views/LiveView.vue`, `client/src/lib/live/{model,engine}.ts`. Pure data logic is tested in `model.spec.ts`. `?preview=1` compresses the cycle for review.
