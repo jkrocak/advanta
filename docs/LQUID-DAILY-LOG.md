@@ -2,6 +2,28 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 07:16 CT: 7 AM review
+
+- **Checked:**
+  - Site and API are up behind the gate (302 to /__login, as expected).
+  - pm2 `advanta-api` is online.
+  - Health is ok. Market data: SPY last bar 2026-12-02. Nightly: 2026-12-02 ok, finished 23:48 CT. Intraday seed ok. 10 accounts, 0 paused.
+  - MongoDB is reachable.
+- **Data sources on the last nightly:**
+  - Nasdaq: 250 ok.
+  - SEC: 250 ok.
+  - Google News: stopped after HTTP 429. It was 250 ok on the earlier 2026-12-02 run, so watch the next run.
+  - Yahoo news: 429 (known).
+- **Paper:** all 10 accounts are at $10,000. There are no signals, orders, fills or positions yet (the 2026-12-02 scan had 0 signals). The first market-hours ladder pass is due at 10:32 ET today.
+- **Changed:** logout is now idempotent (dd9b950).
+  - `POST /api/auth/logout` returns 200 `{ok:true}` with or without a valid session. It never returns 401 or 500.
+  - With a valid token, the stored refresh token is still cleared. With a missing, expired or invalid token, the client still clears its session and goes to the login screen.
+  - The 8 `reading 'sub'` 500s in the pm2 error log were stamped 00:40 to 01:18 server time, which is UTC. That is 18:40 to 19:18 CT on 2026-12-02. They all came before the 57741c5 guard, which then turned them into 401s.
+  - Tests added: server tests are now at 128 and client tests at 26. Server-only deploy. No strategy, engine or locked code was touched.
+- **Next:**
+  - Watch the first intraday passes: 429s, how long each pass takes, and the first ladder signals against the random controls.
+  - Watch the Google News 429 status on the next run.
+
 ## 2026-12-03 00:07 CT: item 5, the 1h rung (4h derived) live in paper (41c7eca and follow-up)
 
 - **What went live:** Yahoo 1h ingestion, the derived 4h rung, the market-hours loop, the intraday fill model and tier-B sizing. Details are in [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) under "Build status".
