@@ -48,7 +48,7 @@ export class LquidController {
   @Get('stocks')
   async stocks() {
     const s: any = await this.analysis.latestScan();
-    return s && s.v === SCAN_VERSION ? s : this.analysis.scan();
+    return this.analysis.withCompanyFacts(s && s.v === SCAN_VERSION ? s : await this.analysis.scan());
   }
 
   @Get('stocks/:symbol')

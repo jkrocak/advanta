@@ -143,6 +143,20 @@ export class AnalysisService {
   async latestScan() {
     return this.scanModel.findOne({ strategyId: 'all' }).sort({ date: -1 }).lean();
   }
+
+  /** Company facts (name, sector, size) are refreshed independently of the nightly scan, so overlay the freshest ones on read. */
+  async withCompanyFacts(scan: any) {
+    if (!scan?.rows) return scan;
+    const companies = await this.news.companies();
+    return {
+      ...scan,
+      rows: scan.rows.map((r: any) => {
+        const c = companies.get(r.symbol);
+        if (!c) return r;
+        return { ...r, name: cleanName(c.name) ?? r.name, sector: c.sector ?? r.sector, industry: c.industry ?? r.industry, marketCap: c.marketCap ?? r.marketCap, sizeBucket: sizeBucket(c.marketCap ?? r.marketCap ?? null) };
+      }),
+    };
+  }
 }
 
 function oscSeries(bars: Bar[], w: Wave, from: number) {
