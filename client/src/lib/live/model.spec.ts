@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
+import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -80,4 +80,15 @@ describe('tradeAlerts', () => {
     expect(b.kind).toBe('loss')
   })
   it('held label', () => { expect(heldLabel(3 * 86400000 + 4 * 3600000)).toBe('3d 4h'); expect(heldLabel(12 * 60000)).toBe('12m') })
+})
+
+describe('bySymbol', () => {
+  it('one card per stock, closest strategy first, every key kept', () => {
+    const it = (sym: string, id: string) => ({ key: `${id}|${sym}`, symbol: sym, strategyId: id, short: id.toUpperCase(), met: 1, of: 2, kind: 'likely', tf: 'daily' })
+    const cards = bySymbol([it('AAPL', 'a'), it('MSFT', 'a'), it('AAPL', 'b'), it('AAPL', 'c')], (x) => ({ id: x.strategyId, short: x.short, kind: x.kind, met: x.met, of: x.of, tf: x.tf }))
+    expect(cards.map((c) => c.symbol)).toEqual(['AAPL', 'MSFT'])
+    expect(cards[0].strats.map((s) => s.id)).toEqual(['a', 'b', 'c'])
+    expect(cards[0].keys).toEqual(['a|AAPL', 'b|AAPL', 'c|AAPL'])
+    expect(cards[0].key).toBe('sym|AAPL')
+  })
 })

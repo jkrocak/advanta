@@ -87,18 +87,18 @@
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
-      <h2>Potential buys <span class="muted">{{ waiting.length || '' }}</span></h2>
+      <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="wPage.page" class="lf-cards">
-          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" class="lf-wc" :class="[w.kind, { hit: hits.has(w.key), incoming: incoming.has(w.key), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, hasdrop: !!news[w.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, hasdrop: !!news[w.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <svg viewBox="0 0 32 32" class="lf-ring" :title="`${w.met} of ${w.of} conditions`">
               <circle cx="16" cy="16" r="13" class="bg" />
               <circle cx="16" cy="16" r="13" class="fg" :stroke-dasharray="81.7" :stroke-dashoffset="81.7 * (1 - (w.of ? w.met / w.of : 1))" />
               <circle cx="16" cy="16" r="4" :fill="sleeveColor(w.strategyId)" />
             </svg>
             <div class="lf-wc-id">
-              <div><b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><path d="M3.5 8.5l3 3 6-7" /></svg></div>
-              <span class="muted lf-name">{{ names[w.symbol] || w.short }}<template v-if="names[w.symbol]"> · {{ w.short }}</template></span>
+              <div><b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><path d="M3.5 8.5l3 3 6-7" /></svg></div>
+              <span class="muted lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span>
             </div>
             <svg v-if="!portrait" viewBox="0 0 100 28" preserveAspectRatio="none" class="lf-wc-spark">
               <line v-if="w.firstPrice && w.spark.length > 1" x1="0" x2="100" :y1="yOf(w.spark, w.firstPrice)" :y2="yOf(w.spark, w.firstPrice)" class="lvl" />
@@ -114,11 +114,11 @@
 
     <!-- RIGHT: trades we are in -->
     <section class="lf-lane" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
-      <h2>In trades <span class="muted">{{ trades.length || '' }}</span></h2>
+      <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="tPage.page" class="lf-cards">
-          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: incoming.has(t.key), sel: ex?.symbol === t.symbol, hasdrop: !!news[t.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ t.short }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
+          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, hasdrop: !!news[t.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
             <NewsDrop v-if="news[t.symbol]" :d="news[t.symbol]" :arriving="arriving.has(t.symbol)" @open="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)" />
@@ -239,7 +239,7 @@ import { sleeveColor } from '../lib/sleeves'
 import { LiveEngine, type Geom } from '../lib/live/engine'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
-import { added, closeness, cycleOf, deriveNodes, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type NewsDrop as ND, type TradeItem, type WaitItem } from '../lib/live/model'
+import { added, bySymbol, closeness, cycleOf, deriveNodes, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type NewsDrop as ND, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Hanging news droplet: color = direction, size = importance, tremble = heat. */
 const NewsDrop = defineComponent({
@@ -299,6 +299,11 @@ let engine: LiveEngine | null = null
 const portrait = computed(() => H.value > W.value * 1.1)
 const waiting = computed<WaitItem[]>(() => deriveWaiting(prov.value, pf.value))
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
+// cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
+const waitCards = computed(() => bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf })))
+const tradeCards = computed(() => bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' })))
+const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
+const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 const nodes = computed(() => deriveNodes(prov.value, pf.value))
 const mood = computed(() => (status.value?.market ? { up: !!status.value.market.uptrend } : null))
 const moves = computed(() => {
@@ -349,8 +354,8 @@ const cardH = computed(() => (portrait.value ? 50 : 62))
 const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - 52) / (cardH.value + 8)))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
-const wPage = computed(() => pageOf(waiting.value, capOf('wait'), pages.wait, isPinnedW))
-const tPage = computed(() => pageOf(trades.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
+const wPage = computed(() => pageOf(waitCards.value, capOf('wait'), pages.wait, isPinnedW))
+const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
 const emptySlots = computed(() => (trades.value.length ? 0 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
 
@@ -610,7 +615,7 @@ function niceName(x: string) {
 const decode = (x: string) => { const t = document.createElement('textarea'); t.innerHTML = x; return t.value }
 
 /* ---------- motion ---------- */
-const cardEl = (key: string) => root.value?.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? null
+const cardEl = (key: string) => root.value?.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? root.value?.querySelector(`[data-keys~="${CSS.escape(key)}"]`) ?? null
 /**
  * The drop falls every DROP_MS. If Potential buys gained items since the last drop it splashes out to the strategy
  * nodes that produced them, those nodes flash, and the new cards come into view (page one, glowing). Otherwise it just
@@ -662,7 +667,7 @@ async function load() {
   const q = b.status === 'fulfilled' ? b.value.data : pf.value
   if (p?.now) skew.value = Date.parse(p.now) - Date.now()
   const before = new Map<string, { el: HTMLElement; r: DOMRect }>()
-  for (const w of wPage.value.shown) { const x = shotOf(w.key); if (x) before.set(w.key, x) }
+  for (const w of wPage.value.shown) { const x = shotOf(w.key); if (x) for (const k of w.keys) before.set(k, x) }
   prov.value = p; pf.value = q
   const nowWait = deriveWaiting(p, q), nowOpen = deriveTrades(q)
   for (const t of nowOpen) loadSpark(t.symbol)
@@ -729,7 +734,7 @@ function tick() {
     // preview: a 30 s cycle; the drop splashes to the strategies that have items and a card slides into trades
     const t = ((performance.now() - pv0) / 1000) % 30
     engine.setFill(Math.min(1, t / 17.5), t >= 16 && t < 17.5)
-    if (t >= 17.5 && !pvSplash) { pvSplash = true; dropNow(wPage.value.shown.slice(0, 4).map((w) => w.key), 'Preview: how new buys arrive') }
+    if (t >= 17.5 && !pvSplash) { pvSplash = true; dropNow(wPage.value.shown.slice(0, 4).flatMap((w) => w.keys), 'Preview: how new buys arrive') }
     if (t >= 23 && !pvRiver) {
       pvRiver = true
       const w = wPage.value.shown[1]
@@ -868,6 +873,7 @@ onBeforeUnmount(() => {
 .lf-wc-id { min-width: 0; flex: 1; line-height: 1.2; }
 .lf-wc-id b { font-size: 14px; }
 .lf-wc-id .muted { font-size: 11px; }
+.lf-sd { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: 1px; } .lf-sd i { width: 6px; height: 6px; border-radius: 99px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .lf-tf { margin-left: 6px; font-size: 9px; font-weight: 700; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.06); color: #8FA396; vertical-align: 2px; }
 .lf-ok { display: inline; width: 12px; height: 12px; margin-left: 4px; fill: none; stroke: #3ED67A; stroke-width: 2; vertical-align: -1px; }
 .lf-wc-spark { width: 96px; height: 28px; flex: none; }

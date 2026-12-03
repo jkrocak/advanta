@@ -68,6 +68,24 @@ export function deriveWaiting(prov: any, pf: any): WaitItem[] {
 export const closeness = (w: WaitItem) => (w.of ? w.met / w.of : 0) * (w.stillMet ? 1 : 0.8)
 const rungOf = (pf: any, id: string) => (pf?.sleeves || []).find((s: any) => s.id === id)?.rung ?? 'daily'
 
+/** One strategy behind a merged card. */
+export interface Strat { id: string; short: string; kind: string; met: number; of: number; tf: string }
+export type Card<T> = T & { keys: string[]; strats: Strat[] }
+/**
+ * One card per stock: items arrive sorted by importance, so the first one per symbol leads (closest strategy first)
+ * and the rest of that stock's strategies follow as extra dots. `keys` keeps every per-strategy key, so splashes,
+ * arrivals and slides that speak in strategy|symbol keys still find the card.
+ */
+export function bySymbol<T extends { key: string; symbol: string; strategyId: string; short: string }>(items: T[], strat: (x: T) => Strat): Card<T>[] {
+  const out = new Map<string, Card<T>>()
+  for (const x of items) {
+    const c = out.get(x.symbol)
+    if (c) { c.keys.push(x.key); if (!c.strats.some((s) => s.id === x.strategyId)) c.strats.push(strat(x)); continue }
+    out.set(x.symbol, { ...x, key: `sym|${x.symbol}`, keys: [x.key], strats: [strat(x)] })
+  }
+  return [...out.values()]
+}
+
 export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
   return (pf?.open || []).map((p: any) => ({
