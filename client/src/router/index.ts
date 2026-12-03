@@ -6,12 +6,12 @@ const router = createRouter({
   routes: [
     { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
     { path: '/register', component: () => import('../views/RegisterView.vue'), meta: { public: true } },
-    { path: '/', component: () => import('../views/OverviewView.vue') },
+    { path: '/', component: () => import('../views/LiveView.vue'), meta: { bare: true } }, // the dashboard (Live Floor merged in, t2359u)
     { path: '/stocks', component: () => import('../views/StocksView.vue') },
     { path: '/stocks/:symbol', component: () => import('../views/StockView.vue') },
     { path: '/strategy', component: () => import('../views/StrategyView.vue') },
     { path: '/trades', component: () => import('../views/TradesView.vue') },
-    { path: '/live', component: () => import('../views/LiveView.vue'), meta: { bare: true } },
+    { path: '/live', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/paper', component: () => import('../views/PaperView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

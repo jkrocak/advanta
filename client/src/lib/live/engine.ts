@@ -37,6 +37,7 @@ export class LiveEngine {
   private onImpact: () => void = () => {}
   private dots: { n: number; u: number; s: number }[] = []
   private frameSkip = 0
+  private quiet = false
   constructor(private canvas: HTMLCanvasElement, private reduced: boolean) {
     this.ctx = canvas.getContext('2d')!
   }
@@ -56,8 +57,8 @@ export class LiveEngine {
   setFill(frac: number, ripe: boolean) { this.fill = frac; this.ripe = ripe }
   get busy() { return this.phase !== 'hang' || this.drops.some((d) => d.kind === 'main') }
   /** Detach the droplet; on impact it splashes and sends one satellite to each target. */
-  release(targets: (Pt & { key: string })[], onHit: (k: string) => void, onImpact: () => void) {
-    this.pending = targets; this.onHit = onHit; this.onImpact = onImpact
+  release(targets: (Pt & { key: string })[], onHit: (k: string) => void, onImpact: () => void, quiet = false) {
+    this.pending = targets; this.onHit = onHit; this.onImpact = onImpact; this.quiet = quiet
     if (this.reduced || !this.g) { targets.forEach((t) => onHit(t.key)); onImpact(); this.vol = 0.08; return }
     if (this.phase === 'hang') { this.phase = 'pinch'; this.pinchT = 0 }
   }
@@ -113,9 +114,10 @@ export class LiveEngine {
     this.recoil += this.recoilV * dt
     if (this.phase === 'pinch') {
       this.pinchT += dt
-      if (this.pinchT > 0.2) {
-        const { cy, R } = this.shape(g, 1)
-        this.drops.push({ kind: 'main', x: g.anchor.x, y: cy, vx: 0, vy: 30 * S, r: R, age: 0, osc: 0.22, trail: [] })
+      if (this.pinchT > 0.07) {
+        const R = g.rMax
+        const cy = g.anchor.y + R * 2.5 * 0.68
+        this.drops.push({ kind: 'main', x: g.anchor.x, y: cy, vx: 0, vy: 120 * S, r: R, age: 0, osc: 0.12, trail: [] })
         // Rayleigh–Plateau satellite: a tiny bead from the broken neck
         this.drops.push({ kind: 'mist', x: g.anchor.x, y: g.anchor.y + R * 0.9, vx: 0, vy: 10 * S, r: Math.max(1.5, R * 0.14), age: 0, osc: 0.3, trail: [] })
         this.phase = 'fall'
@@ -180,6 +182,10 @@ export class LiveEngine {
 
   private splash() {
     const g = this.g!, S = this.scale(), hub = g.hub
+    if (this.quiet) { // nothing new since the last drop: it just lands
+      this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * 0.5, age: 0, life: 1.1, max: hub.r * 1.5, a: 0.25 })
+      this.hubGlow = 0.3; this.pending = []; this.onImpact(); return
+    }
     this.hubGlow = 1
     for (let i = 0; i < 3; i++) this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * (0.5 + i * 0.1), age: -i * 0.18, life: 1.6, max: hub.r * (2.2 + i * 0.5), a: 0.45 - i * 0.1 })
     // crown: droplets thrown up and out, falling back under gravity
@@ -200,14 +206,6 @@ export class LiveEngine {
     })
     this.pending = []
     this.onImpact()
-  }
-
-  /** Hanging profile: bulb radius, center and neck from the volume. */
-  private shape(g: Geom, v: number) {
-    const R = g.rMax * Math.cbrt(0.06 + 0.94 * v)
-    const neckLen = R * (0.12 + 1.05 * Math.pow(v, 3.2)) * (this.ripe ? 1.12 : 1)
-    const cy = g.anchor.y + neckLen + R * 0.92
-    return { R, cy, neckLen }
   }
 
   private wave(x: number) { const S = this.scale(); return Math.sin(x * 0.018 - this.t * 2.2) * 2.2 * S + Math.sin(x * 0.007 - this.t * 0.9) * 1.6 * S }
@@ -241,40 +239,33 @@ export class LiveEngine {
     c.fillStyle = '#1C3324'; c.fill(); c.strokeStyle = 'rgba(62,214,122,0.5)'; c.lineWidth = 1; c.stroke()
   }
 
+  /**
+   * The clock drop: a true teardrop (x = sin t · sin^m(t/2), y = cos t) whose tip sits on the nozzle and whose round
+   * bulb grows with the clock. It barely moves while it fills; at release it stretches for ~70 ms and lets go.
+   */
   private drawHanging(c: CanvasRenderingContext2D, g: Geom) {
     const v = this.phase === 'pinch' ? 1 : this.vol
-    const { R, cy, neckLen } = this.shape(g, v)
-    const ax = g.anchor.x, ay = g.anchor.y
+    const S = this.scale()
+    const R = g.rMax * Math.cbrt(0.06 + 0.94 * v)
+    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.07) : 0
     const t = this.t
-    const ripeAmp = this.ripe && this.phase === 'hang' ? 0.03 : 0
-    const amp = this.reduced ? 0 : 0.012 + 0.045 * Math.pow(v, 4) + ripeAmp
-    const sx = 1 + amp * Math.sin(t * 7.3) + 0.25 * this.recoil
-    const sy = 1 - amp * Math.sin(t * 7.3) * 0.9 - 0.2 * this.recoil
-    const sway = this.reduced ? 0 : (0.6 + 3 * Math.pow(v, 3)) * Math.sin(t * 1.3) + (this.ripe ? 0.8 * Math.sin(t * 11) : 0)
-    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.2) : 0
-    const w0 = Math.max(4, Math.min(R * 0.42, 9 * this.scale() + 3))
-    const waist = R * Math.max(0.04, (0.55 - 0.42 * Math.pow(v, 2)) * (1 - pinch))
-    const stretch = 1 + pinch * 0.25
-    const bottom = cy + R * sy * stretch
-    const N = 42
-    const left: Pt[] = [], right: Pt[] = []
-    for (let i = 0; i <= N; i++) {
-      const y = ay + (bottom - ay) * (i / N)
-      const dyn = (y - ay) / Math.max(1, neckLen + R * 0.4)
-      const neck = waist + (w0 - waist) * Math.exp(-dyn * 3.2)
-      const dc = (y - cy) / (sy * stretch)
-      const bulb = dc * dc < R * R ? Math.sqrt(R * R - dc * dc) * sx : 0
-      const r = bulb > 0 ? smax(neck, bulb, 0.35) - 0.35 : neck * Math.max(0, 1 - Math.max(0, y - cy) / R)
-      const off = sway * ((y - ay) / (bottom - ay))
-      left.push({ x: ax - r + off, y }); right.push({ x: ax + r + off, y })
-    }
+    const amp = this.reduced ? 0 : 0.008 + 0.02 * Math.pow(v, 3) + (this.ripe && this.phase === 'hang' ? 0.02 : 0)
+    const wob = amp * Math.sin(t * 6.5)
+    const L = R * (2.15 + 0.35 * v + 0.45 * pinch) * (1 - wob) * (1 - 0.18 * this.recoil)
+    const Wd = R * (1 + wob * 0.8) * (1 - 0.12 * pinch)
+    const m = 1.6 + 0.8 * pinch // sharper tip as it lets go
+    const ax = g.anchor.x + (this.reduced ? 0 : 0.6 * Math.sin(t * 1.1) * v), ay = g.anchor.y - 1 * S
     c.save()
     c.beginPath()
-    c.moveTo(left[0].x, left[0].y)
-    for (let i = 1; i < left.length; i++) c.lineTo(left[i].x, left[i].y)
-    for (let i = right.length - 1; i >= 0; i--) c.lineTo(right[i].x, right[i].y)
+    const N = 64
+    for (let i = 0; i <= N; i++) {
+      const a = (i / N) * Math.PI * 2
+      const x = ax + Wd * Math.sin(a) * Math.pow(Math.abs(Math.sin(a / 2)), m)
+      const y = ay + ((1 - Math.cos(a)) / 2) * L
+      i ? c.lineTo(x, y) : c.moveTo(x, y)
+    }
     c.closePath()
-    this.liquidFill(c, ax + sway, cy, R, 0.35 + 0.65 * v)
+    this.liquidFill(c, ax, ay + L * 0.68, R, 0.35 + 0.65 * v)
     c.restore()
   }
 

@@ -166,6 +166,19 @@ Jeremy: "very obvious what's going on ... not a lot of information thrown at me 
 - **Rules and the log:** `core/provisional.ts` (`WATCH_TF`, `WATCH`) and `lq_provisional_signals`.
 
 
+## Dashboard = Live Floor (/), v3 2026-12-03
+
+The Live Floor is now the dashboard. `/` renders `LiveView.vue` and `/live` redirects to `/`, keeping the query string. The separate "Live" nav entry is gone, and the AppShell nav says "Dashboard". The old Overview page was moved with `git mv` to `components/live/DashboardDetails.vue`, so history is kept. It opens as the **Portfolio details** drill-down from the logo menu, the header KPIs, or the KPI panel, and auto-closes after 5 min. Everything the old page showed is there: headline and benchmarks, status line with attention items (and the resume button), money in trades vs cash, open trades, what happened today, and the Details section (strategies side by side, random-entry controls, exposure, market arrows, signals for the next open, data & jobs, health, archived accounts). `/?details=1` opens it. The logo menu also links Trades, Stocks, Strategies, and Sleeves.
+
+- **Header:** logo/menu, total value, and today's P&L, plus the clock, PAPER, sound, and full screen. **Left of the drop:** value, today, open (unrealized) P&L, realized since start (equity − starting equity − open P&L), since-start return, invested, cash, S&P 500 / Nasdaq-100, and the status line. Status uses the old attention rules: a pause or any failing health check shows amber, and a tap opens details. **Right of the drop:** sector bars, all from real data only.
+- **Sectors:** `GET /lquid/sectors/live` (read only, cached 5 min). The sector per stock comes from `lq_companies.sector`, which the nightly job fills from Nasdaq's per-symbol quote summary (250/250 have one; a stock without one gets no chip). Today's move uses the latest 1h bar if it is from a newer session than the daily bars, otherwise the last daily close, against the previous close. The week move is against the close 5 sessions earlier. Each sector shows the plain average over our universe stocks. Sector chips on cards, headlines, and details use the sector's color for today (green up, red down).
+- **Drop clock:** a true teardrop (tip on the nozzle, round bulb). It falls every `DROP_MS` (5 min, t2360u) with a ~70 ms let-go. If Potential buys gained items since the last drop, it splashes out to the strategy nodes that produced them (they flash), then the new cards come into view on page one. Otherwise it lands with one soft ripple.
+- **Buy → trade:** the Waiting card slides across the screen into the trades list. The river is gone.
+- **Card drops (news):** Potential buys get them at the top right, above the price. Trades get them at the top left. Both sit inside the card.
+- **Detail beside the card:** for a Potential buy it pops out to the right, for a trade to the left, with a notch pointing at the card. The lists stay visible, and clicking another card swaps the detail. ✕ or tapping away closes it, and it auto-closes after 2 min. On phones it is full width.
+- **Paging:** fixed the bug where nearly every stock was pinned, so pages repeated. Now only orders and strong news are pinned, at most a third of a page. Old page drops down, new page slides in from the top. Page dots are clickable, and rotation resumes `PAGE_RESUME_MS` (30 s) after the last click. Dwell is `PAGE_DWELL_MS` (15 s).
+- **News feed:** an arrow plus a green/red edge only for scored headlines, "SYM · Company" and a sector chip.
+
 ## Live Floor (/live), v2 2026-12-03
 
 - **Layout:** Potential buys are on the left as compact cards. Each card shows a closeness ring, strategy dot, timeframe chip, symbol, company name, price, and sparkline. In trades are on the right. There is no ticker. A thin river runs along the bottom: when a Waiting item becomes a trade, its drop falls into the river, flows right, and rises into the trades list.

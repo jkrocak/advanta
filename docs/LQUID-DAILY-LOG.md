@@ -2,6 +2,13 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 12:20 CT: Dashboard = Live Floor (v3)
+
+- Jeremy t2359u/t2360u. The Live Floor is now the dashboard at `/` (`/live` redirects). The old Overview page moved into the Portfolio details drill-down, with every item kept. The Live nav entry was removed.
+- KPIs are in the header and left of the drop. Sector bars from `GET /lquid/sectors/live` sit right of the drop (Nasdaq quote-summary sector already stored in `lq_companies`, 250/250).
+- Teardrop clock every 5 min. It splashes to the strategies that produced new buys only when there are new ones; otherwise it lands quietly. Bought cards slide into trades (no river). The detail pops out beside the card. Paging repeat bug fixed. News drops now sit on the card's top corner. Feed shows direction, company name, and sector.
+- Verified with Playwright at 1920×1080 and on a phone against the real API: no scroll, no console errors, 11 model tests pass.
+
 ## 2026-12-03 11:50 CT: Live Floor v2 shipped (7629077, c0a8c6f)
 
 - Increment 1 (server + client): Waiting cards with ring, strategy dot, timeframe, name, price, and sparkline on the left, trades on the right, and paging by importance with pins. A river replaces the ticker. A top-down news feed collapses into news droplets on cards. Cards, droplets, and headlines expand in place (Jeremy t2354u: no drawers). `news/live` now returns the newest 12 per stock with scored rows first, plus company names.

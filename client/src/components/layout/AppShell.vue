@@ -40,12 +40,11 @@ import { useLquidStore } from '../../stores/lquid'
 import { usd, num, pct } from '../../format'
 
 const nav = [
-  { to: '/', label: 'Overview' },
+  { to: '/', label: 'Dashboard' },
   { to: '/trades', label: 'Trades' },
   { to: '/stocks', label: 'Stocks' },
   { to: '/strategy', label: 'Strategies' },
   { to: '/paper', label: 'Sleeves' },
-  { to: '/live', label: 'Live' },
 ]
 const store = useLquidStore()
 const auth = useAuthStore()

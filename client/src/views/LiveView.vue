@@ -1,15 +1,26 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, idleUi }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx">
+  <div ref="root" class="lf" :class="{ portrait, idleUi }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <canvas ref="cv" class="lf-canvas" aria-hidden="true" />
 
     <header class="lf-top">
-      <RouterLink to="/" class="lf-brand" title="Back to Overview"><LquidMark class="h-6 w-6" /><span>lquid</span></RouterLink>
+      <div class="lf-navw" @click.stop>
+        <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
+        <nav v-if="navOpen" class="lf-nav">
+          <button @click="openDash(); navOpen = false">Portfolio details</button>
+          <RouterLink v-for="n in navLinks" :key="n.to" :to="n.to">{{ n.label }}</RouterLink>
+        </nav>
+      </div>
       <span class="lf-live"><i />Live</span>
       <span v-if="mood" class="lf-mood" :title="`S&P 500 ${mood.up ? 'above' : 'below'} its 200-day average`">
         <svg viewBox="0 0 12 12" :class="mood.up ? 'up' : 'down'"><path :d="mood.up ? 'M6 2l4 6H2z' : 'M6 10L2 4h8z'" /></svg>S&amp;P 500
       </span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
-      <span class="ml-auto lf-clock tabular-nums">{{ clock }}</span>
+      <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
+        <span class="tabular-nums"><b>{{ usd0(pf.equity) }}</b></span>
+        <span v-if="pf.today" class="tabular-nums" :class="tone(pf.today.change)">{{ signedUsd(pf.today.change) }} <small>({{ pct(pf.today.changePct, 2, true) }})</small></span>
+        <span v-if="!portrait" class="muted">today</span>
+      </div>
+      <span class="lf-clock tabular-nums" :class="{ 'ml-auto': !pf?.ready }">{{ clock }}</span>
       <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
       <button v-if="!snd.chosen" class="lf-enable" @click.stop="soundSet(true)">Enable sound</button>
       <div class="lf-sndw" @click.stop>
@@ -32,16 +43,45 @@
 
     <!-- hub mark (crisp DOM over the canvas pool) and strategy labels -->
     <div v-if="geom" class="lf-hubmark" :style="{ left: geom.hub.x + 'px', top: geom.hub.y + 'px', width: geom.hub.r * 0.62 + 'px', height: geom.hub.r * 0.62 + 'px' }"><LquidMark class="h-full w-full" /></div>
-    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0 }" :style="pos(geom?.nodes[i], 0, 14)">
+    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="pos(geom?.nodes[i], 0, 14)">
       {{ n.short }}<sup v-if="n.likely">{{ n.likely }}</sup>
     </div>
 
+    <!-- portfolio KPIs left of the drop (tap for the full portfolio details) -->
+    <section v-if="!portrait && pf?.ready" class="lf-kpi" :style="sideStyle('left')" data-testid="kpis" @click.stop="openDash">
+      <div class="lbl">Portfolio</div>
+      <div class="lf-kv tabular-nums">{{ usd0(pf.equity) }}</div>
+      <div class="lf-kgrid">
+        <div><span>Today</span><b class="tabular-nums" :class="tone(pf.today?.change)">{{ signedUsd(pf.today?.change) }}</b></div>
+        <div><span>Open P&amp;L</span><b class="tabular-nums" :class="tone(openPnl)">{{ signedUsd(openPnl) }}</b></div>
+        <div><span>Realized</span><b class="tabular-nums" :class="tone(realized)">{{ signedUsd(realized) }}</b></div>
+        <div><span>Since start</span><b class="tabular-nums" :class="tone(pf.returnPct)">{{ pct(pf.returnPct, 2, true) }}</b></div>
+        <div><span>Invested</span><b class="tabular-nums">{{ usd0(pf.invested) }}</b></div>
+        <div><span>Cash</span><b class="tabular-nums">{{ usd0(pf.cash) }}</b></div>
+      </div>
+      <div class="lf-bench">
+        <span v-for="b in pf.benchmarks || []" :key="b.symbol">{{ b.symbol === 'SPY' ? 'S&P 500' : 'Nasdaq-100' }} <b :class="tone(b.returnPct)">{{ pct(b.returnPct, 2, true) }}</b></span>
+      </div>
+      <p class="lf-status"><i :class="attention ? 'warn' : ''" />{{ attention || statusText }}</p>
+    </section>
+    <section v-if="!portrait && sec?.sectors?.length" class="lf-sec" :style="sideStyle('right')" data-testid="sectors" @click.stop>
+      <div class="lbl flex"><span>Sectors · today</span><span class="ml-auto">1 wk</span></div>
+      <div v-for="x in sec.sectors" :key="x.sector" class="lf-srow" :title="`${x.sector}: ${x.n} of our stocks · today ${pct(x.day, 2, true)} · 1 week ${pct(x.week, 2, true)} (as of ${sec.asOf})`">
+        <span class="lf-sname">{{ secShort(x.sector) }}</span>
+        <span class="lf-sbar"><i :class="x.day >= 0 ? 'up' : 'down'" :style="barStyle(x.day, secMax.day)" /></span>
+        <span class="tabular-nums lf-sval" :class="tone(x.day)">{{ pct(x.day, 1, true) }}</span>
+        <span class="lf-sbar wk"><i :class="x.week >= 0 ? 'up' : 'down'" :style="barStyle(x.week, secMax.week)" /></span>
+      </div>
+    </section>
+
     <!-- news flows top-down through the center -->
     <div v-if="!portrait" class="lf-feed" aria-live="off">
-      <div v-for="f in feed" :key="f.id" :ref="(el) => feedRef(f.id, el)" class="lf-fi" :class="[f.kind, { hang: f.state === 'hang' }]" :style="{ left: feedX + 'px', width: feedW + 'px' }" @click.stop="openEx({ kind: 'news', symbol: f.symbol, side: 'center', headline: f.headline }, $event)">
-        <b v-if="f.symbol !== 'MARKET'" class="lf-chip">{{ f.symbol }}</b>
-        <svg v-if="f.label !== 'neutral'" viewBox="0 0 12 12" class="lf-dir" :class="f.label"><path :d="f.label === 'bullish' ? 'M6 2l4 6H2z' : 'M6 10L2 4h8z'" /></svg>
-        <span>{{ f.headline }}</span>
+      <div v-for="f in feed" :key="f.id" :ref="(el) => feedRef(f.id, el)" class="lf-fi" :class="[f.kind, f.label, { hang: f.state === 'hang' }]" :style="{ left: feedX + 'px', width: feedW + 'px' }" @click.stop="openEx({ kind: 'news', symbol: f.symbol, side: 'center', headline: f.headline }, $event)">
+        <svg v-if="f.label === 'bullish' || f.label === 'bearish'" viewBox="0 0 12 12" class="lf-dir" :class="f.label" :aria-label="f.label"><path :d="f.label === 'bullish' ? 'M6 1.5l4.5 6.5h-9z' : 'M6 10.5L1.5 4h9z'" /></svg>
+        <div class="min-w-0">
+          <div v-if="f.symbol !== 'MARKET'" class="lf-fh"><b>{{ f.symbol }}</b><span v-if="names[f.symbol]"> · {{ names[f.symbol] }}</span><i v-if="sectorOf(f.symbol)" class="lf-sx" :class="secTone(f.symbol)">{{ secShort(sectorOf(f.symbol)) }}</i></div>
+          <span>{{ f.headline }}</span>
+        </div>
       </div>
     </div>
 
@@ -50,14 +90,14 @@
       <h2>Potential buys <span class="muted">{{ waiting.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="wPage.page" class="lf-cards">
-          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" class="lf-wc" :class="[w.kind, { hit: hits.has(w.key), incoming: incoming.has(w.key), pinned: isPinnedW(w) }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <article v-for="w in wPage.shown" :key="w.key" :data-key="w.key" class="lf-wc" :class="[w.kind, { hit: hits.has(w.key), incoming: incoming.has(w.key), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, hasdrop: !!news[w.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <svg viewBox="0 0 32 32" class="lf-ring" :title="`${w.met} of ${w.of} conditions`">
               <circle cx="16" cy="16" r="13" class="bg" />
               <circle cx="16" cy="16" r="13" class="fg" :stroke-dasharray="81.7" :stroke-dashoffset="81.7 * (1 - (w.of ? w.met / w.of : 1))" />
               <circle cx="16" cy="16" r="4" :fill="sleeveColor(w.strategyId)" />
             </svg>
             <div class="lf-wc-id">
-              <div><b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><path d="M3.5 8.5l3 3 6-7" /></svg></div>
+              <div><b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><path d="M3.5 8.5l3 3 6-7" /></svg></div>
               <span class="muted lf-name">{{ names[w.symbol] || w.short }}<template v-if="names[w.symbol]"> · {{ w.short }}</template></span>
             </div>
             <svg v-if="!portrait" viewBox="0 0 100 28" preserveAspectRatio="none" class="lf-wc-spark">
@@ -69,7 +109,7 @@
           </article>
         </div>
       </Transition>
-      <div v-if="wPage.pages > 1" class="lf-dots"><i v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" /></div>
+      <div v-if="wPage.pages > 1" class="lf-dots"><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
     </section>
 
     <!-- RIGHT: trades we are in -->
@@ -77,8 +117,8 @@
       <h2>In trades <span class="muted">{{ trades.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="tPage.page" class="lf-cards">
-          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: incoming.has(t.key) }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ t.short }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
+          <article v-for="t in tPage.shown" :key="t.key" :data-key="t.key" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: incoming.has(t.key), sel: ex?.symbol === t.symbol, hasdrop: !!news[t.symbol] }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ t.short }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
             <NewsDrop v-if="news[t.symbol]" :d="news[t.symbol]" :arriving="arriving.has(t.symbol)" @open="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)" />
@@ -86,10 +126,10 @@
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
         </div>
       </Transition>
-      <div v-if="tPage.pages > 1" class="lf-dots"><i v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" /></div>
+      <div v-if="tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
-    <!-- narration + invested vs cash (the river is drawn on the canvas below this) -->
+    <!-- narration + invested vs cash -->
     <footer class="lf-foot" :style="footStyle">
       <div class="lf-bar" :title="`in trades ${pct(investedPct, 0)} · cap ${pct(capPct, 0)}`">
         <i class="inv" :style="{ width: `${investedPct * 100}%` }" />
@@ -104,7 +144,7 @@
     <TransitionGroup name="lf-pop" tag="div" class="lf-pops" :style="popsStyle">
       <div v-for="a in alerts.slice(0, portrait ? 1 : 3)" :key="a.id" class="lf-pop" :class="a.kind" @click.stop>
         <div class="flex items-center gap-2">
-          <span class="lf-pk">{{ a.kind === 'buy' ? 'Bought' : 'Closed' }}</span><b class="text-lg">{{ a.symbol }}</b>
+          <span class="lf-pk">{{ a.kind === 'buy' ? 'Bought' : 'Closed' }}</span><b class="text-lg">{{ a.symbol }}</b><span v-if="names[a.symbol]" class="muted text-xs lf-name" style="max-width: 120px">{{ names[a.symbol] }}</span>
           <span class="lf-sc"><i :style="{ background: sleeveColor(a.strategyId) }" />{{ a.short }}</span>
           <span v-if="a.test" class="lf-test">TEST</span>
           <button class="ml-auto lf-x" title="Dismiss" @click="dismiss(a.id)">✕</button>
@@ -125,11 +165,13 @@
     </TransitionGroup>
 
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
-    <div v-if="ex" class="lf-ex" :class="{ open: ex.open }" :style="exStyle" @click.stop>
+    <div v-if="ex" class="lf-ex" :class="[{ open: ex.open }, 'from-' + ex.side]" :style="exStyle" @click.stop>
+      <i v-if="exNotch != null" class="lf-notch" :style="{ top: exNotch + 'px' }" />
       <div class="lf-ex-in">
         <div class="flex items-center gap-3">
           <b class="text-2xl">{{ ex.symbol === 'MARKET' ? 'Market' : ex.symbol }}</b>
           <span v-if="names[ex.symbol]" class="muted">{{ names[ex.symbol] }}</span>
+          <i v-if="sectorOf(ex.symbol)" class="lf-sx" :class="secTone(ex.symbol)">{{ sectorOf(ex.symbol) }}</i>
           <span v-if="exPrice" class="tabular-nums text-lg">{{ exPrice.toFixed(2) }}</span>
           <span v-if="news[ex.symbol]" class="lf-pdir" :class="news[ex.symbol].dir">{{ news[ex.symbol].dir === 'bull' ? 'Bullish' : 'Bearish' }} news</span>
           <button class="ml-auto lf-x" title="Close" @click="closeEx">✕</button>
@@ -174,6 +216,14 @@
         <p class="text-[11px] muted">News direction comes from the record-only headline scorer (sentiment_dir@1.0.0). Nothing here trades.</p>
       </div>
     </div>
+
+    <!-- portfolio details: everything the old dashboard page had, one tap away (scrolls inside; auto-closes) -->
+    <div v-if="dashOpen" class="lf-dash" @click.stop="closeDash">
+      <div class="lf-dash-in" @click.stop>
+        <div class="flex items-center gap-3 mb-3"><b class="text-lg">Portfolio details</b><button class="ml-auto lf-x" title="Close" @click="closeDash">✕</button></div>
+        <DashboardDetails />
+      </div>
+    </div>
   </div>
 </template>
 
@@ -181,6 +231,7 @@
 import { computed, defineComponent, h, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
+import DashboardDetails from '../components/live/DashboardDetails.vue'
 import { lquidApi } from '../api'
 import api from '../api/axios'
 import { pct } from '../format'
@@ -207,6 +258,10 @@ const NewsDrop = defineComponent({
   },
 })
 
+/** Easy knobs. */
+const DROP_MS = 5 * 60_000 // the center drop falls every 5 minutes (t2360u)
+const PAGE_DWELL_MS = 15_000 // each list page stays this long
+const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
 const route = useRoute()
 const preview = route.query.preview === '1'
 const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
@@ -247,7 +302,7 @@ const news = computed(() => newsDrops(newsRows.value, moves.value, now.value))
 
 /* ---------- layout (auto-fits, never scrolls) ---------- */
 const TOP = 52
-const riverH = computed(() => (portrait.value ? 40 : 52))
+const riverH = computed(() => 0) // the river is gone (v3): bought cards slide across instead
 const footH = computed(() => (portrait.value ? 62 : 72))
 const stage = computed(() => ({ top: TOP, bottom: H.value - riverH.value - footH.value }))
 const S = computed(() => Math.min(1.25, Math.max(0.55, Math.min(W.value / 1920, H.value / 1080) * (portrait.value ? 1.5 : 1))))
@@ -263,8 +318,7 @@ const geom = computed<Geom | null>(() => {
     const a = ((-36 + (252 * i) / Math.max(1, list.length - 1)) * Math.PI) / 180
     return { x: hub.x + Math.cos(a) * nodeR, y: hub.y + Math.sin(a) * nodeR, lit: n.likely > 0 ? 1 : 0, usage: n.usage }
   })
-  const pad = w * 0.025
-  return { w, h: H.value, anchor, rMax: Math.max(20, 40 * s), ledge: 70 * s, hub, nodes: ns, river: { x0: pad, x1: w - pad, y: H.value - riverH.value / 2 } }
+  return { w, h: H.value, anchor, rMax: Math.max(20, 40 * s), ledge: 70 * s, hub, nodes: ns, river: null }
 })
 function laneRect(which: 'wait' | 'trades') {
   const w = W.value, st = stage.value, sh = st.bottom - st.top
@@ -280,11 +334,55 @@ const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: foot
 const pos = (p: any, dx = 0, dy = 0) => (p ? { left: p.x + dx + 'px', top: p.y + dy + 'px' } : { display: 'none' })
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - 52) / (cardH.value + 8)))
-const isPinnedW = (w: WaitItem) => w.kind !== 'likely' || closeness(w) >= 1 || (news.value[w.symbol]?.heat ?? 0) >= 2
+// pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
+const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
 const wPage = computed(() => pageOf(waiting.value, capOf('wait'), pages.wait, isPinnedW))
 const tPage = computed(() => pageOf(trades.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
 const emptySlots = computed(() => (trades.value.length ? 0 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
+
+/* ---------- side panels: KPIs and sectors ---------- */
+function sideStyle(side: 'left' | 'right') {
+  const pad = W.value * 0.025, lw = laneW.value, gap = 28
+  const inner = pad + lw + gap, outer = W.value / 2 - (feedW.value / 2) - 24
+  const width = Math.max(200, Math.min(340, outer - inner))
+  const left = side === 'left' ? inner : W.value - inner - width
+  return { left: left + 'px', top: TOP + 24 + 'px', width: width + 'px' }
+}
+const usd0 = (v: number | null | undefined) => (v == null ? '—' : `$${Math.round(v).toLocaleString()}`)
+const signedUsd = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString()}`)
+const tone = (v: number | null | undefined) => (v == null || Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'down')
+const openPnl = computed(() => (pf.value?.open || []).reduce((a: number, x: any) => a + (x.unrealized ?? 0), 0))
+// realized since start = equity − starting equity − what is still open (fees and partials included, as booked)
+const realized = computed(() => (pf.value?.ready ? pf.value.equity - pf.value.startingEquity - openPnl.value : null))
+// same attention rules as the old dashboard status line: a pause, or any failing health check (details one tap away)
+const health = shallowRef<any>(null)
+const CHECK_TEXT: Record<string, string> = { marketData: 'Price data is behind the last close', dailyJob: 'The nightly job did not finish', intradayJob: 'The hourly job failed', paperAccounts: 'The portfolio is behind the last close', database: 'The database is not answering' }
+const attentionList = computed(() => {
+  const out: string[] = []
+  if (pf.value?.paused) out.push(`New entries paused: ${pf.value.pauseReason || 'drawdown rule'}`)
+  for (const [k, c] of Object.entries((health.value?.checks || {}) as Record<string, any>)) if (!c.ok) out.push(CHECK_TEXT[k] || k)
+  return out
+})
+const attention = computed(() => (attentionList.value.length ? `${attentionList.value[0]}${attentionList.value.length > 1 ? ` (+${attentionList.value.length - 1} more)` : ''} · tap for details` : ''))
+const statusText = computed(() => {
+  const c = prov.value?.counts
+  return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${trades.value.length} open` : `${trades.value.length} open`
+})
+const sec = shallowRef<{ asOf: string; sectors: { sector: string; n: number; day: number; week: number }[]; bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> } | null>(null)
+const secSector = ref<Record<string, string>>({})
+const sectorOf = (sym: string) => sec.value?.bySymbol?.[sym]?.sector ?? secSector.value[sym] ?? ''
+const SEC_SHORT: Record<string, string> = { Technology: 'Tech', 'Consumer Discretionary': 'Discretionary', 'Health Care': 'Health', Finance: 'Finance', Industrials: 'Industrials', Energy: 'Energy', Utilities: 'Utilities', 'Consumer Staples': 'Staples', Telecommunications: 'Telecom', 'Real Estate': 'Real estate', 'Basic Materials': 'Materials' }
+const secShort = (x: string) => SEC_SHORT[x] ?? x
+const secTone = (sym: string) => { const x = sec.value?.sectors?.find((r) => r.sector === sectorOf(sym)); return x ? (x.day > 0 ? 'up' : x.day < 0 ? 'down' : '') : '' }
+const secMax = computed(() => ({ day: Math.max(0.005, ...(sec.value?.sectors || []).map((x) => Math.abs(x.day))), week: Math.max(0.01, ...(sec.value?.sectors || []).map((x) => Math.abs(x.week))) }))
+const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(v) / max) * 50); return v >= 0 ? { left: '50%', width: w + '%' } : { left: 50 - w + '%', width: w + '%' } }
+const navOpen = ref(false)
+const navLinks = [{ to: '/trades', label: 'Trades' }, { to: '/stocks', label: 'Stocks' }, { to: '/strategy', label: 'Strategies' }, { to: '/paper', label: 'Sleeves' }]
+const dashOpen = ref(false)
+let dashTimer: any
+function openDash() { dashOpen.value = true; clearTimeout(dashTimer); dashTimer = setTimeout(closeDash, 5 * 60_000) }
+function closeDash() { dashOpen.value = false; clearTimeout(dashTimer) }
 
 /* ---------- bar, narration ---------- */
 const equity = computed(() => pf.value?.equity || 1)
@@ -438,25 +536,33 @@ const ex = ref<{ kind: 'stock' | 'news'; symbol: string; side: string; headline?
 let exTimer: any
 const shortOf = (id: string) => pf.value?.sleeves?.find((x: any) => x.id === id)?.short ?? id
 function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headline?: string }, e: MouseEvent) {
-  const el = (e.currentTarget as HTMLElement) ?? null
-  const r0 = root.value!.getBoundingClientRect(), r = el?.getBoundingClientRect() ?? { left: W.value / 2, top: H.value / 2, width: 10, height: 10 } as DOMRect
-  ex.value = { ...o, from: { left: r.left - r0.left, top: r.top - r0.top, width: r.width, height: r.height }, open: false }
-  requestAnimationFrame(() => requestAnimationFrame(() => { if (ex.value) ex.value.open = true }))
+  const el = (e.currentTarget as HTMLElement)?.closest('.lf-wc, .lf-tc, .lf-fi') as HTMLElement | null
+  const r0 = root.value!.getBoundingClientRect(), r = el?.getBoundingClientRect()
+  const from = r ? { left: r.left - r0.left, top: r.top - r0.top, width: r.width, height: r.height } : { left: W.value / 2, top: H.value / 2, width: 1, height: 1 }
+  const swap = !!ex.value && ex.value.side === o.side
+  ex.value = { ...o, from, open: swap }
+  if (!swap) requestAnimationFrame(() => requestAnimationFrame(() => { if (ex.value) ex.value.open = true }))
   feedHold = true
   if (o.symbol !== 'MARKET' && !bigCharts[o.symbol]) lquidApi.stock(o.symbol).then((x) => (bigCharts[o.symbol] = (x.data.chart || []).slice(-90).map((b: any) => b.c))).catch(() => {})
   clearTimeout(exTimer); exTimer = setTimeout(closeEx, 120000) // an unattended screen never stays frozen
 }
-function closeEx() { clearTimeout(exTimer); if (!ex.value) return; ex.value.open = false; setTimeout(() => { ex.value = null; feedHold = false }, 420) }
-const exStyle = computed(() => {
+function closeEx() { clearTimeout(exTimer); if (!ex.value) return; ex.value.open = false; setTimeout(() => { if (ex.value && !ex.value.open) { ex.value = null; feedHold = false } }, 300) }
+/** The detail pops out beside its card: to the right of a Potential buy, to the left of a trade; lists stay visible. */
+const exBox = computed(() => {
   const e = ex.value
-  if (!e) return {}
-  if (!e.open) return { left: e.from.left + 'px', top: e.from.top + 'px', width: e.from.width + 'px', height: e.from.height + 'px' }
-  if (portrait.value) return { left: '10px', top: TOP + 8 + 'px', width: W.value - 20 + 'px', height: H.value - TOP - 18 + 'px' }
-  const pad = W.value * 0.025, lw = laneW.value
-  const left = e.side === 'right' ? pad + lw + 24 : e.side === 'left' ? pad + 0 : pad + lw + 24
-  const width = e.side === 'center' ? W.value - 2 * (pad + lw + 24) : W.value - 2 * pad - lw - 24
-  return { left: left + 'px', top: TOP + 14 + 'px', width: width + 'px', height: stage.value.bottom - TOP - 14 + 'px' }
+  if (!e) return null
+  if (portrait.value) return { left: 10, top: TOP + 8, width: W.value - 20, height: H.value - TOP - 18 }
+  const pad = W.value * 0.025, lw = laneW.value, gap = 16
+  const room = W.value - 2 * (pad + lw + gap)
+  const width = Math.min(720, room)
+  const height = Math.min(620, stage.value.bottom - TOP - 16)
+  const cy = e.from.top + e.from.height / 2
+  const top = Math.max(TOP + 10, Math.min(stage.value.bottom - height, cy - height * 0.3))
+  const left = e.side === 'left' ? pad + lw + gap : e.side === 'right' ? W.value - pad - lw - gap - width : (W.value - width) / 2
+  return { left, top, width, height }
 })
+const exStyle = computed(() => { const b = exBox.value; return b ? { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' } : {} })
+const exNotch = computed(() => { const e = ex.value, b = exBox.value; if (!e || !b || portrait.value || e.side === 'center') return null; return Math.max(14, Math.min(b.height - 28, e.from.top + e.from.height / 2 - b.top - 8)) })
 const exRows = computed(() => (ex.value ? waiting.value.filter((w) => w.symbol === ex.value!.symbol) : []))
 const exTrade = computed(() => (ex.value ? trades.value.find((t) => t.symbol === ex.value!.symbol) ?? null : null))
 const exBoard = computed(() => (ex.value ? (prov.value?.board || []).filter((r: any) => r.symbol === ex.value!.symbol && (r.status === 'likely' || r.status === 'confirmed')) : []))
@@ -481,49 +587,69 @@ function niceName(x: string) {
 const decode = (x: string) => { const t = document.createElement('textarea'); t.innerHTML = x; return t.value }
 
 /* ---------- motion ---------- */
-function rel(el: Element | null | undefined, fy = 0.5) {
-  if (!el || !root.value) return null
-  const r = el.getBoundingClientRect(), o = root.value.getBoundingClientRect()
-  return { x: r.left - o.left + 18, y: r.top - o.top + r.height * fy }
-}
 const cardEl = (key: string) => root.value?.querySelector(`[data-key="${CSS.escape(key)}"]`) ?? null
-function splashInto(keys: string[]) {
+/**
+ * The drop falls every DROP_MS. If Potential buys gained items since the last drop it splashes out to the strategy
+ * nodes that produced them, those nodes flash, and the new cards come into view (page one, glowing). Otherwise it just
+ * lands with a soft ripple.
+ */
+const nodeHit = reactive(new Set<string>())
+function dropNow(newKeys: string[], label?: string) {
   if (!engine) return
-  const targets = keys.map((k) => ({ key: k, ...(rel(cardEl(k)) ?? { x: -99, y: -99 }) })).filter((t) => t.x > 0)
-  targets.forEach((t) => incoming.add(t.key))
-  engine.release(targets, (k) => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }, () => {})
-  if (keys.length) lastSay.value = `${keys.length} new since the last check`
+  if (!newKeys.length) { engine.release([], () => {}, () => {}, true); return }
+  const ids = new Set(newKeys.map((k) => k.split('|')[0]))
+  const targets = nodes.value.map((n, i) => ({ n, g: geom.value?.nodes[i] })).filter((x) => x.g && ids.has(x.n.id)).map((x) => ({ key: x.n.id, x: x.g!.x, y: x.g!.y }))
+  newKeys.forEach((k) => incoming.add(k))
+  let left = targets.length
+  const reveal = () => {
+    pages.wait = 0
+    newKeys.forEach((k, i) => setTimeout(() => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1600) }, 140 * i))
+  }
+  engine.release(targets, (id) => { nodeHit.add(id); setTimeout(() => nodeHit.delete(id), 1400); if (--left <= 0) setTimeout(reveal, 250) }, () => { if (!targets.length) reveal() })
+  lastSay.value = label ?? `${newKeys.length} new since the last drop`
 }
-function tradesLanding() {
-  const r = laneRect('trades')
-  const first = root.value?.querySelector('[data-testid=live-trades] .lf-tc, [data-testid=live-trades] .lf-slot')
-  return rel(first, 0.5) ?? { x: r.left + 18, y: r.top + 60 }
+/** A Waiting card that became a trade slides across the screen into the trades list. */
+function slideCard(ghost: HTMLElement, from: DOMRect, key: string | null, onDone: () => void = () => {}) {
+  const o = root.value?.getBoundingClientRect()
+  if (!o || reduced) { onDone(); return }
+  const target = (key ? cardEl(key) : null) ?? root.value!.querySelector('[data-testid=live-trades] .lf-tc, [data-testid=live-trades] .lf-slot')
+  const to = target?.getBoundingClientRect()
+  if (!to) { onDone(); return }
+  const g = ghost.cloneNode(true) as HTMLElement
+  g.classList.add('lf-ghost'); g.classList.remove('incoming', 'sel')
+  Object.assign(g.style, { position: 'absolute', left: from.left - o.left + 'px', top: from.top - o.top + 'px', width: from.width + 'px', height: from.height + 'px', margin: '0', zIndex: '7' })
+  root.value!.appendChild(g)
+  const dx = to.left - from.left, dy = to.top - from.top, sx = to.width / from.width
+  const a = g.animate([
+    { transform: 'translate(0,0) scale(1)', offset: 0 },
+    { transform: `translate(${dx * 0.12}px, ${dy * 0.12 - 18}px) scale(1.03)`, offset: 0.18 },
+    { transform: `translate(${dx}px, ${dy}px) scale(${sx}, 1)`, offset: 1 },
+  ], { duration: 1500, easing: 'cubic-bezier(.55,0,.25,1)', fill: 'forwards' })
+  a.onfinish = () => { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 350, fill: 'forwards' }).onfinish = () => g.remove(); onDone() }
 }
-function riverTrade(key: string, from: { x: number; y: number } | null) {
-  if (!engine) return
-  const r = laneRect('wait')
-  incoming.add(key)
-  engine.riverDrip(from ?? { x: r.left + r.width / 2, y: r.top + r.height - 20 }, tradesLanding(), () => { incoming.delete(key) })
-}
+const shotOf = (key: string) => { const el = cardEl(key) as HTMLElement | null; return el ? { el: el.cloneNode(true) as HTMLElement, r: el.getBoundingClientRect() } : null }
 
 /* ---------- data ---------- */
 let prevWait = new Set<string>(), prevOpen = new Set<string>()
-let lastChecked: string | null = null, ripeSince = 0, first = true
+let lastChecked: string | null = null, first = true
+let dropKeys = new Set<string>(), dropSlot = -1
 async function load() {
   const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
   const q = b.status === 'fulfilled' ? b.value.data : pf.value
   if (p?.now) skew.value = Date.parse(p.now) - Date.now()
-  const before = new Map<string, { x: number; y: number }>()
-  for (const w of wPage.value.shown) { const r = rel(cardEl(w.key)); if (r) before.set(w.key, r) }
-  const checkChanged = !first && p?.lastCheckedAt && p.lastCheckedAt !== lastChecked
+  const before = new Map<string, { el: HTMLElement; r: DOMRect }>()
+  for (const w of wPage.value.shown) { const x = shotOf(w.key); if (x) before.set(w.key, x) }
   prov.value = p; pf.value = q
   const nowWait = deriveWaiting(p, q), nowOpen = deriveTrades(q)
   for (const t of nowOpen) loadSpark(t.symbol)
   if (!first) {
     await new Promise((r) => requestAnimationFrame(r))
-    for (const k of added(prevOpen, nowOpen)) { riverTrade(k, before.get(k) ?? null); lastSay.value = `${k.split('|')[1]} moved into a trade` }
-    if (checkChanged) { splashInto(added(prevWait, nowWait)); ripeSince = 0 }
+    for (const k of added(prevOpen, nowOpen)) {
+      const b = before.get(k)
+      lastSay.value = `${k.split('|')[1]} moved into a trade`
+      if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
+    }
   }
   if (b.status === 'fulfilled') {
     for (const a of tradeAlerts(prevOpenRaw, q?.open || [], q?.activity || [], shortOf)) pushAlert(a)
@@ -534,12 +660,16 @@ async function load() {
   prevConfirmed = conf
   prevWait = new Set(nowWait.map((w) => w.key)); prevOpen = new Set(nowOpen.map((t) => t.key))
   lastChecked = p?.lastCheckedAt ?? null
+  if (first) dropKeys = new Set(nowWait.map((w) => w.key))
   first = false
 }
 async function loadSlow() {
   const syms = [...new Set([...waiting.value.map((w) => w.symbol), ...trades.value.map((t) => t.symbol)])]
-  const [n, s] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status()])
-  if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
+  const [n, s, x] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live')])
+  if (x.status === 'fulfilled') sec.value = x.value.data
+  lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
+  if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); secSector.value = n.value.data.sectors || {}
+    names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
     const strong = Object.values(news.value).filter((d) => d.heat >= 2)
     const keys = new Set(strong.map((d) => `${d.symbol}|${d.dir}|${d.items[0]?.publishedAt}`))
     if (prevNewsKeys) { const fresh = strong.filter((d) => !prevNewsKeys!.has(`${d.symbol}|${d.dir}|${d.items[0]?.publishedAt}`)); if (fresh.length) drips.play(fresh.some((d) => d.dir === 'bear') ? 'newsBear' : 'newsBull') }
@@ -552,33 +682,36 @@ async function loadSlow() {
 let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any, pageTimer: any
 const touchUntil = { wait: 0, trades: 0 }
 const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + 30000 }
-let pv0 = performance.now(), pvSplash = false, pvRiver = false
+let pv0 = performance.now(), pvSplash = false, pvRiver = false // pvRiver = preview slide done
 function tick() {
   now.value = Date.now() + skew.value
   if (!engine || !prov.value) return
   if (preview) {
+    // preview: a 30 s cycle; the drop splashes to the strategies that have items and a card slides into trades
     const t = ((performance.now() - pv0) / 1000) % 30
-    engine.setFill(t < 18.5 ? Math.min(1, t / 18) : (t - 18.5) / 30, t >= 18 && t < 18.5)
-    if (t >= 18.5 && !pvSplash) { pvSplash = true; splashInto(wPage.value.shown.slice(0, 4).map((w) => w.key)) }
-    if (t >= 22.5 && !pvRiver) {
+    engine.setFill(Math.min(1, t / 17.5), t >= 16 && t < 17.5)
+    if (t >= 17.5 && !pvSplash) { pvSplash = true; dropNow(wPage.value.shown.slice(0, 4).map((w) => w.key), 'Preview: how new buys arrive') }
+    if (t >= 23 && !pvRiver) {
       pvRiver = true
-      const w = wPage.value.shown[0]
-      if (w && engine) {
-        lastSay.value = `${w.symbol} shows how a fill would travel (preview)`
-        engine.riverDrip(rel(cardEl(w.key)) ?? { x: 100, y: 300 }, tradesLanding(), () => { slotGlow.value = true; setTimeout(() => (slotGlow.value = false), 1500) })
-      }
+      const w = wPage.value.shown[1]
+      const x = w ? shotOf(w.key) : null
+      if (x) { lastSay.value = `Preview: ${w!.symbol} sliding into trades shows how a fill travels`; slideCard(x.el, x.r, null, () => { slotGlow.value = true; setTimeout(() => (slotGlow.value = false), 1500) }) }
     }
     if (t < 1) { pvSplash = false; pvRiver = false }
     return
   }
-  const c = cycleOf(prov.value, now.value)
-  const ripe = c.frac >= 1
-  engine.setFill(c.frac, ripe)
-  if (ripe && !engine.busy) {
-    ripeSince ||= now.value
-    if (c.mode === 'idle' || now.value - ripeSince > 6 * 60e3) { engine.release([], () => {}, () => {}); ripeSince = 0 }
-  } else if (!ripe) ripeSince = 0
+  const slot = Math.floor(now.value / DROP_MS), frac = (now.value % DROP_MS) / DROP_MS
+  engine.setFill(frac, frac > 0.96)
+  if (dropSlot < 0) { dropSlot = slot; return }
+  if (slot !== dropSlot && !engine.busy) {
+    dropSlot = slot
+    const cur = waiting.value.map((w) => w.key)
+    const fresh = cur.filter((k) => !dropKeys.has(k))
+    dropKeys = new Set(cur)
+    dropNow(fresh)
+  }
 }
+function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS }
 function turnPages() {
   const t = Date.now()
   if (!hold.wait && t > touchUntil.wait && wPage.value.pages > 1) pages.wait++
@@ -611,6 +744,7 @@ function onVis() {
 
 onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
+  if (route.query.details === '1') openDash() // old dashboard deep link (/?details=1) opens the details drill-down
   engine = new LiveEngine(cv.value!, reduced)
   ro = new ResizeObserver(measure); ro.observe(root.value!)
   measure()
@@ -622,7 +756,7 @@ onMounted(async () => {
   schedule()
   slowTimer = setInterval(() => { if (!document.hidden) loadSlow().catch(() => {}) }, 5 * 60e3)
   tickTimer = setInterval(tick, 250)
-  pageTimer = setInterval(turnPages, 15000)
+  pageTimer = setInterval(turnPages, PAGE_DWELL_MS)
   sayTimer = setInterval(() => { lineIx.value++; if (lineIx.value % 3 === 0) lastSay.value = null }, 9000)
   document.addEventListener('visibilitychange', onVis)
   document.addEventListener('fullscreenchange', onFs)
@@ -630,7 +764,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   engine?.stop(); ro?.disconnect(); cancelAnimationFrame(feedRaf)
-  for (const t of [pollTimer, exTimer, idleTimer]) clearTimeout(t)
+  for (const t of [pollTimer, exTimer, idleTimer, dashTimer]) clearTimeout(t)
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
   for (const t of [slowTimer, tickTimer, sayTimer, pageTimer]) clearInterval(t)
@@ -659,7 +793,7 @@ onBeforeUnmount(() => {
 .lf-fs svg { width: 18px; height: 18px; }
 .idleUi .lf-fs { opacity: 0; }
 .portrait .lf-top { gap: 10px; padding: 0 14px; }
-.portrait .lf-live, .portrait .lf-clock, .portrait .lf-mood { display: none; }
+.portrait .lf-live, .portrait .lf-mood { display: none; }
 .portrait .lf-tag { font-size: 10px; padding: 1px 6px; }
 .lf-hubmark { position: absolute; transform: translate(-50%, -50%); z-index: 2; opacity: .85; pointer-events: none; }
 .lf-node { position: absolute; transform: translateX(-50%); font-size: 11px; font-weight: 550; letter-spacing: .02em; color: #8FA396; white-space: nowrap; pointer-events: none; z-index: 2; }
@@ -706,9 +840,14 @@ onBeforeUnmount(() => {
 .portrait .lf-slot { height: 50px; }
 .lf-slot.glow { border-color: rgba(62,214,122,.6); box-shadow: 0 0 18px rgba(31,166,78,.3); }
 .lf-dots { display: flex; gap: 5px; justify-content: center; margin-top: 10px; }
-.lf-dots i { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .6s; }
-.lf-dots i.on { background: rgba(237,245,239,.7); }
-:deep(.lf-nd) { position: absolute; left: 12px; bottom: 0; transform: translateY(78%); transform-origin: 50% 0; z-index: 4; padding: 0; cursor: pointer; }
+.lf-dots button { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .6s; padding: 0; }
+.lf-dots button:hover { background: rgba(237,245,239,.45); }
+.lf-dots button.on { background: rgba(237,245,239,.75); }
+:deep(.lf-nd) { position: absolute; top: 3px; max-height: 20px; max-width: 16px; transform-origin: 50% 0; z-index: 4; padding: 0; cursor: pointer; }
+.lf-wc :deep(.lf-nd) { right: 30px; } /* Potential buys: top right, hanging above the price */
+.lf-tc :deep(.lf-nd) { left: 9px; }  /* trades: top left */
+.lf-wc.hasdrop .lf-px { align-self: flex-end; margin-bottom: 6px; }
+.lf-tc.hasdrop { padding-left: 34px; }
 :deep(.lf-nd svg) { width: 100%; height: 100%; overflow: visible; }
 :deep(.lf-nd.bull path) { fill: #2FBF68; filter: drop-shadow(0 0 4px rgba(47,191,104,.55)); }
 :deep(.lf-nd.bear path) { fill: #D9707E; filter: drop-shadow(0 0 4px rgba(217,112,126,.5)); }
@@ -747,11 +886,59 @@ onBeforeUnmount(() => {
 .lf-pop-leave-active { pointer-events: none; }
 .lf-pop-enter-from { transform: translateY(-14px) scale(.96); opacity: 0; } .lf-pop-leave-to { opacity: 0; transform: scale(.96); }
 @media (prefers-reduced-motion: reduce) { .lf-pbar { animation: none; } .lf-pop-enter-active, .lf-pop-leave-active { transition: opacity .2s; } }
+.lf-navw { position: relative; }
+.lf-brand { cursor: pointer; }
+.lf-caret { width: 12px; height: 12px; fill: none; stroke: #8FA396; stroke-width: 1.6; }
+.lf-nav { position: absolute; left: 0; top: 40px; z-index: 12; min-width: 190px; display: flex; flex-direction: column; padding: 6px; border-radius: 12px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 40px rgba(0,0,0,.5); }
+.lf-nav a, .lf-nav button { text-align: left; padding: 7px 10px; border-radius: 8px; font-size: 13px; color: #C9D6CD; } .lf-nav a:hover, .lf-nav button:hover { background: rgba(255,255,255,.06); color: #EDF5EF; }
+.lf-hk { display: flex; align-items: baseline; gap: 8px; font-size: 14px; cursor: pointer; } .lf-hk small { font-size: 11px; }
+.up { color: #3ED67A; } .down { color: #FDA4AF; }
+.lf-kpi, .lf-sec { position: absolute; z-index: 3; display: flex; flex-direction: column; gap: 8px; }
+.lf-kpi { cursor: pointer; }
+.lf-kv { font-size: 34px; font-weight: 600; letter-spacing: -0.02em; line-height: 1.05; }
+.lf-kgrid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px 14px; }
+.lf-kgrid div { display: flex; flex-direction: column; } .lf-kgrid span { font-size: 11px; color: #8FA396; } .lf-kgrid b { font-size: 16px; font-weight: 600; }
+.lf-bench { display: flex; flex-wrap: wrap; gap: 6px 12px; font-size: 12px; color: #8FA396; } .lf-bench b { font-weight: 600; }
+.lf-status { display: flex; gap: 7px; align-items: flex-start; font-size: 12px; color: #8FA396; line-height: 1.35; }
+.lf-status i { width: 7px; height: 7px; margin-top: 4px; border-radius: 50%; background: #168A3C; flex: none; } .lf-status i.warn { background: #F59E0B; }
+.lf-srow { display: grid; grid-template-columns: 92px 1fr 48px 52px; align-items: center; gap: 8px; font-size: 12px; }
+.lf-sname { color: #C9D6CD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-sval { text-align: right; font-size: 12px; }
+.lf-sbar { position: relative; height: 8px; border-radius: 4px; background: rgba(255,255,255,.04); }
+.lf-sbar::after { content: ''; position: absolute; left: 50%; top: -2px; bottom: -2px; width: 1px; background: rgba(255,255,255,.12); }
+.lf-sbar i { position: absolute; top: 0; bottom: 0; border-radius: 4px; } .lf-sbar i.up { background: rgba(62,214,122,.65); } .lf-sbar i.down { background: rgba(232,160,168,.6); }
+.lf-sbar.wk { height: 5px; } .lf-sbar.wk i.up { background: rgba(62,214,122,.4); } .lf-sbar.wk i.down { background: rgba(232,160,168,.38); }
+.lf-sx { font-style: normal; font-size: 9.5px; font-weight: 600; letter-spacing: .03em; padding: 1px 6px; margin-left: 6px; border-radius: 5px; background: rgba(255,255,255,.05); color: #8FA396; vertical-align: 1px; white-space: nowrap; }
+.lf-sx.up { color: #6EE7A0; background: rgba(62,214,122,.08); } .lf-sx.down { color: #F2B8BF; background: rgba(232,160,168,.08); }
+.lf-fh span, .lf-fh i { display: inline !important; }
+.lf-fh { font-size: 12px; color: #C9D6CD; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lf-fh b { color: #EDF5EF; }
+.lf-fi.bullish, .lf-fi.bearish { padding-left: 8px; border-left: 2px solid; } .lf-fi.bullish { border-color: rgba(62,214,122,.6); } .lf-fi.bearish { border-color: rgba(232,160,168,.6); }
+.lf-fi .lf-dir { width: 12px; height: 12px; margin-top: 2px; }
+.lf-wc.sel, .lf-tc.sel { border-color: rgba(62,214,122,.55); box-shadow: 0 0 0 1px rgba(62,214,122,.25); }
+.lf-node.hit { color: #EDF5EF; text-shadow: 0 0 12px rgba(62,214,122,.9); }
+.lf-ghost { pointer-events: none; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(62,214,122,.5); }
+.lf-ex { transform-origin: left center; }
+.lf-ex.from-right { transform-origin: right center; }
+.lf-ex:not(.open).from-left { transform: translateX(-14px) scale(.98); } .lf-ex:not(.open).from-right { transform: translateX(14px) scale(.98); }
+.lf-notch { position: absolute; width: 16px; height: 16px; background: #0C1810; border: 1px solid #1C3324; transform: rotate(45deg); }
+.from-left .lf-notch { left: -9px; border-right: 0; border-top: 0; } .from-right .lf-notch { right: -9px; border-left: 0; border-bottom: 0; }
+.lf-dash { position: absolute; inset: 0; z-index: 20; background: rgba(4,10,6,.72); display: flex; justify-content: center; padding: 64px 24px 24px; }
+.lf-dash-in { width: min(1100px, 100%); max-height: 100%; overflow-y: auto; padding: 18px 22px; border-radius: 18px; background: #0B160F; border: 1px solid #1C3324; user-select: text; }
+.portrait .lf-top { gap: 8px; padding: 0 10px; }
+.portrait .lf-brand span, .portrait .lf-live, .portrait .lf-caret, .portrait .lf-hk small, .portrait .lf-mood { display: none; }
+.portrait .lf-hk { font-size: 12px; gap: 5px; }
+.portrait .lf-clock { font-size: 12px; }
+.portrait .lf-tag { position: absolute; top: 60px; left: 10px; }
+.portrait .lf-fs { width: 26px; }
+.portrait .lf-top .pill { padding: 1px 6px; font-size: 10px; }
+.portrait .lf-wc .lf-sx { display: none; }
+.portrait .lf-wc :deep(.lf-nd) { max-height: 14px; max-width: 11px; top: 2px; right: 26px; }
+.portrait .lf-wc.hasdrop .lf-px { margin-bottom: 3px; }
 .lf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
 .lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }
 .lf-wc, .lf-tc { cursor: pointer; }
 .lf-fi { pointer-events: auto; cursor: pointer; }
-.lf-ex { position: absolute; z-index: 9; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s; opacity: .6; user-select: text; }
+.lf-ex { position: absolute; z-index: 9; will-change: transform; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s, transform .3s; opacity: 0; user-select: text; }
 .lf-ex.open { opacity: 1; }
 .lf-ex-in { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; height: 100%; opacity: 0; transition: opacity .3s .15s; overflow: hidden; }
 .lf-ex.open .lf-ex-in { opacity: 1; }
@@ -781,8 +968,10 @@ onBeforeUnmount(() => {
 .lf-plist { overflow: hidden; display: flex; flex-direction: column; gap: 8px; }
 .lf-plist p { font-size: 13px; line-height: 1.35; margin-top: 2px; }
 .muted { color: #8FA396; }
-.pg-enter-active, .pg-leave-active { transition: opacity .7s, transform .7s cubic-bezier(.3,.7,.2,1); }
-.pg-enter-from { opacity: 0; transform: translateY(24px); } .pg-leave-to { opacity: 0; transform: translateY(-24px); }
+.pg-leave-active { transition: opacity .45s ease-in, transform .45s cubic-bezier(.55,0,1,.45); }
+.pg-enter-active { transition: opacity .5s ease-out, transform .6s cubic-bezier(.2,.8,.25,1); }
+.pg-leave-to { opacity: 0; transform: translateY(70px); } /* the page drops down out of view */
+.pg-enter-from { opacity: 0; transform: translateY(-70px); } /* the next one slides in from the top */
 .pl-enter-active, .pl-leave-active, .pr-enter-active, .pr-leave-active { transition: opacity .35s, transform .45s cubic-bezier(.2,.8,.2,1); }
 .pl-enter-from, .pl-leave-to { opacity: 0; transform: translateX(-30px); } .pr-enter-from, .pr-leave-to { opacity: 0; transform: translateX(30px); }
 .lfn-enter-active, .lfn-leave-active { transition: opacity .7s; } .lfn-enter-from, .lfn-leave-to { opacity: 0; }

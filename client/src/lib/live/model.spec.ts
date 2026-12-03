@@ -54,6 +54,14 @@ describe('news droplets and paging', () => {
     expect(p1.shown).toEqual([7, 3, 4, 5])
     expect(p1.pages).toBe(3)
   })
+  it('pages never repeat when many items are pinnable', () => {
+    const xs = Array.from({ length: 31 }, (_, i) => i)
+    const seen = new Set<number>()
+    const a = pageOf(xs, 9, 0, () => true), b = pageOf(xs, 9, 1, () => true)
+    expect(a.shown.slice(3)).not.toEqual(b.shown.slice(3))
+    for (let k = 0; k < a.pages; k++) pageOf(xs, 9, k, () => true).shown.forEach((x) => seen.add(x))
+    expect(seen.size).toBe(31)
+  })
 })
 
 describe('tradeAlerts', () => {
