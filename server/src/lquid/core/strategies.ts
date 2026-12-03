@@ -266,7 +266,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
     items,
     allPass,
     extra: {
-      groups: { monthly: [0, 1], weekly: [1, 2], daily: [3, 4, 5, 6, 7] },
+      groups: { monthly: [0], weekly: [1, 2], daily: [3, 4, 5, 6, 7] },
       daily: { wt1: w.wt1[i], wt2: w.wt2[i], vwap: w.vwap[i], mf: w.mf[i] },
       weekly: wk,
       monthly: { ...m, skipped: monthlySkip },
