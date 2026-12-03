@@ -38,7 +38,7 @@
       </button>
     </header>
 
-    <!-- the trading floor: desks (one per strategy), basin, market wall, ceiling-ring timer -->
+    <!-- the trading floor: desks (one per strategy, in rows), market wall, ceiling-ring timer -->
     <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :ring="ring" :reduced="reduced" :flat="floorFlat" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->

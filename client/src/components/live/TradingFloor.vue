@@ -29,10 +29,10 @@
               <span v-if="wall.chart.change != null" class="tabular-nums tw-chg" :class="wall.chart.change >= 0 ? 'up' : 'down'">{{ pct(wall.chart.change) }} {{ wall.chart.change >= 0 ? '▲' : '▼' }}</span>
             </div>
             <canvas ref="cc" class="tw-canvas" />
-            <div class="tw-foot">{{ wall.chart.note }}</div>
+            <div class="tw-foot"><span class="tw-note">{{ wall.chart.note }}</span><span v-if="wall.status" class="tw-status inl">{{ wall.status }}</span></div>
           </div>
           <div v-else key="none" class="tw-empty" />
-        <div v-if="wall.status" class="tw-status">{{ wall.status }}</div>
+        <div v-if="wall.status && (wall.news || !wall.chart)" class="tw-status">{{ wall.status }}</div>
       </div>
       <div class="tw-sec" data-testid="sectors">
         <div class="tw-lbl flex"><span>Sectors · today</span><span class="ml-auto">1 wk</span></div>
@@ -44,6 +44,9 @@
         <div v-if="!wall.sectors?.length" class="tw-lbl">Sectors unavailable</div>
       </div>
     </section>
+
+    <!-- the falling drop, drawn above the HTML wall so it isn't hidden while it passes in front of the screen -->
+    <div v-if="dropPx" class="tf-drop" :style="{ left: dropPx.x + 'px', top: dropPx.y + 'px', '--r': dropPx.r + 'px', '--tail': dropPx.tail + 'px' }" />
 
     <!-- desk labels (3D) or a compact strategy grid (small screens, no WebGL) -->
     <template v-if="mode === '3d'">
@@ -219,6 +222,7 @@ function measure() {
   if (scene.value) { scene.value.setSize(b.clientWidth, b.clientHeight); proj.value = scene.value.project() }
   nextTick(drawChart)
 }
+const dropPx = shallowRef<{ x: number; y: number; r: number; tail: number } | null>(null)
 async function boot() {
   if (scene.value || mode.value !== '3d' || !gl.value) return
   try {
@@ -230,6 +234,8 @@ async function boot() {
     s.setDesks(rankedIds())
     s.setInset(props.inset ?? 1)
     measure(); paint(); syncRing()
+    // the HTML copy of the drop is only needed while it passes in front of the (HTML) wall screen
+    s.onFrame = () => { const w = proj.value?.wall; let d = s.dropScreen(); if (d && (!w || d.y > w.top + w.height + d.r || d.x < w.left || d.x > w.left + w.width)) d = null; if (d || dropPx.value) dropPx.value = d }
     if (!document.hidden) s.start()
   } catch { failed.value = true }
 }
@@ -246,7 +252,7 @@ watch(() => shownSyms.value.map((s) => (props.charts[s] ? s : '')).join(','), pa
 watch(mode, (m) => { if (m === '3d') nextTick(boot); else { scene.value?.dispose(); scene.value = null } nextTick(measure) })
 function onVis() { if (document.hidden) scene.value?.stop(); else scene.value?.start() }
 
-/** The drop: falls from the ring into the basin; droplets arc to the desks with new opportunities. */
+/** The drop: falls from the ring to the floor and ripples out; droplets arc to the desks with new opportunities. */
 function release(targets: string[], quiet: boolean, hit: (id: string) => void, done: () => void) {
   const mark = (id: string) => { hitSet.value = new Set([...hitSet.value, id]); setTimeout(() => { const n = new Set(hitSet.value); n.delete(id); hitSet.value = n }, 1600); hit(id) }
   if (scene.value) scene.value.release(targets, quiet, mark, done)
@@ -283,11 +289,13 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-ch b { font-size: 1.6em; letter-spacing: -.01em; } .tw-sub { color: #8FA396; font-size: .9em; overflow: hidden; text-overflow: ellipsis; } .tw-tf { font-size: .72em; color: #8FA396; border: 1px solid rgba(143,163,150,.35); border-radius: .4em; padding: 0 .35em; }
 .tw-px { font-size: 1.25em; font-weight: 600; } .tw-chg { font-size: 1.05em; font-weight: 600; }
 .tw-canvas { flex: 1; width: 100%; min-height: 0; margin-top: .35em; }
-.tw-foot { font-size: .7em; color: #8FA396; margin-top: .2em; }
+.tw-foot { font-size: .7em; color: #8FA396; margin-top: .2em; display: flex; gap: .6em; align-items: center; min-width: 0; }
+.tw-note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-news p { font-size: 1.35em; line-height: 1.3; margin: .45em 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
 .tw-dir { display: inline-block; width: .7em; height: .7em; margin-right: .4em; vertical-align: .05em; } .tw-dir.bullish { fill: #3ED67A; } .tw-dir.bearish { fill: #E8858F; }
 .tw-empty { color: #8FA396; display: grid; place-items: center; height: 100%; }
 .tw-status { position: absolute; right: .8em; bottom: .5em; font-size: .72em; color: #E8A0A8; background: rgba(40,8,12,.6); border-radius: .4em; padding: .1em .5em; }
+.tw-status.inl { position: static; flex: 0 1 auto; font-size: 1em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 55%; }
 .tw-srow { display: grid; grid-template-columns: 1fr auto 2.6em; align-items: center; gap: .5em; font-size: .82em; line-height: 1.38; }
 .tw-sn { color: #C9D6CD; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-bar { height: .28em; background: rgba(255,255,255,.06); border-radius: 1em; overflow: hidden; } .tw-bar i { display: block; height: 100%; } .tw-bar i.up { background: #3ED67A; } .tw-bar i.down { background: #E8858F; }
@@ -295,6 +303,8 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 /* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
 .tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
+.tf-drop { position: absolute; z-index: 3; pointer-events: none; width: calc(var(--r) * 2); height: calc(var(--r) * 2.3); margin: calc(var(--r) * -1.15) 0 0 calc(var(--r) * -1); border-radius: 50% 50% 50% 50% / 60% 60% 40% 40%; background: radial-gradient(circle at 40% 35%, #F2FFF6 0 18%, #9DFFC4 45%, rgba(62,214,122,.5) 75%, transparent 100%); box-shadow: 0 0 calc(var(--r) * 2.5) rgba(110,255,170,.65); }
+.tf-drop::before { content: ''; position: absolute; left: 50%; bottom: 50%; width: calc(var(--r) * .7); height: var(--tail); transform: translateX(-50%); background: linear-gradient(to top, rgba(157,255,196,.7), rgba(157,255,196,0)); border-radius: 99px; }
 .tf-tag { position: absolute; z-index: 3; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform-origin: 50% 100%; }
 .tf-strat, .tf-stock { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 9px; border-radius: 9px; background: rgba(6,18,11,.86); border: 1px solid rgba(62,214,122,.45); box-shadow: 0 0 14px rgba(31,166,78,.22); transition: box-shadow .4s, border-color .4s; }
 .tf-strat .ic { width: 14px; height: 14px; fill: none; stroke: #3ED67A; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
