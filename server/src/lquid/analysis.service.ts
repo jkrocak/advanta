@@ -144,12 +144,26 @@ export class AnalysisService {
     return this.scanModel.findOne({ strategyId: 'all' }).sort({ date: -1 }).lean();
   }
 
+  private factsCache: { at: number; map: Map<string, any>; asOf: string | null } | null = null;
+  static readonly FACTS_TTL_MS = 5 * 60 * 1000;
+
+  /** Company facts, cached in memory for a few minutes. Reads Mongo only; sector/industry/market cap are written by the nightly job (never fetched per request). */
+  async companyFacts(now = Date.now()) {
+    if (this.factsCache && now - this.factsCache.at < AnalysisService.FACTS_TTL_MS) return this.factsCache;
+    const map = await this.news.companies();
+    let max = 0;
+    for (const c of map.values()) if (c.marketCapAt && +new Date(c.marketCapAt) > max) max = +new Date(c.marketCapAt);
+    this.factsCache = { at: now, map, asOf: max ? new Date(max).toISOString() : null };
+    return this.factsCache;
+  }
+
   /** Company facts (name, sector, size) are refreshed independently of the nightly scan, so overlay the freshest ones on read. */
   async withCompanyFacts(scan: any) {
     if (!scan?.rows) return scan;
-    const companies = await this.news.companies();
+    const { map: companies, asOf } = await this.companyFacts();
     return {
       ...scan,
+      companyFactsAsOf: asOf,
       rows: scan.rows.map((r: any) => {
         const c = companies.get(r.symbol);
         if (!c) return r;

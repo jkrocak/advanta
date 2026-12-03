@@ -18,6 +18,8 @@ type Ctxs = Map<string, SignalContext>;
  * each completed daily bar; nothing fills without that day's bar.
  * Never sends orders anywhere: TRADING_MODE is paper and live is not built.
  */
+const LIST_LIMIT = 500;
+
 @Injectable()
 export class PaperService {
   constructor(
@@ -241,6 +243,11 @@ export class PaperService {
     return rows;
   }
 
+  /** Buys blocked by the news veto for one signal date, across all accounts. */
+  vetoedOn(signalDate: string) {
+    return this.orders.countDocuments({ status: 'vetoed', signalDate });
+  }
+
   async summary(id: string, light = false): Promise<any> {
     const cfg = this.strategy(id);
     if (!cfg) return null;
@@ -269,10 +276,13 @@ export class PaperService {
       pending,
     };
     if (light) return base;
-    const [recentOrders, ledger] = await Promise.all([
-      this.orders.find({ account, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(500).lean<any[]>(),
-      this.ledger.find({ account }).sort({ at: -1 }).limit(500).lean<any[]>(),
+    const [recentOrders, ledger, ordersTotal, ledgerTotal] = await Promise.all([
+      this.orders.find({ account, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(LIST_LIMIT).lean<any[]>(),
+      this.ledger.find({ account }).sort({ at: -1 }).limit(LIST_LIMIT).lean<any[]>(),
+      this.orders.countDocuments({ account, status: { $ne: 'pending' } }),
+      this.ledger.countDocuments({ account }),
     ]);
-    return { ...base, closed: closed.slice(0, 500), recentOrders, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })), ledger };
+    // Scorecard, equity and the equity curve above use ALL rows; only the three displayed lists are capped (newest first).
+    return { ...base, closed: closed.slice(0, LIST_LIMIT), recentOrders, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })), ledger, totals: { closed: closed.length, orders: ordersTotal, ledger: ledgerTotal, listLimit: LIST_LIMIT } };
   }
 }

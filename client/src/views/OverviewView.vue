@@ -2,10 +2,12 @@
   <div class="space-y-6">
     <div>
       <h1 class="text-2xl font-semibold">Overview</h1>
-      <p class="muted text-sm">Four locked rule sets, each forward paper-traded in its own $10k account. Live results are the only scorecard.</p>
+      <p class="muted text-sm">{{ store.strategies.length || '…' }} locked rule sets, each forward paper-traded in its own simulated $10k account. Forward paper results are the only scorecard.</p>
+      <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
+      <p class="mt-1 text-xs" :class="staleRun ? 'text-amber-200' : 'muted'" data-testid="asof"><span v-if="staleRun" class="pill mr-1 text-amber-200 bg-amber-500/10 ring-amber-400/30">stale</span>Data as of {{ status?.market?.date || '—' }} close (end-of-day bars) · last nightly run {{ lastDaily ? `${lastDaily.status} ${ct(lastDaily.finishedAt || lastDaily.startedAt)}` : '—' }}</p>
     </div>
 
-    <div v-if="head" class="grid gap-4 md:grid-cols-4">
+    <div v-if="head" class="grid gap-4 md:grid-cols-3 xl:grid-cols-5">
       <div class="card">
         <div class="card-title">Headline · {{ head.name }}</div>
         <div class="text-2xl font-semibold tabular-nums">{{ usd(head.equity) }}</div>
@@ -21,6 +23,12 @@
         <div class="text-2xl font-semibold tabular-nums">{{ usd(total, 0) }}</div>
         <div class="text-sm muted">{{ openTotal }} open · {{ pendingTotal }} pending</div>
       </div>
+      <div class="card" data-testid="veto-card">
+        <div class="card-title">News vetoes{{ vetoes?.date ? ` · ${vetoes.date}` : '' }}</div>
+        <div class="text-2xl font-semibold tabular-nums">{{ vetoes ? vetoes.buysBlocked : '—' }}</div>
+        <div class="text-sm muted">paper buys blocked on that signal date · {{ vetoes ? vetoes.stocksFlagged : '—' }} stocks flagged now</div>
+        <RouterLink to="/stocks?news=veto" class="text-xs text-lq-soft hover:underline">see flagged stocks →</RouterLink>
+      </div>
       <div class="card">
         <div class="card-title">Market filter</div>
         <div class="text-2xl font-semibold" :class="status?.market?.uptrend ? 'up' : 'down'">{{ status?.market?.uptrend ? 'Uptrend' : 'Not in uptrend' }}</div>
@@ -29,7 +37,7 @@
     </div>
 
     <div>
-      <h2 class="mb-3 text-lg font-semibold">Side by side (live only)</h2>
+      <h2 class="mb-3 text-lg font-semibold">Side by side (forward paper results only)</h2>
       <CompareTable v-if="rows.length" :rows="rows" :headline="store.headline" />
       <div v-else class="card muted">Loading…</div>
     </div>
@@ -41,7 +49,7 @@
 
     <div class="grid gap-5 lg:grid-cols-3">
       <div class="card lg:col-span-2">
-        <div class="card-title">Signals for the next open</div>
+        <div class="card-title">Paper signals for the next open ({{ pendingF.length }}<template v-if="pendingF.length !== pending.length"> of {{ pending.length }}</template>)<span v-if="pendingF.length !== pending.length" class="pill ml-2 normal-case tracking-normal text-lq-soft bg-lq-green/15 ring-lq-green/40" data-testid="signals-filtered">filtered</span></div>
         <template v-if="pending.length">
           <RowFilters prefix="s" cat-label="Strategy" :options="shorts" :shown="pendingF.length" :total="pending.length" />
           <div class="-mx-5 -mb-5 overflow-hidden rounded-b-2xl">
@@ -54,7 +62,7 @@
             </DataTable>
           </div>
         </template>
-        <p v-else class="muted text-sm">No signals on the latest close in any account.</p>
+        <p v-else class="muted text-sm">No paper signals on the latest close in any account.</p>
       </div>
       <div class="card">
         <div class="card-title">Data &amp; jobs</div>
@@ -74,10 +82,10 @@
 
     <div>
       <div class="mb-3 flex items-center gap-3">
-        <h2 class="text-lg font-semibold">ALAB — current read</h2>
+        <h2 class="text-lg font-semibold">ALAB — current paper read</h2>
         <RouterLink to="/stocks/ALAB" class="text-sm text-lq-soft hover:underline">open</RouterLink>
       </div>
-      <StockRead v-if="alab" :a="alab" :headline="store.headline" />
+      <StockRead v-if="alab" :a="alab" :headline="store.headline" :charts="false" />
       <div v-else class="card muted">{{ alabErr || 'Loading…' }}</div>
     </div>
   </div>
@@ -92,6 +100,7 @@ import CompareTable from '../components/CompareTable.vue'
 import DataTable from '../components/DataTable.vue'
 import RowFilters from '../components/RowFilters.vue'
 import { useRoute } from 'vue-router'
+import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
 import { filterRows, type Col } from '../lib/table'
 import { usd, pct, num, r as rr } from '../format'
 
@@ -114,9 +123,13 @@ const sigCols: Col[] = [
   { key: 'strategy', label: 'Strategy', get: (r) => r.short },
   { key: 'symbol', label: 'Stock', get: (r) => r.symbol, sticky: true },
   { key: 'signal', label: 'Signal close', get: (r) => r.signalDate, fmt: (v, r) => `${usd(r.refPrice)} ${v}` },
-  { key: 'max', label: 'Buy up to', tip: 'Highest fill price the rules allow at the next open', get: (r) => r.maxEntry, fmt: (v) => (v != null ? usd(v) : 'any'), align: 'right' },
+  { key: 'max', label: 'Max paper fill', unit: 'USD', tip: T.maxFill, get: (r) => r.maxEntry, fmt: (v) => (v != null ? usd(v) : 'any'), align: 'right' },
   { key: 'why', label: 'Why', get: (r) => (r.notes || []).join(' · '), sortable: false },
 ]
+const vetoes = computed(() => store.status?.vetoes)
+const lastDaily = computed(() => (store.status?.jobs || []).find((j: any) => j.name === 'daily'))
+const staleRun = computed(() => !!lastDaily.value && lastDaily.value.status !== 'ok' && lastDaily.value.status !== 'running')
+const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
 const alab = ref<any>(null)
 const alabErr = ref('')
 onMounted(async () => {

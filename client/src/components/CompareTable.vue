@@ -12,7 +12,7 @@
         <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
       </template>
     </DataTable>
-    <p class="px-5 py-3 text-xs muted">Live forward paper results only — same rails for all: 0.5% risk per trade, 8% stop, ≤15% per stock, ≥20% cash, pause at −10%. No backtest numbers.</p>
+    <p class="px-5 py-3 text-xs muted">Simulated paper results, forward only — same rails for all: 0.5% risk per trade, protective stops, ≤15% per stock, ≥20% cash, pause at −10%. No backtest numbers.</p>
   </div>
 </template>
 
@@ -20,16 +20,17 @@
 import DataTable from './DataTable.vue'
 import { usd, pct, r as rr } from '../format'
 import type { Col } from '../lib/table'
+import { METRIC_TIPS as T } from '../lib/metrics'
 defineProps<{ rows: any[]; headline?: string }>()
 const cols: Col[] = [
-  { key: 'name', label: 'Strategy (paper, $10k each)', tip: 'Each strategy trades its own $10,000 paper account', get: (r) => r.name, sticky: true },
-  { key: 'since', label: 'Since', tip: 'First day of the forward test', get: (r) => r.startedOn },
-  { key: 'equity', label: 'Equity', tip: 'Cash plus open positions at the last close', get: (r) => r.equity, fmt: (v) => usd(v), align: 'right' },
-  { key: 'ret', label: 'Return', tip: 'Equity vs. the $10,000 start', get: (r) => r.returnPct, fmt: (v) => pct(v, 2, true), align: 'right' },
-  { key: 'closed', label: 'Closed', tip: 'Closed trades', get: (r) => r.scorecard?.trades ?? 0, align: 'right' },
-  { key: 'win', label: 'Win rate', tip: 'Share of closed trades with a profit', get: (r) => r.scorecard?.winRate, fmt: (v) => (v == null ? '—' : pct(v, 0)), align: 'right' },
-  { key: 'avgr', label: 'Avg R', tip: 'Average profit in units of the initial risk (R)', get: (r) => r.scorecard?.avgR, fmt: (v) => rr(v), align: 'right' },
-  { key: 'dd', label: 'Max DD', tip: 'Largest peak-to-trough fall of daily equity', get: (r) => r.maxDrawdown, fmt: (v) => pct(v, 1), align: 'right' },
-  { key: 'open', label: 'Open / pending', tip: 'Open positions / orders waiting for the next open', get: (r) => r.open, fmt: (_v, r) => `${r.open} / ${r.pending}`, align: 'right' },
+  { key: 'name', label: 'Strategy (paper, $10k each)', tip: 'Each strategy trades its own simulated $10,000 paper account', get: (r) => r.name, sticky: true },
+  { key: 'since', label: 'Since', tip: T.since, get: (r) => r.startedOn },
+  { key: 'equity', label: 'Equity', unit: 'USD', tip: T.equity, get: (r) => r.equity, fmt: (v) => usd(v), align: 'right' },
+  { key: 'ret', label: 'Return', unit: '%', csv: (r) => (r.returnPct == null ? null : r.returnPct * 100), tip: T.returnPct, get: (r) => r.returnPct, fmt: (v) => pct(v, 2, true), align: 'right' },
+  { key: 'closed', label: 'Closed', tip: T.trades, get: (r) => r.scorecard?.trades ?? 0, align: 'right' },
+  { key: 'win', label: 'Win rate', unit: '%', csv: (r) => (r.scorecard?.winRate == null ? null : r.scorecard.winRate * 100), tip: T.winRate, get: (r) => r.scorecard?.winRate, fmt: (v) => (v == null ? '—' : pct(v, 0)), align: 'right' },
+  { key: 'avgr', label: 'Avg R', unit: 'R', tip: T.avgR, get: (r) => r.scorecard?.avgR, fmt: (v) => rr(v), align: 'right' },
+  { key: 'dd', label: 'Max DD', unit: '%', csv: (r) => (r.maxDrawdown == null ? null : r.maxDrawdown * 100), tip: T.maxDd, get: (r) => r.maxDrawdown, fmt: (v) => pct(v, 1), align: 'right' },
+  { key: 'open', label: 'Open / pending', tip: T.openPending, get: (r) => r.open, fmt: (_v, r) => `${r.open} / ${r.pending}`, align: 'right' },
 ]
 </script>

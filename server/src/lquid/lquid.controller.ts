@@ -26,8 +26,11 @@ export class LquidController {
   @Get('status')
   async status() {
     const mkt = await this.analysis.market();
+    const scan: any = await this.analysis.latestScan();
+    const vetoes = scan ? { date: scan.date, stocksFlagged: (scan.rows || []).filter((r: any) => r.news?.veto).length, buysBlocked: await this.paper.vetoedOn(scan.date) } : null;
     return {
       mode: TRADING_MODE,
+      vetoes,
       liveTradingEnabled: false,
       dataSource: this.data.sourceName,
       earningsSource: 'nasdaq-earnings-calendar',

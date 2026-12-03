@@ -8,7 +8,8 @@ export interface Col<R = any> {
   tip?: string // header tooltip: what the metric means
   get: (r: R) => any // sort / filter / csv value (number | string | boolean | null)
   fmt?: (v: any, r: R) => string // display (and csv if no csv getter)
-  csv?: (r: R) => string | number | null
+  csv?: (r: R) => string | number | boolean | null // raw value for CSV (numbers stay numbers); defaults to get()
+  unit?: string // appended to the CSV header, e.g. "USD", "%"
   align?: 'left' | 'right'
   sortable?: boolean
   default?: boolean // visible by default
@@ -45,16 +46,20 @@ export function paginate<R>(rows: R[], page: number, size: number): R[] {
   return rows.slice((p - 1) * size, p * size)
 }
 
+/** Spreadsheet formula injection guard: text cells that start with = + - @ (or tab/CR) are prefixed with an apostrophe. */
+export const guardCell = (s: string) => (/^[=+\-@\t\r]/.test(s) ? `'${s}` : s);
 const csvCell = (v: any) => {
-  if (v == null) return ''
-  const s = typeof v === 'number' ? (isFinite(v) ? String(v) : '') : String(v)
-  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s
-}
-/** CSV of the given (already filtered + sorted) rows and visible columns. */
+  if (v == null) return '';
+  if (typeof v === 'number') return isFinite(v) ? String(v) : '';
+  const s = guardCell(typeof v === 'boolean' ? (v ? 'true' : 'false') : String(v));
+  return /[",\n\r]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+};
+export const csvHeader = (c: Col<any>) => (c.unit ? `${c.label} (${c.unit})` : c.label);
+/** CSV of the given (already filtered + sorted) rows and the displayed columns: raw numbers, units in the header, formula-safe text. */
 export function toCsv<R>(cols: Col<R>[], rows: R[]): string {
-  const head = cols.map((c) => csvCell(c.label)).join(',')
-  const body = rows.map((r) => cols.map((c) => csvCell(c.csv ? c.csv(r) : c.fmt ? c.fmt(c.get(r), r) : c.get(r))).join(','))
-  return [head, ...body].join('\r\n') + '\r\n'
+  const head = cols.map((c) => csvCell(csvHeader(c))).join(',');
+  const body = rows.map((r) => cols.map((c) => csvCell(c.csv ? c.csv(r) : c.get(r))).join(','));
+  return [head, ...body].join('\r\n') + '\r\n';
 }
 
 // ---------------- URL state ----------------

@@ -61,7 +61,7 @@ export const activeCount = (f: Filters) => FILTER_KEYS.filter((k) => f[k] !== un
 export interface Preset { id: string; label: string; tip: string; q: Query }
 /** Built-in views: plain filter combinations, not strategy rules. */
 export const PRESETS: Preset[] = [
-  { id: 'signals', label: 'Signals now', tip: 'Any of the four locked strategies has a buy signal on the latest close', q: { sig: 'any' } },
+  { id: 'signals', label: 'Signals now', tip: 'Any registered strategy has a paper signal on the latest close', q: { sig: 'any' } },
   { id: 'oversold', label: 'Oversold in uptrend', tip: 'Close above the 200-day average and RSI(2) at or below 10', q: { trend: 'up', rsi: '10' } },
   { id: 'veto', label: 'News vetoes', tip: 'Bad-category news in the last 3 sessions that was not absorbed', q: { news: 'veto' } },
   { id: 'absorbed', label: 'Absorbed bad news', tip: 'Heavy bad news but the price barely moved (absorption)', q: { news: 'absorbed' } },
@@ -72,3 +72,31 @@ export const PRESETS: Preset[] = [
 export const SAVED_KEY = 'lquid.views.v1'
 export const FAV_KEY = 'lquid.favs.v1'
 export const COLS_KEY = 'lquid.stocks.cols.v1'
+
+/** One strategy's state on a scan row; tolerant of a strategy that is registered but absent from an older scan row. */
+export interface StrategyCell { state: 'signal' | 'rules' | 'na'; passed: number | null; total: number | null; score: number | null; text: string }
+export function strategyCell(row: any, id: string): StrategyCell {
+  const s = row?.strategies?.[id]
+  if (!s || typeof s.total !== 'number' || s.total <= 0) return { state: 'na', passed: null, total: null, score: null, text: 'n/a' }
+  if (s.signal) return { state: 'signal', passed: s.passed, total: s.total, score: 100, text: 'signal' }
+  return { state: 'rules', passed: s.passed, total: s.total, score: (100 * s.passed) / s.total, text: `${s.passed}/${s.total}` }
+}
+
+/** Human labels for the active-filter chips. `strategies` is the registered list ({id, short}). */
+export function filterChips(f: Filters, strategies: { id: string; short: string }[]): { key: string; label: string }[] {
+  const out: { key: string; label: string }[] = []
+  const add = (key: string, label: string) => out.push({ key, label })
+  const val = (k: keyof Filters) => (f[k] !== undefined && f[k] !== '' ? String(f[k]) : '')
+  if (val('q')) add('q', `Search: ${val('q')}`)
+  if (val('sig')) add('sig', val('sig') === 'any' ? 'Any strategy signalling' : `Signal: ${strategies.find((s) => s.id === val('sig'))?.short ?? val('sig')}`)
+  if (val('news')) add('news', `News: ${{ veto: 'veto', absorbed: 'absorbed', bad: 'any bad news', clean: 'no bad news' }[val('news')] ?? val('news')}`)
+  if (val('trend')) add('trend', `Trend: ${val('trend') === 'up' ? 'above' : 'below'} 200-day`)
+  if (val('rsi')) add('rsi', `RSI(2) ≤ ${val('rsi')}`)
+  if (val('sec')) add('sec', `Sector: ${val('sec')}`)
+  if (val('size')) add('size', `Size: ${val('size')}`)
+  if (val('adv')) add('adv', `$ volume ≥ $${val('adv')}M/day`)
+  if (val('ph')) add('ph', `Phase: ${val('ph')}`)
+  if (val('held')) add('held', 'Held')
+  if (val('fav')) add('fav', 'Favourites')
+  return out
+}

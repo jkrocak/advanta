@@ -1,6 +1,6 @@
 # LQUID MVP plan (one page)
 
-Updated 2026-12-02: four locked strategies in forward paper trading side by side, plus a news filter (news_v1).
+Updated 2026-12-02: the locked strategies (currently four; range_reversion is a draft, not enabled) in forward paper trading side by side, plus a news filter (news_v1).
 
 Goal: see [BUSINESS-GOAL.md](BUSINESS-GOAL.md) — make profit on trades by finding an edge and magnifying it.
 Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user.
@@ -8,7 +8,7 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
 ## How we judge the strategies
 - **No backtest-driven design.** Every rule set comes from published, well-known work and is locked.
   No parameter tuning on historical data.
-- **Four strategies run side by side in forward paper trading**, each in its own $10,000 paper
+- **The registered strategies run side by side in forward paper trading**, each in its own $10,000 paper
   account with identical risk rails. Live results (win rate, average R, total R, drawdown) are the only
   scorecard, shown side by side on Overview and Strategies. All accounts start 2026-12-02.
 - **Headline: `pullback_rsi2@1.0.0`** (Jeremy prefers high-percentage trades).
@@ -24,7 +24,7 @@ Mode: **paper only** (`TRADING_MODE=paper`, live trading not built). Single user
 - Rule changes ship as a **new version**. Every order/position records `strategyId@version`, so an A/B
   of two versions can be added later (not built now).
 
-## Shared risk rails (all four)
+## Shared risk rails (all registered strategies)
 | | Rule (locked) |
 |---|---|
 | Account | own paper sub-account per strategy, $10,000 start, long only, no leverage |
@@ -170,7 +170,7 @@ Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google),
 - **UI**: Overview (headline scorecard, side-by-side comparison, next-open signals for every account,
   ALAB read with every checklist; cipher pieces grouped monthly / weekly / daily with daily and weekly
   WaveTrend + money-flow charts), Stocks (screener: rules met / signal per strategy, RSI(2),
-  last earnings), stock detail, Strategies (four locked rule sets + sources + comparison), Paper
+  last earnings), stock detail, Strategies (the locked rule sets + sources + comparison), Paper
   trading (account picker; positions, orders, closed trades, ledger per account).
 
 ## MVP definition of done

@@ -9,7 +9,7 @@ Date: 2026-12-02. Scope: every page that exists today. Rule: **only what the dat
 |---|---|---|
 | **Overview** | headline cards, 4-row side-by-side table, pending-signals table, data/jobs box, ALAB read | pending signals can't be filtered/sorted; no equity curve; vetoed signals not visible; nothing links a signal to its strategy filter; counts hard to scan on a phone |
 | **Stocks** (250 rows) | one fixed order (signals first, then most oversold), a ticker filter and a "signals only" box, clickable rows | **no column sorting**; no company name, sector, size or liquidity columns although the data exists; no filter by strategy, news state, trend, size or held; no pagination (250 rows in one page); no column chooser, presets, favourites, export or shareable URL; no header tooltips explaining metrics; the table is wide with no mobile treatment |
-| **Stock detail** | price chart, cipher charts, four rule checklists, news card, phase read | no prev/next stock navigation, no "back to my filtered list", no favourite toggle, no links to the strategy page for each rule set |
+| **Stock detail** | price chart, cipher charts, one rule checklist per registered strategy, news card, phase read | no prev/next stock navigation, no "back to my filtered list", no favourite toggle, no links to the strategy page for each rule set |
 | **Paper trading** | per-strategy account picker, summary cards, tables for open / pending / closed / orders / ledger | no equity curve (data is stored: `lq_equity`), tables unsortable and unfiltered, orders log capped at 30 and closed trades at 100, no status/date/exit-reason/symbol filters, no CSV export, no pagination on the ledger |
 | **Strategies** | comparison table, locked rules, sources, risk rails | static by design; comparison table not sortable (4 rows — fine) |
 | **Settings** | none exists | no per-user preferences (see "later") |
@@ -59,12 +59,12 @@ Date: 2026-12-02. Scope: every page that exists today. Rule: **only what the dat
 - Prev/next navigation on stock detail within the filtered list — needs shared list state across routes.
 - Server-synced favourites, saved views and a Settings page — needs a per-user prefs store; browser-local covers one user on one device today.
 - Signal alerts (email/push) — needs Jeremy to choose the channel and approve what is sent.
-- Overview equity overlay of the four strategies — no meaningful history yet.
+- Overview equity overlay of all registered strategies — no meaningful history yet.
 - Virtual scrolling — pointless below ~1,000 rows.
 - Sector/industry-relative metrics (e.g. RSI(2) rank within sector) — would add derived metrics not yet specified; revisit once sectors are stored and Jeremy asks.
 
 ## 5. Review
-The brief asked for a critique from the other LQUID review agents (and a test plan from Qucy). From inside this run I have no channel to other agents, so **no external reviewer has seen this doc yet**; nothing below is attributed to anyone else. What was done instead:
+The brief asked for a critique from the other LQUID review agents (and a test plan from Qucy). From inside this run I have no channel to other agents, so the first pass below is my own self-review. Qucy and Deva reviewed the document afterwards (relayed by the parent); their feedback is recorded under "Reviewer feedback".
 
 **Self-review (Grok Bot executor, three passes — correctness, data honesty, scope):**
 - *Data honesty:* every v1 filter maps to a stored field; sector/industry is the only addition and comes from a response we already fetch. Favourites/views are labelled browser-local so nobody assumes they sync.
@@ -73,10 +73,21 @@ The brief asked for a critique from the other LQUID review agents (and a test pl
 
 **Test plan (written here; Qucy's test plan not obtained):** unit tests for the pure sort / filter / CSV / URL-state helpers (n/a ordering, multi-filter AND semantics, preset round-trip, CSV escaping, page clamp); API check that scan rows carry name/sector/size/adv/held; browser click-through behind the gate at 1440 px and 390 px (sort, filter, preset save/apply, column chooser, pagination, CSV download, equity range, order filters).
 
-**Open for the parent:** route this doc to the LQUID review agents / Qucy; any feedback will be recorded in a "Reviewer feedback" list below with names and dates.
 
 ### Reviewer feedback
-_(none received yet)_
+Recorded 2026-12-02 (Central). Reviewers: **Qucy** and **Deva**, both reviewed this document only (no live-site check). The parent relayed their feedback as one combined list, so the items below are attributed to "Qucy + Deva" together, not per reviewer. Direction from Jeremy: he wants a full-featured app, so saved views, the column chooser and page sizes stay as built.
+
+| # | Feedback (Qucy + Deva) | Outcome |
+|---|---|---|
+| 1 | Show "data as of" (last scan time) on Stocks and Overview; mark stale if the last scan failed; add an as-of note on sector / size / $ volume | Done: Stocks and Overview show the bar date, scan time and last nightly run; a "stale" marker appears when the last daily run is not ok or the scan is older than the latest bars; sector/size/market-cap carry their own as-of time |
+| 2 | Visible active-filter count and chips, "N of 250 shown", one-click reset; "filtered" marker next to the Overview signals count | Done |
+| 3 | Label favourites and saved views "this browser only" | Done (views row, save button, favourites filter, footnote) |
+| 4 | CSV: raw numbers with units in headers, displayed columns only, guard cells starting with = + - @ against formula injection; test filtered CSV row count equals the visible count with 5 strategies | Done, with tests |
+| 5 | Verify Paper totals/equity are not computed from the 500-row capped list; add limit/offset if cheap; 0-or-1-point equity curve must not draw a broken line | Verified: scorecard, equity, drawdown and the curve use all rows; only the three displayed lists are capped to the newest 500. The API now returns true totals and the page says "newest 500 of N" when capped. Curve with < 2 points shows a message instead of a chart. Limit/offset not added (not needed at current volumes) |
+| 6 | Finish the vetoed-today count card on Overview | Done (buys blocked by the news veto on the latest signal date, plus stocks currently flagged, linking to the filtered Stocks list) |
+| 7 | Performance: debounce search ~150 ms, memoize filtered/sorted list, cache the company-facts overlay for a few minutes, never call Nasdaq per request, lazy-load charts | Done: 150 ms debounce; filtered and sorted lists are computed values; overlay cached 5 minutes in memory and reads Mongo only (sector/industry/market cap are written by the nightly/weekly job; the only network fetch is the POST job endpoint); chart code loads only where a chart is shown (stock page, Paper equity curve), not on Overview or Stocks |
+| 8 | Strategy filter and compare table driven from the registered list, not hard-coded to four; test for a missing strategy in a scan row; fix docs that say "four" | Done: columns, filter, chips and compare table come from the registered list; a strategy absent from a scan row shows n/a, sorts last, never crashes; docs and page text say "N rule sets" |
+| 9 | One shared definitions file for metric tooltips; "paper" visibly labelled on every Paper/Overview page; nothing reads as advice or a live feed | Done: `client/src/lib/metrics.ts`; PAPER banner on Overview, Strategies and Paper; "Buy up to" became "Max paper fill"; "Signal today → buy" became "Paper signal today → simulated buy"; end-of-day data stated |
 
 ## 6. Status of lean v1 (built 2026-12-02)
 

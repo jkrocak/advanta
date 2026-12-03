@@ -9,10 +9,11 @@
           <PhasePill :phase="a.phase.phase" />
           <span class="muted ml-auto text-xs">daily bars through {{ a.asOf }} · {{ a.source }}</span>
         </div>
-        <PriceChart :bars="a.chart" :lines="lines" />
-        <p class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
+        <PriceChart v-if="charts" :bars="a.chart" :lines="lines" />
+        <p v-else class="muted text-sm">Charts load on the <RouterLink :to="`/stocks/${a.symbol}`" class="text-lq-soft hover:underline">stock page</RouterLink>.</p>
+        <p v-if="charts" class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
       </div>
-      <div v-if="a.cipher" class="card">
+      <div v-if="a.cipher && charts" class="card">
         <div class="card-title">Cipher pieces — daily</div>
         <OscChart :data="a.cipher.daily" />
         <div class="card-title mt-4">Cipher pieces — weekly</div>
@@ -39,7 +40,7 @@
           <span class="ml-auto normal-case tracking-normal font-normal">{{ s.key }}</span>
         </div>
         <p v-if="s.signal" class="mb-3 rounded-lg bg-lq-green/15 p-2 text-sm text-lq-soft">
-          Signal today → buy at next open<span v-if="s.signal.maxEntry != null"> if ≤ {{ usd(s.signal.maxEntry) }}</span>.
+          Paper signal today → simulated buy at next open<span v-if="s.signal.maxEntry != null"> if the open is ≤ {{ usd(s.signal.maxEntry) }}</span>.
         </p>
         <p v-else class="mb-3 text-sm muted">No signal. {{ s.checklist.filter((c: any) => !c.pass).length }} of {{ s.checklist.length }} rules not met.</p>
         <template v-if="s.extra?.groups">
@@ -65,15 +66,16 @@
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
-import PriceChart from './PriceChart.vue'
+import { computed, defineAsyncComponent } from 'vue'
+// charts (lightweight-charts) are loaded only where they are shown
+const PriceChart = defineAsyncComponent(() => import('./PriceChart.vue'))
+const OscChart = defineAsyncComponent(() => import('./OscChart.vue'))
 import Checklist from './Checklist.vue'
 import PhasePill from './PhasePill.vue'
-import OscChart from './OscChart.vue'
 import NewsCard from './NewsCard.vue'
 import { usd, pct, num } from '../format'
 
-const props = defineProps<{ a: any; headline?: string }>()
+const props = withDefaults(defineProps<{ a: any; headline?: string; charts?: boolean }>(), { charts: true })
 const brk = computed(() => props.a.strategies.find((s: any) => s.kind === 'base_breakout'))
 const lines = computed(() =>
   brk.value?.plan

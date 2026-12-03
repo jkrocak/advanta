@@ -5,7 +5,7 @@
       <button v-for="r in ranges" :key="r[0]" class="rounded-full px-2.5 py-0.5 ring-1 ring-lq-line" :class="range === r[0] ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'" @click="setRange(r[0])">{{ r[0] }}</button>
       <span v-if="pts.length > 1" class="ml-auto" :class="change >= 0 ? 'up' : 'down'">{{ pct(change, 2, true) }} over range</span>
     </div>
-    <p v-if="pts.length < 2" class="muted text-sm">The curve starts drawing after the second daily close (one point so far).</p>
+    <p v-if="pts.length < 2" class="muted text-sm" data-testid="curve-empty">{{ pts.length === 0 ? 'No equity history yet.' : 'The curve starts drawing after the second daily close (one point so far).' }}</p>
     <div v-show="pts.length >= 2" ref="el" class="h-[220px] w-full"></div>
   </div>
 </template>
@@ -35,8 +35,10 @@ const change = computed(() => (pts.value.length > 1 ? pts.value[pts.value.length
 const el = ref<HTMLDivElement>()
 let chart: IChartApi | null = null
 function render() {
-  if (!el.value || pts.value.length < 2) return
+  if (!el.value) return
   chart?.remove()
+  chart = null
+  if (pts.value.length < 2) return
   chart = createChart(el.value, {
     autoSize: true,
     layout: { background: { color: 'transparent' }, textColor: '#8FA396', fontFamily: 'Inter, system-ui, sans-serif' },

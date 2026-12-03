@@ -36,13 +36,13 @@ describe('pagination', () => {
 })
 
 describe('csv', () => {
-  it('exports displayed values, escapes quotes/commas, header included', () => {
+  it('exports raw values, escapes quotes/commas, header included', () => {
     const csv = toCsv(cols, [{ s: 'A,B', x: 1.25 }, { s: 'C', x: null }])
-    expect(csv).toBe('Symbol,"Value, ""x"""\r\n"A,B",1.3\r\nC,\r\n')
+    expect(csv).toBe('Symbol,"Value, ""x"""\r\n"A,B",1.25\r\nC,\r\n')
   })
   it('uses a csv getter when given', () => {
-    const c: Col[] = [{ key: 'p', label: 'P', get: () => 0.123, fmt: () => '12.3%', csv: () => 0.123 }]
-    expect(toCsv(c, [{}])).toBe('P\r\n0.123\r\n')
+    const c: Col[] = [{ key: 'p', label: 'P', get: () => 0.123, fmt: () => '12.3%', csv: () => 12.3 }]
+    expect(toCsv(c, [{}])).toBe('P\r\n12.3\r\n')
   })
 })
 
@@ -104,5 +104,66 @@ describe('filterRows', () => {
     expect(f({ cat: 'stop' })).toEqual(['AAA', 'ABB', 'CCC'])
     expect(f({ from: '2026-11-20', to: '2026-12-01' })).toEqual(['BBB', 'ABB'])
     expect(f({ cat: 'stop', from: '2026-11-10' })).toEqual(['ABB'])
+  })
+})
+
+import { toCsv as toCsv2, guardCell, csvHeader } from './table'
+import { strategyCell, filterChips, matches as m2 } from './screener'
+
+describe('csv: raw numbers, units, formula guard', () => {
+  const c: Col[] = [
+    { key: 's', label: 'Stock', get: (r) => r.s },
+    { key: 'p', label: 'Close', unit: 'USD', get: (r) => r.p, fmt: (v) => `$${v.toFixed(2)}` },
+    { key: 'c', label: '1d change', unit: '%', get: (r) => r.c, csv: (r) => (r.c == null ? null : r.c * 100), fmt: () => 'x' },
+  ]
+  it('exports raw values with units in the header, never the formatted strings', () => {
+    const out = toCsv2(c, [{ s: 'AAA', p: 12.3456, c: -0.0123 }])
+    expect(out).toBe('Stock,Close (USD),1d change (%)\r\nAAA,12.3456,-1.23\r\n')
+    expect(csvHeader(c[1])).toBe('Close (USD)')
+  })
+  it('neutralises formula-injection text but not negative numbers', () => {
+    for (const bad of ['=SUM(A1)', '+1', '-1+2', '@cmd', '\tx']) expect(guardCell(bad).startsWith("'")).toBe(true)
+    expect(guardCell('normal')).toBe('normal')
+    const out = toCsv2(c, [{ s: '=HYPERLINK("x")', p: -5, c: null }])
+    expect(out.split('\r\n')[1]).toBe(`"'=HYPERLINK(""x"")",-5,`)
+  })
+  it('only exports the columns it is given (displayed columns)', () => {
+    expect(toCsv2([c[0]], [{ s: 'A' }, { s: 'B' }])).toBe('Stock\r\nA\r\nB\r\n')
+  })
+})
+
+describe('driven by the registered strategy list (5 strategies)', () => {
+  const strategies = ['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'range_reversion'].map((id) => ({ id, short: id.slice(0, 4) }))
+  const mk = (sym: string, sigs: string[], withRange = true) => ({
+    symbol: sym, signals: sigs, aboveSma200: true, rsi2: 3, sector: 'Tech', sizeBucket: 'large', adv50: 9e8, phase: 'Markup', news: null,
+    strategies: Object.fromEntries(strategies.filter((s) => withRange || s.id !== 'range_reversion').map((s) => [s.id, { passed: 2, total: 6, signal: sigs.includes(s.id) }])),
+  })
+  const rows = [mk('AAA', ['range_reversion']), mk('BBB', []), mk('CCC', ['pead'], false), mk('DDD', [])]
+  const ctx = { held: new Set<string>(), favs: new Set<string>() }
+  const cols: Col[] = [{ key: 'symbol', label: 'Stock', get: (r) => r.symbol }, ...strategies.map((s) => ({ key: 'st:' + s.id, label: s.short, get: (r: any) => strategyCell(r, s.id).score, csv: (r: any) => strategyCell(r, s.id).text }))]
+  it('CSV row count equals the visible filtered count; one column per registered strategy', () => {
+    const filtered = rows.filter((r) => m2(r, { sig: 'any' }, ctx))
+    expect(filtered.map((r) => r.symbol)).toEqual(['AAA', 'CCC'])
+    const lines = toCsv2(cols, filtered).trim().split('\r\n')
+    expect(lines.length - 1).toBe(filtered.length)
+    expect(lines[0].split(',').length).toBe(1 + 5)
+    const all = toCsv2(cols, rows).trim().split('\r\n')
+    expect(all.length - 1).toBe(rows.length)
+  })
+  it('a strategy missing from a scan row shows n/a, sorts last, and never crashes filters', () => {
+    expect(strategyCell(rows[2], 'range_reversion')).toMatchObject({ state: 'na', score: null, text: 'n/a' })
+    expect(strategyCell(rows[0], 'range_reversion')).toMatchObject({ state: 'signal', score: 100 })
+    expect(strategyCell({}, 'anything').state).toBe('na')
+    expect(strategyCell(undefined, 'x').state).toBe('na')
+    expect(rows.filter((r) => m2(r, { sig: 'not_registered' }, ctx))).toEqual([])
+    expect(rows.filter((r) => m2(r, { sig: 'range_reversion' }, ctx)).map((r) => r.symbol)).toEqual(['AAA'])
+    const sorted = sortRows(rows, cols[5], 'desc').map((r) => r.symbol)
+    expect(sorted[0]).toBe('AAA')
+    expect(sorted[sorted.length - 1]).toBe('CCC')
+  })
+  it('chips are labelled from the registered list', () => {
+    const chips = filterChips({ sig: 'range_reversion', rsi: '10', held: '1' }, strategies)
+    expect(chips.map((c) => c.label)).toEqual(['Signal: rang', 'RSI(2) ≤ 10', 'Held'])
+    expect(filterChips({}, strategies)).toEqual([])
   })
 })

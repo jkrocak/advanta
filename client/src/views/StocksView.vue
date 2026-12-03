@@ -3,7 +3,11 @@
     <div class="flex flex-wrap items-end gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Stocks</h1>
-        <p class="muted text-sm">{{ rowsAll.length }} stocks ({{ status?.universe?.version }}: {{ status?.universe?.original }} original + {{ status?.universe?.added }} added) against every rule set. Bars through {{ scan?.date || '—' }}. Default order: strategy signals first, then most oversold. Click a column to sort.</p>
+        <p class="muted text-sm">{{ rowsAll.length }} stocks ({{ status?.universe?.version }}: {{ status?.universe?.original }} original + {{ status?.universe?.added }} added) against {{ store.strategies.length }} rule sets. Default order: strategy signals first, then most oversold. Click a column to sort.</p>
+        <p class="mt-1 text-xs" :class="stale ? 'text-amber-200' : 'muted'" data-testid="asof">
+          <span v-if="stale" class="pill mr-1 text-amber-200 bg-amber-500/10 ring-amber-400/30">stale</span>{{ asOfText }}
+        </p>
+        <p class="muted text-xs">{{ PAPER_NOTE }}</p>
       </div>
     </div>
 
@@ -11,9 +15,17 @@
     <div class="flex flex-wrap items-center gap-2 text-sm">
       <span class="muted text-xs uppercase tracking-wider">Views</span>
       <button v-for="p in PRESETS" :key="p.id" :title="p.tip" class="rounded-full px-3 py-1 ring-1 ring-lq-line hover:bg-white/5" :class="isPreset(p) ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" @click="applyQuery(p.q)">{{ p.label }}</button>
+      <span v-if="saved.length" class="muted text-xs" title="Saved views live in this browser's local storage only">saved (this browser only):</span>
       <button v-for="v in saved" :key="v.name" class="group rounded-full px-3 py-1 ring-1 ring-lq-hi/40 text-lq-soft hover:bg-white/5" :title="'Saved view: ' + v.qs" @click="applyQuery(parse(v.qs))">{{ v.name }}<span class="ml-1.5 opacity-40 hover:opacity-100" title="Delete this saved view" @click.stop="delView(v.name)">×</span></button>
-      <button class="rounded-full px-3 py-1 text-lq-muted ring-1 ring-dashed ring-lq-line hover:bg-white/5" title="Save the current filters and sort as a view (stored in this browser)" @click="saveView">＋ Save view</button>
-      <button v-if="activeCount(filters)" class="text-xs text-lq-muted underline" @click="applyQuery({})">Clear filters</button>
+      <button class="rounded-full px-3 py-1 text-lq-muted ring-1 ring-dashed ring-lq-line hover:bg-white/5" title="Save the current filters and sort as a view. Stored in this browser only (not synced to other devices)." @click="saveView">＋ Save view <span class="text-[10px] opacity-60">(this browser only)</span></button>
+    </div>
+
+    <!-- active filters, result count, reset -->
+    <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="chips">
+      <span class="font-semibold" data-testid="shown">{{ filtered.length }} of {{ rowsAll.length }} shown</span>
+      <span v-if="activeCount(filters)" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40" data-testid="active-count">{{ activeCount(filters) }} filter{{ activeCount(filters) > 1 ? 's' : '' }} active</span>
+      <button v-for="c in chips" :key="c.key" class="rounded-full bg-white/5 px-2.5 py-0.5 text-xs ring-1 ring-lq-line hover:bg-white/10" :title="'Remove this filter'" @click="set(c.key, '')">{{ c.label }} <span class="opacity-60">×</span></button>
+      <button v-if="activeCount(filters)" class="btn-ghost !px-2.5 !py-0.5 text-xs" data-testid="reset-all" @click="applyQuery({})">Reset all filters</button>
     </div>
 
     <!-- filters -->
@@ -22,7 +34,7 @@
       <div class="mt-3 grid grid-cols-2 gap-2 text-sm sm:mt-0 md:grid-cols-4 xl:grid-cols-6">
         <label class="col-span-2 md:col-span-2">
           <span class="lbl">Search ticker or name <kbd class="ml-1 rounded border border-lq-line px-1 text-[10px]">/</kbd></span>
-          <input ref="search" :value="filters.q || ''" placeholder="e.g. NVDA or Astera" class="inp" @input="set('q', ($event.target as HTMLInputElement).value)" @keydown.esc="set('q', '')" />
+          <input ref="search" v-model="qText" placeholder="e.g. NVDA or Astera" class="inp" @keydown.esc="qText = ''" />
         </label>
         <label><span class="lbl">Signal</span>
           <select :value="filters.sig || ''" class="inp" @change="set('sig', val($event))"><option value="">Any state</option><option value="any">Any strategy signalling</option><option v-for="s in store.strategies" :key="s.id" :value="s.id">{{ s.short }} signal</option></select></label>
@@ -41,7 +53,7 @@
         <label><span class="lbl">Phase</span>
           <select :value="filters.ph || ''" class="inp" @change="set('ph', val($event))"><option value="">All</option><option v-for="p in phases" :key="p" :value="p">{{ p }}</option></select></label>
         <label class="flex items-end gap-2 pb-1.5"><input type="checkbox" :checked="!!filters.held" @change="set('held', ($event.target as HTMLInputElement).checked ? '1' : '')" /> <span>Held</span></label>
-        <label class="flex items-end gap-2 pb-1.5"><input type="checkbox" :checked="!!filters.fav" @change="set('fav', ($event.target as HTMLInputElement).checked ? '1' : '')" /> <span>★ Favourites</span></label>
+        <label class="flex items-end gap-2 pb-1.5"><input type="checkbox" :checked="!!filters.fav" @change="set('fav', ($event.target as HTMLInputElement).checked ? '1' : '')" /> <span>★ Favourites <span class="muted text-[10px]">(this browser only)</span></span></label>
         <div class="relative col-span-2 flex items-end justify-end md:col-span-1">
           <button class="btn-ghost !py-1 text-xs" @click="colMenu = !colMenu">Columns ▾</button>
           <div v-if="colMenu" class="absolute right-0 top-full z-30 mt-1 max-h-80 w-56 overflow-y-auto rounded-xl border border-lq-line bg-lq-deep p-2 shadow-xl">
@@ -59,8 +71,8 @@
           <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-soft" title="Open position in a paper account">●</span></template>
           <template v-else-if="col.key === 'phase'"><PhasePill :phase="row.phase" /></template>
           <template v-else-if="col.key.startsWith('st:')">
-            <span v-if="row.strategies?.[col.key.slice(3)]?.signal" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
-            <span v-else class="muted">{{ row.strategies?.[col.key.slice(3)]?.passed }}/{{ row.strategies?.[col.key.slice(3)]?.total }}</span>
+            <span v-if="strategyCell(row, col.key.slice(3)).state === 'signal'" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
+            <span v-else class="muted">{{ strategyCell(row, col.key.slice(3)).text }}</span>
           </template>
           <template v-else-if="col.key === 'chg'"><span :class="row.change1d >= 0 ? 'up' : 'down'">{{ pct(row.change1d, 1, true) }}</span></template>
           <template v-else-if="col.key === 'rsi2'"><span :class="row.rsi2 < 5 ? 'up' : ''">{{ num(row.rsi2, 1) }}</span></template>
@@ -75,12 +87,12 @@
         </template>
       </DataTable>
     </div>
-    <p class="text-xs muted">● = open paper position. ★ favourites, saved views and column choices are stored in this browser only. Sector, size and $ volume come from Nasdaq quote data and the stored bars.</p>
+    <p class="text-xs muted">● = open paper position. ★ favourites, saved views and column choices are stored in this browser only. Sector, size and market cap come from Nasdaq quote data {{ factsText }}; $ volume is the 50-day average from the stored daily bars. End-of-day data, not a live feed.</p>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, onBeforeUnmount, ref } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'
 import DataTable from '../components/DataTable.vue'
@@ -88,7 +100,8 @@ import PhasePill from '../components/PhasePill.vue'
 import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 import { mergeQuery, pickQuery, type Col } from '../lib/table'
-import { activeCount, COLS_KEY, FAV_KEY, FILTER_KEYS, matches, PRESETS, SAVED_KEY, type Filters, type Preset } from '../lib/screener'
+import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
+import { activeCount, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, type Filters, type Preset } from '../lib/screener'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -120,6 +133,25 @@ function toggleFav(s: string) {
 }
 
 const filtered = computed(() => rowsAll.value.filter((r) => matches(r, filters.value, ctx.value)))
+const chips = computed(() => filterChips(filters.value, store.strategies))
+
+// debounced search (150 ms) mirrored to the URL
+const qText = ref(String(route.query.q ?? ''))
+let qTimer: any
+watch(qText, (v) => { clearTimeout(qTimer); qTimer = setTimeout(() => { if ((filters.value.q || '') !== v) set('q', v) }, 150) })
+watch(() => route.query.q, (v) => { const n = String(v ?? ''); if (n !== qText.value) qText.value = n })
+
+// data freshness: last scan time, stale when the latest daily run failed or the scan is behind the latest bars
+const lastDaily = computed(() => (store.status?.jobs || []).find((j: any) => j.name === 'daily'))
+const stale = computed(() => !!scan.value && ((lastDaily.value && lastDaily.value.status !== 'ok' && lastDaily.value.status !== 'running') || (!!store.status?.market?.date && scan.value.date < store.status.market.date)))
+const ct = (iso?: string) => (iso ? new Date(iso).toLocaleString('en-US', { dateStyle: 'medium', timeStyle: 'short' }) : '—')
+const asOfText = computed(() => {
+  if (!scan.value) return 'Loading…'
+  const bits = [`Data as of ${scan.value.date} close (end-of-day bars)`, `scan computed ${ct(scan.value.createdAt)}`]
+  if (stale.value) bits.push(lastDaily.value && lastDaily.value.status !== 'ok' ? `last nightly run ${lastDaily.value.status}: results may be out of date` : 'scan is older than the latest bars: results may be out of date')
+  return bits.join(' · ')
+})
+const factsText = computed(() => (scan.value?.companyFactsAsOf ? `(as of ${ct(scan.value.companyFactsAsOf)})` : '(date unknown)'))
 
 function set(k: string, v: string) {
   router.replace({ query: mergeQuery(route.query, { [k]: v || undefined, page: undefined }) })
@@ -147,36 +179,38 @@ function delView(name: string) {
 // columns
 const stratCols = computed<Col[]>(() =>
   store.strategies.map((s: any) => ({
-    key: 'st:' + s.id, label: s.short, tip: `${s.name}: rules met / total, or a signal on the latest close`, align: 'left', default: true,
-    get: (r: any) => (r.strategies?.[s.id]?.signal ? 100 : r.strategies?.[s.id] ? (100 * r.strategies[s.id].passed) / r.strategies[s.id].total : null),
-    csv: (r: any) => (r.strategies?.[s.id]?.signal ? 'signal' : `${r.strategies?.[s.id]?.passed}/${r.strategies?.[s.id]?.total}`),
+    key: 'st:' + s.id, label: s.short, tip: T.strategy(s.name), align: 'left', default: true,
+    get: (r: any) => strategyCell(r, s.id).score,
+    csv: (r: any) => strategyCell(r, s.id).text,
   })),
 )
 const money = (x: number | null) => (x == null ? '—' : x >= 1e12 ? (x / 1e12).toFixed(2) + 'T' : x >= 1e9 ? (x / 1e9).toFixed(1) + 'B' : x >= 1e6 ? (x / 1e6).toFixed(0) + 'M' : x.toFixed(0))
+const yn = (v: any) => (v == null ? null : v ? 'yes' : 'no')
 const allCols = computed<Col[]>(() => [
-  { key: 'fav', label: '★', tip: 'Favourite (stored in this browser)', get: (r: any) => favs.value.has(r.symbol), csv: (r: any) => (favs.value.has(r.symbol) ? 'yes' : ''), default: true },
-  { key: 'symbol', label: 'Stock', tip: 'Ticker. "new" = added in universe_v1; ● = open paper position', get: (r: any) => r.symbol, default: true, sticky: true },
-  { key: 'name', label: 'Company', tip: 'Company name from SEC filings', get: (r: any) => r.name, default: true },
-  { key: 'sector', label: 'Sector', tip: 'Sector from Nasdaq quote data', get: (r: any) => r.sector },
-  { key: 'industry', label: 'Industry', tip: 'Industry from Nasdaq quote data', get: (r: any) => r.industry },
-  { key: 'size', label: 'Size', tip: 'Market-cap bucket: mega ≥ $200B, large ≥ $10B, mid ≥ $2B, small ≥ $300M', get: (r: any) => r.sizeBucket },
-  { key: 'mcap', label: 'Mkt cap', tip: 'Market capitalisation (Nasdaq quote data, refreshed weekly)', get: (r: any) => r.marketCap, fmt: (v: any) => (v == null ? '—' : '$' + money(v)), align: 'right' },
-  { key: 'adv', label: '$ vol/day', tip: '50-day average dollar volume (close × volume) — liquidity', get: (r: any) => r.adv50, fmt: (v: any) => (v == null ? '—' : '$' + money(v)), align: 'right' },
-  { key: 'close', label: 'Close', tip: 'Latest completed daily close', get: (r: any) => r.close, fmt: (v: any) => usd(v), align: 'right', default: true },
-  { key: 'chg', label: '1d', tip: 'Change vs. previous close', get: (r: any) => r.change1d, fmt: (v: any) => pct(v, 1, true), align: 'right', default: true },
-  { key: 'phase', label: 'Phase', tip: 'Wyckoff-style phase read (context only; does not change any rule)', get: (r: any) => r.phase, default: true },
+  { key: 'fav', label: '★', tip: T.fav, get: (r: any) => favs.value.has(r.symbol), csv: (r: any) => (favs.value.has(r.symbol) ? 'yes' : 'no'), default: true },
+  { key: 'symbol', label: 'Stock', tip: T.symbol, get: (r: any) => r.symbol, default: true, sticky: true },
+  { key: 'name', label: 'Company', tip: T.name, get: (r: any) => r.name, default: true },
+  { key: 'sector', label: 'Sector', tip: T.sector, get: (r: any) => r.sector },
+  { key: 'industry', label: 'Industry', tip: T.industry, get: (r: any) => r.industry },
+  { key: 'size', label: 'Size', tip: T.size, get: (r: any) => r.sizeBucket },
+  { key: 'mcap', label: 'Mkt cap', unit: 'USD', tip: T.mcap, get: (r: any) => r.marketCap, fmt: (v: any) => (v == null ? '—' : '$' + money(v)), align: 'right' },
+  { key: 'adv', label: '$ vol/day', unit: 'USD', tip: T.adv, get: (r: any) => r.adv50, fmt: (v: any) => (v == null ? '—' : '$' + money(v)), align: 'right' },
+  { key: 'close', label: 'Close', unit: 'USD', tip: T.close, get: (r: any) => r.close, fmt: (v: any) => usd(v), align: 'right', default: true },
+  { key: 'chg', label: '1d', unit: '%', tip: T.change1d, get: (r: any) => r.change1d, csv: (r: any) => (r.change1d == null ? null : r.change1d * 100), fmt: (v: any) => pct(v, 1, true), align: 'right', default: true },
+  { key: 'phase', label: 'Phase', tip: T.phase, get: (r: any) => r.phase, default: true },
   ...stratCols.value,
-  { key: 'rsi2', label: 'RSI(2)', tip: '2-period RSI; the pullback rule needs < 5 above the 200-day average', get: (r: any) => r.rsi2, fmt: (v: any) => num(v, 1), align: 'right', default: true },
-  { key: 'trend', label: '> 200d', tip: 'Close above the 200-day average', get: (r: any) => r.aboveSma200, csv: (r: any) => (r.aboveSma200 ? 'yes' : 'no'), default: true },
-  { key: 'pivot', label: 'To pivot', tip: 'Distance to the 25-day base high (breakout pivot)', get: (r: any) => r.distToPivot, fmt: (v: any) => pct(v, 1, true), align: 'right' },
-  { key: 'depth', label: 'Base depth', tip: '25-day high-to-low range; the breakout rule needs ≤ 15%', get: (r: any) => r.baseDepth, fmt: (v: any) => pct(v, 0), align: 'right' },
-  { key: 'newsN', label: 'News (3d)', tip: 'Distinct stories in the last 3 sessions (deduped across outlets)', get: (r: any) => r.news?.recent, align: 'right', default: true },
-  { key: 'newsR', label: 'News ×', tip: 'News volume vs. the stock\'s own 30-session normal (n/a until enough history is stored)', get: (r: any) => r.news?.ratio, fmt: (v: any) => (v == null ? 'n/a' : v.toFixed(1) + '×'), align: 'right' },
-  { key: 'newsSent', label: 'Sentiment', tip: 'Headline word-list sentiment, −1 to +1 (no ML)', get: (r: any) => r.news?.sentiment, fmt: (v: any) => (v == null ? '—' : v.toFixed(2)), align: 'right' },
-  { key: 'newsState', label: 'News flag', tip: 'veto = bad-category news not absorbed (blocks new buys for pullback / cipher / breakout); absorbed = heavy bad news, price held', get: (r: any) => (r.news?.veto ? 'veto' : r.news?.absorption ? 'absorbed' : r.news ? '' : null), default: true },
-  { key: 'earn', label: 'Last earnings', tip: 'Latest report date and EPS surprise (Nasdaq earnings calendar)', get: (r: any) => r.lastEarnings?.date, fmt: (v: any, r: any) => (v ? `${v}${r.lastEarnings?.surprisePct != null ? ` (${num(r.lastEarnings.surprisePct, 0)}%)` : ''}` : '—'), default: true },
-  { key: 'relvol', label: 'Rel. vol', tip: 'Volume vs. 50-day average', get: (r: any) => r.relVol, fmt: (v: any) => num(v, 2) + '×', align: 'right' },
-  { key: 'atr', label: 'ATR %', tip: 'Average true range (14) as % of price', get: (r: any) => r.atrPct, fmt: (v: any) => pct(v, 1), align: 'right' },
+  { key: 'rsi2', label: 'RSI(2)', tip: T.rsi2, get: (r: any) => r.rsi2, fmt: (v: any) => num(v, 1), align: 'right', default: true },
+  { key: 'trend', label: '> 200d', tip: T.trend, get: (r: any) => r.aboveSma200, csv: (r: any) => yn(r.aboveSma200), default: true },
+  { key: 'pivot', label: 'To pivot', unit: '%', tip: T.pivot, get: (r: any) => r.distToPivot, csv: (r: any) => (r.distToPivot == null ? null : r.distToPivot * 100), fmt: (v: any) => pct(v, 1, true), align: 'right' },
+  { key: 'depth', label: 'Base depth', unit: '%', tip: T.baseDepth, get: (r: any) => r.baseDepth, csv: (r: any) => (r.baseDepth == null ? null : r.baseDepth * 100), fmt: (v: any) => pct(v, 0), align: 'right' },
+  { key: 'newsN', label: 'News (3d)', unit: 'stories', tip: T.newsRecent, get: (r: any) => r.news?.recent, align: 'right', default: true },
+  { key: 'newsR', label: 'News ×', unit: 'x normal', tip: T.newsRatio, get: (r: any) => r.news?.ratio, fmt: (v: any) => (v == null ? 'n/a' : v.toFixed(1) + '×'), align: 'right' },
+  { key: 'newsSent', label: 'Sentiment', unit: '-1..1', tip: T.newsSent, get: (r: any) => r.news?.sentiment, fmt: (v: any) => (v == null ? '—' : v.toFixed(2)), align: 'right' },
+  { key: 'newsState', label: 'News flag', tip: T.newsFlag, get: (r: any) => (r.news?.veto ? 'veto' : r.news?.absorption ? 'absorbed' : r.news ? '' : null), default: true },
+  { key: 'earn', label: 'Last earnings', tip: T.earnings, get: (r: any) => r.lastEarnings?.date, fmt: (v: any, r: any) => (v ? `${v}${r.lastEarnings?.surprisePct != null ? ` (${num(r.lastEarnings.surprisePct, 0)}%)` : ''}` : '—'), default: true },
+  { key: 'earnSurp', label: 'EPS surprise', unit: '%', tip: T.earnings, get: (r: any) => r.lastEarnings?.surprisePct, fmt: (v: any) => (v == null ? '—' : num(v, 1) + '%'), align: 'right' },
+  { key: 'relvol', label: 'Rel. vol', unit: 'x 50d avg', tip: T.relVol, get: (r: any) => r.relVol, fmt: (v: any) => num(v, 2) + '×', align: 'right' },
+  { key: 'atr', label: 'ATR %', unit: '%', tip: T.atrPct, get: (r: any) => r.atrPct, csv: (r: any) => (r.atrPct == null ? null : r.atrPct * 100), fmt: (v: any) => pct(v, 1), align: 'right' },
 ])
 const visibleKeys = ref<string[] | null>(load<string[] | null>(COLS_KEY, null))
 const visible = computed(() => new Set(visibleKeys.value ?? allCols.value.filter((c) => c.default).map((c) => c.key)))
@@ -209,5 +243,5 @@ onMounted(async () => {
     err.value = e?.response?.data?.message || 'Could not load the screener (the API did not answer). Retry in a moment.'
   }
 })
-onBeforeUnmount(() => { window.removeEventListener('keydown', onKey); document.removeEventListener('click', onDoc) })
+onBeforeUnmount(() => { clearTimeout(qTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('click', onDoc) })
 </script>
