@@ -688,7 +688,8 @@ export class PaperService implements OnModuleInit {
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
       sleeves, open, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
-      events, openCounts, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
+      events, openCounts,
+      activity: ledgerRecent.map((l) => ({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo })), equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
       controls, archived, migration: pf.migration ?? null,
     };
   }

@@ -5,12 +5,11 @@
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
       <p class="muted text-sm">{{ strategies.length }} locked rule sets (published rules, one built from open-source Market Cipher B equivalents, and Jeremy's range-reversion idea) — each <span class="text-amber-200">locked</span> — no parameter tuning. Any change ships as a new version and is scored separately.</p>
     </div>
-    <CompareTable v-if="store.compare?.length" :rows="store.compare" :headline="store.headline" />
+    <CompareTable v-if="store.compare?.length" :rows="store.compare.filter((r: any) => r.sleeve)" />
 
     <div v-for="s in strategies" :key="s.key" class="card space-y-4">
       <div class="flex flex-wrap items-baseline gap-2">
         <h2 class="text-xl font-semibold">{{ s.name }}</h2>
-        <span v-if="s.id === store.headline" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">headline</span>
         <span class="muted text-sm">{{ s.key }} · locked</span>
         <RouterLink :to="`/paper?s=${s.id}`" class="ml-auto text-sm text-lq-soft hover:underline">paper account →</RouterLink>
       </div>

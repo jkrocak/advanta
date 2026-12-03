@@ -101,7 +101,6 @@
       <div v-for="s in a.strategies" :key="s.key" class="card">
         <div class="card-title flex items-center gap-2">
           <span>{{ s.name }}</span>
-          <span v-if="s.id === headline" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40 normal-case tracking-normal">headline</span>
           <span class="ml-auto normal-case tracking-normal font-normal">{{ s.key }}</span>
         </div>
         <p v-if="s.signal" class="mb-3 rounded-lg bg-lq-green/15 p-2 text-sm text-lq-soft">

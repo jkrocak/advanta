@@ -1,19 +1,36 @@
 <template>
   <div class="space-y-5">
     <div>
-      <h1 class="text-2xl font-semibold">Paper trading</h1>
-      <div class="my-3 flex flex-wrap gap-2">
-        <RouterLink v-for="x in store.strategies" :key="x.id" :to="`/paper?s=${x.id}`" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'">{{ x.name }}<span v-if="x.id === store.headline" class="muted"> · headline</span></RouterLink>
-        <template v-if="store.status?.ladder?.length">
-          <span class="muted basis-full pt-1 text-xs" data-testid="ladder-tabs">Timeframe ladder (1h / 4h bars, forward only):</span>
-          <RouterLink v-for="x in store.status.ladder" :key="x.id" :to="`/paper?s=${x.id}`" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'">{{ x.name }}</RouterLink>
-        </template>
+      <h1 class="text-2xl font-semibold">Strategies in the portfolio</h1>
+      <div class="my-3 space-y-2">
+        <div class="flex flex-wrap gap-2">
+          <span class="muted basis-full text-xs">Daily strategies (sleeves of the one portfolio):</span>
+          <RouterLink v-for="x in store.strategies" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
+        </div>
+        <div v-if="ladderSleeves.length" class="flex flex-wrap gap-2">
+          <span class="muted basis-full text-xs" data-testid="ladder-tabs">1h / 4h strategies (sleeves, 15% of equity together):</span>
+          <RouterLink v-for="x in ladderSleeves" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
+        </div>
+        <div v-if="controls.length" class="flex flex-wrap gap-2">
+          <span class="muted basis-full text-xs">Shadow benchmarks (random-entry controls with their own $10,000, not portfolio money):</span>
+          <RouterLink v-for="x in controls" :key="x.id" :to="`/paper?s=${x.id}`" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-dashed ring-lq-line" :class="x.id === id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'">{{ x.name }}</RouterLink>
+        </div>
       </div>
-      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only — nothing is sent to a broker.</p>
+      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only, nothing is sent to a broker.</p>
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? PAPER_NOTE_INTRADAY : PAPER_NOTE }}</p>
+      <p v-if="p?.sleeve" class="mt-2 text-sm" data-testid="sleeve-note">This strategy is a sleeve of the one shared portfolio: it draws from the same cash, at most {{ pct(p.alloc?.maxSleevePct, 0) }} of equity, one trade at most {{ pct(p.alloc?.maxPositionPct, 0) }}. <RouterLink to="/" class="text-lq-soft hover:underline">Portfolio →</RouterLink><template v-if="p.archivedAccount"> · <RouterLink :to="`/paper?s=${id}&archive=1`" class="muted underline">archived $10k account (before {{ String(p.archivedAccount.archivedAt).slice(0, 10) }})</RouterLink></template></p>
+      <p v-else-if="p?.control" class="mt-2 text-sm" data-testid="control-note">Shadow benchmark: a comparison account with its own $10,000, not part of the portfolio's money. It buys a random stock whenever its strategy signals, with the same stop and target shape.</p>
+      <p v-else-if="p?.archived" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm" data-testid="archive-note">Archived, read-only: the per-strategy $10,000 account from before the shared portfolio. {{ p.account?.archiveNote }} <RouterLink :to="`/paper?s=${id}`" class="text-lq-soft hover:underline">current sleeve →</RouterLink></p>
     </div>
-    <p v-if="p && !p.account" class="card muted">This account opens on the next daily run.</p>
-    <div v-if="p?.account" class="grid gap-4 md:grid-cols-5">
+    <p v-if="p && !p.account" class="card muted">This opens on the next run.</p>
+    <div v-if="p?.account && p.sleeve" class="grid grid-cols-2 gap-3 md:grid-cols-5" data-testid="sleeve-cards">
+      <div class="card"><div class="card-title">In trades</div><div class="text-xl font-semibold tabular-nums">{{ usd(p.account.inUse, 0) }}</div><div class="text-sm muted">{{ pct(p.account.inUsePct, 1) }} of {{ pct(p.account.capPct, 0) }} cap</div></div>
+      <div class="card"><div class="card-title">P&amp;L</div><div class="text-xl font-semibold tabular-nums" :class="p.account.pnl > 0 ? 'up' : p.account.pnl < 0 ? 'down' : ''">{{ usd(p.account.pnl) }}</div><div class="text-sm muted">closed {{ usd(p.account.realized, 0) }} · open {{ usd(p.account.unrealized, 0) }}</div></div>
+      <div class="card"><div class="card-title">Closed trades</div><div class="text-xl font-semibold">{{ p.scorecard.trades }}</div><div class="text-sm muted">{{ p.scorecard.wins }} wins · win rate {{ p.scorecard.winRate == null ? '—' : pct(p.scorecard.winRate, 0) }}</div></div>
+      <div class="card"><div class="card-title">Average R</div><div class="text-xl font-semibold">{{ rr(p.scorecard.avgR) }}</div><div class="text-sm muted">total {{ rr(p.scorecard.totalR) }}</div></div>
+      <RouterLink :to="`/trades?tab=skipped&sleeve=${id}`" class="card hover:bg-white/5"><div class="card-title">Skipped</div><div class="text-xl font-semibold">{{ p.skippedTotal ?? 0 }}</div><div class="text-sm muted">signals with no room</div></RouterLink>
+    </div>
+    <div v-if="p?.account && !p.sleeve" class="grid gap-4 md:grid-cols-5">
       <div class="card"><div class="card-title">Equity (paper)</div><div class="text-xl font-semibold">{{ usd(p.account.equity) }}</div><div class="text-sm" :class="p.account.returnPct >= 0 ? 'up' : 'down'">{{ pct(p.account.returnPct, 2, true) }}</div></div>
       <div class="card"><div class="card-title">Cash</div><div class="text-xl font-semibold">{{ usd(p.account.cash) }}</div><div class="text-sm muted">in positions {{ usd(p.account.positionsValue) }}</div></div>
       <div class="card"><div class="card-title">Closed trades</div><div class="text-xl font-semibold">{{ p.scorecard.trades }}</div><div class="text-sm muted">{{ p.scorecard.wins }} wins · win rate {{ p.scorecard.winRate == null ? '—' : pct(p.scorecard.winRate, 0) }}</div></div>
@@ -21,7 +38,7 @@
       <div class="card"><div class="card-title">Max drawdown</div><div class="text-xl font-semibold">{{ pct(p.account.maxDrawdown, 1) }}</div><div class="text-sm muted">{{ num(p.scorecard.maxDrawdownR, 1) }}R in trade terms</div></div>
     </div>
 
-    <div v-if="p?.account" class="card">
+    <div v-if="p?.account && !p.sleeve" class="card">
       <div class="card-title">Equity curve</div>
       <EquityChart :curve="p.equityCurve || []" />
     </div>
@@ -70,7 +87,7 @@
       <DataTable :cols="orderCols" :rows="ordersF" prefix="r_" :default-sort="{ key: 'signal', dir: 'desc' }" csv-name="lquid-orders" :row-key="(r: any) => r._id" empty-text="No orders match.">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
-          <span v-else-if="col.key === 'status'" class="capitalize" :class="row.status === 'vetoed' ? 'text-red-300' : ''">{{ value }}</span>
+          <span v-else-if="col.key === 'status'" class="capitalize" :class="row.status === 'vetoed' ? 'text-red-300' : row.status === 'skipped' ? 'text-amber-200' : ''">{{ value }}</span>
           <span v-else-if="col.key === 'detail' || col.key === 'news'" class="muted text-xs">{{ value }}</span>
           <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
         </template>
@@ -104,6 +121,7 @@ import { usd, pct, num, r as rr } from '../format'
 import { filterRows, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE, PAPER_NOTE_INTRADAY } from '../lib/metrics'
 import { ctxLine } from '../lib/context'
+import { sleeveColor } from '../lib/sleeves'
 
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
@@ -124,7 +142,7 @@ const openCols: Col[] = [
   { key: 'entryDate', label: 'Entered', get: (r) => r.entryDate },
   { key: 'entry', label: 'Entry', unit: 'USD', get: (r) => r.entry, fmt: (v) => usd(v), align: R },
   { key: 'shares', label: 'Shares', get: (r) => r.shares, align: R },
-  { key: 'last', label: 'Last', unit: 'USD', tip: T.close, get: (r) => r.lastClose, fmt: (v) => usd(v), align: R },
+  { key: 'last', label: 'Last', unit: 'USD', tip: T.close, get: (r) => r.price ?? r.lastClose, fmt: (v) => usd(v), align: R },
   { key: 'stop', label: 'Stop', unit: 'USD', tip: T.stopPrice, get: (r) => r.stop, fmt: (v) => usd(v), align: R },
   { key: 'target', label: 'Target', unit: 'USD', get: (r) => r.target, fmt: (v, r) => (v ? usd(v) : r.partials?.length ? `half sold ${usd(r.partials[0].price)}` : '—'), align: R },
   { key: 'days', label: 'Days', tip: T.days, get: (r) => r.barsHeld ?? 0, align: R },
@@ -172,15 +190,18 @@ const ledgerCols: Col[] = [
   { key: 'cash', label: 'Cash after', unit: 'USD', get: (r) => r.cashAfter, fmt: (v) => usd(v), align: R },
   { key: 'memo', label: 'Memo', get: (r) => r.memo, sortable: false },
 ]
-const id = computed(() => String(route.query.s || store.headline || 'pullback_rsi2'))
+const id = computed(() => String(route.query.s || 'pullback_rsi2'))
+const archive = computed(() => route.query.archive === '1')
+const ladderSleeves = computed(() => (store.status?.ladder || []).filter((x: any) => x.kind === 'range_reversion'))
+const controls = computed(() => (store.status?.ladder || []).filter((x: any) => x.kind === 'random_control'))
 const p = ref<any>(null)
 if (!store.status) store.loadStatus().catch(() => {})
 watch(
-  id,
-  async (v) => {
+  [id, archive],
+  async ([v, a]) => {
     p.value = null
     try {
-      p.value = (await lquidApi.paper(v)).data
+      p.value = (await lquidApi.paper(v, a)).data
     } catch {
       p.value = { account: null }
     }

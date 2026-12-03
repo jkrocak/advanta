@@ -15,10 +15,10 @@
             <span :class="mkt.uptrend ? 'up' : 'down'">{{ mkt.uptrend ? 'above' : 'below' }} 200d</span>
             · {{ mkt.date }}
           </span>
-          <span v-if="acct" class="hidden sm:inline">
-            {{ acct.short }} <b>{{ usd(acct.equity, 0) }}</b>&nbsp;
-            <span :class="acct.returnPct >= 0 ? 'up' : 'down'">{{ pct(acct.returnPct, 2, true) }}</span>
-          </span>
+          <RouterLink v-if="pf?.ready" to="/" class="hidden sm:inline" data-testid="hdr-equity">
+            Portfolio <b>{{ usd(pf.equity, 0) }}</b>&nbsp;
+            <span :class="pf.returnPct >= 0 ? 'up' : 'down'">{{ pct(pf.returnPct, 2, true) }}</span>
+          </RouterLink>
           <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
           <button class="muted hover:text-lq-text" @click="logout">Sign out</button>
         </div>
@@ -40,18 +40,20 @@ import { usd, num, pct } from '../../format'
 
 const nav = [
   { to: '/', label: 'Overview' },
+  { to: '/trades', label: 'Trades' },
   { to: '/stocks', label: 'Stocks' },
   { to: '/strategy', label: 'Strategies' },
-  { to: '/paper', label: 'Paper trading' },
+  { to: '/paper', label: 'Sleeves' },
 ]
 const store = useLquidStore()
 const auth = useAuthStore()
 const router = useRouter()
 const mkt = computed(() => store.status?.market)
-const acct = computed(() => store.compare?.find((r: any) => r.id === store.headline && r.equity != null))
+const pf = computed(() => store.portfolio)
 onMounted(() => {
   store.loadStatus().catch(() => {})
-  store.loadCompare().catch(() => {})
+  if (!store.portfolio) store.loadPortfolio().catch(() => {})
+  if (!store.compare) store.loadCompare().catch(() => {})
 })
 async function logout() {
   await auth.logout()
