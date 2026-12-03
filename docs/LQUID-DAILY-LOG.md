@@ -2,6 +2,10 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 11:20 CT: anchor/trigger spec — yellow is VWAP, trigger may be daily or 4h (bf61125 follow-up)
+
+- **t2347u, spec only:** [ANCHOR-TRIGGER-SPEC.md](ANCHOR-TRIGGER-SPEC.md) now uses yellow = WaveTrend VWAP (`wt1 − wt2`); money flow stays its own line; the lower panel is read as a whole. A trigger may fire on the daily or, earlier, on the 4h when the weekly anchor and daily direction already agree; first fill wins, no second trade on the same anchor. Second TGT example (2025-06-06 daily trigger; 4h history does not go back that far). Nothing built, nothing fitted.
+
 ## 2026-12-03 11:15 CT: UX tightening (fe1e94f), record-only news direction capture (ef96606, 19592a8), anchor/trigger spec (docs only)
 
 - **UX (t2341u):** Waiting view opens with Last checked and Next check tiles (live countdown); the explanatory text is gone. Rows are tiles: status icon, one muted sleeve dot, timeframe chip, price, sparkline, closeness bar, short reason chip. Times are UTC in the DB and API and converted in the browser (`toLocaleTimeString` with the viewer's zone; no CT or ET labels). Palette: neutral base, one muted dot per strategy, green and red only for real gain/loss or good/bad state. Stocks has phone tiles and no footer text (moved behind "About this list"); Strategies are compact tiles with the rules behind a tap and the limits as chips; Overview "What happened" uses icons. Fixed a 4 px sideways scroll on the phone Stocks chip row. Tests 183 pass; no console errors at 1440 and 390.
