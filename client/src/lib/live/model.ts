@@ -179,3 +179,34 @@ export function pageOf<T>(items: T[], cap: number, page: number, pinned: (x: T) 
   const p = ((page % pages) + pages) % pages
   return { shown: [...pin, ...rest.slice(p * per, p * per + per)], pages, page: p }
 }
+
+/* ---------- event pop-ups (real fills only) ---------- */
+export interface Alert {
+  id: string; kind: 'buy' | 'win' | 'loss'; symbol: string; strategyId: string; short: string; at: number
+  price: number | null; shares: number | null; stop: number | null; entry: number | null
+  pnl?: number | null; pnlPct?: number | null; heldMs?: number | null; test?: boolean
+}
+/** Compare the previous open positions with the current ones: new key = bought, gone key = closed (exit fill from activity). */
+export function tradeAlerts(prev: any[] | null, now: any[], activity: any[], short: (id: string) => string, at = Date.now()): Alert[] {
+  if (!prev) return [] // first load is the baseline, never a pop-up
+  const k = (p: any) => `${p.strategyId}|${p.symbol}`
+  const was = new Map(prev.map((p) => [k(p), p])), is = new Map(now.map((p) => [k(p), p]))
+  const out: Alert[] = []
+  for (const [key, p] of is) if (!was.has(key))
+    out.push({ id: `buy|${key}|${p.entryDate ?? ''}`, kind: 'buy', symbol: p.symbol, strategyId: p.strategyId, short: short(p.strategyId), at, price: p.entry ?? null, shares: p.shares ?? null, stop: p.stop ?? null, entry: p.entry ?? null })
+  for (const [key, p] of was) if (!is.has(key)) {
+    const fill = (activity || []).find((a: any) => a.kind === 'exit' && a.symbol === p.symbol && (a.sleeve ?? p.strategyId) === p.strategyId)
+    const px = fill?.price ?? p.price ?? null
+    const pnl = px != null && p.entry ? (px - p.entry) * (p.shares ?? 0) : null
+    const pnlPct = px != null && p.entry ? px / p.entry - 1 : null
+    const t0 = p.entryDate ? toInstant(p.entryDate) : NaN
+    out.push({ id: `close|${key}|${p.entryDate ?? ''}`, kind: (pnl ?? 0) >= 0 ? 'win' : 'loss', symbol: p.symbol, strategyId: p.strategyId, short: short(p.strategyId), at, price: px, shares: p.shares ?? null, stop: p.stop ?? null, entry: p.entry ?? null, pnl, pnlPct, heldMs: isFinite(t0) ? at - t0 : null })
+  }
+  return out
+}
+/** "3d 4h", "5h 10m", "12m" */
+export function heldLabel(ms: number | null | undefined) {
+  if (ms == null || !isFinite(ms) || ms < 0) return '—'
+  const m = Math.floor(ms / 60000), h = Math.floor(m / 60), d = Math.floor(h / 24)
+  return d ? `${d}d ${h % 24}h` : h ? `${h}h ${m % 60}m` : `${m}m`
+}

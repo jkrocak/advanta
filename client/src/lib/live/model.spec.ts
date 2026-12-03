@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf } from './model'
+import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -54,4 +54,21 @@ describe('news droplets and paging', () => {
     expect(p1.shown).toEqual([7, 3, 4, 5])
     expect(p1.pages).toBe(3)
   })
+})
+
+describe('tradeAlerts', () => {
+  const s = (id: string) => id.toUpperCase()
+  const pos = { strategyId: 'b', symbol: 'SBUX', entry: 100, shares: 10, stop: 93, entryDate: '2026-12-01', price: 101 }
+  it('first load is only a baseline', () => { expect(tradeAlerts(null, [pos], [], s)).toEqual([]) })
+  it('new position = bought with fill, size, stop', () => {
+    const [a] = tradeAlerts([], [pos], [], s)
+    expect(a).toMatchObject({ kind: 'buy', symbol: 'SBUX', price: 100, shares: 10, stop: 93, short: 'B' })
+  })
+  it('gone position = closed, P&L from the exit fill', () => {
+    const [a] = tradeAlerts([pos], [], [{ kind: 'exit', symbol: 'SBUX', sleeve: 'b', price: 106 }], s, Date.parse('2026-12-03T12:00:00Z'))
+    expect(a.kind).toBe('win'); expect(a.pnl).toBeCloseTo(60); expect(a.pnlPct).toBeCloseTo(0.06); expect(a.heldMs).toBeGreaterThan(86400000)
+    const [b] = tradeAlerts([pos], [], [{ kind: 'exit', symbol: 'SBUX', sleeve: 'b', price: 95 }], s)
+    expect(b.kind).toBe('loss')
+  })
+  it('held label', () => { expect(heldLabel(3 * 86400000 + 4 * 3600000)).toBe('3d 4h'); expect(heldLabel(12 * 60000)).toBe('12m') })
 })

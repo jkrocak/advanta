@@ -8,9 +8,23 @@
       <span v-if="mood" class="lf-mood" :title="`S&P 500 ${mood.up ? 'above' : 'below'} its 200-day average`">
         <svg viewBox="0 0 12 12" :class="mood.up ? 'up' : 'down'"><path :d="mood.up ? 'M6 2l4 6H2z' : 'M6 10L2 4h8z'" /></svg>S&amp;P 500
       </span>
-      <span v-if="preview" class="lf-tag">Preview motion · real data</span>
+      <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <span class="ml-auto lf-clock tabular-nums">{{ clock }}</span>
       <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
+      <button v-if="!snd.chosen" class="lf-enable" @click.stop="soundSet(true)">Enable sound</button>
+      <div class="lf-sndw" @click.stop>
+        <button class="lf-fs" :class="{ on: snd.on }" :title="snd.on ? 'Sound on' : 'Sound off'" @click="sndOpen = !sndOpen">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3V5L6 8H3z" /><path v-if="snd.on" d="M13 7.5a3.5 3.5 0 010 5M15.2 5.5a6.5 6.5 0 010 9" /><path v-else d="M13.5 8l4 4M17.5 8l-4 4" /></svg>
+        </button>
+        <div v-if="sndOpen" class="lf-snd">
+          <label class="flex items-center gap-2"><input type="checkbox" :checked="snd.on" @change="soundSet(($event.target as HTMLInputElement).checked)" /> Sound</label>
+          <label class="flex items-center gap-2 text-xs muted">Volume <input type="range" min="0" max="1" step="0.05" :value="snd.vol" :disabled="!snd.on" @input="soundVol(+($event.target as HTMLInputElement).value)" /></label>
+          <div class="lbl mt-1">Test (demo only, not real)</div>
+          <div class="flex flex-wrap gap-1.5">
+            <button v-for="t in tests" :key="t.id" class="lf-tb" @click="runTest(t.id)">{{ t.label }}</button>
+          </div>
+        </div>
+      </div>
       <button class="lf-fs" :title="fs ? 'Exit full screen' : 'Full screen'" @click.stop="toggleFs">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path v-if="!fs" d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /><path v-else d="M7 3v4H3M17 7h-4V3M13 17v-4h4M3 13h4v4" /></svg>
       </button>
@@ -86,6 +100,30 @@
       <Transition name="lfn" mode="out-in"><p :key="line" class="lf-say">{{ line }}</p></Transition>
     </footer>
 
+    <!-- event pop-ups: real fills only (plus clearly labelled tests); newest first; never cover the lists -->
+    <TransitionGroup name="lf-pop" tag="div" class="lf-pops" :style="popsStyle">
+      <div v-for="a in alerts.slice(0, portrait ? 1 : 3)" :key="a.id" class="lf-pop" :class="a.kind" @click.stop>
+        <div class="flex items-center gap-2">
+          <span class="lf-pk">{{ a.kind === 'buy' ? 'Bought' : 'Closed' }}</span><b class="text-lg">{{ a.symbol }}</b>
+          <span class="lf-sc"><i :style="{ background: sleeveColor(a.strategyId) }" />{{ a.short }}</span>
+          <span v-if="a.test" class="lf-test">TEST</span>
+          <button class="ml-auto lf-x" title="Dismiss" @click="dismiss(a.id)">✕</button>
+        </div>
+        <div v-if="a.kind === 'buy'" class="lf-pg">
+          <div><span>Fill</span><b class="tabular-nums">{{ a.price?.toFixed(2) ?? '—' }}</b></div>
+          <div><span>Size</span><b class="tabular-nums">{{ a.shares ?? '—' }} sh</b></div>
+          <div><span>Stop</span><b class="tabular-nums">{{ a.stop?.toFixed(2) ?? '—' }}</b></div>
+        </div>
+        <div v-else class="lf-pg">
+          <div><span>P&amp;L</span><b class="tabular-nums" :class="(a.pnl ?? 0) >= 0 ? 'up' : 'down'">{{ money(a.pnl) }}</b></div>
+          <div><span>Return</span><b class="tabular-nums" :class="(a.pnlPct ?? 0) >= 0 ? 'up' : 'down'">{{ a.pnlPct == null ? '—' : pct(a.pnlPct, 1, true) }}</b></div>
+          <div><span>Held</span><b class="tabular-nums">{{ heldLabel(a.heldMs) }}</b></div>
+        </div>
+        <i class="lf-pbar" :style="{ animationDuration: '30s' }" />
+      </div>
+      <div v-if="alerts.length > (portrait ? 1 : 3)" key="more" class="lf-pmore">+{{ alerts.length - (portrait ? 1 : 3) }} more</div>
+    </TransitionGroup>
+
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
     <div v-if="ex" class="lf-ex" :class="{ open: ex.open }" :style="exStyle" @click.stop>
       <div class="lf-ex-in">
@@ -103,7 +141,7 @@
               <path :d="exSeries.map((x, i) => `${i ? 'L' : 'M'}${((i / Math.max(1, exSeries.length - 1)) * 600).toFixed(1)} ${yIn(exSeries, x, 200).toFixed(1)}`).join(' ')" />
               <g v-for="l in exLines" :key="l.label">
                 <line x1="0" x2="600" :y1="yIn(exSeries, l.v, 200)" :y2="yIn(exSeries, l.v, 200)" :class="l.cls" />
-                <text x="596" :y="yIn(exSeries, l.v, 200) - 4" text-anchor="end" :class="l.cls">{{ l.label }} {{ l.v.toFixed(2) }}</text>
+                <text x="596" :y="Math.max(12, yIn(exSeries, l.v, 200) - 4)" text-anchor="end" :class="l.cls">{{ l.label }} {{ l.v.toFixed(2) }}</text>
               </g>
             </svg>
             <div class="flex flex-wrap gap-1.5 mt-2">
@@ -148,6 +186,8 @@ import api from '../api/axios'
 import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import { LiveEngine, type Geom } from '../lib/live/engine'
+import { Drips, type Cue } from '../lib/live/sound'
+import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
 import { added, closeness, cycleOf, deriveNodes, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type NewsDrop as ND, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Hanging news droplet: color = direction, size = importance, tremble = heat. */
@@ -314,7 +354,8 @@ function feedStep(dt: number) {
   if (feedPaused > 0) feedPaused -= dt
   feedSpawn -= dt
   const q = feedQueue()
-  if (feedSpawn <= 0 && feedPaused <= 0 && q.length && feed.value.length < 4) {
+  const topY = Math.min(9999, ...feed.value.filter((f) => f.state === 'fall').map((f) => f.y))
+  if (feedSpawn <= 0 && feedPaused <= 0 && topY > 120 && q.length && feed.value.length < 4) {
     const h_ = q[feedIx++ % q.length]
     feed.value = [...feed.value, { id: ++feedId, symbol: h_.symbol, headline: h_.headline, label: h_.label, kind: h_.symbol === 'MARKET' ? 'market' : 'stock', y: 0, state: 'fall', hangLeft: 0 }]
     feedSpawn = 4.2
@@ -349,6 +390,44 @@ function collapseTo(f: FeedItem, el?: HTMLElement | null) {
 }
 let feedRaf = 0, feedLast = 0
 function feedLoop(t: number) { feedRaf = requestAnimationFrame(feedLoop); const dt = Math.min(0.1, (t - (feedLast || t)) / 1000); feedLast = t; feedStep(dt) }
+
+/* ---------- sound + pop-ups ---------- */
+const drips = new Drips(reduced)
+const snd = reactive({ on: drips.on, vol: drips.vol, chosen: drips.chosen })
+const sndOpen = ref(false)
+function soundSet(on: boolean) { drips.set(on); Object.assign(snd, { on: drips.on, vol: drips.vol, chosen: true }); if (on) setTimeout(() => drips.play('confirm'), 60) }
+function soundVol(v: number) { drips.set(drips.on, v); snd.vol = v }
+const unlockOnce = () => drips.unlock() // a remembered "on" still needs one tap after reload (browser rule)
+const alerts = ref<Alert[]>([])
+const alertTimers = new Map<string, any>()
+function pushAlert(a: Alert) {
+  if (alerts.value.some((x) => x.id === a.id)) return
+  alerts.value = [a, ...alerts.value]
+  drips.play(a.kind === 'buy' ? 'buy' : a.kind)
+  alertTimers.set(a.id, setTimeout(() => dismiss(a.id), 30000))
+}
+function dismiss(id: string) { clearTimeout(alertTimers.get(id)); alertTimers.delete(id); alerts.value = alerts.value.filter((x) => x.id !== id) }
+const money = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: 0 })}`)
+const popsStyle = computed(() => {
+  if (portrait.value) return { left: '10px', right: '10px', bottom: '56px' }
+  const pad = W.value * 0.025, lw = laneW.value, w = Math.min(380, W.value - 2 * (pad + lw + 40))
+  return { left: (W.value - w) / 2 + 'px', width: w + 'px', top: TOP + 8 + 'px' }
+})
+const tests = [
+  { id: 'buy', label: 'Bought' }, { id: 'win', label: 'Closed +' }, { id: 'loss', label: 'Closed −' },
+  { id: 'newsBull', label: 'Bullish news' }, { id: 'newsBear', label: 'Bearish news' }, { id: 'confirm', label: 'Confirmed' },
+] as const
+let testN = 0
+function runTest(id: string) {
+  drips.unlock()
+  if (id === 'newsBull' || id === 'newsBear' || id === 'confirm') { drips.play(id as Cue); return }
+  const w = waiting.value.find((x) => x.price) // real symbol and price for realism; values are labelled TEST
+  const px = w?.price ?? 100, sym = w?.symbol ?? 'TEST'
+  const base = { symbol: sym, strategyId: w?.strategyId ?? '', short: w?.short ?? 'Strategy', at: Date.now(), shares: 40, entry: px, test: true }
+  if (id === 'buy') pushAlert({ ...base, id: `test${++testN}`, kind: 'buy', price: px, stop: +(px * 0.93).toFixed(2) })
+  else { const out = id === 'win' ? px * 1.062 : px * 0.955; pushAlert({ ...base, id: `test${++testN}`, kind: id as 'win' | 'loss', price: out, stop: null, pnl: (out - px) * 40, pnlPct: out / px - 1, heldMs: (id === 'win' ? 4.2 : 1.6) * 86400000 }) }
+}
+let prevOpenRaw: any[] | null = null, prevConfirmed: Set<string> | null = null, prevNewsKeys: Set<string> | null = null
 
 /* ---------- in-place expansion ---------- */
 const names = ref<Record<string, string>>({})
@@ -391,6 +470,12 @@ const exLines = computed(() => {
 })
 const exNews = computed(() => { const sym = ex.value?.symbol; if (!sym) return []; return sym === 'MARKET' ? marketRows.value.slice(0, 8) : newsRows.value.filter((r) => r.symbol === sym).slice(0, 8) })
 const yIn = (series: number[], x: number, hh: number) => { const v = [...series, ...exLines.value.map((l) => l.v)]; const lo = Math.min(...v), hi = Math.max(...v), span = hi - lo || 1; return hh - 2 - ((x - lo) / span) * (hh - 4) }
+const SMALL = new Set(['of', 'and', 'the', 'for', '&'])
+function niceName(x: string) {
+  let t = x.replace(/\s*\/[A-Z]{2,3}\/?\s*$/, '').replace(/\s+/g, ' ').trim()
+  if (t === t.toUpperCase()) t = t.toLowerCase().split(' ').map((w, i) => (i && SMALL.has(w) ? w : w.length <= 3 && !/[aeiou]/.test(w) ? w.toUpperCase() : w[0].toUpperCase() + w.slice(1))).join(' ')
+  return t
+}
 const decode = (x: string) => { const t = document.createElement('textarea'); t.innerHTML = x; return t.value }
 
 /* ---------- motion ---------- */
@@ -438,6 +523,13 @@ async function load() {
     for (const k of added(prevOpen, nowOpen)) { riverTrade(k, before.get(k) ?? null); lastSay.value = `${k.split('|')[1]} moved into a trade` }
     if (checkChanged) { splashInto(added(prevWait, nowWait)); ripeSince = 0 }
   }
+  if (b.status === 'fulfilled') {
+    for (const a of tradeAlerts(prevOpenRaw, q?.open || [], q?.activity || [], shortOf)) pushAlert(a)
+    prevOpenRaw = q?.open || []
+  }
+  const conf = new Set(nowWait.filter((w) => w.kind === 'confirmed').map((w) => w.key))
+  if (prevConfirmed && [...conf].some((k) => !prevConfirmed!.has(k))) drips.play('confirm')
+  prevConfirmed = conf
   prevWait = new Set(nowWait.map((w) => w.key)); prevOpen = new Set(nowOpen.map((t) => t.key))
   lastChecked = p?.lastCheckedAt ?? null
   first = false
@@ -445,7 +537,12 @@ async function load() {
 async function loadSlow() {
   const syms = [...new Set([...waiting.value.map((w) => w.symbol), ...trades.value.map((t) => t.symbol)])]
   const [n, s] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status()])
-  if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); names.value = n.value.data.names || {} }
+  if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
+    const strong = Object.values(news.value).filter((d) => d.heat >= 2)
+    const keys = new Set(strong.map((d) => `${d.symbol}|${d.dir}|${d.items[0]?.publishedAt}`))
+    if (prevNewsKeys) { const fresh = strong.filter((d) => !prevNewsKeys!.has(`${d.symbol}|${d.dir}|${d.items[0]?.publishedAt}`)); if (fresh.length) drips.play(fresh.some((d) => d.dir === 'bear') ? 'newsBear' : 'newsBull') }
+    prevNewsKeys = keys
+  }
   if (s.status === 'fulfilled') status.value = s.value.data
 }
 
@@ -511,6 +608,7 @@ function onVis() {
 }
 
 onMounted(async () => {
+  window.addEventListener('pointerdown', unlockOnce, { passive: true })
   engine = new LiveEngine(cv.value!, reduced)
   ro = new ResizeObserver(measure); ro.observe(root.value!)
   measure()
@@ -531,6 +629,8 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   engine?.stop(); ro?.disconnect(); cancelAnimationFrame(feedRaf)
   for (const t of [pollTimer, exTimer, idleTimer]) clearTimeout(t)
+  for (const t of alertTimers.values()) clearTimeout(t)
+  window.removeEventListener('pointerdown', unlockOnce)
   for (const t of [slowTimer, tickTimer, sayTimer, pageTimer]) clearInterval(t)
   document.removeEventListener('visibilitychange', onVis)
   document.removeEventListener('fullscreenchange', onFs)
@@ -543,7 +643,7 @@ onBeforeUnmount(() => {
   background: radial-gradient(ellipse 55% 55% at 50% 52%, rgba(22,138,60,0.07), transparent 62%), radial-gradient(ellipse 120% 80% at 50% 110%, rgba(0,0,0,0.4), transparent 55%), #07110A; }
 .lf.idleUi { cursor: none; }
 .lf-canvas { position: absolute; inset: 0; pointer-events: none; z-index: 1; }
-.lf-top { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 24px; z-index: 6; border-bottom: 1px solid rgba(28,51,36,0.7); transition: opacity .8s; }
+.lf-top { position: absolute; top: 0; left: 0; right: 0; height: 52px; display: flex; align-items: center; gap: 14px; padding: 0 24px; z-index: 10; border-bottom: 1px solid rgba(28,51,36,0.7); transition: opacity .8s; }
 .idleUi .lf-top { opacity: 0.45; }
 .lf-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -0.02em; }
 .lf-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; }
@@ -622,11 +722,34 @@ onBeforeUnmount(() => {
 .lf-bar .cap { position: absolute; top: -2px; bottom: -2px; width: 2px; background: rgba(237,245,239,.35); }
 .lf-say { font-size: 15px; color: #8FA396; letter-spacing: .01em; text-align: center; padding: 0 16px; }
 .portrait .lf-say { font-size: 13px; }
+.portrait .lf-enable { display: none; }
+.portrait .lf-snd { right: -40px; }
+.lf-enable { white-space: nowrap; font-size: 12px; padding: 4px 10px; border-radius: 999px; color: #3ED67A; background: rgba(62,214,122,.08); border: 1px solid rgba(62,214,122,.25); }
+.lf-sndw { position: relative; }
+.lf-fs.on { color: #3ED67A; }
+.lf-snd { position: absolute; right: 0; top: 38px; z-index: 12; width: 250px; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 40px rgba(0,0,0,.5); font-size: 13px; }
+.lf-snd input[type=range] { flex: 1; accent-color: #3ED67A; }
+.lf-snd input[type=checkbox] { accent-color: #3ED67A; }
+.lf-tb { font-size: 11px; padding: 3px 8px; border-radius: 8px; background: rgba(255,255,255,.05); color: #C9D6CD; } .lf-tb:hover { background: rgba(255,255,255,.1); }
+.lf-pops { position: absolute; z-index: 9; display: flex; flex-direction: column; gap: 8px; pointer-events: none; }
+.lf-pop { pointer-events: auto; position: relative; overflow: hidden; padding: 12px 14px 14px; border-radius: 14px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 44px rgba(0,0,0,.5); display: flex; flex-direction: column; gap: 8px; }
+.lf-pop.win { border-color: rgba(62,214,122,.35); } .lf-pop.loss { border-color: rgba(253,164,175,.3); }
+.lf-pk { font-size: 11px; letter-spacing: .08em; text-transform: uppercase; color: #8FA396; }
+.lf-test { font-size: 10px; font-weight: 700; letter-spacing: .1em; padding: 1px 6px; border-radius: 5px; color: #FCD34D; background: rgba(245,158,11,.12); }
+.lf-pg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; }
+.lf-pg div { display: flex; flex-direction: column; } .lf-pg span { font-size: 11px; color: #8FA396; }
+.lf-pbar { position: absolute; left: 0; bottom: 0; height: 2px; width: 100%; background: rgba(62,214,122,.45); transform-origin: left; animation: lf-pbar linear forwards; }
+@keyframes lf-pbar { to { transform: scaleX(0); } }
+.lf-pmore { pointer-events: none; text-align: center; font-size: 12px; color: #8FA396; }
+.lf-pop-enter-active, .lf-pop-leave-active { transition: transform .35s cubic-bezier(.2,.8,.2,1), opacity .35s; }
+.lf-pop-leave-active { pointer-events: none; }
+.lf-pop-enter-from { transform: translateY(-14px) scale(.96); opacity: 0; } .lf-pop-leave-to { opacity: 0; transform: scale(.96); }
+@media (prefers-reduced-motion: reduce) { .lf-pbar { animation: none; } .lf-pop-enter-active, .lf-pop-leave-active { transition: opacity .2s; } }
 .lf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
 .lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }
 .lf-wc, .lf-tc { cursor: pointer; }
 .lf-fi { pointer-events: auto; cursor: pointer; }
-.lf-ex { position: absolute; z-index: 8; border-radius: 18px; background: rgba(12,24,16,.97); border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s; opacity: .6; user-select: text; }
+.lf-ex { position: absolute; z-index: 8; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s; opacity: .6; user-select: text; }
 .lf-ex.open { opacity: 1; }
 .lf-ex-in { padding: 18px 22px; display: flex; flex-direction: column; gap: 12px; height: 100%; opacity: 0; transition: opacity .3s .15s; overflow: hidden; }
 .lf-ex.open .lf-ex-in { opacity: 1; }
