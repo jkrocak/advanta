@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
+import { EarningsService } from './earnings.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
 import { MARKET_SYMBOL, UNIVERSE } from './lquid.config';
 
@@ -25,6 +26,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly data: LquidDataService,
     private readonly analysis: AnalysisService,
     private readonly paper: PaperService,
+    private readonly earnings: EarningsService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
   ) {}
 
@@ -59,13 +61,16 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const refresh = await this.data.refresh([MARKET_SYMBOL, ...UNIVERSE]);
       const spy = await this.data.meta(MARKET_SYMBOL);
       const summary: any = { source: refresh.source, refreshed: refresh.ok.length, failed: refresh.failed, marketLastDate: spy?.lastDate, expected: key };
+      // earnings reports for the last ~3 weeks (re-fetched so late actuals are captured)
+      const from = new Date(new Date(key + 'T12:00:00Z').getTime() - 21 * 864e5).toISOString().slice(0, 10);
+      summary.earnings = await this.earnings.refresh(from, key, UNIVERSE);
       const mkt = await this.analysis.market();
       const fresh = mkt.summary?.date === key;
       summary.fresh = fresh;
       if (!fresh) summary.note = `latest completed market bar is ${mkt.summary?.date}; expected ${key} (holiday or data delay). Paper engine processes completed bars only.`;
-      summary.paper = await this.paper.processThroughLatest(key);
+      summary.paper = await this.paper.processAll(key);
       const scan = await this.analysis.scan();
-      summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signal).map((r: any) => r.symbol) };
+      summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signals.length).map((r: any) => `${r.symbol}:${r.signals.join('+')}`) };
       run.status = fresh ? 'ok' : 'stale'; // stale = retried on later ticks (max attempts)
       run.summary = summary;
       this.log.log(`daily ${key}: ${run.status}; signals ${summary.scan.signals.join(',') || 'none'}`);

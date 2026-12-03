@@ -4,7 +4,9 @@ import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
-import { ACTIVE_STRATEGY, FOCUS_SYMBOL, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { EarningsService } from './earnings.service';
+import { FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { strategyKey } from './core/strategies';
 
 @Controller('lquid')
 @UseGuards(JwtAuthGuard)
@@ -14,6 +16,7 @@ export class LquidController {
     private readonly paper: PaperService,
     private readonly scheduler: SchedulerService,
     private readonly data: LquidDataService,
+    private readonly earnings: EarningsService,
   ) {}
 
   @Get('status')
@@ -23,9 +26,12 @@ export class LquidController {
       mode: TRADING_MODE,
       liveTradingEnabled: false,
       dataSource: this.data.sourceName,
+      earningsSource: 'nasdaq-earnings-calendar',
+      earningsReports: await this.earnings.count(),
       alpacaConfigured: this.data.alpacaConfigured,
       market: mkt.summary,
-      strategy: ACTIVE_STRATEGY,
+      headline: HEADLINE.id,
+      strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s) })),
       universeSize: UNIVERSE.length,
       focus: FOCUS_SYMBOL,
       jobs: await this.scheduler.recent(),
@@ -44,14 +50,21 @@ export class LquidController {
     return r;
   }
 
-  @Get('paper')
-  paperSummary() {
-    return this.paper.summary();
+  @Get('compare')
+  compare() {
+    return this.paper.compare();
   }
 
-  @Post('paper/resume')
-  resume() {
-    return this.paper.resume();
+  @Get('paper/:id')
+  async paperSummary(@Param('id') id: string) {
+    const r = await this.paper.summary(id);
+    if (!r) throw new NotFoundException('unknown strategy');
+    return r;
+  }
+
+  @Post('paper/:id/resume')
+  resume(@Param('id') id: string) {
+    return this.paper.resume(id);
   }
 
   @Post('jobs/daily')

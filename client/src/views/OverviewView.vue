@@ -1,27 +1,25 @@
 <template>
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end gap-3">
-      <div>
-        <h1 class="text-2xl font-semibold">Overview</h1>
-        <p class="muted text-sm">One locked strategy, forward paper-traded from {{ paper?.account?.startedOn || '—' }}. Live results are the only scorecard.</p>
-      </div>
+    <div>
+      <h1 class="text-2xl font-semibold">Overview</h1>
+      <p class="muted text-sm">Three locked, published rule sets, each forward paper-traded in its own $10k account. Live results are the only scorecard.</p>
     </div>
 
-    <div class="grid gap-4 md:grid-cols-4">
+    <div v-if="head" class="grid gap-4 md:grid-cols-4">
       <div class="card">
-        <div class="card-title">Paper equity</div>
-        <div class="text-2xl font-semibold tabular-nums">{{ usd(paper?.account?.equity) }}</div>
-        <div class="text-sm" :class="(paper?.account?.returnPct ?? 0) >= 0 ? 'up' : 'down'">{{ pct(paper?.account?.returnPct, 2, true) }} since start</div>
+        <div class="card-title">Headline · {{ head.name }}</div>
+        <div class="text-2xl font-semibold tabular-nums">{{ usd(head.equity) }}</div>
+        <div class="text-sm" :class="(head.returnPct ?? 0) >= 0 ? 'up' : 'down'">{{ pct(head.returnPct, 2, true) }} since {{ head.startedOn || '—' }}</div>
       </div>
       <div class="card">
-        <div class="card-title">Live trades closed</div>
-        <div class="text-2xl font-semibold tabular-nums">{{ sc?.trades ?? 0 }}</div>
-        <div class="text-sm muted">win rate {{ sc?.winRate == null ? '—' : pct(sc.winRate, 0) }} · avg {{ rr(sc?.avgR) }}</div>
+        <div class="card-title">Headline trades closed</div>
+        <div class="text-2xl font-semibold tabular-nums">{{ head.scorecard?.trades ?? 0 }}</div>
+        <div class="text-sm muted">win rate {{ head.scorecard?.winRate == null ? '—' : pct(head.scorecard.winRate, 0) }} · avg {{ rr(head.scorecard?.avgR) }}</div>
       </div>
       <div class="card">
-        <div class="card-title">Open / pending</div>
-        <div class="text-2xl font-semibold tabular-nums">{{ paper?.open?.length ?? 0 }} / {{ paper?.pending?.length ?? 0 }}</div>
-        <div class="text-sm muted">max drawdown {{ pct(paper?.account?.maxDrawdown, 1) }}</div>
+        <div class="card-title">All three accounts</div>
+        <div class="text-2xl font-semibold tabular-nums">{{ usd(total, 0) }}</div>
+        <div class="text-sm muted">{{ openTotal }} open · {{ pendingTotal }} pending</div>
       </div>
       <div class="card">
         <div class="card-title">Market filter</div>
@@ -30,35 +28,41 @@
       </div>
     </div>
 
-    <div v-if="paper?.account?.paused" class="card border-amber-500/40 text-amber-200">
-      New entries paused: {{ paper.account.pauseReason }}
-      <button class="btn-ghost ml-3" @click="resume">Review done — resume</button>
+    <div>
+      <h2 class="mb-3 text-lg font-semibold">Side by side (live only)</h2>
+      <CompareTable v-if="rows.length" :rows="rows" :headline="store.headline" />
+      <div v-else class="card muted">Loading…</div>
+    </div>
+
+    <div v-for="r in rows.filter((x) => x.paused)" :key="r.id" class="card border-amber-500/40 text-amber-200">
+      {{ r.name }}: new entries paused after a 10% drawdown.
+      <button class="btn-ghost ml-3" @click="resume(r.id)">Review done — resume</button>
     </div>
 
     <div class="grid gap-5 lg:grid-cols-3">
       <div class="card lg:col-span-2">
         <div class="card-title">Signals for the next open</div>
-        <table v-if="paper?.pending?.length" class="tbl">
-          <thead><tr><th>Stock</th><th>Signal close</th><th>Pivot</th><th>Buy up to</th><th>Why</th></tr></thead>
+        <table v-if="pending.length" class="tbl">
+          <thead><tr><th>Strategy</th><th>Stock</th><th>Signal close</th><th>Buy up to</th><th>Why</th></tr></thead>
           <tbody>
-            <tr v-for="o in paper.pending" :key="o._id">
+            <tr v-for="o in pending" :key="o._id">
+              <td class="muted text-xs">{{ o.short }}</td>
               <td><RouterLink :to="`/stocks/${o.symbol}`" class="font-semibold hover:underline">{{ o.symbol }}</RouterLink></td>
               <td>{{ usd(o.refPrice) }} <span class="muted text-xs">{{ o.signalDate }}</span></td>
-              <td>{{ usd(o.pivot) }}</td>
-              <td>{{ usd(o.maxEntry) }}</td>
+              <td>{{ o.maxEntry != null ? usd(o.maxEntry) : 'any' }}</td>
               <td class="muted text-xs">{{ o.notes?.join(' · ') }}</td>
             </tr>
           </tbody>
         </table>
-        <p v-else class="muted text-sm">No breakout signals on the latest close. Most days have none — the rules wait for a tight base that clears its pivot on heavy volume.</p>
+        <p v-else class="muted text-sm">No signals on the latest close in any of the three accounts.</p>
       </div>
       <div class="card">
         <div class="card-title">Data &amp; jobs</div>
         <dl class="grid grid-cols-2 gap-y-1 text-sm">
-          <dt class="muted">Source</dt><dd>{{ status?.dataSource }}</dd>
+          <dt class="muted">Prices</dt><dd>{{ status?.dataSource }}</dd>
+          <dt class="muted">Earnings</dt><dd>Nasdaq calendar ({{ status?.earningsReports ?? 0 }})</dd>
           <dt class="muted">Bars through</dt><dd>{{ status?.market?.date }}</dd>
           <dt class="muted">Universe</dt><dd>{{ status?.universeSize }} stocks</dd>
-          <dt class="muted">Strategy</dt><dd>{{ status?.strategy?.id }}@{{ status?.strategy?.version }}</dd>
           <dt class="muted">Last run</dt><dd>{{ lastJob ? `${lastJob.key} · ${lastJob.status}` : '—' }}</dd>
           <dt class="muted">Alpaca</dt><dd>{{ status?.alpacaConfigured ? 'connected (paper)' : 'not configured' }}</dd>
         </dl>
@@ -71,7 +75,7 @@
         <h2 class="text-lg font-semibold">ALAB — current read</h2>
         <RouterLink to="/stocks/ALAB" class="text-sm text-lq-soft hover:underline">open</RouterLink>
       </div>
-      <StockRead v-if="alab" :a="alab" :base="status?.strategy?.rules?.baseMinBars" />
+      <StockRead v-if="alab" :a="alab" :headline="store.headline" />
       <div v-else class="card muted">{{ alabErr || 'Loading…' }}</div>
     </div>
   </div>
@@ -82,26 +86,31 @@ import { computed, onMounted, ref } from 'vue'
 import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import StockRead from '../components/StockRead.vue'
+import CompareTable from '../components/CompareTable.vue'
 import { usd, pct, num, r as rr } from '../format'
 
 const store = useLquidStore()
 const status = computed(() => store.status)
-const paper = computed(() => store.paper)
-const sc = computed(() => store.paper?.scorecard)
+const rows = computed<any[]>(() => store.compare || [])
+const head = computed(() => rows.value.find((r) => r.id === store.headline) || rows.value[0])
+const total = computed(() => rows.value.reduce((a, r) => a + (r.equity ?? 0), 0))
+const openTotal = computed(() => rows.value.reduce((a, r) => a + r.open, 0))
+const pendingTotal = computed(() => rows.value.reduce((a, r) => a + r.pending, 0))
+const pending = computed(() => rows.value.flatMap((r) => (r.pendingOrders || []).map((o: any) => ({ ...o, short: r.short }))))
 const lastJob = computed(() => store.status?.jobs?.[0])
 const alab = ref<any>(null)
 const alabErr = ref('')
 onMounted(async () => {
   store.loadStatus().catch(() => {})
-  store.loadPaper().catch(() => {})
+  store.loadCompare().catch(() => {})
   try {
     alab.value = (await lquidApi.stock('ALAB')).data
   } catch (e: any) {
     alabErr.value = e?.response?.data?.message || 'Data not loaded yet.'
   }
 })
-async function resume() {
-  await lquidApi.resume()
-  await store.loadPaper()
+async function resume(id: string) {
+  await lquidApi.resume(id)
+  await store.loadCompare()
 }
 </script>

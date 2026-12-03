@@ -1,11 +1,12 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidController } from './lquid.controller';
+import { EarningsService } from './earnings.service';
 
 @Module({
   imports: [
@@ -18,9 +19,10 @@ import { LquidController } from './lquid.controller';
       { name: 'Ledger', schema: LedgerSchema },
       { name: 'EquitySnapshot', schema: EquitySnapshotSchema },
       { name: 'Scan', schema: ScanSchema },
+      { name: 'Earnings', schema: EarningsSchema },
     ]),
   ],
-  providers: [LquidDataService, AnalysisService, PaperService, SchedulerService],
+  providers: [LquidDataService, EarningsService, AnalysisService, PaperService, SchedulerService],
   controllers: [LquidController],
 })
 export class LquidModule {}

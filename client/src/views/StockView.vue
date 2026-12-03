@@ -1,7 +1,7 @@
 <template>
   <div class="space-y-4">
     <RouterLink to="/stocks" class="text-sm muted hover:text-lq-text">← All stocks</RouterLink>
-    <StockRead v-if="a" :a="a" :base="store.status?.strategy?.rules?.baseMinBars" />
+    <StockRead v-if="a" :a="a" :headline="store.headline" />
     <div v-else class="card muted">{{ err || 'Loading…' }}</div>
   </div>
 </template>
@@ -15,6 +15,7 @@ import StockRead from '../components/StockRead.vue'
 
 const route = useRoute()
 const store = useLquidStore()
+if (!store.status) store.loadStatus().catch(() => {})
 const a = ref<any>(null)
 const err = ref('')
 watch(

@@ -1,49 +1,50 @@
 <template>
   <div class="grid gap-5 lg:grid-cols-5">
-    <div class="card lg:col-span-3">
-      <div class="mb-3 flex flex-wrap items-baseline gap-3">
-        <h2 class="text-2xl font-semibold">{{ a.symbol }}</h2>
-        <span class="text-xl tabular-nums">{{ usd(a.last.c) }}</span>
-        <span :class="a.change1d >= 0 ? 'up' : 'down'" class="tabular-nums">{{ pct(a.change1d, 2, true) }}</span>
-        <PhasePill :phase="a.phase.phase" />
-        <span class="muted ml-auto text-xs">daily bars through {{ a.asOf }} · {{ a.source }}</span>
+    <div class="space-y-5 lg:col-span-3">
+      <div class="card">
+        <div class="mb-3 flex flex-wrap items-baseline gap-3">
+          <h2 class="text-2xl font-semibold">{{ a.symbol }}</h2>
+          <span class="text-xl tabular-nums">{{ usd(a.last.c) }}</span>
+          <span :class="a.change1d >= 0 ? 'up' : 'down'" class="tabular-nums">{{ pct(a.change1d, 2, true) }}</span>
+          <PhasePill :phase="a.phase.phase" />
+          <span class="muted ml-auto text-xs">daily bars through {{ a.asOf }} · {{ a.source }}</span>
+        </div>
+        <PriceChart :bars="a.chart" :lines="lines" />
+        <p class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current 25-day base (pivot / low).</p>
       </div>
-      <PriceChart :bars="a.chart" :lines="lines" />
-      <p class="muted mt-2 text-xs">Green line: 50-day average. Gold line: 200-day average. Dashed: current {{ base }}-day base (pivot / low).</p>
-    </div>
-    <div class="space-y-5 lg:col-span-2">
       <div class="card">
         <div class="card-title">Phase read</div>
-        <p class="mb-2">
-          <PhasePill :phase="a.phase.phase" /> <span class="muted text-sm">confidence {{ a.phase.confidence }} · since {{ a.phase.since }}</span>
-        </p>
+        <p class="mb-2"><PhasePill :phase="a.phase.phase" /> <span class="muted text-sm">confidence {{ a.phase.confidence }} · since {{ a.phase.since }}</span></p>
         <ul class="list-disc space-y-1 pl-5 text-sm muted">
           <li v-for="e in a.phase.evidence" :key="e">{{ e }}</li>
           <li>{{ pct(a.allTimeHigh.drawdown, 0) }} from the high of {{ usd(a.allTimeHigh.price) }} ({{ a.allTimeHigh.date }})</li>
-          <li>Average daily range (ATR) {{ pct(a.indicators.atrPct, 1) }} of price · RSI {{ num(a.indicators.rsi14, 0) }}</li>
+          <li>Average daily range (ATR) {{ pct(a.indicators.atrPct, 1) }} of price · RSI(14) {{ num(a.indicators.rsi14, 0) }} · RSI(2) {{ num(a.indicators.rsi2, 1) }}</li>
+          <li v-if="a.lastEarnings">Last earnings {{ a.lastEarnings.date }}: EPS {{ a.lastEarnings.epsActual ?? 'n/a' }} vs est. {{ a.lastEarnings.epsEstimate ?? 'n/a' }}<span v-if="a.lastEarnings.surprisePct != null"> ({{ num(a.lastEarnings.surprisePct, 1) }}%)</span></li>
         </ul>
       </div>
-      <div class="card">
-        <div class="card-title">Strategy rules today ({{ a.strategy.key }})</div>
-        <p v-if="a.strategy.signal" class="mb-3 rounded-lg bg-lq-green/15 p-2 text-sm text-lq-soft">
-          Signal: buy at next open if price ≤ {{ usd(a.strategy.signal.maxEntry) }}
-        </p>
-        <p v-else class="mb-3 text-sm muted">No signal. {{ failing }} of {{ a.strategy.checklist.length }} rules not met.</p>
-        <Checklist :items="a.strategy.checklist" />
-        <p v-if="a.strategy.plan && !baseOk" class="mt-4 rounded-lg border border-lq-line p-3 text-sm muted">
-          No valid base yet: the last {{ base }} days span {{ pct(a.strategy.baseDepth, 0) }} high-to-low; the rules need a base no deeper than {{ pct(a.strategy.rules.baseMaxDepth, 0) }} before a breakout counts.
-        </p>
-        <div v-if="a.strategy.plan && baseOk" class="mt-4 rounded-lg border border-lq-line p-3 text-sm">
-          <div class="mb-1 font-medium">If it breaks out of today's base</div>
-          <div class="grid grid-cols-2 gap-x-4 gap-y-1 muted">
-            <span>Trigger: close above</span><span class="text-lq-text tabular-nums">{{ usd(a.strategy.plan.pivot) }}</span>
-            <span>Buy only up to</span><span class="text-lq-text tabular-nums">{{ usd(a.strategy.plan.buyUpTo) }}</span>
-            <span>Stop (−{{ pct(a.strategy.rules.stopLossPct, 0) }})</span><span class="text-lq-text tabular-nums">{{ usd(a.strategy.plan.stopIfFilledAtPivot) }}</span>
-            <span>Target (+{{ pct(a.strategy.rules.profitTargetPct, 0) }})</span><span class="text-lq-text tabular-nums">{{ usd(a.strategy.plan.targetIfFilledAtPivot) }}</span>
-            <span>Volume needed</span><span class="text-lq-text tabular-nums">{{ Math.round(a.strategy.plan.minVolume).toLocaleString() }}</span>
-          </div>
-          <p class="mt-2 text-xs muted">Stop/target shown for a fill at the pivot; actual levels are set from the real fill price. All other rules must also pass.</p>
+    </div>
+    <div class="space-y-5 lg:col-span-2">
+      <div v-for="s in a.strategies" :key="s.key" class="card">
+        <div class="card-title flex items-center gap-2">
+          <span>{{ s.name }}</span>
+          <span v-if="s.id === headline" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40 normal-case tracking-normal">headline</span>
+          <span class="ml-auto normal-case tracking-normal font-normal">{{ s.key }}</span>
         </div>
+        <p v-if="s.signal" class="mb-3 rounded-lg bg-lq-green/15 p-2 text-sm text-lq-soft">
+          Signal today → buy at next open<span v-if="s.signal.maxEntry != null"> if ≤ {{ usd(s.signal.maxEntry) }}</span>.
+        </p>
+        <p v-else class="mb-3 text-sm muted">No signal. {{ s.checklist.filter((c: any) => !c.pass).length }} of {{ s.checklist.length }} rules not met.</p>
+        <Checklist :items="s.checklist" />
+        <template v-if="s.plan">
+          <p v-if="s.plan.baseDepth > s.rules.baseMaxDepth" class="mt-3 text-xs muted">
+            No valid base yet: the last {{ s.rules.baseMinBars }} days span {{ pct(s.plan.baseDepth, 0) }} high-to-low; a breakout only counts from a base no deeper than {{ pct(s.rules.baseMaxDepth, 0) }}.
+          </p>
+          <div v-else class="mt-3 grid grid-cols-2 gap-x-4 gap-y-1 rounded-lg border border-lq-line p-3 text-sm muted">
+            <span>Trigger: close above</span><span class="text-lq-text tabular-nums">{{ usd(s.plan.pivot) }}</span>
+            <span>Buy only up to</span><span class="text-lq-text tabular-nums">{{ usd(s.plan.buyUpTo) }}</span>
+            <span>Volume needed</span><span class="text-lq-text tabular-nums">{{ Math.round(s.plan.minVolume).toLocaleString() }}</span>
+          </div>
+        </template>
       </div>
     </div>
   </div>
@@ -56,12 +57,14 @@ import Checklist from './Checklist.vue'
 import PhasePill from './PhasePill.vue'
 import { usd, pct, num } from '../format'
 
-const props = defineProps<{ a: any; base?: number }>()
-const base = computed(() => props.a.strategy.rules?.baseMinBars ?? props.base ?? 25)
-const baseOk = computed(() => props.a.strategy.baseDepth <= props.a.strategy.rules.baseMaxDepth)
-const failing = computed(() => props.a.strategy.checklist.filter((c: any) => !c.pass).length)
-const lines = computed(() => [
-  { price: props.a.strategy.pivot, title: 'pivot', color: '#3ED67A' },
-  { price: props.a.strategy.baseLow, title: 'base low', color: '#8FA396' },
-])
+const props = defineProps<{ a: any; headline?: string }>()
+const brk = computed(() => props.a.strategies.find((s: any) => s.kind === 'base_breakout'))
+const lines = computed(() =>
+  brk.value?.plan
+    ? [
+        { price: brk.value.plan.pivot, title: 'pivot', color: '#3ED67A' },
+        { price: brk.value.plan.baseLow, title: 'base low', color: '#8FA396' },
+      ]
+    : [],
+)
 </script>

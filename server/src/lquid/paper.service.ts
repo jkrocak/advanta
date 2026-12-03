@@ -1,18 +1,18 @@
 import { Injectable } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { signalAt, SignalContext, strategyKey } from './core/strategies';
+import { signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { openPosition, PositionState, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
-import { ACTIVE_STRATEGY, COST_PER_SIDE, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { accountFor, COST_PER_SIDE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 
-const ACCOUNT = 'default';
-type Ctxs = Map<string, { ctx: SignalContext; idx: Map<string, number> }>;
+type Ctxs = Map<string, SignalContext>;
 
 /**
- * Internal paper broker (forward test). Signals are decided after a close
- * and filled at the next session's open; stops/targets are checked against
+ * Internal paper broker (forward test), one sub-account per strategy with
+ * identical starting capital and risk rails. Signals are decided after a
+ * close and filled at the next session's open; exits are checked against
  * each completed daily bar; nothing fills without that day's bar.
  * Never sends orders anywhere: TRADING_MODE is paper and live is not built.
  */
@@ -29,102 +29,116 @@ export class PaperService {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
 
-  account() {
-    return this.accounts.findOne({ name: ACCOUNT }).lean<any>();
+  strategy(id: string) {
+    return STRATEGIES.find((s) => s.id === id) || null;
   }
 
-  /** Advance through every completed session not yet processed. */
-  async processThroughLatest(expectedDate?: string) {
+  async buildContexts(): Promise<{ ctxs: Ctxs; mkt: Awaited<ReturnType<AnalysisService['market']>> }> {
     const mkt = await this.analysis.market();
-    if (!mkt.summary) throw new Error('no market bars');
-    const latest = mkt.summary.date;
     const ctxs: Ctxs = new Map();
     for (const s of UNIVERSE) {
       const ctx = await this.analysis.context(s, mkt);
-      if (ctx) ctxs.set(s, { ctx, idx: new Map(ctx.bars.map((b, i) => [b.d, i])) });
+      if (ctx) ctxs.set(s, ctx);
     }
-    const acct = await this.account();
-    const cfg = ACTIVE_STRATEGY;
+    return { ctxs, mkt };
+  }
+
+  /** Advance every strategy's sub-account through every completed session not yet processed. */
+  async processAll(expectedDate?: string) {
+    const { ctxs, mkt } = await this.buildContexts();
+    const out: Record<string, any> = {};
+    for (const cfg of STRATEGIES) out[cfg.id] = await this.processThroughLatest(cfg, ctxs, mkt, expectedDate);
+    return out;
+  }
+
+  private async processThroughLatest(cfg: StrategyConfig, ctxs: Ctxs, mkt: any, expectedDate?: string) {
+    if (!mkt.summary) throw new Error('no market bars');
+    const latest: string = mkt.summary.date;
+    const account = accountFor(cfg);
+    const acct = await this.accounts.findOne({ name: account }).lean<any>();
     if (!acct && expectedDate && latest !== expectedDate) {
-      return { processed: [], latest, log: [`not opening the paper account on stale data (latest ${latest}, expected ${expectedDate})`] };
+      return { processed: [], latest, log: [`not opening ${account} on stale data (latest ${latest}, expected ${expectedDate})`] };
     }
     if (!acct) {
       const eq = cfg.risk.startingEquity;
-      await this.accounts.create({ name: ACCOUNT, strategyId: cfg.id, strategyVersion: cfg.version, strategyConfig: cfg, startingEquity: eq, cash: eq, hwm: eq, rules: cfg.risk, startedOn: latest, lastProcessedDate: latest });
-      await this.ledger.create({ account: ACCOUNT, date: latest, kind: 'deposit', amount: eq, cashAfter: eq, memo: `paper account opened; strategy ${strategyKey(cfg)}` });
-      await this.equity.updateOne({ account: ACCOUNT, date: latest }, { $set: { equity: eq, cash: eq, positionsValue: 0, hwm: eq } }, { upsert: true });
-      const log = [`account opened ${latest} with $${eq}`, ...(await this.generateSignals(latest, ctxs))];
+      await this.accounts.create({ name: account, strategyId: cfg.id, strategyVersion: cfg.version, strategyConfig: cfg, startingEquity: eq, cash: eq, hwm: eq, rules: cfg.risk, startedOn: latest, lastProcessedDate: latest });
+      await this.ledger.create({ account, date: latest, kind: 'deposit', amount: eq, cashAfter: eq, memo: `paper account opened; strategy ${strategyKey(cfg)}` });
+      await this.equity.updateOne({ account, date: latest }, { $set: { equity: eq, cash: eq, positionsValue: 0, hwm: eq } }, { upsert: true });
+      const log = [`${account} opened ${latest} with $${eq}`, ...(await this.generateSignals(cfg, latest, ctxs))];
       return { processed: [], latest, log };
     }
-    const dates = mkt.bars.map((b) => b.d).filter((d) => d > acct.lastProcessedDate && d <= latest);
+    const dates = mkt.bars.map((b: any) => b.d).filter((d: string) => d > acct.lastProcessedDate && d <= latest);
     const log: string[] = [];
-    for (const d of dates) log.push(...(await this.processDay(d, ctxs)));
+    for (const d of dates) log.push(...(await this.processDay(cfg, d, ctxs)));
     return { processed: dates, latest, log };
   }
 
-  private async processDay(d: string, ctxs: Ctxs) {
-    const cfg = ACTIVE_STRATEGY;
-    const acct = await this.accounts.findOne({ name: ACCOUNT });
+  private async processDay(cfg: StrategyConfig, d: string, ctxs: Ctxs) {
+    const account = accountFor(cfg);
+    const acct = await this.accounts.findOne({ name: account });
     const log: string[] = [];
     let cash: number = acct.cash;
-    const open = await this.positions.find({ account: ACCOUNT, status: 'open' });
+    const open = await this.positions.find({ account, status: 'open' });
     const markValue = () => open.filter((x) => x.status === 'open').reduce((a, x) => a + x.shares * x.lastClose, 0);
     const startEquity = cash + markValue();
     const barOf = (s: string) => {
-      const e = ctxs.get(s);
-      const i = e?.idx.get(d);
-      return e && i != null ? e.ctx.bars[i] : null;
+      const ctx = ctxs.get(s);
+      const i = ctx?.idx.get(d);
+      return ctx && i != null ? { bar: ctx.bars[i], sma5: ctx.ind.sma5[i] } : null;
     };
     const closePos = async (pos: any, raw: number, reason: string) => {
       const px = raw * (1 - COST_PER_SIDE);
       const st: PositionState = pos.state;
-      const initialRisk = st.entry * cfg.rules.stopLossPct;
       cash += pos.shares * px;
-      Object.assign(pos, { status: 'closed', exitDate: d, exit: px, exitReason: reason, pnl: pos.shares * (px - pos.entry), r: (px - pos.entry) / initialRisk, lastClose: px });
-      await this.ledger.create({ account: ACCOUNT, date: d, kind: 'sell', symbol: pos.symbol, shares: pos.shares, price: px, amount: pos.shares * px, cashAfter: cash, memo: reason });
-      log.push(`${d} SELL ${pos.shares} ${pos.symbol} @ ${px.toFixed(2)} (${reason}, ${pos.r.toFixed(2)}R)`);
+      Object.assign(pos, { status: 'closed', exitDate: d, exit: px, exitReason: reason, pnl: pos.shares * (px - pos.entry), r: (px - pos.entry) / (st.entry * cfg.exit.stopLossPct), lastClose: px });
+      await this.ledger.create({ account, date: d, kind: 'sell', symbol: pos.symbol, shares: pos.shares, price: px, amount: pos.shares * px, cashAfter: cash, memo: reason });
+      log.push(`${account} ${d} SELL ${pos.shares} ${pos.symbol} @ ${px.toFixed(2)} (${reason}, ${pos.r.toFixed(2)}R)`);
     };
 
     // 1) open positions vs this session's bar
     for (const pos of open) {
-      const bar = barOf(pos.symbol);
-      if (!bar) {
-        log.push(`${d} ${pos.symbol}: no bar for this session; not evaluated`);
+      const x = barOf(pos.symbol);
+      if (!x) {
+        log.push(`${account} ${d} ${pos.symbol}: no bar for this session; not evaluated`);
         continue;
       }
-      const ex = stepPosition(pos.state, bar);
+      const st: PositionState = { ...pos.state };
+      const ex = stepPosition(st, x.bar, x.sma5, cfg.exit, false);
+      pos.state = st;
+      pos.markModified('state');
       if (ex) await closePos(pos, ex.price, ex.reason);
-      else pos.lastClose = bar.c;
+      else pos.lastClose = x.bar.c;
       await pos.save();
     }
 
     // 2) pending entries fill at this session's open
-    const pending = await this.orders.find({ account: ACCOUNT, status: 'pending', side: 'buy' }).sort({ score: -1 });
+    const pending = await this.orders.find({ account, status: 'pending', side: 'buy' }).sort({ score: -1 });
     for (const o of pending) {
-      const bar = barOf(o.symbol);
+      const x = barOf(o.symbol);
       const cancel = async (why: string) => {
         Object.assign(o, { status: 'cancelled', statusReason: why });
         await o.save();
-        log.push(`${d} skip ${o.symbol}: ${why}`);
+        log.push(`${account} ${d} skip ${o.symbol}: ${why}`);
       };
-      if (!bar) { await cancel('no bar for this session (stale data)'); continue; }
+      if (!x) { await cancel('no bar for this session (stale data)'); continue; }
       if (acct.paused) { await cancel('account paused (drawdown rule)'); continue; }
       if (open.some((q) => q.status === 'open' && q.symbol === o.symbol)) { await cancel('already holding'); continue; }
-      if (bar.o > o.maxEntry) { await cancel(`opened ${bar.o.toFixed(2)}, above buy zone ${o.maxEntry.toFixed(2)}`); continue; }
-      const entry = bar.o * (1 + COST_PER_SIDE);
-      const st = openPosition(entry, cfg.rules.stopLossPct, cfg.rules.profitTargetPct);
+      if (o.maxEntry != null && x.bar.o > o.maxEntry) { await cancel(`opened ${x.bar.o.toFixed(2)}, above buy zone ${o.maxEntry.toFixed(2)}`); continue; }
+      const entry = x.bar.o * (1 + COST_PER_SIDE);
+      const st = openPosition(entry, cfg.exit);
       const riskPerShare = entry - st.stop;
       let shares = Math.floor((startEquity * cfg.risk.riskPerTrade) / riskPerShare);
       shares = Math.min(shares, Math.floor((startEquity * cfg.risk.maxPositionPct) / entry));
       shares = Math.min(shares, Math.floor((cash - startEquity * cfg.risk.minCashReserve) / entry));
       if (shares < 1) { await cancel('no capacity under risk/cash rules'); continue; }
       cash -= shares * entry;
-      await this.ledger.create({ account: ACCOUNT, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: cash, memo: `${strategyKey(cfg)} entry` });
-      log.push(`${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)} target ${st.target.toFixed(2)}`);
+      await this.ledger.create({ account, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: cash, memo: `${strategyKey(cfg)} entry` });
+      log.push(`${account} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}` : ''}`);
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares });
       await o.save();
-      const pos = new this.positions({ account: ACCOUNT, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: bar.c, status: 'open', notes: o.notes });
-      const ex = stepPosition(st, bar); // same-day stop/target
+      const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes });
+      const ex = stepPosition(st, x.bar, x.sma5, cfg.exit, true);
+      pos.state = st;
       if (ex) await closePos(pos, ex.price, ex.reason);
       await pos.save();
       open.push(pos);
@@ -137,51 +151,79 @@ export class PaperService {
     if (!acct.paused && equity < hwm * (1 - cfg.risk.drawdownPause)) {
       acct.paused = true;
       acct.pauseReason = `equity ${equity.toFixed(0)} is more than ${(cfg.risk.drawdownPause * 100).toFixed(0)}% below the high-water mark ${hwm.toFixed(0)} on ${d}; new entries paused until reviewed`;
-      await this.ledger.create({ account: ACCOUNT, date: d, kind: 'note', memo: acct.pauseReason, cashAfter: cash });
+      await this.ledger.create({ account, date: d, kind: 'note', memo: acct.pauseReason, cashAfter: cash });
       log.push(acct.pauseReason);
     }
     await acct.save();
-    await this.equity.updateOne({ account: ACCOUNT, date: d }, { $set: { equity, cash, positionsValue: equity - cash, hwm } }, { upsert: true });
+    await this.equity.updateOne({ account, date: d }, { $set: { equity, cash, positionsValue: equity - cash, hwm } }, { upsert: true });
 
     // 4) signals for the next open
-    log.push(...(await this.generateSignals(d, ctxs)));
+    log.push(...(await this.generateSignals(cfg, d, ctxs)));
     return log;
   }
 
-  private async generateSignals(d: string, ctxs: Ctxs) {
-    const acct = await this.account();
-    if (acct?.paused) return [`${d}: paused, no new signals`];
-    const cfg = ACTIVE_STRATEGY;
+  private async generateSignals(cfg: StrategyConfig, d: string, ctxs: Ctxs) {
+    const account = accountFor(cfg);
+    const acct = await this.accounts.findOne({ name: account }).lean<any>();
+    if (acct?.paused) return [`${account} ${d}: paused, no new signals`];
     const log: string[] = [];
-    const held = new Set((await this.positions.find({ account: ACCOUNT, status: 'open' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
-    const pend = new Set((await this.orders.find({ account: ACCOUNT, status: 'pending' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
-    for (const [s, { ctx, idx }] of ctxs) {
-      const i = idx.get(d);
+    const held = new Set((await this.positions.find({ account, status: 'open' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
+    const pend = new Set((await this.orders.find({ account, status: 'pending' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
+    for (const [s, ctx] of ctxs) {
+      const i = ctx.idx.get(d);
       if (i == null || held.has(s) || pend.has(s)) continue;
       const sig = signalAt(ctx, i, cfg);
       if (!sig) continue;
-      await this.orders.create({ account: ACCOUNT, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, status: 'pending' });
-      log.push(`${d} SIGNAL ${s} close ${sig.refPrice.toFixed(2)} pivot ${sig.pivot.toFixed(2)} → buy next open if ≤ ${sig.maxEntry.toFixed(2)}`);
+      await this.orders.create({ account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, status: 'pending' });
+      log.push(`${account} ${d} SIGNAL ${s} close ${sig.refPrice.toFixed(2)}${sig.maxEntry != null ? ` → buy next open if ≤ ${sig.maxEntry.toFixed(2)}` : ' → buy next open'}`);
     }
     return log;
   }
 
-  async resume() {
-    await this.accounts.updateOne({ name: ACCOUNT }, { $set: { paused: false, pauseReason: null } });
-    await this.ledger.create({ account: ACCOUNT, date: new Date().toISOString().slice(0, 10), kind: 'note', memo: 'drawdown pause cleared by user' });
-    return this.summary();
+  async resume(id: string) {
+    const cfg = this.strategy(id);
+    if (!cfg) return null;
+    const account = accountFor(cfg);
+    await this.accounts.updateOne({ name: account }, { $set: { paused: false, pauseReason: null } });
+    await this.ledger.create({ account, date: new Date().toISOString().slice(0, 10), kind: 'note', memo: 'drawdown pause cleared by user' });
+    return this.summary(id);
   }
 
-  async summary() {
-    const acct = await this.account();
-    if (!acct) return { mode: TRADING_MODE, account: null };
-    const [openPos, closed, pending, recentOrders, curve, ledger] = await Promise.all([
-      this.positions.find({ account: ACCOUNT, status: 'open' }).lean<any[]>(),
-      this.positions.find({ account: ACCOUNT, status: 'closed' }).sort({ exitDate: -1 }).lean<any[]>(),
-      this.orders.find({ account: ACCOUNT, status: 'pending' }).lean<any[]>(),
-      this.orders.find({ account: ACCOUNT, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(20).lean<any[]>(),
-      this.equity.find({ account: ACCOUNT }).sort({ date: 1 }).lean<any[]>(),
-      this.ledger.find({ account: ACCOUNT }).sort({ at: -1 }).limit(50).lean<any[]>(),
+  /** Side-by-side, live results only. */
+  async compare() {
+    const rows = [];
+    for (const cfg of STRATEGIES) {
+      const s = await this.summary(cfg.id, true);
+      rows.push({
+        id: cfg.id,
+        key: strategyKey(cfg),
+        name: cfg.name,
+        short: cfg.short,
+        startedOn: s.account?.startedOn ?? null,
+        equity: s.account?.equity ?? null,
+        returnPct: s.account?.returnPct ?? null,
+        maxDrawdown: s.account?.maxDrawdown ?? null,
+        paused: s.account?.paused ?? false,
+        open: s.open?.length ?? 0,
+        pending: s.pending?.length ?? 0,
+        pendingOrders: s.pending ?? [],
+        scorecard: s.scorecard ?? null,
+      });
+    }
+    return rows;
+  }
+
+  async summary(id: string, light = false): Promise<any> {
+    const cfg = this.strategy(id);
+    if (!cfg) return null;
+    const account = accountFor(cfg);
+    const acct = await this.accounts.findOne({ name: account }).lean<any>();
+    if (!acct) return { mode: TRADING_MODE, strategy: cfg, account: null };
+    const [openPos, closed, pending, curve] = await Promise.all([
+      this.positions.find({ account, status: 'open' }).lean<any[]>(),
+      this.positions.find({ account, status: 'closed' }).sort({ exitDate: -1 }).lean<any[]>(),
+      this.orders.find({ account, status: 'pending' }).lean<any[]>(),
+      this.equity.find({ account }).sort({ date: 1 }).lean<any[]>(),
     ]);
     const positionsValue = openPos.reduce((a, x) => a + x.shares * x.lastClose, 0);
     const equity = acct.cash + positionsValue;
@@ -190,21 +232,19 @@ export class PaperService {
       peak = Math.max(peak, c.equity);
       maxDD = Math.max(maxDD, 1 - c.equity / peak);
     }
-    const byVersion: Record<string, any> = {};
-    for (const v of [...new Set(closed.map((c) => `${c.strategyId}@${c.strategyVersion}`))]) {
-      byVersion[v] = scorecard(closed.filter((c) => `${c.strategyId}@${c.strategyVersion}` === v));
-    }
-    return {
+    const base = {
       mode: TRADING_MODE,
-      strategy: ACTIVE_STRATEGY,
-      account: { ...acct, equity, positionsValue, returnPct: equity / acct.startingEquity - 1, drawdown: 1 - equity / Math.max(acct.hwm, equity), maxDrawdown: maxDD },
-      scorecard: { ...scorecard(closed), byVersion },
-      open: openPos.map((x) => ({ ...x, stop: x.state?.stop, target: x.state?.target, unrealized: x.shares * (x.lastClose - x.entry), openR: (x.lastClose - x.entry) / (x.entry * ACTIVE_STRATEGY.rules.stopLossPct) })),
-      closed: closed.slice(0, 100),
+      strategy: cfg,
+      account: { ...acct, strategyConfig: undefined, equity, positionsValue, returnPct: equity / acct.startingEquity - 1, drawdown: 1 - equity / Math.max(acct.hwm, equity), maxDrawdown: maxDD },
+      scorecard: scorecard(closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
+      open: openPos.map((x) => ({ ...x, stop: x.state?.stop, target: x.state?.target, barsHeld: x.state?.barsHeld, unrealized: x.shares * (x.lastClose - x.entry), openR: (x.lastClose - x.entry) / (x.entry * cfg.exit.stopLossPct) })),
       pending,
-      recentOrders,
-      equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
-      ledger,
     };
+    if (light) return base;
+    const [recentOrders, ledger] = await Promise.all([
+      this.orders.find({ account, status: { $ne: 'pending' } }).sort({ updatedAt: -1 }).limit(30).lean<any[]>(),
+      this.ledger.find({ account }).sort({ at: -1 }).limit(60).lean<any[]>(),
+    ]);
+    return { ...base, closed: closed.slice(0, 100), recentOrders, equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })), ledger };
   }
 }

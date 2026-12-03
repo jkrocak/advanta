@@ -1,4 +1,4 @@
-import { BASE_BREAKOUT_V1, StrategyConfig } from './core/strategies';
+import { BASE_BREAKOUT_V1, PEAD_V1, PULLBACK_RSI2_V1, StrategyConfig } from './core/strategies';
 
 /**
  * Universe: ALAB plus liquid US large/mid caps across sectors, including
@@ -16,8 +16,12 @@ export const UNIVERSE = [
 export const MARKET_SYMBOL = 'SPY';
 export const FOCUS_SYMBOL = 'ALAB';
 
-/** The one locked strategy version the paper account runs. */
-export const ACTIVE_STRATEGY: StrategyConfig = BASE_BREAKOUT_V1;
+/** Locked strategy versions paper-traded side by side. First = headline. */
+export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1, PEAD_V1];
+export const HEADLINE = PULLBACK_RSI2_V1;
+
+/** Paper sub-account per strategy family (base_breakout keeps its original account name). */
+export const accountFor = (s: StrategyConfig) => (s.id === 'base_breakout' ? 'default' : s.id);
 
 /** Slippage + fees assumed per side on paper fills. */
 export const COST_PER_SIDE = 0.0005;

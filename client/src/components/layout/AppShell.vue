@@ -16,7 +16,7 @@
             · {{ mkt.date }}
           </span>
           <span v-if="acct" class="hidden sm:inline">
-            Paper <b>{{ usd(acct.equity, 0) }}</b>
+            {{ acct.short }} <b>{{ usd(acct.equity, 0) }}</b>
             <span :class="acct.returnPct >= 0 ? 'up' : 'down'">{{ pct(acct.returnPct, 2, true) }}</span>
           </span>
           <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
@@ -41,17 +41,17 @@ import { usd, num, pct } from '../../format'
 const nav = [
   { to: '/', label: 'Overview' },
   { to: '/stocks', label: 'Stocks' },
-  { to: '/strategy', label: 'Strategy' },
+  { to: '/strategy', label: 'Strategies' },
   { to: '/paper', label: 'Paper trading' },
 ]
 const store = useLquidStore()
 const auth = useAuthStore()
 const router = useRouter()
 const mkt = computed(() => store.status?.market)
-const acct = computed(() => store.paper?.account)
+const acct = computed(() => store.compare?.find((r: any) => r.id === store.headline && r.equity != null))
 onMounted(() => {
   store.loadStatus().catch(() => {})
-  store.loadPaper().catch(() => {})
+  store.loadCompare().catch(() => {})
 })
 async function logout() {
   await auth.logout()

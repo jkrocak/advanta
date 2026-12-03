@@ -15,7 +15,8 @@ export const lquidApi = {
   status: () => api.get('/lquid/status'),
   stocks: () => api.get('/lquid/stocks'),
   stock: (symbol: string) => api.get(`/lquid/stocks/${encodeURIComponent(symbol)}`),
-  paper: () => api.get('/lquid/paper'),
-  resume: () => api.post('/lquid/paper/resume'),
+  compare: () => api.get('/lquid/compare'),
+  paper: (id: string) => api.get(`/lquid/paper/${encodeURIComponent(id)}`),
+  resume: (id: string) => api.post(`/lquid/paper/${encodeURIComponent(id)}/resume`),
   runDaily: () => api.post('/lquid/jobs/daily'),
 }

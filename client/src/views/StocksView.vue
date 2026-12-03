@@ -2,33 +2,34 @@
   <div class="space-y-4">
     <div>
       <h1 class="text-2xl font-semibold">Stocks</h1>
-      <p class="muted text-sm">Every stock in the universe against today's rules, closest to a signal first. Bars through {{ scan?.date || '—' }}.</p>
+      <p class="muted text-sm">Every stock in the universe against all three rule sets (rules met / signal), signals first, then most oversold. Bars through {{ scan?.date || '—' }}.</p>
     </div>
     <div class="card overflow-x-auto p-0">
       <table class="tbl">
         <thead>
           <tr>
-            <th class="pl-5">Stock</th><th>Close</th><th>1d</th><th>Phase</th><th>Rules met</th><th>Pivot</th><th>To pivot</th><th>Base depth</th><th>Rel. volume</th><th>ATR %</th>
+            <th class="pl-5">Stock</th><th>Close</th><th>1d</th><th>Phase</th><th v-for="x in strategies" :key="x.id">{{ x.short }}</th><th>RSI(2)</th><th>&gt; 200d</th><th>To pivot</th><th>Base depth</th><th>Last earnings</th><th>Rel. vol</th>
           </tr>
         </thead>
         <tbody>
           <tr v-for="row in rows" :key="row.symbol" class="cursor-pointer hover:bg-white/5" @click="$router.push(`/stocks/${row.symbol}`)">
-            <td class="pl-5 font-semibold">
-              {{ row.symbol }}
-              <span v-if="row.signal" class="pill ml-1 text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
-            </td>
+            <td class="pl-5 font-semibold">{{ row.symbol }}</td>
             <td>{{ usd(row.close) }}</td>
             <td :class="row.change1d >= 0 ? 'up' : 'down'">{{ pct(row.change1d, 1, true) }}</td>
             <td><PhasePill :phase="row.phase" /></td>
-            <td>
-              <span class="inline-block h-1.5 w-16 overflow-hidden rounded bg-white/10 align-middle"><span class="block h-full bg-lq-hi" :style="{ width: (100 * row.rulesPassed) / row.rulesTotal + '%' }"></span></span>
-              <span class="ml-2 muted">{{ row.rulesPassed }}/{{ row.rulesTotal }}</span>
+            <td v-for="x in strategies" :key="x.id">
+              <span v-if="row.strategies?.[x.id]?.signal" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
+              <span v-else class="muted">{{ row.strategies?.[x.id]?.passed }}/{{ row.strategies?.[x.id]?.total }}</span>
             </td>
-            <td>{{ usd(row.pivot) }}</td>
-            <td :class="row.distToTrigger <= 0 ? 'up' : ''">{{ pct(row.distToTrigger, 1, true) }}</td>
-            <td :class="row.baseDepth <= maxDepth ? 'up' : 'muted'">{{ pct(row.baseDepth, 0) }}</td>
+            <td :class="row.rsi2 < 5 ? 'up' : ''">{{ num(row.rsi2, 1) }}</td>
+            <td :class="row.aboveSma200 ? 'up' : 'down'">{{ row.aboveSma200 ? 'yes' : 'no' }}</td>
+            <td>{{ pct(row.distToPivot, 1, true) }}</td>
+            <td :class="row.baseDepth <= 0.15 ? 'up' : 'muted'">{{ pct(row.baseDepth, 0) }}</td>
+            <td class="text-xs">
+              <template v-if="row.lastEarnings">{{ row.lastEarnings.date }} <span v-if="row.lastEarnings.surprisePct != null" :class="row.lastEarnings.surprisePct > 0 ? 'up' : 'down'">{{ num(row.lastEarnings.surprisePct, 0) }}%</span></template>
+              <span v-else class="muted">—</span>
+            </td>
             <td>{{ num(row.relVol, 2) }}x</td>
-            <td class="muted">{{ pct(row.atrPct, 1) }}</td>
           </tr>
         </tbody>
       </table>
@@ -45,7 +46,8 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 
 const store = useLquidStore()
-const maxDepth = computed(() => store.status?.strategy?.rules?.baseMaxDepth ?? 0.15)
+const strategies = computed(() => store.strategies)
+if (!store.status) store.loadStatus().catch(() => {})
 const scan = ref<any>(null)
 const err = ref('')
 const rows = computed(() => scan.value?.rows || [])

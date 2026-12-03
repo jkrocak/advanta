@@ -128,8 +128,24 @@ export const ScanSchema = new Schema(
   {
     date: String,
     strategyId: String,
+    strategies: [String],
     rows: Schema.Types.Mixed,
     createdAt: { type: Date, default: Date.now },
   },
   { collection: 'lq_scans' },
 );
+
+export const EarningsSchema = new Schema(
+  {
+    symbol: String,
+    date: String,
+    time: String,
+    epsActual: Number,
+    epsEstimate: Number,
+    surprisePct: Number,
+    source: String,
+    fetchedAt: Date,
+  },
+  { collection: 'lq_earnings' },
+);
+EarningsSchema.index({ symbol: 1, date: 1 }, { unique: true });
