@@ -2,6 +2,48 @@
 
 Dated entries, newest first, in Central Time (CT). Each entry covers what was built or changed, what the paper accounts did, what looked wrong, and what is next. A review routine appends here about every 4 hours. Paper trading only; nothing here is advice.
 
+## 2026-12-03 08:50 CT: one shared portfolio (portfolio_alloc@1.0.0) and a calm Overview (0b96ab1, 6212df9, 3a20df2)
+
+- **Request (Jeremy, t2327u):** one total amount instead of $10,000 per strategy, a balance across strategies, and a dashboard that is obvious at a glance with details one click away.
+- **Portfolio:**
+  - One $10,000 paper portfolio from the 2026-12-02 close. All 8 strategies are sleeves of it: 6 daily, plus range_reversion on 1h and 4h.
+  - **Defaults** ([PORTFOLIO-ALLOC.md](PORTFOLIO-ALLOC.md)):
+    - 5% of equity per trade;
+    - 20% per strategy;
+    - at most 80% in trades (so at least 20% cash);
+    - 1h / 4h together at most 15%;
+    - 4% total open risk;
+    - 15% per stock across strategies;
+    - pause at −10% from the high-water mark.
+  - Risk per trade is unchanged: 0.5% daily, 0.25% intraday.
+  - **Fixed ranking** when signals compete: older strategy first, then the strategy's own score, then symbol.
+  - **Skipped signals** are stored with the reason.
+  - **Daily signals hold room** for the next open, so the hourly sleeves cannot spend it first.
+- **Migration:**
+  - Checked first: no account had any position or pending order (all 10 at $10,000, nothing traded).
+  - The 6 daily accounts and the 2 range-rung accounts were archived read-only (not deleted).
+  - The random 1h / 4h controls stay separate shadow accounts with their own $10,000, as comparisons.
+  - The 1h / 4h sleeves restarted from the same first bars (2026-12-02 14:30 / 09:30 ET); a manual hourly pass at 08:36 CT processed through 2026-12-02 15:30 ET with no signals.
+- **Locked rules:** unchanged. The golden trace still matches, and a new test replays all locked-strategy signals through one portfolio: taken trades keep their entries and exits, and every cap holds at every step.
+- **Tests:** server 145 passing; client 26 passing. They cover each cap, one / two / all trends active, competing signals, and the engine hook.
+- **What binds in practice:** with 8% stops each daily trade is $500 and risks 0.4%, so the 4% open-risk cap allows about 10 daily trades at once (about 50% invested) before the 80% cap matters. One strategy alone fills at 4 trades.
+- **Overview redesign:**
+  - Equity, today, and since start against the S&P 500 and Nasdaq-100.
+  - One status line plus at most 3 attention items.
+  - A money-in-trades-vs-cash bar by strategy, with the caps marked.
+  - The open-trades count and chart.
+  - "What happened" in at most 5 lines.
+  - Everything clickable, and the dense tables moved into a collapsed Details area.
+  - New Trades page (open / waiting / skipped / by strategy / activity).
+  - Strategy pages are now sleeve views; controls are labelled as shadow benchmarks.
+  - Checked at 1440 and 390 behind the gate: no console errors, no sideways scroll.
+- **For Jeremy to adjust if wanted:**
+  - the ranking rule (sleeve age vs reward:risk);
+  - whether 4% total open risk should stay the binding limit (it caps the portfolio at about 50% invested with 8% stops);
+  - the 15% intraday cap;
+  - whether skipped daily signals should be retried at a later open (today they are not).
+- **Next:** watch the first market-hours pass under the portfolio (10:32 ET) and tonight's nightly run (the first daily fills and reservations through the portfolio).
+
 ## 2026-12-03 07:16 CT: 7 AM review
 
 - **Checked:**
