@@ -144,7 +144,7 @@ export class LquidController {
     return { ok: true };
   }
 
-  /** Seed / refresh the context-only series (QQQ, ^VIX) without running the whole nightly job. */
+  /** Seed / refresh the context-only series (QQQ, ^VIX, ^DJI) without running the whole nightly job. */
   @Post('jobs/context-bars')
   contextBars() {
     return this.data.refresh(CONTEXT_SYMBOLS);

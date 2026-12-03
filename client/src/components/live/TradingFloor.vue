@@ -17,7 +17,6 @@
         </div>
       </div>
       <div class="tw-mid" @click.stop="wall.chart?.symbol && emit('stock', wall.chart.symbol)">
-        <Transition name="twf" mode="out-in" @after-enter="drawChart">
           <div v-if="wall.news" key="news" class="tw-news">
             <div class="tw-lbl">{{ wall.news.symbol === 'MARKET' ? 'Market news' : wall.news.symbol }} · {{ wall.news.source }} · {{ wall.news.when }}</div>
             <p><svg viewBox="0 0 12 12" class="tw-dir" :class="wall.news.label"><path :d="wall.news.label === 'bullish' ? 'M6 1.5l4.5 6.5h-9z' : 'M6 10.5L1.5 4h9z'" /></svg>{{ wall.news.headline }}</p>
@@ -32,8 +31,7 @@
             <canvas ref="cc" class="tw-canvas" />
             <div class="tw-foot">{{ wall.chart.note }}</div>
           </div>
-          <div v-else key="none" class="tw-empty">Loading the market wall…</div>
-        </Transition>
+          <div v-else key="none" class="tw-empty" />
         <div v-if="wall.status" class="tw-status">{{ wall.status }}</div>
       </div>
       <div class="tw-sec" data-testid="sectors">
@@ -51,12 +49,13 @@
     <template v-if="mode === '3d'">
       <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
         :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" @click.stop="openDesk(d.strategyId)">
-        <span class="nm">{{ d.name }}</span><span class="ct tabular-nums">{{ d.opportunityCount }}</span>
+        <span class="tf-strat"><svg viewBox="0 0 16 16" class="ic"><path d="M2 12l4-4 3 3 5-6" /></svg><span class="nm">{{ d.name }}</span><span class="ct tabular-nums">{{ d.opportunityCount }}</span></span>
+        <span v-if="cur(d)" class="tf-stock"><i class="lg">{{ cur(d)!.symbol[0] }}</i><b>{{ cur(d)!.symbol }}</b><em v-if="meta(cur(d)!.symbol).sector">{{ meta(cur(d)!.symbol).sector }}</em><span class="ct tabular-nums" :title="`${meta(cur(d)!.symbol).n} ${meta(cur(d)!.symbol).n === 1 ? 'strategy is' : 'strategies are'} watching ${cur(d)!.symbol}`">{{ meta(cur(d)!.symbol).n }}</span></span>
       </button>
     </template>
     <div v-else class="tf-grid" data-testid="desk-grid" :style="{ top: flatWallH + 8 + 'px' }">
       <div class="tf-ring" :title="ringTitle"><svg viewBox="0 0 40 40"><circle cx="20" cy="20" r="16" class="bg" /><path :d="ringArc" class="fg" /></svg><span>{{ ringTitle }}</span></div>
-      <button v-for="d in desks" :key="d.strategyId" class="tf-cell" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" @click.stop="openDesk(d.strategyId)">
+      <button v-for="d in gridDesks" :key="d.strategyId" class="tf-cell" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" @click.stop="openDesk(d.strategyId)">
         <div class="flex items-center gap-2"><b>{{ d.name }}</b><span class="ct tabular-nums ml-auto">{{ d.opportunityCount }}</span></div>
         <template v-if="cur(d)">
           <div class="flex items-baseline gap-2"><span class="sym">{{ cur(d)!.symbol }}</span><span class="muted text-xs">{{ cur(d)!.met }}/{{ cur(d)!.of }}</span></div>
@@ -85,7 +84,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
-import { drawDesk } from '../../lib/floor/monitors'
+import { drawDesk, type DeskChart } from '../../lib/floor/monitors'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 
 export interface WallData {
@@ -95,13 +94,14 @@ export interface WallData {
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
   status: string | null
 }
-const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; ring: { prog: number; fade: number }; reduced: boolean; flat: boolean }>()
-const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void }>()
+const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; ring: { prog: number; fade: number }; reduced: boolean; flat: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number } }>()
+const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
 const scene = shallowRef<FloorScene | null>(null)
 const failed = ref(false)
 const mode = computed(() => (props.flat || failed.value ? '2d' : '3d'))
+watch(failed, (v) => emit('fallback', v), { immediate: true })
 const proj = shallowRef<Projected | null>(null)
 const size = ref({ w: 1, h: 1 })
 const hitSet = ref(new Set<string>())
@@ -118,6 +118,20 @@ const secMax = computed(() => Math.max(0.01, ...(props.wall.sectors || []).map((
 const tm = (t: number | null) => (t == null ? '—' : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 const scanLine = computed(() => (!props.scan.ok ? 'last watch step failed (last known list)' : props.scan.stale ? `delayed · as of ${tm(props.scan.lastAt)}` : `latest list ${tm(props.scan.lastAt)}`))
 function spark(v: number[]) { const s = (v || []).filter(isFinite); if (s.length < 2) return 'M0 12 L100 12'; const lo = Math.min(...s), hi = Math.max(...s), sp = hi - lo || 1; return s.map((a, i) => `${i ? 'L' : 'M'}${((i / (s.length - 1)) * 100).toFixed(1)} ${(22 - ((a - lo) / sp) * 20).toFixed(1)}`).join(' ') }
+
+/* ---- desk ranking: the busiest desks sit nearest the big screen; re-ranked only when a new watch step lands ---- */
+let rankKey = '', rankIds: string[] = []
+function rankedIds() {
+  const set = props.desks.map((d) => d.strategyId).sort().join('|'), key = `${set}#${props.scan.lastAt ?? ''}`
+  if (key !== rankKey) {
+    rankKey = key
+    const conf = (d: DeskState) => d.candidates.filter((c) => c.status === 'confirmed').length
+    rankIds = props.desks.map((d, i) => ({ d, i })).sort((a, b) => b.d.opportunityCount - a.d.opportunityCount || conf(b.d) - conf(a.d) || (a.d.status === 'disabled' ? 1 : 0) - (b.d.status === 'disabled' ? 1 : 0) || a.i - b.i).map((x) => x.d.strategyId)
+  }
+  return rankIds
+}
+
+const gridDesks = computed(() => rankedIds().map((id) => props.desks.find((d) => d.strategyId === id)!).filter(Boolean))
 
 /* ---- layout ---- */
 const wallStyle = computed(() => {
@@ -167,7 +181,7 @@ function paint() {
   if (!s) return
   for (const d of props.desks) {
     const cv = s.deskCanvases(d.strategyId)
-    if (cv.length === 3) { drawDesk(cv, d, deskIx.value[d.strategyId] ?? 0, props.scan); s.markScreens(d.strategyId) }
+    if (cv.length) { const c = cur(d); drawDesk(cv, d, deskIx.value[d.strategyId] ?? 0, props.scan, c ? props.charts[c.symbol] ?? null : null); s.markScreens(d.strategyId) }
     s.setDeskLit(d.strategyId, d.status === 'opportunities' ? 1 : 0)
   }
 }
@@ -213,16 +227,22 @@ async function boot() {
     const s = new mod.FloorScene(gl.value, props.reduced)
     s.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed.value = true; s.stop() })
     scene.value = s
-    s.setDesks(props.desks.map((d) => d.strategyId))
+    s.setDesks(rankedIds())
+    s.setInset(props.inset ?? 1)
     measure(); paint(); syncRing()
     if (!document.hidden) s.start()
   } catch { failed.value = true }
 }
+watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
 function syncRing() { scene.value?.setRing(props.ring.prog, props.ring.fade) }
 watch(() => [props.ring.prog, props.ring.fade], syncRing)
-watch(() => props.desks.map((d) => d.strategyId).join('|'), () => { if (scene.value) { scene.value.setDesks(props.desks.map((d) => d.strategyId)); proj.value = scene.value.project() } paint() })
+watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)
 watch(deskIx, paint)
+// ask for the candles of what each desk shows now and next, and repaint when they arrive
+const shownSyms = computed(() => props.desks.flatMap((d) => { const n = d.candidates.length; if (!n) return []; const i = deskIx.value[d.strategyId] ?? 0; return [d.candidates[i % n].symbol, d.candidates[(i + 1) % n].symbol] }))
+watch(shownSyms, (v) => emit('need', [...new Set(v)]), { immediate: true })
+watch(() => shownSyms.value.map((s) => (props.charts[s] ? s : '')).join(','), paint)
 watch(mode, (m) => { if (m === '3d') nextTick(boot); else { scene.value?.dispose(); scene.value = null } nextTick(measure) })
 function onVis() { if (document.hidden) scene.value?.stop(); else scene.value?.start() }
 
@@ -232,7 +252,7 @@ function release(targets: string[], quiet: boolean, hit: (id: string) => void, d
   if (scene.value) scene.value.release(targets, quiet, mark, done)
   else { if (!quiet) targets.forEach(mark); done() }
 }
-defineExpose({ release, busy: () => !!scene.value?.busy })
+defineExpose({ release, busy: () => !!scene.value?.busy, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
 
 onMounted(() => {
   ro = new ResizeObserver(measure); ro.observe(box.value!)
@@ -247,7 +267,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf { position: absolute; overflow: hidden; }
 .tf-gl { position: absolute; inset: 0; }
 .tf-gl :deep(.tf-canvas) { display: block; }
-.tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 26% 1fr 25%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
+.tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 22% 1fr 21%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
 .flat .tf-wall { border: 1px solid rgba(62,214,122,.28); background: linear-gradient(180deg, rgba(8,26,15,.95), rgba(4,14,8,.95)); box-shadow: 0 0 22px rgba(31,166,78,.15); }
 .tf-wall > div { padding: .7em .9em; min-width: 0; overflow: hidden; }
 .tw-pf, .tw-sec { background: rgba(3,12,7,.55); }
@@ -272,13 +292,19 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-sn { color: #C9D6CD; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-bar { height: .28em; background: rgba(255,255,255,.06); border-radius: 1em; overflow: hidden; } .tw-bar i { display: block; height: 100%; } .tw-bar i.up { background: #3ED67A; } .tw-bar i.down { background: #E8858F; }
 .up { color: #3ED67A; } .down { color: #E8858F; }
-.twf-enter-active, .twf-leave-active { transition: opacity .45s; } .twf-enter-from, .twf-leave-to { opacity: 0; }
-.tf-tag { position: absolute; z-index: 3; display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 11px; border-radius: 999px; font-size: 13px; font-weight: 600; white-space: nowrap;
-  color: #EDF5EF; background: rgba(6,18,11,.82); border: 1px solid rgba(62,214,122,.4); box-shadow: 0 0 14px rgba(31,166,78,.2); transform-origin: 50% 100%; transition: box-shadow .4s, border-color .4s; }
+/* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
+.tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
+.tf-tag { position: absolute; z-index: 3; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform-origin: 50% 100%; }
+.tf-strat, .tf-stock { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 9px; border-radius: 9px; background: rgba(6,18,11,.86); border: 1px solid rgba(62,214,122,.45); box-shadow: 0 0 14px rgba(31,166,78,.22); transition: box-shadow .4s, border-color .4s; }
+.tf-strat .ic { width: 14px; height: 14px; fill: none; stroke: #3ED67A; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.tf-stock { font-size: 12px; padding-left: 4px; }
+.tf-stock .lg { width: 18px; height: 18px; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; color: #04120A; background: linear-gradient(180deg, #8dffb8, #2fbf68); }
+.tf-stock em { font-style: normal; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: rgba(62,214,122,.12); color: #9fe9bd; }
 .tf-tag .ct { min-width: 22px; padding: 0 6px; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 700; }
-.tf-tag.idle, .tf-tag.disabled { color: #9fb2a6; border-color: rgba(143,163,150,.3); box-shadow: none; } .tf-tag.idle .ct, .tf-tag.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; }
-.tf-tag.error { border-color: rgba(232,133,143,.5); }
-.tf-tag.hit, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
+.tf-tag.idle .tf-strat, .tf-tag.disabled .tf-strat { color: #9fb2a6; border-color: rgba(143,163,150,.3); box-shadow: none; } .tf-tag.idle .ct, .tf-tag.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; }
+.tf-tag.error .tf-strat { border-color: rgba(232,133,143,.5); }
+.tf-tag.hit .tf-strat, .tf-tag.hit .tf-stock, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .flat .tw-big { font-size: 1.75em; }
 .tf-cell { text-align: left; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border: 1px solid rgba(62,214,122,.2); font-size: 13px; color: #EDF5EF; display: flex; flex-direction: column; gap: 2px; }

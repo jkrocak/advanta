@@ -12,7 +12,8 @@ export const eligibleFrom = (symbol: string): string => (ADDED.has(symbol) ? UNI
 
 export const MARKET_SYMBOL = 'SPY';
 /** Context-only series for the market arrows panel (never traded): Nasdaq-100 ETF and the CBOE volatility index. */
-export const CONTEXT_SYMBOLS = ['QQQ', '^VIX'];
+// QQQ and ^VIX feed the market context (by index: keep them first). ^DJI is display only (the Live header's Dow chip).
+export const CONTEXT_SYMBOLS = ['QQQ', '^VIX', '^DJI'];
 export const FOCUS_SYMBOL = 'ALAB';
 
 /**

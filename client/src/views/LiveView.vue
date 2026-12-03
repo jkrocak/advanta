@@ -9,7 +9,7 @@
         </nav>
       </div>
       <span class="lf-live lf-hudchip"><i />Live</span>
-      <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="`${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
+      <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
         <span class="tabular-nums"><b>{{ usd0(pf.equity) }}</b></span>
@@ -39,7 +39,7 @@
     </header>
 
     <!-- the trading floor: desks (one per strategy), basin, market wall, ceiling-ring timer -->
-    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :ring="ring" :reduced="reduced" :flat="portrait || W < 900" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :ring="ring" :reduced="reduced" :flat="floorFlat" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
@@ -264,8 +264,12 @@ function laneRect(which: 'wait' | 'trades') {
   return which === 'wait' ? { left: pad, top, width: laneW.value, height } : { left: w - pad - laneW.value, top, width: laneW.value, height }
 }
 /** The room fills everything between the rails, from below the header to the bottom (the slim footer floats on it). */
+/** The 3D room needs a reasonable view between the side panels; otherwise the compact strategy grid is used. */
+const glFailed = ref(false) // no WebGL (or the context was lost): the floor shows its 2D grid between the panels
+const floorFlat = computed(() => portrait.value || glFailed.value || W.value < 900 || W.value - 2 * (PAD() + laneW.value + 6) < 700)
 const roomStyle = computed(() => {
   if (portrait.value) { const st = stage.value, sh = st.bottom - st.top; return { left: W.value * 0.03 + 'px', top: TOP + 8 + 'px', width: W.value * 0.94 + 'px', height: sh * 0.57 - 14 + 'px' } }
+  if (floorFlat.value) { const l = PAD() + laneW.value + 12; return { left: l + 'px', top: ROW - HEAD + 'px', width: W.value - 2 * l + 'px', height: stage.value.bottom - (ROW - HEAD) + 'px' } }
   return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px' } // the room runs behind the framed side panels
 })
 const laneStyle = (k: 'wait' | 'trades') => { const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
@@ -325,19 +329,13 @@ const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: 
 const stamp = (x: string) => { const d = new Date(x); return d.toDateString() === new Date(now.value).toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
 const lineIx = ref(0)
 const lastSay = ref<string | null>(null)
+// the status pill: one steady line (closed: how the list settles; open: how many meet every condition), with a
+// short event line (a drop landed, a fill) shown in between when something happens
 const lines = computed(() => {
   const out: string[] = []
   if (lastSay.value) out.push(lastSay.value)
-  const top = [...desks.value].sort((a, b) => b.opportunityCount - a.opportunityCount)[0]
-  if (top?.opportunityCount) out.push(`${top.name} is watching ${top.opportunityCount} ${top.opportunityCount === 1 ? 'stock' : 'stocks'}`)
-  const ready = waiting.value.filter((w) => w.kind === 'likely' && closeness(w) >= 1).length
-  if (ready) out.push(`${ready} ${ready === 1 ? 'stock meets' : 'stocks meet'} every condition right now`)
-  const orders = waiting.value.filter((w) => w.kind === 'order').length
-  if (orders) out.push(`${orders} ${orders === 1 ? 'order fills' : 'orders fill'} at the next open`)
-  const hot = Object.values(news.value).filter((d) => d.heat >= 2 && (waiting.value.some((w) => w.symbol === d.symbol) || trades.value.some((t) => t.symbol === d.symbol)))
-  if (hot.length) out.push(`${hot[0].symbol} has ${hot[0].dir === 'bull' ? 'bullish' : 'bearish'} news`)
-  out.push(trades.value.length ? `${trades.value.length} open ${trades.value.length === 1 ? 'trade' : 'trades'}` : 'No open trades. All in cash.')
   if (!prov.value?.marketOpen) out.push('Market closed. Tonight’s run settles the list.')
+  else out.push(`${readyStocks.value} ${readyStocks.value === 1 ? 'stock meets' : 'stocks meet'} every condition right now`)
   return out
 })
 const readyStocks = computed(() => new Set(waiting.value.filter((w) => closeness(w) >= 1).map((w) => w.symbol)).size)
@@ -668,12 +666,15 @@ const wallCtl = new WallRotation(WALL_DEFAULTS)
 const wallItem = shallowRef<WallItem | null>(null)
 const wallHi = shallowRef<{ side: 'buy' | 'trade'; symbol: string } | null>(null)
 const candles = reactive<Record<string, { at: number; bars: any[]; change: number | null; asOf: string | null; last: number | null } | 'loading' | 'none'>>({})
+const inflight = new Set<string>(), noneAt: Record<string, number> = {}
 async function loadCandles(sym: string) {
   const c = candles[sym]
-  if (c === 'loading' || (c && c !== 'none' && Date.now() - c.at < 10 * 60_000)) return
-  candles[sym] = 'loading'
+  if (inflight.has(sym) || (c && c !== 'loading' && Date.now() - (c === 'none' ? noneAt[sym] ?? 0 : c.at) < 10 * 60_000)) return
+  inflight.add(sym)
+  if (!c) candles[sym] = 'loading' // a refresh keeps the old numbers up until the new ones arrive
   try { const d = (await lquidApi.stock(sym)).data; candles[sym] = { at: Date.now(), bars: (d.chart || []).slice(-64), change: d.change1d ?? null, asOf: d.asOf ?? null, last: d.chart?.length ? d.chart[d.chart.length - 1].c : null } }
-  catch { candles[sym] = 'none' }
+  catch { if (!c || c === 'loading' || c === 'none') { candles[sym] = 'none'; noneAt[sym] = Date.now() } }
+  finally { inflight.delete(sym) }
 }
 const wallNews = computed(() => {
   // only headlines the scorer called bullish or bearish (a real score), about a stock on screen or the market
@@ -686,20 +687,25 @@ function stepWall() {
   const st = wallCtl.step(Date.now(), wallView())
   if (st.advance) turnPage(st.advance === 'buy' ? 'wait' : 'trades')
   const it = st.item
-  if (wallItem.value?.kind !== it.kind || (it.kind === 'news' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) wallItem.value = it
+  if (wallItem.value?.kind !== it.kind || (it.kind === 'news' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
+    if (it.kind === 'news') wallNewsSnap = wallNews.value // the headline shown is fixed when its turn starts (paging can't blank it)
+    wallItem.value = it
+  }
   if ((wallHi.value?.symbol ?? null) !== (st.highlight?.symbol ?? null) || wallHi.value?.side !== st.highlight?.side) wallHi.value = st.highlight
   if (it.kind !== 'news') loadCandles(it.symbol)
   // prefetch the next few so the wall never waits
-  for (const s of [...wallView().buys.slice(0, 3), ...WALL_DEFAULTS.indices.map((x) => x.symbol)]) loadCandles(s)
+  for (const s of [...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
 }
 const IDX = Object.fromEntries(WALL_DEFAULTS.indices.map((x) => [x.symbol, x.label]))
-const indices = computed(() => [{ symbol: 'SPY', label: 'S&P 500' }, { symbol: 'QQQ', label: 'Nasdaq-100' }].map((x) => { const c = candles[x.symbol]; return { ...x, change: c && typeof c === 'object' ? c.change : null, asOf: c && typeof c === 'object' ? c.asOf : null } }))
+const HEAD_IDX = [{ symbol: 'SPY', label: 'S&P 500' }, { symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: '^DJI', label: 'Dow' }]
+const indices = computed(() => HEAD_IDX.map((x) => { const c = candles[x.symbol]; return { ...x, change: c && typeof c === 'object' ? c.change : null, asOf: c && typeof c === 'object' ? c.asOf : null, missing: c === 'none' } }))
+let lastChart: WallData['chart'] = null, wallNewsSnap: Headline | null = null
 const wallData = computed<WallData>(() => {
   const p = pf.value
   const it = wallItem.value
   let chart: WallData['chart'] = null, newsItem: WallData['news'] = null
   if (it?.kind === 'news') {
-    const r = wallNews.value
+    const r = wallNewsSnap
     if (r) newsItem = { symbol: r.symbol, headline: r.headline, label: r.label, score: r.score, source: r.source, when: stamp(r.publishedAt) }
   }
   if (it && it.kind !== 'news') {
@@ -711,9 +717,12 @@ const wallData = computed<WallData>(() => {
       title: it.kind === 'index' ? IDX[it.symbol] ?? it.symbol : it.symbol,
       sub: it.kind === 'index' ? it.symbol : names.value[it.symbol] ?? (it.side === 'buy' ? 'Potential buy' : 'In trade'),
       tf: '1D', price, change: ok ? c.change : null, candles: ok ? c.bars : [],
-      note: ok ? `Daily bars · last close ${c.asOf ?? ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : c === 'none' ? 'Chart unavailable' : 'Loading…',
+      note: ok ? `Daily bars · last close ${c.asOf ?? ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
     }
+    if (!ok && c !== 'none' && lastChart) chart = lastChart // still loading: keep the previous chart up rather than flash
+    else if (ok) lastChart = chart
   }
+  if (!chart && !newsItem) chart = lastChart // never a blank wall: keep the last chart up
   const sc = scan.value
   return {
     pf: p?.ready ? { equity: p.equity, today: p.today?.change ?? null, todayPct: p.today?.changePct ?? null, openPnl: openPnl.value, realized: realized.value, returnPct: p.returnPct ?? null, invested: p.invested ?? null, cash: p.cash ?? null } : null,
@@ -722,6 +731,10 @@ const wallData = computed<WallData>(() => {
     status: !sc.ok ? 'Last watch step failed · showing the last known list' : sc.stale ? `Watch step delayed · as of ${sc.lastAt ? new Date(sc.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}` : attention.value ? attention.value.replace(' · tap for details', '') : null,
   }
 })
+/** Candles for the desk monitors (same cache as the wall), keyed by symbol. */
+const deskCharts = computed(() => { const o: Record<string, { bars: any[]; change: number | null; last: number | null }> = {}; for (const [k, c] of Object.entries(candles)) if (c && typeof c === 'object') o[k] = { bars: c.bars, change: c.change, last: c.last }; return o })
+/** Desk stock tag: sector (short) and how many strategies are watching the stock. */
+function stockMeta(sym: string) { const sc = sectorOf(sym); return { sector: sc ? secShort(sc) : null, n: desks.value.filter((d) => d.candidates.some((c) => c.symbol === sym)).length } }
 function openStock(sym: string) { openEx({ kind: 'stock', symbol: sym, side: 'center' }, null) }
 function onDesk() { wallCtl.pause(Date.now()) }
 
@@ -754,6 +767,8 @@ onMounted(async () => {
   if (route.query.details === '1') openDash() // old dashboard deep link (/?details=1) opens the details drill-down
   ro = new ResizeObserver(measure); ro.observe(root.value!)
   measure()
+  if (preview) (window as any).__lfFloor = floor // preview only: lets QA read the frame count and trigger a drop
+  ;(window as any).__lfFrames = () => floor.value?.frames() ?? 0 // frame counter (read-only) for performance checks
   await load().catch(() => {})
   await loadSlow().catch(() => {})
   measure()
@@ -978,11 +993,13 @@ onBeforeUnmount(() => {
 
 /* ---------- trading floor (v6): framed side panels over the room, wall highlight, index chips ---------- */
 .lf-idx { font-size: 12px; color: #8FA396; white-space: nowrap; } .lf-idx b { font-weight: 600; margin-left: 3px; }
-.lf:not(.portrait) .lf-lane { padding: 12px 12px 10px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(62,214,122,.24); background: linear-gradient(180deg, rgba(9,26,16,.9), rgba(5,15,9,.88)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 26px rgba(31,166,78,.12), 0 18px 40px rgba(0,0,0,.45); backdrop-filter: blur(6px); }
+.lf:not(.portrait) .lf-lane { padding: 12px 12px 10px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(62,214,122,.24); background: linear-gradient(180deg, rgba(9,26,16,.9), rgba(5,15,9,.88)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 26px rgba(31,166,78,.12), 0 18px 40px rgba(0,0,0,.45); }
 .lf:not(.portrait) .lf-lane::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 11s linear infinite; }
 .lf-wc.onwall, .lf-tc.onwall { border-color: rgba(110,231,160,.7); box-shadow: inset 0 1px 0 rgba(190,255,215,.1), 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 .lf-tc.onwall.up { box-shadow: inset 3px 0 0 #168A3C, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 .lf-tc.onwall.down { box-shadow: inset 3px 0 0 #D98990, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 @media (max-width: 1100px) { .lf-idx { display: none; } }
 .narrowlane .lf-wc .lf-sx, .narrowlane .lf-tc .lf-sx { display: none; }
+.lf-wc-id > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.narrowlane .lf-wc-spark { width: 64px; }
 </style>

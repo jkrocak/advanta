@@ -26,59 +26,55 @@ function line(x: CanvasRenderingContext2D, v: number[], X: number, Y: number, w:
   if (fill) { x.save(); x.lineTo(X + w, Y + h); x.lineTo(X, Y + h); x.closePath(); const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, col + '55'); g.addColorStop(1, col + '00'); x.fillStyle = g; x.fill(); x.restore(); x.beginPath(); s.forEach((a, i) => (i ? x.lineTo(px(i), py(a)) : x.moveTo(px(i), py(a)))) }
   x.strokeStyle = col; x.lineWidth = Math.max(2, h * 0.018); x.lineJoin = 'round'; x.stroke()
 }
-function wrap(x: CanvasRenderingContext2D, text: string, X: number, Y: number, w: number, lh: number, max: number) {
-  const words = text.split(/\s+/); let ln = '', n = 0
-  for (const wd of words) { const t = ln ? ln + ' ' + wd : wd; if (x.measureText(t).width > w && ln) { x.fillText(n === max - 1 ? ln + '…' : ln, X, Y + n * lh); n++; ln = wd; if (n >= max) return } else ln = t }
-  if (ln && n < max) x.fillText(ln, X, Y + n * lh)
-}
 const chg = (c: Candidate) => (c.price != null && c.firstPrice ? c.price / c.firstPrice - 1 : null)
 
-export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan: ScanInfo) {
-  const [L, P, R] = cv
+export interface Bar { o: number; h: number; l: number; c: number; v?: number }
+export interface DeskChart { bars: Bar[]; change: number | null; last: number | null }
+
+function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w: number, h: number) {
+  const vh = h * 0.16, ph = h - vh - 6
+  const lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h)), sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
+  const bw = w / k.length, y = (v: number) => Y + ph - ((v - lo) / sp) * ph
+  x.strokeStyle = 'rgba(143,163,150,0.13)'; x.lineWidth = 1
+  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(X, Y + (ph * g) / 4); x.lineTo(X + w, Y + (ph * g) / 4); x.stroke() }
+  k.forEach((b, i) => {
+    const col = b.c >= b.o ? UP : DOWN, cx = X + i * bw + bw / 2
+    x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1.5, bw * 0.14)
+    x.beginPath(); x.moveTo(cx, y(b.h)); x.lineTo(cx, y(b.l)); x.stroke()
+    const t = y(Math.max(b.o, b.c)), bt = y(Math.min(b.o, b.c)); x.fillRect(cx - bw * 0.33, t, bw * 0.66, Math.max(2, bt - t))
+    if (b.v) { x.globalAlpha = 0.4; const vv = (b.v / vmax) * vh; x.fillRect(cx - bw * 0.33, Y + h - vv, bw * 0.66, vv); x.globalAlpha = 1 }
+  })
+}
+
+/**
+ * One large curved monitor per desk: the stock this strategy is showing now as a candle chart that fills most of
+ * the screen, with the ticker, price and day change across the top (the wall's centre panel, small). No filler:
+ * empty, failed and inactive desks say so in one line.
+ */
+export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan: ScanInfo, chart: DeskChart | null) {
+  const P = cv[0]; if (!P) return
+  const x = P.getContext('2d')!, w = P.width, h = P.height
   const c = d.candidates.length ? d.candidates[ix % d.candidates.length] : null
-  // primary
-  { const x = P.getContext('2d')!, w = P.width, h = P.height; bg(x, w, h, c ? 1 : 0)
-    if (c) {
-      const ch = chg(c), col = (ch ?? 0) >= 0 ? UP : DOWN
-      x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.17)}px ${F}`; x.textBaseline = 'top'; x.fillText(c.symbol, w * 0.05, h * 0.06)
-      const sw = x.measureText(c.symbol).width
-      x.font = `600 ${Math.round(h * 0.075)}px ${F}`; x.fillStyle = MUTED; x.fillText(tfShort(c.tf), w * 0.05 + sw + 14, h * 0.13)
-      x.textAlign = 'right'; x.fillStyle = INK; x.font = `600 ${Math.round(h * 0.12)}px ${F}`; x.fillText(c.price != null ? c.price.toFixed(2) : '—', w * 0.95, h * 0.06)
-      if (ch != null) { x.fillStyle = col; x.font = `600 ${Math.round(h * 0.085)}px ${F}`; x.fillText(`${ch >= 0 ? '+' : '−'}${Math.abs(ch * 100).toFixed(1)}% since flagged`, w * 0.95, h * 0.2) }
-      x.textAlign = 'left'
-      line(x, c.price != null ? [...c.spark, c.price] : c.spark, w * 0.05, h * 0.36, w * 0.9, h * 0.44, col, true, c.firstPrice)
-      x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.07)}px ${F}`; x.fillText(`${d.name} · ${ix % d.candidates.length + 1} of ${d.candidates.length}`, w * 0.05, h * 0.86)
-    } else {
-      x.textBaseline = 'top'; x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.13)}px ${F}`; x.fillText(d.name, w * 0.06, h * 0.1)
-      x.fillStyle = d.status === 'error' ? DOWN : MUTED; x.font = `500 ${Math.round(h * 0.085)}px ${F}`
-      const msg = d.status === 'disabled' ? `${tfShort(d.tf)} rung inactive` : d.status === 'error' ? 'Watch step failed · last known list' : 'No candidates right now'
-      x.fillText(msg, w * 0.06, h * 0.34)
-      x.fillStyle = MUTED; x.fillText(`Last check ${tm(scan.lastAt)}${scan.checked ? ` · ${scan.checked} checked` : ''}`, w * 0.06, h * 0.5)
-      x.fillText(scan.marketOpen ? `Next check ${tm(scan.nextAt)}` : 'Market closed', w * 0.06, h * 0.64)
-    }
+  bg(x, w, h, c ? 1 : 0)
+  const pad = w * 0.035
+  if (!c) {
+    const msg = d.status === 'disabled' ? 'Strategy inactive' : d.status === 'error' ? 'Last check failed' : 'No stocks on the list'
+    x.fillStyle = INK; x.font = `600 ${Math.round(h * 0.15)}px ${F}`; x.textAlign = 'center'; x.fillText(msg, w / 2, h * 0.5)
+    x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.09)}px ${F}`; x.fillText(`Next check ${tm(scan.nextAt)}`, w / 2, h * 0.68); x.textAlign = 'left'
+    return
   }
-  // left: conditions
-  { const x = L.getContext('2d')!, w = L.width, h = L.height; bg(x, w, h); x.textBaseline = 'top'
-    x.fillStyle = MUTED; x.font = `600 ${Math.round(h * 0.085)}px ${F}`; x.fillText('CONDITIONS', w * 0.07, h * 0.08)
-    if (c) {
-      x.fillStyle = c.of && c.met >= c.of ? UP : INK; x.font = `700 ${Math.round(h * 0.2)}px ${F}`; x.fillText(`${c.met} / ${c.of}`, w * 0.07, h * 0.21)
-      const bw = w * 0.86, by = h * 0.47; x.fillStyle = 'rgba(255,255,255,0.08)'; x.fillRect(w * 0.07, by, bw, h * 0.04); x.fillStyle = UP; x.fillRect(w * 0.07, by, bw * (c.of ? c.met / c.of : 0), h * 0.04)
-      x.fillStyle = INK; x.font = `500 ${Math.round(h * 0.075)}px ${F}`; wrap(x, c.trigger || (c.status === 'confirmed' ? 'Confirmed at the bar close' : 'Likely: met at the last check'), w * 0.07, h * 0.58, w * 0.86, h * 0.1, 4)
-    } else { x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.08)}px ${F}`; wrap(x, d.long || d.name, w * 0.07, h * 0.24, w * 0.86, h * 0.11, 5) }
-  }
-  // right: watch list
-  { const x = R.getContext('2d')!, w = R.width, h = R.height; bg(x, w, h); x.textBaseline = 'top'
-    x.fillStyle = MUTED; x.font = `600 ${Math.round(h * 0.085)}px ${F}`; x.fillText(`WATCH LIST · ${d.opportunityCount}`, w * 0.07, h * 0.08)
-    const n = d.candidates.length, rows = Math.min(5, n), start = n > 5 ? Math.max(0, Math.min(n - 5, (ix % n) - 2)) : 0
-    for (let k = 0; k < rows; k++) {
-      const j = start + k, cc = d.candidates[j], y = h * (0.22 + k * 0.145), on = j === ix % n
-      if (on) { x.fillStyle = 'rgba(62,214,122,0.16)'; x.fillRect(w * 0.04, y - h * 0.015, w * 0.92, h * 0.13) }
-      x.fillStyle = on ? INK : '#C9D6CD'; x.font = `${on ? 700 : 600} ${Math.round(h * 0.085)}px ${F}`; x.fillText(cc.symbol, w * 0.07, y)
-      const ch = chg(cc); line(x, cc.spark, w * 0.42, y, w * 0.3, h * 0.09, (ch ?? 0) >= 0 ? UP : DOWN, false)
-      x.textAlign = 'right'; x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.07)}px ${F}`; x.fillText(`${cc.met}/${cc.of}`, w * 0.93, y + h * 0.01); x.textAlign = 'left'
-    }
-    if (!n) { x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.08)}px ${F}`; x.fillText('Nothing on the list', w * 0.07, h * 0.3) }
-    x.fillStyle = scan.ok && !scan.stale ? MUTED : DOWN; x.font = `500 ${Math.round(h * 0.065)}px ${F}`
-    x.fillText(!scan.ok ? 'Last watch step failed' : scan.stale ? `Delayed · as of ${tm(scan.lastAt)}` : `Latest list · ${tm(scan.lastAt)}`, w * 0.07, h * 0.88)
-  }
+  const top = h * 0.2
+  x.textBaseline = 'alphabetic'
+  x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.15)}px ${F}`; x.fillText(c.symbol, pad, top)
+  const symW = x.measureText(c.symbol).width
+  x.fillStyle = MUTED; x.font = `600 ${Math.round(h * 0.075)}px ${F}`; x.fillText(tfShort(c.tf), pad + symW + w * 0.015, top)
+  const price = c.price ?? chart?.last ?? null, ch = chart?.change ?? null
+  x.textAlign = 'right'
+  let rx = w - pad
+  if (ch != null) { x.fillStyle = ch >= 0 ? UP : DOWN; x.font = `700 ${Math.round(h * 0.11)}px ${F}`; const t = `${ch >= 0 ? '▲' : '▼'} ${ch >= 0 ? '+' : '−'}${Math.abs(ch * 100).toFixed(2)}%`; x.fillText(t, rx, top); rx -= x.measureText(t).width + w * 0.03 }
+  if (price != null) { x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.13)}px ${F}`; x.fillText(price.toFixed(2), rx, top) }
+  x.textAlign = 'left'
+  const cy = top + h * 0.07, chH = h - cy - h * 0.06
+  if (chart && chart.bars.length > 1) candles(x, chart.bars.slice(-48), pad, cy, w - 2 * pad, chH)
+  else line(x, c.spark, pad, cy, w - 2 * pad, chH, (chg(c) ?? 0) >= 0 ? UP : DOWN, true) // real recent closes until the candles arrive
 }
