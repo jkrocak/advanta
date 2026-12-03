@@ -12,6 +12,8 @@ export interface Geom { w: number; h: number; anchor: Pt; filmW: number; rMax: n
 interface Drop { kind: 'main' | 'mist' | 'bead' | 'sat'; x: number; y: number; vx: number; vy: number; r: number; age: number; from?: Pt; to?: Pt & { key: string; s: number }; T?: number; lift?: number; land?: number; onHit?: (k: string) => void; trail: Pt[] }
 interface Ring { x: number; y: number; r0: number; max: number; age: number; life: number; a: number; a0?: number; span?: number }
 
+import { dropDims, filmPath } from './film'
+
 const G_ACC = 3200
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
 const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
@@ -106,7 +108,7 @@ export class LiveEngine {
         const R = g.rMax, L = R * 2.6
         this.drops.push({ kind: 'main', x: g.anchor.x, y: g.anchor.y + L * 0.68, vx: 0, vy: 140 * S, r: R, age: 0, trail: [] })
         this.drops.push({ kind: 'mist', x: g.anchor.x, y: g.anchor.y + R * 0.5, vx: 0, vy: 20 * S, r: Math.max(1.5, R * 0.13), age: 0, trail: [] })
-        this.phase = 'fall'; this.vol = 0.03; this.recoil = 0; this.recoilV = -3
+        this.phase = 'fall'; this.fallAt = this.t; this.vol = 0.03; this.recoil = 0; this.recoilV = -3
       }
     }
     const grav = G_ACC * S
@@ -168,58 +170,40 @@ export class LiveEngine {
     this.onImpact()
   }
 
-  /* ---------- the drop condensing on the header ---------- */
+  /* ---------- the header drop: a clinging wavy layer that gathers into one drop ---------- */
   /**
-   * Condensation: tiny beads cling to the header's bottom edge; neighbours touch and merge, the merged beads merge
-   * again, and they group into one droplet that grows, stretches into a teardrop and falls. No film line.
-   * Stage s (continuous 0..3) follows the fill; between stages each bead glides to its group's volume-weighted centre
-   * and takes the group's merged radius, so overlapping beads read as one bigger bead.
+   * One continuous thin wavy layer of clear, green-tinted water clings to the header's bottom edge. Over the 5-minute
+   * cycle it narrows and pulls its water into one drop (a smaller neighbour slides in and merges), which becomes the
+   * glassy teardrop (unchanged), pinches and falls. The layer stays and re-forms flat over 30 s after each fall.
    */
-  private beadBase: { o: number; r: number }[] = [-1, -0.8, -0.58, -0.36, -0.12, 0.1, 0.34, 0.57, 0.79, 1].map((o, i) => ({ o: o + Math.sin(i * 12.9898) * 0.05, r: 0.55 + ((Math.sin(i * 78.233) + 1) / 2) * 0.65 }))
-  private static BEAD_GROUPS = [
-    [[0], [1], [2], [3], [4], [5], [6], [7], [8], [9]],
-    [[0, 1], [2, 3], [4, 5], [6], [7, 8, 9]],
-    [[0, 1, 2, 3], [4, 5, 6, 7, 8, 9]],
-    [[0, 1, 2, 3, 4, 5, 6, 7, 8, 9]],
-  ]
-  private beadsAt(st: number, ax: number, half: number, S: number) {
-    const G = LiveEngine.BEAD_GROUPS[st], B = this.beadBase
-    return B.map((b, i) => {
-      const g = G.find((gg) => gg.includes(i))!
-      const vol = g.reduce((a, j) => a + B[j].r ** 3, 0)
-      const o = st === 3 ? 0 : g.reduce((a, j) => a + B[j].o * B[j].r ** 3, 0) / vol
-      return { x: ax + o * half * 0.85, r: Math.cbrt(vol) * 2.2 * S }
-    })
-  }
+  private fallAt = -1e9
   private drawFilm(c: CanvasRenderingContext2D, g: Geom) {
-    const S = this.scale(), ax = g.anchor.x, ay = g.anchor.y, half = g.filmW / 2, t = this.t
+    const S = this.scale(), ax = g.anchor.x, ay = g.anchor.y, W = g.filmW, t = this.t
     const v = this.phase === 'pinch' ? 1 : this.vol
-    const MERGED = 0.62 // fill at which the beads have grouped into one droplet
-    const sv = Math.min(3, (Math.max(0, v - 0.04) / (MERGED - 0.04)) * 3)
-    const swell = 0.7 + 0.5 * Math.min(1, v / MERGED)
+    const s = this.phase === 'pinch' ? 1 : smooth(0.06, 0.97, v)
+    const reform = 0.85 * (1 - smooth(0, 1, (t - this.fallAt) / 30))
+    const fin = { W, mx: W / 2, th: 2.3 * S, amp: this.reduced ? 0 : 0.8 * S, t: this.reduced ? 0 : t, taper: Math.max(0.85 * s, reform), s: this.phase === 'fall' ? 0 : s, n: this.phase === 'fall' ? 0 : smooth(0.2, 0.8, s), R1: g.rMax, Lr: 2.5, m1: 1.7 }
     c.save()
-    c.beginPath(); c.rect(0, ay, g.w, g.h - ay); c.clip() // beads cling to the edge: nothing above it
-    if (sv < 3 && this.phase === 'form') {
-      const s0 = Math.floor(sv), f = smooth(0.55, 1, sv - s0) // beads hold still, then slide together at the end of a stage
-      const A = this.beadsAt(s0, ax, half, S), Bn = this.beadsAt(Math.min(3, s0 + 1), ax, half, S)
-      A.forEach((a, i) => {
-        const b = Bn[i], x = lerp(a.x, b.x, f), r = lerp(a.r, b.r, f) * swell
-        const y = ay + r * 0.45
-        c.save(); c.beginPath(); c.arc(x, y, r, 0, Math.PI * 2)
-        this.liquidFill(c, x, y, r, 0.45); c.restore()
-      })
-      c.restore()
-      return
-    }
-    // one droplet: grows to full size and stretches into a teardrop (x = sin a · |sin(a/2)|^m, y = (1 − cos a)/2 · L)
-    const k = clamp01((v - MERGED) / (1 - MERGED))
+    c.translate(ax - W / 2, ay)
+    c.beginPath(); c.rect(-W, 0, W * 3, g.h); c.clip() // clings to the edge: nothing above it
+    const path = new Path2D(filmPath(fin))
+    const wg = c.createLinearGradient(0, 0, 0, g.rMax * 2.6)
+    wg.addColorStop(0, 'rgba(190,250,215,0.20)'); wg.addColorStop(0.5, 'rgba(62,214,122,0.26)'); wg.addColorStop(1, 'rgba(150,245,190,0.5)')
+    // no stroke (it would outline each part separately); a soft light edge and glow define the one body of water
+    c.shadowColor = 'rgba(205,255,225,0.55)'; c.shadowBlur = 2.5 * S
+    c.fillStyle = wg; c.fill(path, 'nonzero')
+    c.shadowColor = 'rgba(31,166,78,0.4)'; c.shadowBlur = 8 * S; c.fill(path, 'nonzero'); c.shadowBlur = 0
+    const dd = dropDims(fin)
+    if (fin.s > 0.05) { c.beginPath(); c.ellipse(W / 2 - dd.R * 0.38, dd.L * 0.6, dd.R * 0.16, dd.R * 0.28, -0.4, 0, Math.PI * 2); c.fillStyle = `rgba(255,255,255,${0.6 * Math.min(1, fin.s * 2)})`; c.fill() }
+    c.restore()
+    // the final glassy teardrop (exact existing look) fades in over the last of the growth
+    const glass = this.phase === 'pinch' ? 1 : this.phase === 'fall' ? 0 : smooth(0.8, 1, s)
+    if (glass <= 0.01) return
     const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.07) : 0
-    const R0 = this.beadsAt(3, ax, half, S)[0].r * swell
-    const R = lerp(R0, g.rMax, Math.cbrt(Math.max(k, pinch)))
     const wob = this.reduced ? 0 : (0.01 + (this.ripe ? 0.025 : 0)) * Math.sin(t * 6.5)
-    const L = R * lerp(1.45, 2.5, Math.max(k, pinch)) * (1 + 0.15 * pinch) * (1 - wob) * (1 - 0.15 * this.recoil)
-    const Wd = R * (1 + wob * 0.8) * (1 - 0.1 * pinch)
-    const m = lerp(0.15, 1.7, Math.max(k, pinch)) + 0.5 * pinch
+    const R = dd.R, L = dd.L * (1 + 0.15 * pinch) * (1 - wob) * (1 - 0.15 * this.recoil)
+    const Wd = R * (1 + wob * 0.8) * (1 - 0.1 * pinch), m = dd.m + 0.5 * pinch
+    c.save(); c.globalAlpha = glass
     c.beginPath()
     for (let i = 0; i <= 64; i++) {
       const a = (i / 64) * Math.PI * 2
@@ -228,7 +212,7 @@ export class LiveEngine {
       i ? c.lineTo(x, y) : c.moveTo(x, y)
     }
     c.closePath()
-    this.liquidFill(c, ax, ay + L * 0.66, R, 0.45 + 0.55 * k)
+    this.liquidFill(c, ax, ay + L * 0.66, R, 1)
     c.restore()
   }
 

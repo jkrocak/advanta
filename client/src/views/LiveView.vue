@@ -1,6 +1,11 @@
 <template>
   <div ref="root" class="lf" :class="{ portrait, idleUi }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <canvas ref="cv" class="lf-canvas" aria-hidden="true" />
+    <!-- clear water with a faint tint (cards' news water) -->
+    <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+      <linearGradient id="lqw-bull" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(190,250,215)" stop-opacity=".26" /><stop offset=".6" stop-color="rgb(62,214,122)" stop-opacity=".30" /><stop offset="1" stop-color="rgb(150,245,190)" stop-opacity=".55" /></linearGradient>
+      <linearGradient id="lqw-bear" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgb(255,215,222)" stop-opacity=".24" /><stop offset=".6" stop-color="rgb(217,112,126)" stop-opacity=".30" /><stop offset="1" stop-color="rgb(255,180,190)" stop-opacity=".52" /></linearGradient>
+    </defs></svg>
 
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
@@ -239,64 +244,70 @@ import { sleeveColor } from '../lib/sleeves'
 import { LiveEngine, type Geom } from '../lib/live/engine'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
+import { filmPath, dropDims, cardCycle } from '../lib/live/film'
 import { added, bySymbol, closeness, cycleOf, deriveNodes, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type NewsDrop as ND, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Hanging news droplet: color = direction, size = importance, tremble = heat. */
 /**
- * Card news water (condensation): tiny beads cling to the card's top edge; neighbours touch and merge, merge again,
- * and group into one drop sized by importance. Basic news = a few small beads; more = beads merged into a small drop;
- * big = one full teardrop about to fall, trembling. Red/green = bearish/bullish; never shown without a real score.
- * Each bead is a unit circle moved with a CSS transform, so merging is a smooth transition (no per-frame JS).
+ * Card news water: one continuous thin wavy layer clings to the card's top edge and slowly pulls its water into one
+ * drop (a smaller neighbour slides in and merges). How far it gets follows importance; big news reaches the glassy
+ * teardrop, trembles, falls, and the layer re-forms flat over 30 s. Red/green tint = bearish/bullish; only with a
+ * real score. One shared, throttled animation loop drives every card (no per-card timers, no Vue re-renders).
  */
-const BW = 34, BH = 30 // svg box (px); y = 0 is the card's top edge
-const GROUPS: number[][][] = [
-  [[0], [1], [2], [3], [4], [5], [6]],
-  [[0, 1], [2], [3, 4], [5, 6]],
-  [[0, 1, 2], [3, 4, 5, 6]],
-  [[0, 1, 2, 3, 4, 5, 6]],
-]
-function seedOf(sym: string) { let h = 2166136261; for (const ch of sym) h = Math.imul(h ^ ch.charCodeAt(0), 16777619); return () => ((h = Math.imul(h ^ (h >>> 15), 2246822507) >>> 0) / 4294967296) }
-const ndStage = new Map<string, number>() // merge stage per stock survives page turns (cards remount)
+const BW = 44, BH = 36, BMX = 30 // svg box (px); y = 0 is the card's top edge; BMX = where the drop forms
+const TD_R = 5.2, TD_L = 17 // the final glassy teardrop (unchanged)
+const TD = (c: number) => `M${c - 1.6} 0 C${c - 1.2} 4 ${c - TD_R} ${TD_L - TD_R * 1.6} ${c - TD_R} ${TD_L - TD_R} A${TD_R} ${TD_R} 0 0 0 ${c + TD_R} ${TD_L - TD_R} C${c + TD_R} ${TD_L - TD_R * 1.6} ${c + 1.2} 4 ${c + 1.6} 0Z`
+const ndStart = new Map<string, number>() // cycle start per stock: survives page turns (cards remount)
+interface NdEntry { sym: string; heat: () => number; water: SVGPathElement; hl: SVGEllipseElement; tear: SVGGElement }
+const ndLive = new Set<NdEntry>()
+let ndRaf = 0, ndLast = 0
+function ndFrame(now: number) {
+  ndRaf = ndLive.size ? requestAnimationFrame(ndFrame) : 0
+  if (document.hidden || now - ndLast < 1000 / 24) return // ~24 fps is plenty for slow water
+  ndLast = now
+  const t = now / 1000, wall = Date.now()
+  for (const e of ndLive) ndPaint(e, t, wall)
+}
+function ndPaint(e: NdEntry, t: number, wall: number) {
+  const heat = e.heat()
+  const el = reduced ? 1e6 : (wall - (ndStart.get(e.sym) ?? wall)) / 1000
+  const c = reduced && heat >= 3 ? { s: 1, taper: 0.85, n: 1, phase: 'ripe' as const, fallU: 0 } : cardCycle(heat, el)
+  const fin = { W: BW, mx: BMX, th: 1.9, amp: reduced ? 0 : 0.55, t: reduced ? 0 : t, taper: c.taper, s: c.s, n: c.n, R1: TD_R, Lr: TD_L / TD_R }
+  e.water.setAttribute('d', filmPath(fin))
+  const dd = dropDims(fin)
+  e.hl.setAttribute('cx', f2(BMX - dd.R * 0.38)); e.hl.setAttribute('cy', f2(dd.L * 0.6)); e.hl.setAttribute('rx', f2(Math.max(0.3, dd.R * 0.22))); e.hl.setAttribute('ry', f2(Math.max(0.4, dd.R * 0.36)))
+  e.hl.style.opacity = String(c.s > 0.05 && c.phase !== 'fall' ? 0.75 * Math.min(1, c.s * 2) : 0)
+  // the glassy final teardrop fades in over the last of the growth, then falls
+  const op = c.phase === 'ripe' ? 1 : c.phase === 'fall' ? 1 - Math.pow(c.fallU, 3) : c.phase === 'grow' ? Math.max(0, (c.s - 0.86) / 0.14) : 0
+  e.tear.style.opacity = String(op)
+  e.tear.setAttribute('transform', c.phase === 'fall' ? `translate(0 ${f2(c.fallU * c.fallU * (BH - 4))})` : '')
+  e.tear.classList.toggle('ripe', c.phase === 'ripe' && !reduced)
+}
+const f2 = (v: number) => (Math.round(v * 100) / 100).toString()
 const NewsDrop = defineComponent({
   props: { d: { type: Object as () => ND, required: true }, arriving: Boolean },
   emits: ['open'],
   setup(p, { emit }) {
-    const target = () => (p.d.heat >= 3 ? 4 : p.d.heat === 2 ? 3 : 1) // merge stage this importance grows to
-    const stage = ref(reduced ? target() : Math.min(target(), ndStage.get(p.d.symbol) ?? 0))
-    watch(stage, (v) => ndStage.set(p.d.symbol, v))
-    let timer: any
-    const grow = () => { clearInterval(timer); timer = setInterval(() => { if (stage.value < target()) stage.value++; else if (stage.value > target()) stage.value = target(); else clearInterval(timer) }, 2600) }
-    onMounted(grow)
-    onBeforeUnmount(() => clearInterval(timer))
-    watch([() => p.d.heat, () => p.arriving], ([, arr], [, was]) => { if (arr && !was && !reduced) stage.value = 0; grow() })
-    return () => {
-      const rnd = seedOf(p.d.symbol)
-      const base = Array.from({ length: 7 }, (_, i) => ({ x: 4 + (i * (BW - 8)) / 6 + (rnd() - 0.5) * 2.4, r: 0.9 + rnd() * 0.9 }))
-      const st = Math.min(stage.value, 3), tear = stage.value >= 4
-      const grow = 1 + 0.35 * Math.min(stage.value, 3) // beads keep condensing as they merge
-      const groups = GROUPS[st]
-      const center = BW / 2
-      const beads = base.map((b, i) => {
-        const g = groups.find((gg) => gg.includes(i))!
-        const vol = g.reduce((a, j) => a + base[j].r ** 3, 0)
-        const x = st === 3 ? center : g.reduce((a, j) => a + base[j].x * base[j].r ** 3, 0) / vol
-        const r = Math.cbrt(vol) * grow * (st === 3 ? (p.d.heat >= 2 ? 1.25 : 1) : 1)
-        return { x, r, y: r * 0.55 } // centre just below the edge: the bead clings to the top edge
-      })
-      const R = 5.2, L = 17 // teardrop hanging from the edge
-      const td = `M${center - 1.6} 0 C${center - 1.2} 4 ${center - R} ${L - R * 1.6} ${center - R} ${L - R} A${R} ${R} 0 0 0 ${center + R} ${L - R} C${center + R} ${L - R * 1.6} ${center + 1.2} 4 ${center + 1.6} 0Z`
-      return h('button', {
-        class: ['lf-nd', p.d.dir, 'st' + stage.value, { tear }],
-        style: { width: BW + 'px', height: BH + 'px' },
-        title: `${p.d.dir === 'bull' ? 'Bullish' : 'Bearish'} news · tap for headlines`,
-        onClick: (e: MouseEvent) => { e.stopPropagation(); emit('open', e) },
-      }, [h('svg', { viewBox: `0 0 ${BW} ${BH}`, width: BW, height: BH }, [
-        h('g', { class: 'beads', style: { opacity: tear ? 0 : 1 } }, beads.map((b, i) => h('g', { key: i, class: 'bd', style: { transform: `translate(${b.x}px, ${b.y}px) scale(${b.r})` } }, [
-          h('circle', { r: 1, class: 'body' }), h('circle', { r: 0.32, cx: -0.35, cy: -0.25, class: 'hl' }),
-        ]))),
-        h('g', { class: 'td', style: { opacity: tear ? 1 : 0 } }, [h('path', { d: td, class: 'body' }), h('ellipse', { cx: center - 2, cy: L - R - 1.5, rx: 1.3, ry: 2.2, class: 'hl' })]),
-      ])])
-    }
+    if (!ndStart.has(p.d.symbol)) ndStart.set(p.d.symbol, Date.now())
+    const water = ref<SVGPathElement>(), hl = ref<SVGEllipseElement>(), tear = ref<SVGGElement>()
+    let entry: NdEntry | null = null
+    onMounted(() => {
+      entry = { sym: p.d.symbol, heat: () => p.d.heat, water: water.value!, hl: hl.value!, tear: tear.value! }
+      ndLive.add(entry); ndPaint(entry, performance.now() / 1000, Date.now())
+      if (!ndRaf) ndRaf = requestAnimationFrame(ndFrame)
+    })
+    onBeforeUnmount(() => { if (entry) ndLive.delete(entry) })
+    watch(() => p.arriving, (arr, was) => { if (arr && !was) ndStart.set(p.d.symbol, Date.now()) })
+    return () => h('button', {
+      class: ['lf-nd', p.d.dir],
+      style: { width: BW + 'px', height: BH + 'px' },
+      title: `${p.d.dir === 'bull' ? 'Bullish' : 'Bearish'} news · tap for headlines`,
+      onClick: (e: MouseEvent) => { e.stopPropagation(); emit('open', e) },
+    }, [h('svg', { viewBox: `0 0 ${BW} ${BH}`, width: BW, height: BH }, [
+      h('path', { ref: water, class: 'water', 'fill-rule': 'nonzero', fill: `url(#lqw-${p.d.dir})` }),
+      h('g', { ref: tear, class: 'tear', style: { opacity: 0 } }, [h('g', { class: 'q' }, [h('path', { d: TD(BMX), class: 'body' }), h('ellipse', { cx: BMX - 2, cy: TD_L - TD_R - 1.5, rx: 1.3, ry: 2.2, class: 'thl' })])]),
+      h('ellipse', { ref: hl, class: 'hl' }),
+    ])])
   },
 })
 
@@ -766,7 +777,7 @@ function tick() {
   if (preview) {
     // preview: a 30 s cycle; the drop splashes to the strategies that have items and a card slides into trades
     const t = ((performance.now() - pv0) / 1000) % 30
-    engine.setFill(Math.min(1, t / 17.5), t >= 16 && t < 17.5)
+    engine.setFill(t < 17.5 ? t / 17.5 : 0, t >= 16 && t < 17.5) // after the release the layer starts again (as in the real cycle)
     if (t >= 17.5 && !pvSplash) { pvSplash = true; dropNow(wPage.value.shown.slice(0, 4).flatMap((w) => w.keys), 'Preview: how new buys arrive') }
     if (t >= 23 && !pvRiver) {
       pvRiver = true
@@ -930,20 +941,20 @@ onBeforeUnmount(() => {
 .lf-wc.hasdrop .lf-px { align-self: flex-end; margin-bottom: 6px; }
 .lf-tc.hasdrop { padding-left: 34px; }
 /* card news water: the svg's top edge sits exactly on the card's inner top edge */
-:deep(.lf-nd) { position: absolute; top: 0; display: block; padding: 0; margin: 0; border: 0; background: none; line-height: 0; z-index: 4; cursor: pointer; transform-origin: 50% 0; }
-.lf-wc :deep(.lf-nd) { right: 22px; } /* Potential buys: top right */
-.lf-tc :deep(.lf-nd) { left: 4px; }  /* trades: top left */
+:deep(.lf-nd) { position: absolute; top: 0; display: block; padding: 0; margin: 0; border: 0; background: none; line-height: 0; z-index: 4; cursor: pointer; }
+.lf-wc :deep(.lf-nd) { right: 14px; } /* Potential buys: top right */
+.lf-tc :deep(.lf-nd) { left: 0; }  /* trades: top left (mirrored: the drop forms near the left corner) */
+.lf-tc :deep(.lf-nd svg) { transform: scaleX(-1); }
 :deep(.lf-nd svg) { display: block; overflow: hidden; }
-:deep(.lf-nd .bd) { transition: transform 1.6s cubic-bezier(.5,0,.3,1); }
-:deep(.lf-nd .beads), :deep(.lf-nd .td) { transition: opacity .8s; }
-:deep(.lf-nd .body) { stroke-width: .12; }
-:deep(.lf-nd .td .body) { stroke-width: .6; }
-:deep(.lf-nd.bull .body) { fill: rgba(47,191,104,.88); stroke: rgba(8,60,28,.9); }
-:deep(.lf-nd.bear .body) { fill: rgba(217,112,126,.88); stroke: rgba(80,20,30,.9); }
-:deep(.lf-nd .hl) { fill: rgba(255,255,255,.75); }
-:deep(.lf-nd.bull svg) { filter: drop-shadow(0 1px 2px rgba(47,191,104,.45)); }
-:deep(.lf-nd.bear svg) { filter: drop-shadow(0 1px 2px rgba(217,112,126,.4)); }
-:deep(.lf-nd.tear .td) { animation: lfquiver .5s ease-in-out infinite; transform-box: view-box; transform-origin: 50% 0; }
+:deep(.lf-nd.bull .water) { filter: drop-shadow(0 0 .6px rgba(205,255,225,.9)) drop-shadow(0 .6px 1px rgba(47,191,104,.45)); }
+:deep(.lf-nd.bear .water) { filter: drop-shadow(0 0 .6px rgba(255,215,222,.85)) drop-shadow(0 .6px 1px rgba(217,112,126,.4)); }
+:deep(.lf-nd .hl) { fill: rgba(255,255,255,.8); }
+:deep(.lf-nd .thl) { fill: rgba(255,255,255,.75); }
+:deep(.lf-nd.bull .tear .body) { fill: rgba(47,191,104,.88); stroke: rgba(8,60,28,.9); stroke-width: .6; }
+:deep(.lf-nd.bear .tear .body) { fill: rgba(217,112,126,.88); stroke: rgba(80,20,30,.9); stroke-width: .6; }
+:deep(.lf-nd.bull svg) { filter: drop-shadow(0 1px 2px rgba(47,191,104,.4)); }
+:deep(.lf-nd.bear svg) { filter: drop-shadow(0 1px 2px rgba(217,112,126,.35)); }
+:deep(.lf-nd .tear.ripe .q) { animation: lfquiver .5s ease-in-out infinite; transform-box: view-box; transform-origin: 30px 0; }
 .lf-foot { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
 .lf-bar { position: relative; width: min(560px, 60vw); height: 8px; border-radius: 999px; background: #14261A; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); overflow: hidden; }
 .lf-bar .inv { position: absolute; left: 0; top: 0; bottom: 0; background: linear-gradient(90deg, #0B5C28, #168A3C); transition: width 1.2s; }
@@ -1072,5 +1083,5 @@ onBeforeUnmount(() => {
 @keyframes lfquiver { 0%, 100% { transform: rotate(0); } 25% { transform: rotate(3.5deg); } 75% { transform: rotate(-3.5deg); } }
 @keyframes lfshake { 0%, 100% { transform: translateY(78%) rotate(0); } 25% { transform: translateY(78%) rotate(var(--amp)); } 75% { transform: translateY(78%) rotate(calc(-1 * var(--amp))); } }
 @keyframes lfarrive { 0% { transform: translateY(40%) scale(.2); } 70% { transform: translateY(85%) scale(1.15, .9); } 100% { transform: translateY(78%) scale(1); } }
-@media (prefers-reduced-motion: reduce) { .lf-live i, .lf-wc.hit, :deep(.lf-nd), :deep(.lf-nd .td) { animation: none !important; } .pg-enter-active, .pg-leave-active { transition: opacity .4s; } }
+@media (prefers-reduced-motion: reduce) { .lf-live i, .lf-wc.hit, :deep(.lf-nd), :deep(.lf-nd .q) { animation: none !important; } .pg-enter-active, .pg-leave-active { transition: opacity .4s; } }
 </style>
