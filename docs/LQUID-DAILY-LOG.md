@@ -15,6 +15,16 @@ Dated entries, newest first, in Central Time (CT). Each entry covers what was bu
   - Daily: still Downtrend since 2026-10-30. The stateless read says Basing on shelf, but that has to hold for 5 sessions to confirm.
   - Weekly: Downtrend since 2026-08-21.
   - Monthly: n/a (33 completed months; 36 needed).
+- **Seeding cost:** the first seed took 8.0 minutes for 250 stocks (18,574 blocks written one at a time). Block writes are now batched per stock and timeframe. A rerun with nothing new takes 6.8 seconds, which is about the size of the nightly incremental step.
+- **Seeded ledger counts:**
+
+  | Timeframe | Blocks | Basing on shelf | Early recovery |
+  |---|---|---|---|
+  | Daily | 4,819 | 351 | 147 |
+  | Weekly | 10,650 | 0 | 0 |
+  | Monthly | 3,105 | 0 | 0 |
+
+  On weekly and monthly bars the machine never reaches Basing on shelf or Early recovery. The shelf and base checks were scaled down from their daily settings, and they do not seem to fire on longer bars. This is logged for review. It is not tuned, because changing it would mean fitting to the past.
 - **Known simplifications:**
   - Hysteresis is the dwell rule only; there are no price buffers inside the classifier.
   - A block's "on shelf" share counts reads while the machine was in that state.

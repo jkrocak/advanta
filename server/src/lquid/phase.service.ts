@@ -61,13 +61,19 @@ export class PhaseService {
       if (from < 0) continue; // nothing new
       const { reads, ind } = rawReads(tb, spec, from);
       const r = stepMachine(st0, reads, tb, from, ind, tf, spec.dwell);
-      for (const b of r.completed) {
-        await this.blocks.updateOne(
-          { symbol, tf, version: PHASE_SM_VERSION, start: b.start },
-          { $setOnInsert: { ...b, symbol, version: PHASE_SM_VERSION, seeded: isSeed, beforeLock: b.end <= PHASE_LOCK_DATE } },
-          { upsert: true },
+      if (r.completed.length) {
+        // one round trip per symbol/timeframe; $setOnInsert keeps ledger rows write-once
+        await this.blocks.bulkWrite(
+          r.completed.map((b) => ({
+            updateOne: {
+              filter: { symbol, tf, version: PHASE_SM_VERSION, start: b.start },
+              update: { $setOnInsert: { ...b, symbol, version: PHASE_SM_VERSION, seeded: isSeed, beforeLock: b.end <= PHASE_LOCK_DATE } },
+              upsert: true,
+            },
+          })),
+          { ordered: false },
         );
-        newBlocks++;
+        newBlocks += r.completed.length;
       }
       await this.states.updateOne({ symbol, tf, version: PHASE_SM_VERSION }, { $set: { available: true, bars: tb.length, minBars: spec.minBars, state: r.state, open: r.open } }, { upsert: true });
       if (isSeed) seeded++;
