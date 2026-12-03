@@ -77,3 +77,10 @@ The brief asked for a critique from the other LQUID review agents (and a test pl
 
 ### Reviewer feedback
 _(none received yet)_
+
+## 6. Status of lean v1 (built 2026-12-02)
+
+Shipped: sortable columns (nulls last, stable, URL-persisted) and 25/50/100/250 paging on every table; Stocks screener with ticker+company search, signal / news / trend / RSI(2) / sector / size / $-volume / phase / held / favourites filters (AND), six built-in views plus browser-saved views, column chooser (stored in browser), favourites, `/` to focus search, Esc to clear, CSV export of the filtered+sorted rows, tooltips on every metric header; Paper page equity curve with 1M/3M/6M/All range, filters (ticker, exit reason / status / type, date range) on closed trades, orders and ledger, sortable open/pending tables; Overview signals table with strategy+ticker filter and sorting, sortable compare table; consistent loading / error / empty states; phone layout (wrapping header, scrollable nav, collapsible filters, horizontal scroll inside tables only).
+Data additions: sector / industry (Nasdaq quote summary), market-cap bucket and 50-day $ volume on every scan row, `openSymbols` per account; fresh company facts are overlaid on the cached nightly scan at read time.
+Tests: client `lib/table.spec.ts` (16 tests: sort, pagination, CSV, URL state, screener filters, row filters); server 57 tests unchanged and passing. Click-through (Playwright, desktop 1440 and phone 390) passed: sort asc/desc, search by ticker and name, empty state, filters, CSV row count equals filtered count, presets, saved views and favourites surviving reload, URL state surviving reload, column chooser, pagination and page size, `/` shortcut, row click, equity ranges, order filter, no page-level horizontal overflow on phone.
+Not done in v1 (still on the later list): vetoed-count card on Overview, alerts, watchlist sync across devices, per-strategy P&L attribution charts.
