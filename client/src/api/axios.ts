@@ -17,7 +17,8 @@ api.interceptors.response.use(
   (res) => res,
   async (error) => {
     const original = error.config
-    if (error.response?.status === 401 && !original._retry) {
+    const isAuthCall = String(original?.url || '').startsWith('/auth/')
+    if (error.response?.status === 401 && original && !original._retry && !isAuthCall) {
       original._retry = true
       try {
         const authStore = useAuthStore()
@@ -25,8 +26,8 @@ api.interceptors.response.use(
         original.headers.Authorization = `Bearer ${authStore.accessToken}`
         return api(original)
       } catch {
-        const authStore = useAuthStore()
-        authStore.logout()
+        // refresh failed: end the session locally (no further API calls)
+        useAuthStore().clearSession()
       }
     }
     return Promise.reject(error)

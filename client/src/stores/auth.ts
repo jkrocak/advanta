@@ -65,5 +65,5 @@ export const useAuthStore = defineStore('auth', () => {
     localStorage.removeItem('userId')
   }
 
-  return { accessToken, refreshToken, userId, user, isAuthenticated, login, register, refresh, logout, fetchMe }
+  return { accessToken, refreshToken, userId, user, isAuthenticated, login, register, refresh, logout, fetchMe, clearSession: clearTokens }
 })
