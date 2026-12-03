@@ -22,6 +22,31 @@ const RX = 14.6
 /** A low camera near the floor, looking across the desks toward the wall (as in the reference). */
 const CAM = new THREE.Vector3(0, 6.3, 11.6), LOOK = new THREE.Vector3(0, 1.8, -4)
 const GREEN = new THREE.Color('#3ED67A')
+/** One desk (local units, before the row scale): front-edge width, depth, top height, top thickness, front chamfer. */
+const DESK = { W: 3.9, D: 1.4, H: 0.8, T: 0.12, C: 0.42 }
+/** The desk top's outline seen from above (x, z; the room side is +z), chamfered at the front corners. */
+function deskOutline(inset = 0): [number, number][] {
+  const w = DESK.W / 2 - inset, d = DESK.D / 2 - inset, c = DESK.C
+  return [[-w, -d], [w, -d], [w, d - c], [w - c, d], [-w + c, d], [-w, d - c]]
+}
+/** A soft green pool for the floor around a desk base, following the desk's outline. */
+function deskGlowTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256
+  const x = c.getContext('2d')!, pw = DESK.W + 1.8, pd = DESK.D + 1.8
+  const P = (p: [number, number]) => [(p[0] / pw + 0.5) * 512, (p[1] / pd + 0.5) * 256] as const
+  const path = (pts: [number, number][]) => { x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(...P(p)) : x.moveTo(...P(p)))); x.closePath() }
+  x.filter = 'blur(26px)'; x.fillStyle = 'rgba(62,214,122,0.75)'; path(deskOutline(-0.18)); x.fill()
+  x.filter = 'blur(8px)'; x.strokeStyle = 'rgba(120,255,170,0.95)'; x.lineWidth = 14; path(deskOutline(-0.05)); x.stroke()
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+/** A vertical amber fade (bright at the top), for the light falling from under the desk top's front lip. */
+function lipTex() {
+  const c = document.createElement('canvas'); c.width = 4; c.height = 64
+  const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 0, 64)
+  g.addColorStop(0, 'rgba(255,196,120,0.95)'); g.addColorStop(0.25, 'rgba(255,170,90,0.45)'); g.addColorStop(1, 'rgba(255,150,70,0)')
+  x.fillStyle = g; x.fillRect(0, 0, 4, 64)
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
 
 function radialTex(stops: [number, string][], size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size
@@ -48,7 +73,7 @@ function cityTex(seed: number) {
 }
 
 interface Desk {
-  id: string; g: THREE.Group; glow: THREE.Mesh; strip: THREE.Mesh; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
+  id: string; g: THREE.Group; glow: THREE.Mesh; led: THREE.MeshBasicMaterial; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
   anchor: THREE.Vector3; lit: number; flash: number; target: THREE.Vector3
 }
 
@@ -74,6 +99,8 @@ export class FloorScene {
   private haloMat: THREE.ShaderMaterial
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
+  private deskGlowTex = deskGlowTex()
+  private lipTex = lipTex()
   private warmTex = radialTex([[0, 'rgba(255,214,150,0.95)'], [0.4, 'rgba(255,190,120,0.3)'], [1, 'rgba(255,170,100,0)']])
   private raf = 0
   private running = false
@@ -226,7 +253,8 @@ export class FloorScene {
   }
 
   /* ---------------- desks ---------------- */
-  private deskMats = { top: this.std('#151718', 0.26, 0.4, 0.7), body: this.std('#141618', 0.45, 0.45), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
+  // glossy black lacquer for the desk top and body (the room's environment gives the highlights)
+  private deskMats = { top: this.std('#0b0c0d', 0.14, 0.55, 1.15), body: this.std('#090a0b', 0.22, 0.5, 0.9), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
   /**
    * Tidy, compact rows facing the wall (as in the reference). Ids arrive busiest first: the front row (nearest the
    * viewer) fills first, left to right, then the rows behind it toward the wall. Rows hold n/3 desks (extra ones go
@@ -288,19 +316,33 @@ export class FloorScene {
   private buildDesk(id: string, x: number, z: number, sc: number): Desk {
     const M = this.deskMats, g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(sc)
     this.scene.add(g)
-    const W = 3.9, D = 1.25, H = 0.76
-    this.add(new THREE.BoxGeometry(W, 0.06, D), M.top, 0, H, 0, g)
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.6, H - 0.03, D - 0.08), M.body, s * (W / 2 - 0.34), (H - 0.03) / 2, 0, g)
-    this.add(new THREE.BoxGeometry(W - 1.1, 0.5, 0.04), M.body, 0, H - 0.3, -D / 2 + 0.06, g)
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.42, 0.025, 0.02), M.metal, s * (W / 2 - 0.3), H - 0.25, D / 2 - 0.035, g) // drawer pulls
-    // under-desk glow: a light strip at the foot and a soft pool on the floor
-    // (as in the reference: a bright green LED line along the foot, a green pool on the floor, warm light under the top's front lip)
+    const { W, H, T } = DESK, PL = 0.07 // plinth height
+    // a chunky console: thick chamfered top, a solid body set back under the lip, a recessed plinth at the floor
+    const slab = (pts: [number, number][], y0: number, y1: number, mat: THREE.Material) => {
+      const sh = new THREE.Shape(pts.map(([a, b]) => new THREE.Vector2(a, -b)))
+      const geo = new THREE.ExtrudeGeometry(sh, { depth: y1 - y0, bevelEnabled: false }); geo.rotateX(-Math.PI / 2)
+      return this.add(geo, mat, 0, y0, 0, g)
+    }
+    slab(deskOutline(), H - T, H, M.top)
+    slab(deskOutline(0.1), PL, H - T, M.body)
+    slab(deskOutline(0.16), 0, PL, M.bezel)
+    // along each front-facing edge (the chamfers and the front): a bright green LED line at the foot and amber light
+    // falling from under the top's lip down the body's face
     const led = new THREE.MeshBasicMaterial({ color: '#5cff98', toneMapped: false, transparent: true, opacity: 0.9 })
-    const strip = this.add(new THREE.BoxGeometry(W - 0.06, 0.035, 0.03), led, 0, 0.025, D / 2 - 0.02, g)
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.03, 0.035, D - 0.1), led, s * (W / 2 - 0.03), 0.025, 0, g)
-    this.add(new THREE.BoxGeometry(W - 0.1, 0.012, 0.03), new THREE.MeshBasicMaterial({ color: '#ffc07a', toneMapped: false, transparent: true, opacity: 0.85 }), 0, H - 0.036, D / 2 - 0.05, g)
-    const glow = this.glowQuad(this.glowTex, W + 2.2, D + 2.3, 0.78); glow.position.set(0, 0.008, 0.25); g.add(glow)
-    const warm = this.glowQuad(this.warmTex, W * 0.9, 0.7, 0.3); warm.rotation.x = 0; warm.position.set(0, H - 0.3, D / 2 + 0.01); g.add(warm)
+    const amber = new THREE.MeshBasicMaterial({ color: '#ffbf73', toneMapped: false })
+    const lip = new THREE.MeshBasicMaterial({ map: this.lipTex, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    const edges = (o: [number, number][], from: number, to: number, fn: (mx: number, mz: number, len: number, ang: number) => void) => {
+      for (let i = from; i < to; i++) { const a = o[i], b = o[(i + 1) % o.length]; fn((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(-(b[1] - a[1]), b[0] - a[0])) }
+    }
+    const body = deskOutline(0.1), foot = deskOutline(0.13)
+    edges(foot, 1, 6, (mx, mz, len, ang) => { const m = this.add(new THREE.BoxGeometry(len, 0.04, 0.03), led, mx, 0.035, mz, g); m.rotation.y = ang })
+    edges(body, 2, 5, (mx, mz, len, ang) => {
+      const n = [-Math.sin(ang), -Math.cos(ang)] // the edge's outward normal (x, z): the outline runs clockwise seen from above
+      const s = this.add(new THREE.BoxGeometry(len, 0.014, 0.03), amber, mx + n[0] * 0.04, H - T - 0.012, mz + n[1] * 0.04, g); s.rotation.y = ang
+      const f = this.add(new THREE.PlaneGeometry(len, 0.3), lip, mx + n[0] * 0.006, H - T - 0.15, mz + n[1] * 0.006, g); f.rotation.y = ang + Math.PI
+    })
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.8, DESK.D + 1.8), new THREE.MeshBasicMaterial({ map: this.deskGlowTex, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
+    glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0); g.add(glow)
     // one large flat monitor on a centre stand
     const screens: THREE.Mesh[] = [], canv: HTMLCanvasElement[] = [], tex: THREE.CanvasTexture[] = []
     const MW = 3.0, MH = 1.12
@@ -314,11 +356,11 @@ export class FloorScene {
     const sglow = this.glowQuad(this.glowTex, MW * 1.2, 0.9, 0.22); sglow.position.set(0, H + 0.02, -0.1); g.add(sglow)
     screens.push(scr); canv.push(c); tex.push(t)
     // chair (on the room side of the desk)
-    const ch = new THREE.Group(); ch.position.set(0, 0, 0.98); g.add(ch)
+    const ch = new THREE.Group(); ch.position.set(0, 0, DESK.D / 2 + 0.42); g.add(ch)
     for (let i = 0; i < 5; i++) { const leg = this.add(new THREE.BoxGeometry(0.34, 0.03, 0.05), M.metal, 0, 0.06, 0, ch); leg.rotation.y = (i / 5) * Math.PI * 2; leg.translateX(0.16) }
     this.add(new THREE.CylinderGeometry(0.03, 0.03, 0.36, 10), M.metal, 0, 0.26, 0, ch)
     this.add(new THREE.BoxGeometry(0.6, 0.1, 0.56), M.chair, 0, 0.47, 0, ch)
-    const back = this.add(new THREE.BoxGeometry(0.58, 0.78, 0.09), M.chair, 0, 0.92, 0.27, ch); back.rotation.x = 0.14
+    const back = this.add(new THREE.BoxGeometry(0.56, 0.62, 0.1), M.chair, 0, 0.86, 0.27, ch); back.rotation.x = 0.12
     for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.05, 0.05, 0.38), M.chair, s * 0.31, 0.66, 0.02, ch)
     // a warm desk lamp on one corner
     const side = x < 0 ? 1 : -1
@@ -328,9 +370,9 @@ export class FloorScene {
     const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(side * 1.85, H + 0.04, 0.25); g.add(lg)
     const anchor = new THREE.Vector3(0, H + 0.26 + MH + 0.08, -0.32); g.localToWorld(anchor)
     const target = new THREE.Vector3(0, H + 0.05, 0.2); g.localToWorld(target)
-    glow.userData.keep = strip.userData.keep = scr.userData.keep = true
+    glow.userData.keep = scr.userData.keep = true
     this.mergeStatic(g)
-    return { id, g, glow, strip, screens, canv, tex, anchor, lit: 0, flash: 0, target }
+    return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, target }
   }
   private placeDesk(d: Desk, x: number, z: number, sc: number) {
     d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); d.g.updateMatrixWorld(true)
@@ -352,7 +394,7 @@ export class FloorScene {
       d.flash = Math.max(0, d.flash - dt / 1.6)
       const k = 0.35 + 0.35 * d.lit + 0.6 * d.flash
       ;(d.glow.material as THREE.MeshBasicMaterial).opacity = k
-      ;(d.strip.material as THREE.MeshBasicMaterial).opacity = Math.min(1, 0.6 + 0.4 * d.lit + 0.3 * d.flash)
+      d.led.opacity = Math.min(1, 0.6 + 0.4 * d.lit + 0.3 * d.flash)
     }
   }
 
