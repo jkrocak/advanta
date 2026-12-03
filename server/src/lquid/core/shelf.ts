@@ -56,13 +56,112 @@ export function shelfProfile(bars: Bar[], i: number, from: number, label: string
   };
 }
 
-/** Two anchors: the highest high of the last 250 sessions ("since the peak"), and the last 60 sessions. */
-export function volumeShelf(bars: Bar[], i: number, P = SHELF_PARAMS) {
+/**
+ * Heavy-zone ("shelf edge") rules. Fixed in advance; nothing here was tuned on past results.
+ * The profile is rebuilt with 80 price bins over the anchored range, and a bin is "heavy" when its volume is at least
+ * `heavyRel` × the mean bin volume. Contiguous heavy bins form a zone; a gap of at most `mergeGapBins` bins whose own volume is
+ * still at least `gapMinRel` × mean does not break a zone. Zones narrower than `minBins` bins are dropped.
+ */
+export const ZONE_PARAMS = Object.freeze({ bins: 80, heavyRel: 1.25, mergeGapBins: 2, gapMinRel: 0.75, minBins: 2, edgeAtr: 0.5, fromAboveLookback: 120, fromAboveAtr: 1, thinRel: 0.75 });
+
+export type ZonePosition = 'above' | 'at_top_edge' | 'inside' | 'at_bottom_edge' | 'below' | 'no_zone';
+export interface HeavyZone { bottom: number; top: number; bins: number; shareOfVolume: number; poc: number; meanRel: number; touchesProfileLow: boolean }
+export interface ZoneRead {
+  label: string;
+  anchorDate: string;
+  bars: number;
+  binWidth: number;
+  profileLo: number;
+  profileHi: number;
+  zones: HeavyZone[];
+  /** the zone nearest the close (containing it if any) */
+  ref: HeavyZone | null;
+  position: ZonePosition;
+  /** close ≤ top edge + edgeAtr × ATR and a close in the last `fromAboveLookback` sessions was more than `fromAboveAtr` × ATR above the top edge */
+  cameFromAbove: boolean;
+  /** at the top edge after coming down from above: "resistance on the way down" */
+  resistanceFromAbove: boolean;
+  /** close is inside the zone or within edgeAtr × ATR of its top edge */
+  onZone: boolean;
+  /** region above the ref zone's top edge up to the next heavy zone (or profile high) */
+  thinAbove: { from: number; to: number; meanRel: number; shareOfVolume: number; thin: boolean } | null;
+  distTopPct: number | null; // close vs top edge, % of the edge
+}
+
+function zonesFromVolumes(vol: number[], lo: number, bw: number, P = ZONE_PARAMS): HeavyZone[] {
+  const n = vol.length, total = vol.reduce((a, x) => a + x, 0), mean = total / n;
+  const heavy = vol.map((v) => v >= P.heavyRel * mean);
+  const out: HeavyZone[] = [];
+  let k = 0;
+  while (k < n) {
+    if (!heavy[k]) { k++; continue; }
+    let a = k, b = k;
+    for (;;) {
+      let j = b + 1;
+      while (j < n && !heavy[j] && j - b <= P.mergeGapBins && vol[j] >= P.gapMinRel * mean) j++;
+      if (j < n && heavy[j] && j - b - 1 <= P.mergeGapBins) b = j; else break;
+    }
+    k = b + 1;
+    if (b - a + 1 < P.minBins) continue;
+    let poc = a, sum = 0;
+    for (let q = a; q <= b; q++) { sum += vol[q]; if (vol[q] > vol[poc]) poc = q; }
+    out.push({ bottom: lo + a * bw, top: lo + (b + 1) * bw, bins: b - a + 1, shareOfVolume: sum / total, poc: lo + (poc + 0.5) * bw, meanRel: sum / (b - a + 1) / mean, touchesProfileLow: a === 0 });
+  }
+  return out;
+}
+
+/** Heavy zone(s) of the profile anchored at bar `from`, and where the close sits relative to the nearest zone's edges. */
+export function zoneRead(bars: Bar[], i: number, from: number, label: string, atr: number, P = ZONE_PARAMS): ZoneRead | null {
+  if (from < 0 || i - from + 1 < SHELF_PARAMS.minBars) return null;
+  const vp = volumeProfile(bars.slice(from, i + 1), P.bins, SHELF_PARAMS.valueArea);
+  if (!vp) return null;
+  const mean = vp.total / P.bins;
+  const zones = zonesFromVolumes(vp.vol, vp.lo, vp.binWidth, P);
+  const c = bars[i].c;
+  const base = { label, anchorDate: bars[from].d, bars: i - from + 1, binWidth: vp.binWidth, profileLo: vp.lo, profileHi: vp.hi, zones };
+  if (!zones.length) return { ...base, ref: null, position: 'no_zone', cameFromAbove: false, resistanceFromAbove: false, onZone: false, thinAbove: null, distTopPct: null };
+  const dist = (z: HeavyZone) => (c >= z.bottom && c <= z.top ? 0 : Math.min(Math.abs(c - z.bottom), Math.abs(c - z.top)));
+  const ref = zones.reduce((a, z) => (dist(z) < dist(a) ? z : a));
+  const e = P.edgeAtr * (atr || 0);
+  let position: ZonePosition;
+  if (c > ref.top + e) position = 'above';
+  else if (c >= ref.top - e) position = 'at_top_edge';
+  else if (c < ref.bottom - e) position = 'below';
+  else if (c <= ref.bottom + e && !ref.touchesProfileLow) position = 'at_bottom_edge';
+  else position = 'inside';
+  let hiClose = -Infinity;
+  for (let k = Math.max(from, i - P.fromAboveLookback + 1); k <= i; k++) hiClose = Math.max(hiClose, bars[k].c);
+  const cameFromAbove = c <= ref.top + e && hiClose > ref.top + P.fromAboveAtr * (atr || 0);
+  const next = zones.filter((z) => z.bottom > ref.top).sort((a, b) => a.bottom - b.bottom)[0];
+  const tFrom = ref.top, tTo = next ? next.bottom : vp.hi;
+  let thinAbove: ZoneRead['thinAbove'] = null;
+  if (tTo > tFrom) {
+    const k0 = Math.round((tFrom - vp.lo) / vp.binWidth), k1 = Math.round((tTo - vp.lo) / vp.binWidth);
+    let sum = 0;
+    for (let q = k0; q < k1 && q < P.bins; q++) sum += vp.vol[q];
+    const nb = Math.max(1, Math.min(k1, P.bins) - k0), meanRel = sum / nb / mean;
+    thinAbove = { from: tFrom, to: tTo, meanRel, shareOfVolume: sum / vp.total, thin: meanRel <= P.thinRel };
+  }
+  return { ...base, ref, position, cameFromAbove, resistanceFromAbove: position === 'at_top_edge' && cameFromAbove, onZone: position === 'inside' || position === 'at_top_edge' || position === 'at_bottom_edge', thinAbove, distTopPct: c / ref.top - 1 };
+}
+
+/** Three anchors: the first bar we hold (default: full history), the highest high of the last 250 sessions ("since the peak"), and the last 60 sessions. */
+export function volumeShelf(bars: Bar[], i: number, atr = NaN, P = SHELF_PARAMS) {
   let pk = Math.max(0, i - P.peakLookback + 1);
   for (let k = pk; k <= i; k++) if (bars[k].h > bars[pk].h) pk = k;
+  const a = isFinite(atr) ? atr : 0;
+  const rf = Math.max(0, i - P.recentBars + 1);
   return {
     params: P,
+    zoneParams: ZONE_PARAMS,
+    /** default anchor: first bar we hold (IPO bar for young stocks; at most 10 years of daily bars for old ones) */
+    full: shelfProfile(bars, i, 0, 'full history (first bar)', P),
+    zones: {
+      full: zoneRead(bars, i, 0, 'full history (first bar)', a),
+      peak: zoneRead(bars, i, pk, 'since the peak (250-session high)', a),
+      recent: zoneRead(bars, i, rf, `last ${P.recentBars} sessions`, a),
+    },
     peak: shelfProfile(bars, i, pk, 'since the peak (250-session high)', P),
-    recent: shelfProfile(bars, i, Math.max(0, i - P.recentBars + 1), `last ${P.recentBars} sessions`, P),
+    recent: shelfProfile(bars, i, rf, `last ${P.recentBars} sessions`, P),
   };
 }

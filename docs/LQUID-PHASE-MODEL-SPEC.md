@@ -24,7 +24,7 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 | priorAdvance | the 250-session high was ≥ 30% above the low that came before it (a real run-up happened) |
 | afterDecline | 50-day not rising, or close < 200-day |
 | sideways | the last 20 sessions span ≤ 8 × ATR, with ≥ 2 closes in the bottom third and ≥ 2 in the top third |
-| shelf | the close bin has ≥ 1.25× the average bin volume in the anchored profile (see the anchor below) |
+| shelf | the close is **inside the heavy volume zone, or within 0.5 ATR of its top edge**, in the **full-history** profile (heavy bin = ≥ 1.25× the mean bin; see "Volume shelf and its edges" below) |
 | weeklyCipher / dailyCipher | WaveTrend wt1 > wt2 (not bearish) on the weekly / daily |
 | basedRecently | BASING_ON_SHELF was true at some point in the last 30 sessions |
 | breakout | close above the last swing high made after the peak |
@@ -38,14 +38,23 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 5. **DOWNTREND**: close below the 50-day, 50-day not rising, and any one of: downward structure, close below the 200-day, or declined.
 6. Otherwise **UNCLEAR**. This is shown honestly and is not forced into a phase.
 
-### Volume shelf anchor
+### Volume shelf and its edges (corrected after Jeremy's t2314u read of his TradingView profile)
 
-The profile is estimated from daily bars. Each bar's volume is spread across its high–low range in 40 bins.
+**What I got wrong first.** I measured the *busiest* price (POC) in profiles that started at the 250-session high and at 60 sessions ago. Jeremy's profile starts at ALAB's first bar. On that anchor the busiest price is far lower (about 90), and what matters is not the busiest bin but the **top edge of the heavy zone**: above it the profile is thin, below it the bars stay heavy. The first two anchors cannot see the early-history volume at all. My own earlier table already listed the "since the listing" row (value area $48–210, "inside, top edge") and I did not read it as the shelf. **Jeremy's reading is right.**
 
-- **Default:** a profile anchored at the **highest high of the last 250 sessions** ("since the peak"), **or** a profile of the **last 60 sessions**. Either one can qualify the shelf.
-- **Options:** anchor at the first bar we have (all-time, or the IPO for young stocks), or at the last confirmed swing peak.
+**Fixed rules** (`ZONE_PARAMS` in `core/shelf.ts`; set before looking at results, not tuned on trades):
+1. Profile: each daily bar's volume is spread over its high–low range, into **80 price bins** over the anchored range.
+2. **Heavy bin** = volume ≥ **1.25 ×** the mean bin volume. A **heavy zone** = contiguous heavy bins; a gap of up to **2** bins is merged if the gap bins still hold ≥ 0.75 × the mean. Zones narrower than 2 bins are dropped.
+3. **Top edge** = the upper edge of the zone's highest bin; **bottom edge** = the lower edge of its lowest bin. If the zone reaches the lowest price ever traded, the bottom edge is flagged "runs to the lowest price traded" (it is then not a real support edge).
+4. **Thin region above** = from the top edge up to the next heavy zone (or the profile high); its mean bin volume and share of total volume are reported. "Thin" = mean ≤ 0.75 × average.
+5. **Position of the close** vs the nearest zone: `above` (more than 0.5 ATR over the top edge), `at_top_edge` (within ±0.5 ATR), `inside`, `at_bottom_edge`, `below`.
+6. **Resistance on the way down** = at the top edge **and** a close more than 1 ATR above that edge within the last 120 sessions (price came from above). If price reaches the edge without that history it is a plain "test from below".
+7. Edge precision is **±1 bin** (bin width = profile range ÷ 80; about $5.8 for ALAB).
 
-All-time is a poor default because old volume from a different price regime outweighs recent volume. The last swing peak moves too often.
+**Anchors.**
+- **Default: full history** = the first daily bar we hold (the IPO bar for young stocks like ALAB; for old stocks at most the last 10 years of daily bars, which is a limit of our stored data, not a rule choice).
+- **Alternates (always computed and shown):** the highest high of the last 250 sessions ("since the peak") and the last 60 sessions. They answer "where did recent holders buy", not "where is the big shelf".
+- Caveat for old stocks: a 10-year profile can be dominated by prices far from today's; the alternates remain next to it.
 
 ### ALAB today (2026-12-02 close, $207.54): **BASING_ON_SHELF**
 
@@ -61,7 +70,7 @@ All-time is a poor default because old volume from a different price regime outw
 | priorAdvance | ✓ | +410% run-up into the peak |
 | afterDecline | ✓ | |
 | sideways | ✓ | 20-session range 167.14–240.05 = 2.9 × ATR; 3 closes in the low third, 5 in the high third |
-| shelf | ✓ | close bin 1.75× the average (since-peak profile), 2.22× (last 60) |
+| shelf | ✓ | close is at the top edge of the full-history heavy zone 36–216, coming from above (resistance on the way down). Alternates: close bin 1.75× average (since peak), 2.22× (last 60) |
 | weeklyCipher | ✗ | wt1 −33.6 below wt2 −29.0: weekly still bearish |
 | dailyCipher | ✓ | wt1 −27.3 above wt2 −35.2 |
 | basedRecently | ✓ | first BASING read 2026-12-01 |
@@ -69,17 +78,32 @@ All-time is a poor default because old volume from a different price regime outw
 
 **Confirmation for EARLY_RECOVERY:** a close above **240.05** and the weekly WaveTrend turning up (wt1 > wt2).
 
-**Shelf numbers:**
-- Last 20 sessions: POC about 210, value area 189–224.
-- Last 60 sessions: POC 211, value area 179–302.
-- Since the peak: POC about 296, and the close is below that value area. About 10% of the volume since the peak traded at 190–210.
+**Shelf numbers (full-history anchor, 2024-03-20 → 2026-12-02, 679 sessions):**
 
-Jeremy's shelf of about 185–215 matches the recent high-volume node at roughly 190–217. **So yes, I see the same thing**, with one difference: on the since-peak profile the heaviest volume sits higher, around 296. The 185–215 shelf is the dominant node only in the recent (20–60 session) profiles.
+| Measure | Value |
+|---|---|
+| Heavy zone | **$36.2 – $215.7** (one zone; the bottom runs to the lowest price traded) |
+| **Top edge** | **$215.7** (± one $5.8 bin) |
+| Bottom edge | $36.2 = the profile low, so no real bottom edge |
+| POC | about $91 (80 bins; $88 on the 40-bin card) |
+| Share of all volume in the zone | **77.5%** (mean bin 2.0× average) |
+| Thin region above | $215.7 – $499.5: 0.37× average bins, 22.5% of volume |
+| Close $207.54 | 3.8% below the top edge (0.3 ATR): **at the top edge, from above, resistance on the way down** |
+
+**Versus Jeremy's weekly screenshot:** he sees the shelf starting at about $210 with a thin profile above about $215 and heavy bars from there down to well below $100. We get a top edge of $215.7 with the same shape (0.37× average above, 2.0× below). The edge difference is under one bin. Our POC (about $90) is in the same "well below $100" region he describes. So yes, same picture.
+
+Alternates for context only: last 60 sessions zone $187.7–$231.7 (POC $209.7); since the peak, a zone $192–$225 (POC $211) and a bigger one $254–$366 (POC $294, where July–October buyers are, now underwater). These show the recent base, not the shelf edge.
+
+**Differences from TradingView (stated, not fixed):**
+- Mine spreads each day's volume evenly across its high–low range. TradingView uses intraday trades, so real volume can sit nearer one end of a day's range.
+- The number of price rows and the heavy threshold differ (his is a visual read; mine is "≥ 1.25× mean bin").
+- His weekly anchor may start on a slightly different bar. All of these can move the edge by about a bin; none changes the shape.
+- I could not view his screenshots (private files), so the comparison is to his description of them.
 
 **Honest unknowns:**
-- I could not view his screenshots.
-- His anchored volume uses intraday data. Mine is estimated from daily bars.
-- His anchor may be a date I don't know.
+- I could not view his screenshots (private files); I compared to his words.
+- The profile is estimated from daily bars; his uses intraday data.
+- Zone and phase results changed when the anchor changed (see the history below). That was a correction to the definition after Jeremy's read, not a profit tuning, but it shows how sensitive the labels are to the volume anchor.
 
 **ALAB's daily phase history** (sampled every 5 sessions, stateless classifier):
 
@@ -89,16 +113,14 @@ Jeremy's shelf of about 185–215 matches the recent high-volume node at roughly
 | Apr 30–May 21 | UNCLEAR |
 | May 29–Jul 14 | UPTREND |
 | Jul 21–Aug 18 | UNCLEAR |
-| Aug 25–Sep 9 | DOWNTREND |
-| Sep 16 | BASING |
-| Sep 23–Oct 7 | EARLY_RECOVERY (a **failed** bounce) |
-| Oct 14–28 | UNCLEAR |
+| Aug 25–Sep 16 | DOWNTREND |
+| Sep 23–Oct 28 | UNCLEAR |
 | Nov 4–25 | DOWNTREND |
 | Dec 2 | BASING |
 
 Two weak spots:
 - **No TOPPING was detected.** The July drop went through −20% before the topping checks fired. Topping is the weakest rule.
-- The Sep–Oct EARLY_RECOVERY failed. Confirmation reduces false starts but does not remove them.
+- With the earlier 250/60-session anchors the September bounce read as BASING then EARLY_RECOVERY and failed. With the full-history anchor it correctly stays UNCLEAR, because price at $270–380 was above the heavy zone. Confirmation reduces false starts but does not remove them, and the April 2026 EARLY_RECOVERY read (price $171–198, inside the zone) is kept as is.
 
 ## 2. Swing-pivot trend channel (display only)
 
@@ -243,8 +265,8 @@ The tables in §4 and §5 are the per-phase playbooks. The default breakout hand
 |---|---|---|
 | Drawdown that counts as "declined" | 20% | a round number; changing it per stock would fit history |
 | Sideways width | ≤ 8 × ATR over 20 sessions | ALAB is 2.9×; very volatile names make this easy to pass |
-| Shelf strength | ≥ 1.25× the average bin | daily-bar estimate; review only with intraday data |
-| Shelf anchor | 250-session high, or the last 60 sessions | a per-stock anchor date is a discretionary input; log it if used |
+| Shelf strength | heavy bin ≥ 1.25× the average bin; merge gaps ≤ 2 bins; at-edge = ±0.5 ATR | daily-bar estimate; review only with intraday data |
+| Shelf anchor | **full history** (alternates: 250-session high, last 60 sessions) | a per-stock anchor date is a discretionary input; log it if used |
 | Pivot size | 5 bars (phase) / 3 bars (channel) | smaller means more noise and more flips |
 | Minimum dwell | 5 days / 3 weeks / 2 months | trades lag against flip-flops |
 | Breakout default | wait for a retest | follow vs. retest is the biggest behavioural choice |
@@ -308,7 +330,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 
 **Phase model**
 1. Phase names and order as in §1: **accept as the draft**. TOPPING is the weakest rule; ALAB's crash skipped it.
-2. Shelf anchor: **250-session high + last 60 sessions**; all-time/IPO as an option.
+2. Shelf anchor: **full history (first bar we hold)** — Jeremy's read, adopted; the 250-session high and the last 60 sessions are shown as alternates.
 3. Breakout handling in BASING: **wait for a retest** (alternatives: follow, or stand aside).
 4. Gating: **off**. Record snapshots for about 1 quarter, then decide strategy by strategy.
 5. Minimum dwell: **5 days / 3 weeks / 2 months**. Monthly n/a under **36 months** of history.
@@ -318,6 +340,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 
 **range_reversion** (from docs/RANGE-REVERSION-SPEC.md; still **not enabled**)
 7. The floor: the **highest-volume node** in the lower third (vs a low-volume node).
+   - 7b. Shelf edge in range_reversion: **record and display only** (alternatives: cap the target at the shelf top edge; require the range inside the full-history zone).
 8. Window: **20 sessions**.
 9. Target: **the upper edge of the value area** (vs the POC).
 10. Stop cap **12%**, reward:risk **≥ 1.5**.
@@ -329,7 +352,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 14. (A) Shelf **scored** (vs required) for the first quarter.
 15. (B) Weekly leg: **require only "not bearish"** (as v1.0) vs a weekly green dot / improving gap. Recorded via the phase snapshot either way.
 16. (C) The second dot may count within 2 sessions: **no** (exact dot day) unless Jeremy prefers yes.
-17. (D) Anchor: same as decision 2.
+17. (D) Anchor: same as decision 2 (**full history**; alternates 250 / 60 sessions).
 18. (E) The yellow line on his chart: wt1 − wt2 or the 200-day average? **I assume wt1 − wt2**; it is display only either way.
 
 ## 8. What is built (display / record only)
@@ -337,11 +360,12 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 - Server:
   - `phaseModel` + channel added to the stock analysis;
   - `stage` per scan row (scan version 3);
+  - shelf-edge detection (`zoneRead`) on three anchors, full history by default;
   - QQQ and ^VIX added to the nightly data refresh as **context-only** symbols (never traded), plus `POST jobs/context-bars` to seed them;
   - `marketContext` in the status endpoint.
 - Client:
   - Overview: market arrows panel.
-  - Stock page: stage badge, a "Phase model (draft)" checklist card, and dotted channel lines.
+  - Stock page: stage badge, a "Phase model (draft)" checklist card, dotted channel lines, a "Shelf edges" panel in the volume-shelf card (top / bottom edge, POC, share of volume, thin region above, position), and chart lines at the shelf top and bottom.
   - Stocks: a "Stage (draft)" column and filter.
 - Not built yet:
   - the state machine (§6a);

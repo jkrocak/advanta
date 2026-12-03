@@ -46,8 +46,12 @@ Concepts used (all standard, none invented): volume profile / Market Profile (po
 - New account `range_reversion` ($10,000, forward-only, starts the next daily run after enabling; no backtest numbers shown).
 - Overview/Paper/Strategies pages pick the 5th strategy up automatically; Strategies page gets this explanation; the stock detail chart gets an overlay: range band (RL–RH with thirds), floor node band, POC and VAH lines (all from the stored daily bars; feasible with the existing chart's price lines), plus a checklist like the other strategies.
 
+## 5b. Shelf edges (added after Jeremy's t2314u correction)
+"Floor" in §2 is a **local** node: the busiest bin of a 24-bin profile of the last 20 sessions, lower third. Jeremy's shelf is different: the **heavy zone from the first bar, with a top edge** (ALAB: zone $36–216, top edge $215.7, thin above; defined in docs/LQUID-PHASE-MODEL-SPEC.md, "Volume shelf and its edges"). The two answer different questions: the local floor is where this range's buyers absorbed selling; the shelf edge is where the big historical supply or demand sits. When a range forms *at the top edge of the shelf, coming from above*, the edge is resistance, and a target at or above it (like VAH $224.86 for ALAB, vs. the edge $215.7) runs into it. Nothing in the rules changed; the shelf-edge read is only recorded and displayed. Possible later use (decision 1b): cap the target at the shelf top edge, or require the range to sit inside the zone. Neither is enabled.
+
 ## 6. Decisions I need from Jeremy (my defaults in bold)
 1. "Floor" = the **highest-volume node** in the lower third (support, where buyers absorbed). If you meant a **low-volume** node (a thin area price slices through), say so; the profile code supports either but the exit logic changes.
+1b. Shelf edge: **record and display only** (no rule change). Alternatives: cap the target at the shelf top edge; require the range to be inside the full-history zone.
 2. Window **20 sessions** (alternatives: 15 or 30).
 3. Target = **VAH** (upper value area). Alternative: POC (nearer, higher win rate, smaller wins).
 4. Stop distance cap **12%** and reward:risk **≥ 1.5**; these decide how many volatile names qualify.

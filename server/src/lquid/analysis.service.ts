@@ -102,7 +102,7 @@ export class AnalysisService {
       lastEarnings: latestEvent(ctx, i),
       news: await this.news.read(symbol, bars, ind.atr14, i).catch((e) => ({ error: (e as Error).message })),
       phase,
-      shelf: volumeShelf(bars, i),
+      shelf: volumeShelf(bars, i, ind.atr14[i]),
       stage: (() => { const r = phaseModel(bars, ind, i); return { phase: r.phase, date: r.date, why: r.why, checks: Object.values(r.checks), channel: r.channel, pivots: { highs: r.pivots.highs.slice(-3), lows: r.pivots.lows.slice(-3) } }; })(),
       strategies,
       market: mkt.summary,

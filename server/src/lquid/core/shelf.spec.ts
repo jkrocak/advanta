@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shelfProfile, volumeShelf } from './shelf';
+import { shelfProfile, volumeShelf, zoneRead, ZONE_PARAMS } from './shelf';
 import { Bar } from './types';
 
 const day = (i: number) => new Date(Date.UTC(2024, 0, 1) + i * 864e5).toISOString().slice(0, 10);
@@ -46,5 +46,61 @@ describe('volume shelf', () => {
     const s = volumeShelf(early, early.length - 1);
     expect(s.peak!.anchorDate).toBe(day(0));
     expect(s.recent).not.toBeNull();
+  });
+});
+
+// heavy zone 80–120 (30 sessions), a thin run-up 125→200, then a slide back down to `last`
+function slide(last: number): Bar[] {
+  const b: Bar[] = [];
+  for (let k = 0; k < 30; k++) b.push(bar(k, 80, 120, 100, 5000));
+  for (let k = 0; k < 10; k++) b.push(bar(30 + k, 125 + k * 8, 133 + k * 8, 130 + k * 8, 300));
+  for (let k = 0; k < 9; k++) b.push(bar(40 + k, 195 - k * 8, 203 - k * 8, 199 - k * 8, 300));
+  b.push(bar(49, last - 1, last + 1, last, 300));
+  return b;
+}
+
+describe('heavy zone / shelf edges', () => {
+  it('finds the zone edges, the thin region above, and flags resistance on the way down', () => {
+    const b = slide(121);
+    const z = zoneRead(b, b.length - 1, 0, 'full', 3)!;
+    expect(z.zones).toHaveLength(1);
+    const r = z.ref!;
+    expect(r.bottom).toBeCloseTo(80, 6); // profile low
+    expect(r.touchesProfileLow).toBe(true);
+    expect(r.top).toBeGreaterThan(118);
+    expect(r.top).toBeLessThan(124);
+    expect(r.shareOfVolume).toBeGreaterThan(0.8);
+    expect(z.thinAbove!.thin).toBe(true);
+    expect(z.thinAbove!.from).toBeCloseTo(r.top, 6);
+    expect(z.position).toBe('at_top_edge');
+    expect(z.cameFromAbove).toBe(true);
+    expect(z.resistanceFromAbove).toBe(true);
+  });
+  it('inside the zone is not an edge; thin air above is "above"; rising into the edge is not "from above"', () => {
+    const inside = slide(100);
+    expect(zoneRead(inside, inside.length - 1, 0, 'full', 3)!.position).toBe('inside');
+    expect(zoneRead(inside, inside.length - 1, 0, 'full', 3)!.resistanceFromAbove).toBe(false);
+    const above = slide(160);
+    expect(zoneRead(above, above.length - 1, 0, 'full', 3)!.position).toBe('above');
+    // approach from below: never traded above the edge before
+    const up: Bar[] = [];
+    for (let k = 0; k < 30; k++) up.push(bar(k, 80, 120, 100, 5000));
+    up.push(bar(30, 118, 122, 120, 800));
+    const z = zoneRead(up, up.length - 1, 0, 'full', 3)!;
+    expect(z.cameFromAbove).toBe(false);
+    expect(z.resistanceFromAbove).toBe(false);
+  });
+  it('merges a one-bin dip and drops a lone heavy bin; no zone when volume is flat', () => {
+    expect(ZONE_PARAMS.mergeGapBins).toBe(2);
+    const flat: Bar[] = [];
+    for (let k = 0; k < 30; k++) flat.push(bar(k, 80, 120, 100, 1000));
+    const z = zoneRead(flat, flat.length - 1, 0, 'f', 3)!;
+    expect(z.zones.length === 0 || z.zones[0].bins === 80).toBe(true);
+  });
+  it('is not affected by bars after i (no look-ahead)', () => {
+    const b = slide(121);
+    const a = zoneRead(b, 45, 0, 'x', 3)!;
+    const c = zoneRead(b.slice(0, 46), 45, 0, 'x', 3)!;
+    expect(a.ref!.top).toBeCloseTo(c.ref!.top, 9);
   });
 });

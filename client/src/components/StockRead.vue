@@ -22,10 +22,24 @@
       </div>
       <div v-if="a.shelf && charts" class="card" data-testid="shelf-card">
         <div class="card-title">Volume shelf (estimated from daily bars)</div>
-        <div class="grid gap-3 text-sm md:grid-cols-2">
+        <div v-if="fz" class="mb-3 rounded-lg border border-lq-line p-3 text-sm" data-testid="shelf-edges">
+          <div class="mb-1 flex flex-wrap items-center gap-2 font-semibold">Shelf edges (default: full history)
+            <span class="pill normal-case tracking-normal" :class="fz.resistanceFromAbove ? 'text-amber-200 bg-amber-500/10 ring-amber-400/30' : fz.onZone ? 'text-lq-soft bg-lq-green/15 ring-lq-green/40' : 'text-lq-muted bg-white/5 ring-white/10'" data-testid="shelf-position">{{ POS[fz.position] }}{{ fz.resistanceFromAbove ? ' · resistance on the way down' : '' }}</span></div>
+          <dl v-if="fz.ref" class="grid grid-cols-2 gap-y-0.5 sm:grid-cols-[auto_1fr]">
+            <dt class="muted pr-4">Heavy zone top edge</dt><dd class="tabular-nums" data-testid="shelf-top">{{ usd(fz.ref.top, 0) }} <span class="muted text-xs">close is {{ pct(fz.distTopPct, 1, true) }} vs the edge</span></dd>
+            <dt class="muted pr-4">Heavy zone bottom edge</dt><dd class="tabular-nums" data-testid="shelf-bottom">{{ usd(fz.ref.bottom, 0) }} <span class="muted text-xs">{{ fz.ref.touchesProfileLow ? '(runs to the lowest price traded)' : '' }}</span></dd>
+            <dt class="muted pr-4">Busiest price (POC) in the zone</dt><dd class="tabular-nums">{{ usd(fz.ref.poc, 0) }}</dd>
+            <dt class="muted pr-4">Share of all volume in the zone</dt><dd class="tabular-nums">{{ pct(fz.ref.shareOfVolume, 0) }} <span class="muted text-xs">({{ num(fz.ref.meanRel, 1) }}× average bin)</span></dd>
+            <dt class="muted pr-4">Thin region above the edge</dt><dd class="tabular-nums"><template v-if="fz.thinAbove">{{ usd(fz.thinAbove.from, 0) }}–{{ usd(fz.thinAbove.to, 0) }}: {{ num(fz.thinAbove.meanRel, 2) }}× average, {{ pct(fz.thinAbove.shareOfVolume, 0) }} of volume {{ fz.thinAbove.thin ? '(thin)' : '' }}</template><template v-else>none</template></dd>
+          </dl>
+          <p v-else class="muted text-xs">No price band reaches {{ a.shelf.zoneParams.heavyRel }}× the average bin volume.</p>
+          <p class="muted mt-1 text-xs">Edge = outer side of the last heavy price bin (bin width {{ usd(fz.binWidth, 1) }}, so ± one bin). Heavy bin = at least {{ a.shelf.zoneParams.heavyRel }}× the mean bin volume; gaps up to {{ a.shelf.zoneParams.mergeGapBins }} bins are merged; "at the edge" = within {{ a.shelf.zoneParams.edgeAtr }} ATR. Anchored on the first daily bar we hold ({{ fz.anchorDate }}).</p>
+        </div>
+        <div class="grid gap-3 text-sm lg:grid-cols-3">
           <div v-for="p in shelves" :key="p.label" class="rounded-lg border border-lq-line p-3">
             <div class="mb-1 flex items-center gap-2 font-semibold">{{ p.label }}
               <span class="pill normal-case tracking-normal" :class="p.onShelf ? 'text-lq-soft bg-lq-green/15 ring-lq-green/40' : 'text-lq-muted bg-white/5 ring-white/10'">{{ p.onShelf ? 'price is on a shelf' : 'not on a shelf' }}</span></div>
+            <div v-if="p.zone?.ref" class="text-xs"><span class="muted">Zone</span> <span class="tabular-nums">{{ usd(p.zone.ref.bottom, 0) }}–{{ usd(p.zone.ref.top, 0) }}</span> <span class="muted">· close {{ POS[p.zone.position] }}</span></div>
             <div class="muted text-xs">from {{ p.anchorDate }} · {{ p.bars }} sessions · {{ usd(p.lo, 0) }}–{{ usd(p.hi, 0) }}</div>
             <dl class="mt-2 grid grid-cols-2 gap-y-0.5">
               <dt class="muted">POC (busiest price)</dt><dd class="tabular-nums">{{ usd(p.poc) }}</dd>
@@ -35,7 +49,7 @@
             </dl>
           </div>
         </div>
-        <p class="muted mt-2 text-xs">Each day's volume is spread evenly over that day's high–low range, so this is an approximation of a true anchored volume profile (which uses intraday trades). "On a shelf" means the close's price bin holds at least {{ a.shelf.params.shelfRelVolume }}× the average bin volume. Chart lines: dashed gold = POC of the last {{ a.shelf.params.recentBars }} sessions with its value-area edges; dashed grey = POC since the peak. Context only; no strategy uses it yet.</p>
+        <p class="muted mt-2 text-xs">Each day's volume is spread evenly over that day's high–low range, so this is an approximation of a true anchored volume profile (which uses intraday trades). "On a shelf" means the close's price bin holds at least {{ a.shelf.params.shelfRelVolume }}× the average bin volume. Chart lines: bright gold = full-history shelf top (and bottom when it is above the lowest price traded); dim gold = last-{{ a.shelf.params.recentBars }}-session zone edges; dashed grey = POC since the peak. TradingView builds its profile from intraday trades; we spread each day's volume over its range, so edges can differ by about one bin. Context only; no strategy uses it yet.</p>
       </div>
       <div v-if="a.cipher && charts" class="card">
         <div class="card-title">Cipher pieces — daily</div>
@@ -111,7 +125,9 @@ const segments = computed(() => {
     { title: 'channel bottom', color: '#c9a227', points: [{ time: ch.lower.from.d, value: ch.lower.from.price }, { time: ch.date, value: ch.lower.atI }] },
   ]
 })
-const shelves = computed(() => [props.a.shelf?.peak, props.a.shelf?.recent].filter(Boolean) as any[])
+const POS: Record<string, string> = { above: 'above the zone (thin air)', at_top_edge: 'at the top edge', inside: 'inside the zone', at_bottom_edge: 'at the bottom edge', below: 'below the zone', no_zone: 'no heavy zone' }
+const fz = computed(() => props.a.shelf?.zones?.full || null)
+const shelves = computed(() => (['full', 'peak', 'recent'] as const).map((k) => (props.a.shelf?.[k] ? { ...props.a.shelf[k], zone: props.a.shelf.zones?.[k] } : null)).filter(Boolean) as any[])
 const lines = computed(() => {
   const out: { price: number; title: string; color: string }[] = brk.value?.plan
     ? [
@@ -119,8 +135,13 @@ const lines = computed(() => {
         { price: brk.value.plan.baseLow, title: 'base low', color: '#8FA396' },
       ]
     : []
-  const r = props.a.shelf?.recent
-  if (r) out.push({ price: r.poc, title: `POC ${r.bars}d`, color: '#c9a227' }, { price: r.vah, title: 'VA high', color: '#7a6a2a' }, { price: r.val, title: 'VA low', color: '#7a6a2a' })
+  const f = props.a.shelf?.zones?.full?.ref
+  if (f) {
+    out.push({ price: f.top, title: 'shelf top', color: '#e6b422' })
+    if (!f.touchesProfileLow) out.push({ price: f.bottom, title: 'shelf bottom', color: '#e6b422' })
+  }
+  const r = props.a.shelf?.zones?.recent?.ref
+  if (r) out.push({ price: r.top, title: `zone top ${props.a.shelf.params.recentBars}d`, color: '#7a6a2a' }, { price: r.bottom, title: `zone bottom ${props.a.shelf.params.recentBars}d`, color: '#7a6a2a' })
   const p = props.a.shelf?.peak
   if (p) out.push({ price: p.poc, title: 'POC since peak', color: '#8FA396' })
   return out

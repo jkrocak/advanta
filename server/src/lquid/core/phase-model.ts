@@ -13,6 +13,8 @@ export const PHASE_PARAMS = Object.freeze({
   pivotLookback: 120,
   slopeBars: 20,
   peakLookback: 250,
+  /** volume-profile anchor for the shelf check: 'full' (first bar we hold, default), 'peak' (250-session high) or 'recent' (last 60 sessions) */
+  shelfAnchor: 'full',
   topZone: 0.2, // TOPPING only within 20% of the 250-session high
   declineMin: 0.2, // BASING / RECOVERY need the close ≥ 20% below the 250-session high
   priorAdvance: 0.3, // "big uptrend": the peak was ≥ 30% above the lowest low of the 120 sessions before it
@@ -63,6 +65,15 @@ export function trendChannel(bars: Bar[], i: number, pv: Pivots, atr: number): C
   return { upper, lower, slope, date: bars[i].d };
 }
 
+const POS_TEXT: Record<string, string> = { above: 'above the zone', at_top_edge: 'at the top edge', inside: 'inside the zone', at_bottom_edge: 'at the bottom edge', below: 'below the zone', no_zone: 'no heavy zone' };
+function shelfText(shelf: ReturnType<typeof volumeShelf>): string {
+  const z = shelf.zones.full, f = (x: number) => x.toFixed(2);
+  if (!z) return 'n/a (too little history)';
+  const alt = (k: 'peak' | 'recent') => (shelf[k] ? `${f(shelf[k]!.closeRelVolume)}×` : 'n/a');
+  if (!z.ref) return `${z.position} · alt: since peak ${alt('peak')}, last 60 ${alt('recent')}`;
+  return `${z.ref.bottom.toFixed(0)}–${z.ref.top.toFixed(0)} zone, ${POS_TEXT[z.position]}${z.resistanceFromAbove ? ' from above (resistance on the way down)' : ''} · alt: since peak ${alt('peak')}, last 60 ${alt('recent')}`;
+}
+
 /** The three BASING_ON_SHELF facts at bar i (used for the phase and for the "based recently" test). */
 function basingAt(bars: Bar[], ind: IndicatorSet, i: number, P: typeof PHASE_PARAMS) {
   let pk = Math.max(0, i - P.peakLookback + 1);
@@ -75,8 +86,9 @@ function basingAt(bars: Bar[], ind: IndicatorSet, i: number, P: typeof PHASE_PAR
   const sideways = widthAtr <= P.maxRangeAtr && lowV >= P.minVisits && highV >= P.minVisits;
   const slope50 = i >= P.slopeBars ? ind.sma50[i] / ind.sma50[i - P.slopeBars] - 1 : NaN;
   const afterDecline = !(slope50 > 0) || bars[i].c < ind.sma200[i];
-  const shelf = volumeShelf(bars, i);
-  const onShelf = !!(shelf.peak?.onShelf || shelf.recent?.onShelf);
+  const shelf = volumeShelf(bars, i, ind.atr14[i]);
+  const zr = shelf.zones[P.shelfAnchor as 'full' | 'peak' | 'recent'];
+  const onShelf = !!zr?.onZone;
   return { pk, dd, RL, RH, widthAtr, lowV, highV, sideways, afterDecline, shelf, onShelf, basing: dd <= -P.declineMin && afterDecline && sideways && onShelf };
 }
 
@@ -117,7 +129,7 @@ export function phaseModel(bars: Bar[], ind: IndicatorSet, i = bars.length - 1, 
     priorAdvance: C('priorAdvance', `Big uptrend before the peak (≥ ${P.priorAdvance * 100}% from the prior 120-session low)`, advance >= P.priorAdvance, p(advance)),
     afterDecline: C('afterDecline', 'After a decline: 50-day not rising, or close below the 200-day', B.afterDecline, `50-day ${p(slope50)} over 20 sessions`),
     sideways: C('sideways', `Sideways: 20-session range ≤ ${P.maxRangeAtr}× ATR with ≥ ${P.minVisits} visits to both outer thirds`, sideways, `${f(widthAtr, 1)}× ATR · low ${lowV} · high ${highV} · ${f(RL)}–${f(RH)}`),
-    shelf: C('shelf', 'On a volume shelf (close-bin volume ≥ 1.25× average, since-peak or last-60 profile)', onShelf, `since peak ${shelf.peak ? f(shelf.peak.closeRelVolume) + '×' : 'n/a'} · last 60 ${shelf.recent ? f(shelf.recent.closeRelVolume) + '×' : 'n/a'}`),
+    shelf: C('shelf', 'Close is inside the heavy volume zone or within 0.5 ATR of its top edge (full-history profile; bins ≥ 1.25× average)', onShelf, shelfText(shelf)),
     weeklyCipher: C('weeklyCipher', 'Weekly WaveTrend not bearish', wk.notBearish, `wt1 ${f(wk.wt1, 1)} / wt2 ${f(wk.wt2, 1)}`),
     dailyCipher: C('dailyCipher', 'Daily WaveTrend wt1 above wt2', dailyUp, `wt1 ${f(D.wt1[i], 1)} / wt2 ${f(D.wt2[i], 1)}`),
     basedRecently: C('basedRecently', `Was BASING_ON_SHELF within the previous ${P.recoveryLookback} sessions`, !!basedRecently, basedRecently || 'no'),
