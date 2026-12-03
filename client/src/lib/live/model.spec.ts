@@ -1,0 +1,37 @@
+import { describe, it, expect } from 'vitest'
+import { etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added } from './model'
+
+describe('live model', () => {
+  it('converts ET wall time both ways (EST and EDT)', () => {
+    expect(new Date(etToMs('2026-12-03', 9, 45)).toISOString()).toBe('2026-12-03T14:45:00.000Z')
+    expect(new Date(etToMs('2026-07-01', 9, 45)).toISOString()).toBe('2026-07-01T13:45:00.000Z')
+    expect(etParts(Date.parse('2026-12-03T17:00:00Z')).hour).toBe(12)
+    expect(new Date(toInstant('2026-12-03 10:30')).toISOString()).toBe('2026-12-03T15:30:00.000Z')
+  })
+  it('market cycle is full right when the next result is due', () => {
+    const prov = { marketOpen: true, everyMin: 15, lastCheckedAt: '2026-12-03T17:01:40Z', nextCheckAt: '2026-12-03T17:15:00Z' }
+    const c = cycleOf(prov, Date.parse('2026-12-03T17:08:20Z'))
+    expect(c.mode).toBe('market')
+    expect(new Date(c.end).toISOString()).toBe('2026-12-03T17:16:40.000Z')
+    expect(c.frac).toBeCloseTo(0.444, 2)
+    expect(cycleOf(prov, Date.parse('2026-12-03T17:20:00Z')).frac).toBe(1)
+  })
+  it('idle cycle runs between session milestones', () => {
+    const c = cycleOf({ marketOpen: false }, Date.parse('2026-12-03T23:00:00Z')) // 18:00 ET Thu
+    expect(c.mode).toBe('idle')
+    expect(new Date(c.start).toISOString()).toBe('2026-12-03T22:00:00.000Z')
+    expect(new Date(c.end).toISOString()).toBe('2026-12-04T14:30:00.000Z')
+  })
+  it('waiting puts orders first, then newest likely; nodes count likely rows', () => {
+    const pf = { sleeves: [{ id: 'd7', short: 'Double 7s', pctOfEquity: 0.1 }], alloc: { maxSleevePct: 0.2 }, pending: [{ strategyId: 'd7', symbol: 'ZZZ', signalDate: '2026-12-02' }] }
+    const prov = { board: [
+      { strategyId: 'd7', symbol: 'AAA', status: 'likely', firstSeen: '2026-12-03T15:00:00Z' },
+      { strategyId: 'd7', symbol: 'BBB', status: 'likely', firstSeen: '2026-12-03T16:00:00Z' },
+      { strategyId: 'd7', symbol: 'CCC', status: 'not_confirmed', firstSeen: '2026-12-03T16:00:00Z' },
+    ] }
+    expect(deriveWaiting(prov, pf).map((w) => w.symbol)).toEqual(['ZZZ', 'BBB', 'AAA'])
+    expect(deriveNodes(prov, pf)[0]).toMatchObject({ likely: 2, usage: 0.5 })
+    expect(deriveEvents(prov, pf).map((e) => e.symbol)).toEqual(['BBB', 'AAA'])
+    expect(added(new Set(['d7|AAA']), deriveWaiting(prov, pf))).toEqual(['d7|ZZZ', 'd7|BBB'])
+  })
+})

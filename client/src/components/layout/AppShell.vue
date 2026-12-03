@@ -1,5 +1,6 @@
 <template>
-  <div class="min-h-screen bg-lq-deep">
+  <RouterView v-if="route.meta.bare" />
+  <div v-else class="min-h-screen bg-lq-deep">
     <header class="sticky top-0 z-20 border-b border-lq-line bg-lq-deep/90 backdrop-blur">
       <div class="mx-auto flex max-w-7xl flex-wrap items-center gap-x-4 gap-y-1 px-3 py-2 sm:gap-x-6 sm:px-5 sm:py-3">
         <RouterLink to="/" class="flex items-center gap-2">
@@ -32,7 +33,7 @@
 
 <script setup lang="ts">
 import { computed, onMounted } from 'vue'
-import { useRouter } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LquidMark from '../LquidMark.vue'
 import { useAuthStore } from '../../stores/auth'
 import { useLquidStore } from '../../stores/lquid'
@@ -44,10 +45,12 @@ const nav = [
   { to: '/stocks', label: 'Stocks' },
   { to: '/strategy', label: 'Strategies' },
   { to: '/paper', label: 'Sleeves' },
+  { to: '/live', label: 'Live' },
 ]
 const store = useLquidStore()
 const auth = useAuthStore()
 const router = useRouter()
+const route = useRoute()
 const mkt = computed(() => store.status?.market)
 const pf = computed(() => store.portfolio)
 onMounted(() => {

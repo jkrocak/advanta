@@ -11,6 +11,7 @@ const router = createRouter({
     { path: '/stocks/:symbol', component: () => import('../views/StockView.vue') },
     { path: '/strategy', component: () => import('../views/StrategyView.vue') },
     { path: '/trades', component: () => import('../views/TradesView.vue') },
+    { path: '/live', component: () => import('../views/LiveView.vue'), meta: { bare: true } },
     { path: '/paper', component: () => import('../views/PaperView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
