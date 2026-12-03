@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { NewsService } from './news.service';
 import { closeUtc } from './core/news';
-import { openPosition, PositionState, stepPosition } from './core/position';
+import { managedResult, ManagedState, openManaged, openPosition, PositionState, stepManaged, stepPosition } from './core/position';
 import { scorecard } from './core/scorecard';
 import { AnalysisService } from './analysis.service';
 import { PhaseService } from './phase.service';
@@ -147,9 +147,42 @@ export class PaperService {
       const px = raw * (1 - COST_PER_SIDE);
       const st: PositionState = pos.state;
       cash += pos.shares * px;
+      if ((st as ManagedState).managed) {
+        const ms = st as ManagedState;
+        const fills = [...(pos.partials ?? []).map((p: any) => ({ shares: p.shares, price: p.price })), { shares: pos.shares, price: px }];
+        const res = managedResult(ms.entry, ms.initialStop, ms.sharesInitial, fills);
+        const avgExit = fills.reduce((a, f) => a + f.shares * f.price, 0) / ms.sharesInitial;
+        Object.assign(pos, { status: 'closed', exitDate: d, exit: avgExit, finalExit: px, exitReason: reason, pnl: res.pnl, r: res.r, lastClose: px, shares: ms.sharesInitial });
+        await this.ledger.create({ account, date: d, kind: 'sell', symbol: pos.symbol, shares: fills[fills.length - 1].shares, price: px, amount: fills[fills.length - 1].shares * px, cashAfter: cash, memo: reason });
+        log.push(`${account} ${d} SELL ${fills[fills.length - 1].shares} ${pos.symbol} @ ${px.toFixed(2)} (${reason}; trade ${pos.r.toFixed(2)}R)`);
+        return;
+      }
       Object.assign(pos, { status: 'closed', exitDate: d, exit: px, exitReason: reason, pnl: pos.shares * (px - pos.entry), r: (px - pos.entry) / (st.entry * cfg.exit.stopLossPct), lastClose: px });
       await this.ledger.create({ account, date: d, kind: 'sell', symbol: pos.symbol, shares: pos.shares, price: px, amount: pos.shares * px, cashAfter: cash, memo: reason });
       log.push(`${account} ${d} SELL ${pos.shares} ${pos.symbol} @ ${px.toFixed(2)} (${reason}, ${pos.r.toFixed(2)}R)`);
+    };
+    /** Managed positions: apply this bar's events (partial at the target, then possibly a full exit). */
+    const stepManagedPos = async (pos: any, x: NonNullable<ReturnType<typeof barOf>>, isEntryBar: boolean) => {
+      const st: ManagedState = { ...pos.state, plan: { ...pos.state.plan } };
+      const evs = stepManaged(st, x.bar, x.sig, isEntryBar);
+      pos.state = st;
+      pos.markModified?.('state');
+      let exit: { reason: string } | null = null;
+      for (const e of evs) {
+        if (e.kind === 'partial') {
+          const px = e.price * (1 - COST_PER_SIDE);
+          cash += e.shares * px;
+          pos.partials = [...(pos.partials ?? []), { date: d, shares: e.shares, price: px, reason: 'target (partial)' }];
+          pos.markModified?.('partials');
+          pos.shares = st.sharesOpen;
+          await this.ledger.create({ account, date: d, kind: 'sell', symbol: pos.symbol, shares: e.shares, price: px, amount: e.shares * px, cashAfter: cash, memo: 'target (partial)' });
+          log.push(`${account} ${d} SELL ${e.shares} ${pos.symbol} @ ${px.toFixed(2)} (partial at target; stop on the rest → ${st.stop.toFixed(2)})`);
+        } else {
+          await closePos(pos, e.price, e.reason);
+          exit = { reason: e.reason };
+        }
+      }
+      return exit;
     };
 
     // 1) open positions vs this session's bar
@@ -157,6 +190,15 @@ export class PaperService {
       const x = barOf(pos.symbol);
       if (!x) {
         log.push(`${account} ${d} ${pos.symbol}: no bar for this session; not evaluated`);
+        continue;
+      }
+      if (pos.state?.managed) {
+        const ex = await stepManagedPos(pos, x, false);
+        if (ex) {
+          pos.exitNews = await this.newsSnap(pos.symbol, x.ctx, x.i, d);
+          pos.exitContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'exit', reason: ex.reason });
+        } else pos.lastClose = x.bar.c;
+        await pos.save();
         continue;
       }
       const st: PositionState = { ...pos.state };
@@ -185,24 +227,33 @@ export class PaperService {
       if (open.some((q) => q.status === 'open' && q.symbol === o.symbol)) { await cancel('already holding'); continue; }
       if (o.maxEntry != null && x.bar.o > o.maxEntry) { await cancel(`opened ${x.bar.o.toFixed(2)}, above buy zone ${o.maxEntry.toFixed(2)}`); continue; }
       const entry = x.bar.o * (1 + COST_PER_SIDE);
-      const st = openPosition(entry, cfg.exit);
+      const managed = cfg.exit.managed;
+      if (managed && !(o.plan?.stop > 0 && o.plan?.target > 0)) { await cancel('signal has no stop/target plan'); continue; }
+      if (managed && x.bar.o <= o.plan.stop) { await cancel(`opened ${x.bar.o.toFixed(2)}, at or below the stop ${o.plan.stop.toFixed(2)}`); continue; }
+      const st: PositionState = managed ? openManaged(entry, 0, { stop: o.plan.stop, target: o.plan.target, atr: o.plan.atr, ...managed }) : openPosition(entry, cfg.exit);
       const riskPerShare = entry - st.stop;
       let shares = Math.floor((startEquity * cfg.risk.riskPerTrade) / riskPerShare);
       shares = Math.min(shares, Math.floor((startEquity * cfg.risk.maxPositionPct) / entry));
       shares = Math.min(shares, Math.floor((cash - startEquity * cfg.risk.minCashReserve) / entry));
       if (shares < 1) { await cancel('no capacity under risk/cash rules'); continue; }
+      if ((st as ManagedState).managed) Object.assign(st, { sharesInitial: shares, sharesOpen: shares });
       cash -= shares * entry;
       await this.ledger.create({ account, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: cash, memo: `${strategyKey(cfg)} entry` });
-      log.push(`${account} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}` : ''}`);
+      log.push(`${account} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}${managed ? ' (partial)' : ''}` : ''}`);
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares });
       await o.save();
       const fillContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'fill' });
       const pos = new this.positions({ account, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext });
-      const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
-      pos.state = st;
-      if (ex) {
-        await closePos(pos, ex.price, ex.reason);
-        pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+      if ((st as ManagedState).managed) {
+        const ex = await stepManagedPos(pos, x, true);
+        if (ex) pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+      } else {
+        const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
+        pos.state = st;
+        if (ex) {
+          await closePos(pos, ex.price, ex.reason);
+          pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+        }
       }
       await pos.save();
       open.push(pos);
@@ -241,7 +292,7 @@ export class PaperService {
       if (!sig) continue;
       const news = await this.newsSnap(s, ctx, i, d);
       const context = await this.ctxSnap(ctx, i, d, ctxs, { event: 'signal' });
-      const base = { account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context };
+      const base = { account, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context, plan: sig.plan ?? null };
       if (cfg.kind === 'pead') {
         // news_v1: PEAD entries are not filtered; only record whether news confirms
         await this.orders.create({ ...base, status: 'pending', notes: [...sig.notes, `news ${news ? (news.positiveConfirm ? 'confirms (positive, no bad category)' : 'does not confirm') : 'unavailable'}`] });
@@ -320,7 +371,7 @@ export class PaperService {
       strategy: cfg,
       account: { ...acct, strategyConfig: undefined, equity, positionsValue, returnPct: equity / acct.startingEquity - 1, drawdown: 1 - equity / Math.max(acct.hwm, equity), maxDrawdown: maxDD },
       scorecard: scorecard(closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
-      open: openPos.map((x) => ({ ...x, stop: x.state?.stop, target: x.state?.target, barsHeld: x.state?.barsHeld, unrealized: x.shares * (x.lastClose - x.entry), openR: (x.lastClose - x.entry) / (x.entry * cfg.exit.stopLossPct) })),
+      open: openPos.map((x) => ({ ...x, stop: x.state?.stop, target: x.state?.partialDone ? null : x.state?.target, barsHeld: x.state?.barsHeld, unrealized: x.shares * (x.lastClose - x.entry) + (x.partials ?? []).reduce((a: number, p: any) => a + p.shares * (p.price - x.entry), 0), openR: x.state?.managed ? managedResult(x.entry, x.state.initialStop, x.state.sharesInitial, [...(x.partials ?? []), { shares: x.shares, price: x.lastClose }]).r : (x.lastClose - x.entry) / (x.entry * cfg.exit.stopLossPct) })),
       pending,
     };
     if (light) return base;

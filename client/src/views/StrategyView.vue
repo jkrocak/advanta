@@ -3,7 +3,7 @@
     <div>
       <h1 class="text-2xl font-semibold">Strategies</h1>
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ PAPER_NOTE }}</p>
-      <p class="muted text-sm">{{ strategies.length }} locked rule sets (published rules, plus one built from open-source Market Cipher B equivalents) — each <span class="text-amber-200">locked</span> — no parameter tuning. Any change ships as a new version and is scored separately.</p>
+      <p class="muted text-sm">{{ strategies.length }} locked rule sets (published rules, one built from open-source Market Cipher B equivalents, and Jeremy's range-reversion idea) — each <span class="text-amber-200">locked</span> — no parameter tuning. Any change ships as a new version and is scored separately.</p>
     </div>
     <CompareTable v-if="store.compare?.length" :rows="store.compare" :headline="store.headline" />
 

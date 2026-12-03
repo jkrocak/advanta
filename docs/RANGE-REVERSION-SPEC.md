@@ -1,10 +1,17 @@
-# range_reversion@1.0.0 — rule spec (DRAFT for Jeremy's review; NOT enabled)
+# range_reversion@1.0.0 — rule spec (approved defaults; paper-trading since 2026-12-02)
 
 > **Approved 2026-12-02 (Jeremy, t2317u):** all open decisions in this document are resolved by using the defaults in bold (paper trading only). Implementation progress is tracked in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md).
 
 See also: [LQUID-PHASE-MODEL-SPEC.md](LQUID-PHASE-MODEL-SPEC.md) (phases and shelf edges), [CIPHER-V1.1-PROPOSAL.md](CIPHER-V1.1-PROPOSAL.md), [LQUID-TIMEFRAME-LADDER.md](LQUID-TIMEFRAME-LADDER.md) (the same rules on other timeframes).
 
-Status: **draft, not paper-trading.** The detector (`server/src/lquid/core/range.ts`, with tests) exists so the rules can be read against real charts; it is not registered in `STRATEGIES`, has no account, and places no orders. Nothing here is tuned on past results. Once Jeremy signs off (or edits) the numbers below they are frozen as `range_reversion@1.0.0`; any later change is a new version.
+Status: **enabled as `range_reversion@1.0.0`, its own $10,000 paper account (forward only, opened with the 2026-12-02 close).** The numbers below are frozen; any change is a new version.
+
+Implementation:
+- `RANGE_REVERSION_V1` in `core/strategies.ts` (entry = `readRange` + the earnings blackout).
+- Managed positions in `core/position.ts` (`openManaged` / `stepManaged`): per-trade stop and target, a 50% partial, breakeven, the 3× ATR trail, and the 15 / 40-session time stops.
+- Paper engine: one closed-trade record per position, with all fills and R against the initial risk; each partial also writes its own ledger row.
+- The four v1.0.0 strategies still use the original `openPosition` / `stepPosition`. A golden trace recorded before this change (`core/golden/`) proves their signals, stops and exits are identical.
+- The earnings calendar is now also fetched for the next 14 days so the blackout can see scheduled reports. A date's rows that the calendar no longer lists (rescheduled reports) are removed when that date is re-fetched.
 
 Origin: Jeremy's idea (t2306u): after a dip, price consolidates ("accumulation") at a volume-profile floor; buy the lower part of the range, sell the upper part; take partial profit at the target, trail the rest, time-stop if nothing happens, exit everything if the floor breaks.
 
@@ -44,7 +51,7 @@ Concepts used (all standard, none invented): volume profile / Market Profile (po
 - **Time stop**: if the target has not been hit after **15 sessions** held, sell everything at the next open. After the partial, the remainder is capped at **40 sessions** total.
 - Gap and same-bar rules as in §1.
 
-## 5. What has to be built (nothing of this is live)
+## 5. What had to be built (done 2026-12-02; see Status)
 - `StrategyConfig` kind `range_reversion` (frozen, versioned, rules text, sources) and entry evaluation using `readRange` (done as a detector; wiring pending).
 - Position engine extensions the other strategies do not need: per-trade stop price (not a fixed 8%), a target price, a **partial sell** (two ledger rows, one closed-trade record with combined P&L and R vs. the initial risk), a trailing stop and breakeven move, and the 15/40-session time stops. Plus unit tests on each (gap through target, stop-and-target in one bar, partial on one share, etc.).
 - New account `range_reversion` ($10,000, forward-only, starts the next daily run after enabling; no backtest numbers shown).

@@ -34,6 +34,13 @@ export class EarningsService {
     });
     const rows: any[] = res.data?.data?.rows || [];
     let n = 0;
+    // Rescheduled reports: when the calendar for this date answered with rows, drop universe rows it no longer lists
+    // (otherwise a moved report would stay on its old date). An empty answer deletes nothing.
+    if (rows.length) {
+      const listed = rows.map((r) => String(r.symbol || '').toUpperCase()).filter((x) => universe.has(x));
+      const gone = await this.model.deleteMany({ date, symbol: { $nin: listed } });
+      if (gone.deletedCount) this.log.log(`earnings ${date}: ${gone.deletedCount} rows no longer on the calendar removed`);
+    }
     for (const r of rows) {
       const symbol = String(r.symbol || '').toUpperCase();
       if (!universe.has(symbol)) continue;

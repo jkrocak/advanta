@@ -69,7 +69,9 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const summary: any = { source: refresh.source, refreshed: refresh.ok.length, failed: refresh.failed, marketLastDate: spy?.lastDate, expected: key };
       // earnings reports for the last ~3 weeks (re-fetched so late actuals are captured)
       const from = new Date(new Date(key + 'T12:00:00Z').getTime() - 21 * 864e5).toISOString().slice(0, 10);
-      summary.earnings = await this.earnings.refresh(from, key, UNIVERSE);
+      // plus the next ~2 weeks of the calendar (scheduled reports; range_reversion's earnings blackout reads them)
+      const to = new Date(new Date(key + 'T12:00:00Z').getTime() + 14 * 864e5).toISOString().slice(0, 10);
+      summary.earnings = await this.earnings.refresh(from, to, UNIVERSE);
       summary.news = await this.news.refresh(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
       const mkt = await this.analysis.market();
       const fresh = mkt.summary?.date === key;

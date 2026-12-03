@@ -173,6 +173,11 @@ const lines = computed(() => {
   if (r) out.push({ price: r.top, title: `zone top ${props.a.shelf.params.recentBars}d`, color: '#7a6a2a' }, { price: r.bottom, title: `zone bottom ${props.a.shelf.params.recentBars}d`, color: '#7a6a2a' })
   const p = props.a.shelf?.peak
   if (p) out.push({ price: p.poc, title: 'POC since peak', color: '#8FA396' })
+  // range_reversion: only when the 20-session window is a valid range (or a signal)
+  const rr = props.a.strategies.find((s: any) => s.kind === 'range_reversion')?.extra
+  if (rr && rr.state !== 'none' && rr.profile) {
+    out.push({ price: rr.profile.floorLow, title: 'range floor', color: '#5fb3d9' }, { price: rr.target, title: 'range target (VAH)', color: '#5fb3d9' })
+  }
   return out
 })
 </script>

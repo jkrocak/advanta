@@ -1,6 +1,7 @@
 import { Bar, EarningsEvent, Setup } from './types';
 import { IndicatorSet, priorHigh, priorLow } from './indicators';
 import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher';
+import { RANGE_PARAMS, RangeParams, readRange } from './range';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -21,6 +22,8 @@ export interface ExitRules {
   exitOnCloseAboveSma5: boolean; // decided at close, sell next open
   timeStopBars: number | null; // sell next open after N sessions held
   cipherExit?: boolean; // red dot at/above overbought or bearish WaveTrend divergence → sell next open
+  /** Managed exits (range_reversion and later): per-trade stop/target from the signal, partial, trail, time stops. */
+  managed?: { partialFrac: number; trailAtrMult: number; timeStopBars: number; maxBars: number };
 }
 
 interface ConfigBase {
@@ -55,7 +58,12 @@ export interface CipherConfig extends ConfigBase {
   rules: { setupWindow: number; legBars: number; monthlyMinBars: number };
 }
 
-export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig;
+export interface RangeConfig extends ConfigBase {
+  kind: 'range_reversion';
+  rules: RangeParams & { earningsBlackoutSessions: number };
+}
+
+export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -178,6 +186,43 @@ export const CIPHER_V1: CipherConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+export const RANGE_REVERSION_V1: RangeConfig = deepFreeze({
+  kind: 'range_reversion',
+  id: 'range_reversion',
+  version: '1.0.0',
+  name: 'Range reversion at a volume floor',
+  short: 'Range',
+  locked: true,
+  source: [
+    "Jeremy's idea (t2306u): after a dip, price consolidates at a volume-profile floor; buy the lower part of the range, sell the upper part, take partial profit, trail the rest, time-stop if nothing happens, exit everything if the floor breaks. Spec: docs/RANGE-REVERSION-SPEC.md; defaults approved 2026-12-02 (t2317u).",
+    'Volume profile / Market Profile: point of control and 70% value area (J. Peter Steidlmayer; James Dalton, Mind Over Markets). Support at a high-volume node.',
+    'ATR (J. Welles Wilder, New Concepts in Technical Trading Systems); ATR trailing ("chandelier") stop (Chuck LeBeau); partial profit-taking and time stops are standard trade management.',
+  ],
+  rulesText: {
+    entry: [
+      'Prior decline: the 20-session range midpoint is at least 15% below the highest close of the 60 sessions before it.',
+      'Range width 3–8× ATR(14).',
+      'Oscillation: at least 2 separate runs of closes in the lower third and in the upper third.',
+      'Floor: the highest-volume price bin (24-bin profile of the window) in the lower third holds at least the average bin volume, and no close in the last 5 sessions is below it.',
+      'The signal close is in the lower third, not below the floor.',
+      'Stop = floor low − 0.5× ATR, no more than 12% below the close.',
+      'Reward:risk to the value-area high at least 1.5.',
+      'No earnings report scheduled within the next 5 sessions; the news veto applies as for the other strategies.',
+      'Buy at the next open unless it opens above the lower-third top + 0.25× ATR or below the stop. Same-day signals ranked by reward:risk.',
+    ],
+    exit: [
+      'Stop at the floor − 0.5× ATR (per trade), hit intraday or at the open on a gap.',
+      'Target = value-area high at the signal: sell half there (all of a 1-share position) and move the stop to at least breakeven.',
+      'Remainder: trailing stop = highest high since entry − 3× ATR (ATR frozen at the signal), raised at each close, never lowered.',
+      'Time stops: sell everything at the next open after 15 sessions if the target was not hit; the remainder is sold after 40 sessions held.',
+    ],
+    notes: ['Volume profile from daily bars is an approximation (each day\'s volume is spread over its range).', 'The full-history shelf edge is recorded with each signal (context only; it does not change the rules).'],
+  },
+  rules: { ...RANGE_PARAMS, earningsBlackoutSessions: 5 },
+  exit: { stopLossPct: RANGE_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 15, managed: { partialFrac: 0.5, trailAtrMult: 3, timeStopBars: 15, maxBars: 40 } },
+  risk: RISK_RAILS,
+});
+
 export const strategyKey = (s: StrategyConfig) => `${s.id}@${s.version}`;
 
 export interface SignalContext {
@@ -225,6 +270,7 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'base_breakout') return evalBreakout(ctx, i, cfg);
   if (cfg.kind === 'pullback_rsi2') return evalPullback(ctx, i, cfg);
   if (cfg.kind === 'cipher_confluence') return evalCipher(ctx, i, cfg);
+  if (cfg.kind === 'range_reversion') return evalRange(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
@@ -274,6 +320,50 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
     },
     setup: allPass
       ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: a!.wtLowB - a!.wtLowA, notes: [`1st green dot ${dA}`, `wt1 low ${f1(a!.wtLowA)} → ${f1(a!.wtLowB)}`, `weekly mf ${f1(wk.mf)}`] }
+      : null,
+  };
+}
+
+/** Next scheduled earnings report within `sessions` weekday sessions after bar i (inclusive of the signal day: an after-close report lands before the fill). */
+export function earningsWithin(ctx: SignalContext, i: number, sessions: number): EarningsEvent | null {
+  if (!ctx.earnings.length) return null;
+  const d = ctx.bars[i].d;
+  const t = new Date(d + 'T12:00:00Z');
+  let n = 0;
+  while (n < sessions) {
+    t.setUTCDate(t.getUTCDate() + 1);
+    const wd = t.getUTCDay();
+    if (wd !== 0 && wd !== 6) n++;
+  }
+  const end = t.toISOString().slice(0, 10);
+  return ctx.earnings.filter((e) => e.date >= d && e.date <= end).sort((a, b) => (a.date < b.date ? -1 : 1))[0] || null;
+}
+
+function evalRange(ctx: SignalContext, i: number, cfg: RangeConfig): CheckResult {
+  const { earningsBlackoutSessions, ...P } = cfg.rules;
+  const rd = readRange(ctx.bars, ctx.ind.atr14, i, P as RangeParams);
+  const ev = earningsWithin(ctx, i, earningsBlackoutSessions);
+  const items: CheckItem[] = rd.checks.map((c) => ({ rule: c.label, pass: c.pass, value: c.value }));
+  items.push({ rule: `No earnings report scheduled within the next ${earningsBlackoutSessions} sessions`, pass: !ev, value: ev ? `reports ${ev.date} (${ev.time})` : 'none on the calendar' });
+  const allPass = rd.state === 'signal' && !ev;
+  const b = ctx.bars[i];
+  const atr = ctx.ind.atr14[i];
+  return {
+    items,
+    allPass,
+    extra: { range: rd.range, profile: rd.profile, position: rd.position, entry: rd.entry, stop: rd.stop, target: rd.target, rewardRisk: rd.rewardRisk, maxEntry: rd.maxEntry, state: rd.state, earningsSoon: ev },
+    setup: allPass
+      ? {
+          symbol: ctx.symbol,
+          strategy: strategyKey(cfg),
+          signalDate: b.d,
+          refPrice: b.c,
+          pivot: null,
+          maxEntry: rd.maxEntry!,
+          score: rd.rewardRisk!,
+          plan: { stop: rd.stop!, target: rd.target!, atr, rewardRisk: rd.rewardRisk! },
+          notes: [`range ${f2(rd.range!.lo)}–${f2(rd.range!.hi)} (${f1(rd.range!.widthAtr)}× ATR)`, `floor ${f2(rd.profile!.floorLow)}, stop ${f2(rd.stop!)} (${f1(((b.c - rd.stop!) / b.c) * 100)}%)`, `target VAH ${f2(rd.target!)} · ${f2(rd.rewardRisk!)}:1`],
+        }
       : null,
   };
 }

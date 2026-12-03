@@ -31,4 +31,6 @@ export interface Setup {
   maxEntry: number | null; // skip if next open is above this; null = no cap
   score: number; // ranks same-day signals (higher first)
   notes: string[];
+  /** Per-trade plan for managed strategies (range_reversion): stop and target prices, ATR at the signal. */
+  plan?: { stop: number; target: number; atr: number; rewardRisk: number };
 }

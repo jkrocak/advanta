@@ -55,8 +55,10 @@ export const PaperPositionSchema = new Schema(
     entryDate: String,
     entry: Number,
     shares: Number,
-    state: Schema.Types.Mixed, // PositionState
+    state: Schema.Types.Mixed, // PositionState (or ManagedState for range_reversion)
     lastClose: Number,
+    partials: Schema.Types.Mixed, // managed: [{ date, shares, price, reason }]
+    finalExit: Number, // managed: price of the last fill (exit = average over all exit fills)
     status: { type: String, enum: ['open', 'closed'] },
     news: Schema.Types.Mixed, // news snapshot at signal time
     exitNews: Schema.Types.Mixed, // news snapshot at exit
@@ -86,6 +88,7 @@ export const PaperOrderSchema = new Schema(
     pivot: Number,
     maxEntry: Number,
     score: Number,
+    plan: Schema.Types.Mixed, // managed strategies: { stop, target, atr, rewardRisk } from the signal
     notes: [String],
     status: { type: String, enum: ['pending', 'filled', 'cancelled', 'vetoed'] },
     news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
