@@ -1,18 +1,21 @@
 /**
- * Live Floor renderer: one canvas, requestAnimationFrame, paused when the tab is hidden.
- * Draws the hanging droplet (surface tension, neck, wobble), its fall (gravity, stretch, a pinch-off satellite),
- * the splash (crown + ripples) and ballistic satellite drops that hit newly added Waiting items, drips into the
- * ticker, and the strategy council (nodes, curved paths, flowing dots). Presentation only.
+ * Live Floor canvas engine (v4, 2.5D). The hub-and-spoke "council" lies flat on a tilted pool; strategy nodes stand
+ * on it with depth scaling. The clock drop forms out of the header: a thin film along its bottom edge grows beads
+ * that draw together into one bulge, stretch into a teardrop and fall into the pool. Every landing sends ripple rings
+ * and a few directional wave fronts across the surface; when there are new Potential buys a glassy crown rises and
+ * satellite droplets arc across the surface to the strategies that produced them. Canvas 2D, ~30 fps when calm,
+ * pauses when hidden (caller), and a still picture under reduced motion.
  */
 export interface Pt { x: number; y: number }
-export interface NodeG extends Pt { lit: number; usage: number }
-export interface Geom { w: number; h: number; anchor: Pt; rMax: number; ledge: number; hub: Pt & { r: number }; nodes: NodeG[]; river: { x0: number; x1: number; y: number } | null }
-interface Drop { x: number; y: number; vx: number; vy: number; r: number; age: number; osc: number; trail: Pt[]; target?: Pt & { key: string }; onHit?: (k: string) => void; kind: 'main' | 'sat' | 'crown' | 'drip' | 'mist' | 'river'; land?: number; onLand?: () => void; stage?: 'fall' | 'flow' | 'rise'; to?: Pt }
-interface Ring { x: number; y: number; r0: number; age: number; life: number; max: number; a: number }
+export interface NodeG extends Pt { lit: number; usage: number; s: number } // s = depth scale (front > back)
+export interface Geom { w: number; h: number; anchor: Pt; filmW: number; rMax: number; hub: Pt & { r: number }; poolR: number; tilt: number; nodes: NodeG[] }
+interface Drop { kind: 'main' | 'mist' | 'bead' | 'sat'; x: number; y: number; vx: number; vy: number; r: number; age: number; from?: Pt; to?: Pt & { key: string; s: number }; T?: number; lift?: number; land?: number; onHit?: (k: string) => void; trail: Pt[] }
+interface Ring { x: number; y: number; r0: number; max: number; age: number; life: number; a: number; a0?: number; span?: number }
 
-const G_ACC = 3000 // px/s² at 1080 px height; scaled by layout
+const G_ACC = 3200
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t
-const smax = (a: number, b: number, k: number) => Math.log(Math.exp(k * a) + Math.exp(k * b)) / k
+const clamp01 = (x: number) => Math.max(0, Math.min(1, x))
+const smooth = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t) }
 
 export class LiveEngine {
   private ctx: CanvasRenderingContext2D
@@ -22,69 +25,59 @@ export class LiveEngine {
   private last = 0
   private t = 0
   private running = false
-  private fill = 0 // target volume 0..1
-  private vol = 0.08 // displayed volume
+  private fill = 0
+  private vol = 0.05
   private ripe = false
-  private phase: 'hang' | 'pinch' | 'fall' = 'hang'
+  private phase: 'form' | 'pinch' | 'fall' = 'form'
   private pinchT = 0
-  private recoil = 0 // residual bead spring after detach
+  private recoil = 0
   private recoilV = 0
   private drops: Drop[] = []
   private rings: Ring[] = []
+  private fronts: Ring[] = []
+  private crown: { age: number; life: number } | null = null
   private hubGlow = 0
   private pending: (Pt & { key: string })[] = []
   private onHit: (k: string) => void = () => {}
   private onImpact: () => void = () => {}
-  private dots: { n: number; u: number; s: number }[] = []
-  private frameSkip = 0
   private quiet = false
-  constructor(private canvas: HTMLCanvasElement, private reduced: boolean) {
-    this.ctx = canvas.getContext('2d')!
-  }
+  private dots: { n: number; u: number; s: number }[] = []
+  private flash = new Map<number, number>()
+  private frameSkip = 0
+  private beads = [-1, -0.62, -0.28, 0.3, 0.66, 1].map((o, i) => ({ o, ph: i * 1.7 }))
+  constructor(private canvas: HTMLCanvasElement, private reduced: boolean) { this.ctx = canvas.getContext('2d')! }
+
   setGeom(g: Geom) {
     this.g = g
-    this.dpr = Math.min(2, window.devicePixelRatio || 1)
-    this.canvas.width = Math.round(g.w * this.dpr)
-    this.canvas.height = Math.round(g.h * this.dpr)
-    this.canvas.style.width = g.w + 'px'
-    this.canvas.style.height = g.h + 'px'
-    if (this.dots.length === 0 || this.dots.length !== g.nodes.length * 3) {
-      this.dots = []
-      g.nodes.forEach((_, n) => { for (let k = 0; k < 3; k++) this.dots.push({ n, u: Math.random(), s: 0.08 + Math.random() * 0.05 }) })
-    }
+    const px = g.w * g.h
+    this.dpr = Math.min(px > 3e6 ? 1.25 : 2, window.devicePixelRatio || 1) // big TVs: fewer pixels, steadier frame rate
+    this.canvas.width = Math.round(g.w * this.dpr); this.canvas.height = Math.round(g.h * this.dpr)
+    this.canvas.style.width = g.w + 'px'; this.canvas.style.height = g.h + 'px'
+    if (this.dots.length !== g.nodes.length * 3) { this.dots = []; g.nodes.forEach((_, n) => { for (let k = 0; k < 3; k++) this.dots.push({ n, u: Math.random(), s: 0.08 + Math.random() * 0.05 }) }) }
     if (!this.running) this.draw(0)
   }
   setFill(frac: number, ripe: boolean) { this.fill = frac; this.ripe = ripe }
-  get busy() { return this.phase !== 'hang' || this.drops.some((d) => d.kind === 'main') }
-  /** Detach the droplet; on impact it splashes and sends one satellite to each target. */
+  get busy() { return this.phase !== 'form' || this.drops.some((d) => d.kind === 'main') }
+  /** Let the drop go. targets = strategy nodes to splash to (empty → waves only); quiet → waves only. */
   release(targets: (Pt & { key: string })[], onHit: (k: string) => void, onImpact: () => void, quiet = false) {
-    this.pending = targets; this.onHit = onHit; this.onImpact = onImpact; this.quiet = quiet
-    if (this.reduced || !this.g) { targets.forEach((t) => onHit(t.key)); onImpact(); this.vol = 0.08; return }
-    if (this.phase === 'hang') { this.phase = 'pinch'; this.pinchT = 0 }
-  }
-  /** A drop swells under an item and falls into the ticker. */
-  drip(from: Pt, toY: number, onLand: () => void) {
-    if (this.reduced) { onLand(); return }
-    this.drops.push({ kind: 'drip', x: from.x, y: from.y, vx: 0, vy: -40, r: 6, age: 0, osc: 0.25, trail: [], land: toY, onLand })
-  }
-  /** A confirmed buy: drips from its card into the river, flows left to right, then rises where its trade card appears. */
-  riverDrip(from: Pt, to: Pt, onArrive: () => void) {
-    if (this.reduced || !this.g?.river) { onArrive(); return }
-    this.drops.push({ kind: 'river', stage: 'fall', x: from.x, y: from.y, vx: 0, vy: -30, r: 7, age: 0, osc: 0.25, trail: [], to, onLand: onArrive })
+    this.pending = targets; this.onHit = onHit; this.onImpact = onImpact; this.quiet = quiet || !targets.length
+    if (this.reduced || !this.g) { targets.forEach((t) => onHit(t.key)); onImpact(); this.vol = 0.05; return }
+    if (this.phase === 'form') { this.phase = 'pinch'; this.pinchT = 0 }
   }
   start() { if (this.running) return; this.running = true; this.last = performance.now(); this.raf = requestAnimationFrame(this.loop) }
   stop() { this.running = false; cancelAnimationFrame(this.raf) }
   private loop = (now: number) => {
     if (!this.running) return
     this.raf = requestAnimationFrame(this.loop)
-    const active = this.phase !== 'hang' || this.drops.length > 0 || this.rings.length > 0
-    // calm frames use ~30 fps (half the work for an always-on screen); motion uses full rate
-    if (!active && (this.frameSkip++ & 1)) return
+    const active = this.phase !== 'form' || this.drops.length > 0 || this.rings.length > 0 || this.fronts.length > 0 || !!this.crown
+    if (!active && (this.frameSkip++ & 1)) return // calm: ~30 fps
     const dt = Math.min(0.05, (now - this.last) / 1000)
     this.last = now
     this.draw(dt)
   }
   private scale() { return this.g ? this.g.h / 1080 : 1 }
+  /** Point on the tilted pool plane at ground offset (dx, dz) from the hub. */
+  private plane(dx: number, dz: number): Pt { const g = this.g!; return { x: g.hub.x + dx, y: g.hub.y + dz * g.tilt } }
 
   private draw(dt: number) {
     const g = this.g
@@ -94,326 +87,275 @@ export class LiveEngine {
     c.setTransform(this.dpr, 0, 0, this.dpr, 0, 0)
     c.clearRect(0, 0, g.w, g.h)
     this.step(dt)
-    this.drawRiver(c, g)
+    this.drawPool(c, g)
+    for (const r of this.rings) this.drawRing(c, g, r)
+    for (const f of this.fronts) this.drawFront(c, g, f)
     this.drawCouncil(c, g, dt)
-    this.drawLedge(c, g)
-    this.drawHanging(c, g)
-    for (const r of this.rings) this.drawRing(c, r)
+    if (this.crown) this.drawCrown(c, g)
     for (const d of this.drops) this.drawDrop(c, d)
+    this.drawFilm(c, g)
   }
 
   private step(dt: number) {
-    const g = this.g!
-    const S = this.scale()
-    // volume eases toward the clock
-    this.vol += ((Math.max(0.06, this.fill)) - this.vol) * Math.min(1, dt * 1.5)
-    this.hubGlow *= Math.exp(-dt * 1.6)
-    // residual bead spring (after detach the leftover snaps up and rings)
-    const k = 260, damp = 9
-    this.recoilV += (-k * this.recoil - damp * this.recoilV) * dt
-    this.recoil += this.recoilV * dt
+    const g = this.g!, S = this.scale()
+    this.vol += (Math.max(0.04, this.fill) - this.vol) * Math.min(1, dt * 1.5)
+    this.hubGlow *= Math.exp(-dt * 1.4)
+    this.recoilV += (-260 * this.recoil - 9 * this.recoilV) * dt; this.recoil += this.recoilV * dt
     if (this.phase === 'pinch') {
       this.pinchT += dt
       if (this.pinchT > 0.07) {
-        const R = g.rMax
-        const cy = g.anchor.y + R * 2.5 * 0.68
-        this.drops.push({ kind: 'main', x: g.anchor.x, y: cy, vx: 0, vy: 120 * S, r: R, age: 0, osc: 0.12, trail: [] })
-        // Rayleigh–Plateau satellite: a tiny bead from the broken neck
-        this.drops.push({ kind: 'mist', x: g.anchor.x, y: g.anchor.y + R * 0.9, vx: 0, vy: 10 * S, r: Math.max(1.5, R * 0.14), age: 0, osc: 0.3, trail: [] })
-        this.phase = 'fall'
-        this.vol = 0.05
-        this.recoil = 0.0; this.recoilV = -3.2
+        const R = g.rMax, L = R * 2.6
+        this.drops.push({ kind: 'main', x: g.anchor.x, y: g.anchor.y + L * 0.68, vx: 0, vy: 140 * S, r: R, age: 0, trail: [] })
+        this.drops.push({ kind: 'mist', x: g.anchor.x, y: g.anchor.y + R * 0.5, vx: 0, vy: 20 * S, r: Math.max(1.5, R * 0.13), age: 0, trail: [] })
+        this.phase = 'fall'; this.vol = 0.03; this.recoil = 0; this.recoilV = -3
       }
     }
     const grav = G_ACC * S
-    const rv = g.river
     for (const d of this.drops) {
       d.age += dt
-      if (d.kind === 'river' && rv && d.to) {
-        if (d.stage === 'fall') {
-          d.vy += grav * dt; d.y += d.vy * dt
-          if (d.y >= rv.y) { d.y = rv.y; d.stage = 'flow'; d.vy = 0; this.rings.push({ x: d.x, y: rv.y, r0: 2, age: 0, life: 0.9, max: 26 * S, a: 0.5 }) }
-        } else if (d.stage === 'flow') {
-          d.vx = lerp(d.vx, 520 * S, Math.min(1, dt * 2)); d.x += d.vx * dt; d.y = rv.y + this.wave(d.x) - d.r * 0.2
-          if (d.x >= d.to.x) { d.x = d.to.x; d.stage = 'rise'; d.vx = 0; d.vy = -40 * S; this.rings.push({ x: d.x, y: rv.y, r0: 2, age: 0, life: 0.9, max: 26 * S, a: 0.5 }) }
-        } else {
-          d.vy = lerp(d.vy, -620 * S, Math.min(1, dt * 3)); d.y += d.vy * dt
-          if (d.y <= d.to.y) { d.age = -1; this.rings.push({ x: d.x, y: d.to.y, r0: 3, age: 0, life: 0.9, max: 30 * S, a: 0.55 }); d.onLand?.() }
+      if (d.kind === 'sat' && d.from && d.to && d.T && d.lift != null) {
+        const u = clamp01(d.age / d.T), e = u * u * (3 - 2 * u)
+        d.x = lerp(d.from.x, d.to.x, e); d.y = lerp(d.from.y, d.to.y, e) - d.lift * 4 * u * (1 - u)
+        d.r = lerp(3.2, 3.2 * d.to.s, u) * S + 1
+        d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 8) d.trail.shift()
+        if (u >= 1) {
+          d.age = -1
+          const i = g.nodes.findIndex((n) => Math.abs(n.x - d.to!.x) < 1 && Math.abs(n.y - d.to!.y) < 1)
+          if (i >= 0) this.flash.set(i, this.t)
+          this.rings.push({ x: d.to.x, y: d.to.y, r0: 3, max: 26 * S * d.to.s, age: 0, life: 0.8, a: 0.6 })
+          d.onHit?.(d.to.key)
         }
-        d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 9) d.trail.shift()
         continue
       }
       d.vy += grav * dt * (d.kind === 'mist' ? 0.9 : 1)
       d.x += d.vx * dt; d.y += d.vy * dt
-      if (d.kind === 'sat' || d.kind === 'drip') { d.trail.push({ x: d.x, y: d.y }); if (d.trail.length > 7) d.trail.shift() }
-    }
-    // collisions
-    const hub = g.hub
-    for (const d of this.drops) {
-      if (d.kind === 'river') continue
-      if ((d.kind === 'main' || d.kind === 'mist') && d.y + d.r >= hub.y - hub.r * 0.15) {
-        d.age = -1
-        if (d.kind === 'main') this.splash()
-        else this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * 0.3, age: 0, life: 0.7, max: hub.r * 0.9, a: 0.25 })
-      }
-      if (d.kind === 'crown' && d.land != null && d.vy > 0 && d.y > d.land + 24) d.age = -1
-      if (d.kind === 'sat' && d.target) {
-        const T = d.target
-        if ((d.vy > 0 && d.y >= T.y - 2) || d.age > 2.5) {
-          d.age = -1
-          this.rings.push({ x: T.x, y: T.y, r0: 3, age: 0, life: 0.8, max: 26 * S, a: 0.6 })
-          for (let i = 0; i < 4; i++) this.drops.push({ kind: 'crown', x: T.x, y: T.y, vx: (Math.random() - 0.5) * 160 * S, vy: -(120 + Math.random() * 120) * S, r: 1.6, age: 0.3, osc: 0, trail: [], land: T.y })
-          d.onHit?.(T.key)
-        }
-      }
-      if (d.kind === 'crown' && d.age > 0.95) d.age = -1
-      if (d.kind === 'drip' && d.land != null && d.y >= d.land) {
-        d.age = -1
-        this.rings.push({ x: d.x, y: d.land, r0: 3, age: 0, life: 0.9, max: 34 * S, a: 0.55 })
-        d.onLand?.()
-      }
+      if ((d.kind === 'main' || d.kind === 'mist') && d.y >= g.hub.y) { d.age = -1; if (d.kind === 'main') this.splash(); else this.rings.push({ x: g.hub.x, y: g.hub.y, r0: 3, max: g.hub.r * 0.8, age: 0, life: 0.7, a: 0.25 }) }
+      if (d.kind === 'bead' && d.land != null && d.vy > 0 && d.y >= d.land) { d.age = -1; this.rings.push({ x: d.x, y: d.land, r0: 1, max: 9 * S, age: 0, life: 0.5, a: 0.35 }) }
       if (d.y > g.h + 40) d.age = -1
     }
     this.drops = this.drops.filter((d) => d.age >= 0)
-    if (this.phase === 'fall' && !this.drops.some((d) => d.kind === 'main')) this.phase = 'hang'
+    if (this.phase === 'fall' && !this.drops.some((d) => d.kind === 'main')) this.phase = 'form'
     for (const r of this.rings) r.age += dt
+    for (const f of this.fronts) f.age += dt
     this.rings = this.rings.filter((r) => r.age < r.life)
+    this.fronts = this.fronts.filter((f) => f.age < f.life)
+    if (this.crown) { this.crown.age += dt; if (this.crown.age > this.crown.life) this.crown = null }
   }
 
   private splash() {
     const g = this.g!, S = this.scale(), hub = g.hub
-    if (this.quiet) { // nothing new since the last drop: it just lands
-      this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * 0.5, age: 0, life: 1.1, max: hub.r * 1.5, a: 0.25 })
-      this.hubGlow = 0.3; this.pending = []; this.onImpact(); return
+    this.hubGlow = this.quiet ? 0.35 : 1
+    // every landing: ripple rings and a few directional wave fronts across the tilted surface
+    const n = this.quiet ? 2 : 3
+    for (let i = 0; i < n; i++) this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * 0.3, max: g.poolR * (0.55 + i * 0.22), age: -i * 0.22, life: 2.2 + i * 0.3, a: (this.quiet ? 0.28 : 0.45) - i * 0.08 })
+    const k = this.quiet ? 4 : 6
+    for (let i = 0; i < k; i++) this.fronts.push({ x: hub.x, y: hub.y, r0: hub.r * 0.5, max: g.poolR * (0.9 + Math.random() * 0.3), age: -Math.random() * 0.3, life: 2.4 + Math.random() * 0.8, a: this.quiet ? 0.3 : 0.5, a0: Math.random() * Math.PI * 2, span: 0.35 + Math.random() * 0.4 })
+    if (this.quiet) { this.pending = []; this.onImpact(); return }
+    // the crown: a raised rim with beads on its spikes; the beads get thrown up and fall back
+    this.crown = { age: 0, life: 1.1 }
+    for (let i = 0; i < 12; i++) {
+      const a = (i / 12) * Math.PI * 2, p = this.plane(Math.cos(a) * hub.r * 0.55, Math.sin(a) * hub.r * 0.55)
+      const sp = (160 + Math.random() * 140) * S
+      this.drops.push({ kind: 'bead', x: p.x, y: p.y - hub.r * 0.45, vx: Math.cos(a) * sp * 0.5, vy: -(260 + Math.random() * 200) * S, r: 1.6 + Math.random() * 1.8, age: 0, land: p.y + Math.sin(a) * hub.r * 0.4 * g.tilt, trail: [] })
     }
-    this.hubGlow = 1
-    for (let i = 0; i < 3; i++) this.rings.push({ x: hub.x, y: hub.y, r0: hub.r * (0.5 + i * 0.1), age: -i * 0.18, life: 1.6, max: hub.r * (2.2 + i * 0.5), a: 0.45 - i * 0.1 })
-    // crown: droplets thrown up and out, falling back under gravity
-    for (let i = 0; i < 16; i++) {
-      const a = -Math.PI / 2 + (i / 15 - 0.5) * 2.3
-      const sp = (260 + Math.random() * 220) * S
-      this.drops.push({ kind: 'crown', x: hub.x + Math.cos(a) * hub.r * 0.25, y: hub.y - hub.r * 0.2, vx: Math.cos(a) * sp * 0.75, vy: Math.sin(a) * sp, r: 1.4 + Math.random() * 2.2, age: 0, osc: 0, trail: [], land: hub.y - hub.r * 0.2 })
-    }
-    // satellites: ballistic arcs that land on each newly added item
-    const grav = G_ACC * S
+    // satellites: arcs across the surface to each strategy node that produced a new buy
     this.pending.slice(0, 14).forEach((T, i) => {
-      const x0 = hub.x, y0 = hub.y - hub.r * 0.3
-      const dist = Math.hypot(T.x - x0, T.y - y0)
-      const Tf = 0.75 + Math.min(0.55, dist / (2400 * S)) + i * 0.04
-      const vx = (T.x - x0) / Tf
-      const vy = (T.y - y0 - 0.5 * grav * Tf * Tf) / Tf
-      this.drops.push({ kind: 'sat', x: x0, y: y0, vx, vy, r: 3.2 * S + 1, age: 0, osc: 0, trail: [], target: T, onHit: this.onHit })
+      const node = g.nodes.find((nn) => Math.abs(nn.x - T.x) < 1 && Math.abs(nn.y - T.y) < 1)
+      const from = { x: hub.x, y: hub.y - hub.r * 0.3 }
+      const dist = Math.hypot(T.x - from.x, T.y - from.y)
+      this.drops.push({ kind: 'sat', x: from.x, y: from.y, vx: 0, vy: 0, r: 3, age: -i * 0.06, from, to: { ...T, s: node?.s ?? 1 }, T: 0.85 + dist / (1900 * S), lift: (110 + dist * 0.28) * S, onHit: this.onHit, trail: [] })
     })
     this.pending = []
     this.onImpact()
   }
 
-  private wave(x: number) { const S = this.scale(); return Math.sin(x * 0.018 - this.t * 2.2) * 2.2 * S + Math.sin(x * 0.007 - this.t * 0.9) * 1.6 * S }
-  private drawRiver(c: CanvasRenderingContext2D, g: Geom) {
-    const rv = g.river
-    if (!rv) return
-    const grd = c.createLinearGradient(rv.x0, 0, rv.x1, 0)
-    grd.addColorStop(0, 'rgba(31,166,78,0)'); grd.addColorStop(0.08, 'rgba(31,166,78,0.38)'); grd.addColorStop(0.92, 'rgba(31,166,78,0.38)'); grd.addColorStop(1, 'rgba(31,166,78,0)')
-    c.beginPath()
-    for (let x = rv.x0; x <= rv.x1; x += 8) { const y = rv.y + this.wave(x); x === rv.x0 ? c.moveTo(x, y) : c.lineTo(x, y) }
-    c.strokeStyle = grd; c.lineWidth = 2; c.stroke()
-    // slow glints drifting left to right (the current)
-    if (!this.reduced) for (let k = 0; k < 9; k++) {
-      const u = ((this.t * 0.045 + k / 9) % 1)
-      const x = lerp(rv.x0, rv.x1, u)
-      const a = Math.sin(Math.PI * u) * 0.5
-      c.beginPath(); c.ellipse(x, rv.y + this.wave(x), 10, 1.2, 0, 0, Math.PI * 2)
-      c.fillStyle = `rgba(110,231,160,${a})`; c.fill()
-    }
-  }
-
-  private drawLedge(c: CanvasRenderingContext2D, g: Geom) {
-    const { x, y } = g.anchor
-    const S = this.scale()
-    // a thin stem from the top edge ending in a small tip: the drop hangs from a point
-    const stem = c.createLinearGradient(0, y - 40 * S, 0, y)
-    stem.addColorStop(0, 'rgba(28,51,36,0)'); stem.addColorStop(1, 'rgba(62,214,122,0.55)')
-    c.fillStyle = stem
-    c.fillRect(x - 1.2, y - 40 * S, 2.4, 40 * S)
-    c.beginPath(); c.ellipse(x, y, 5 * S + 1, 2.2 * S + 0.6, 0, 0, Math.PI * 2)
-    c.fillStyle = '#1C3324'; c.fill(); c.strokeStyle = 'rgba(62,214,122,0.5)'; c.lineWidth = 1; c.stroke()
-  }
-
-  /**
-   * The clock drop: a true teardrop (x = sin t · sin^m(t/2), y = cos t) whose tip sits on the nozzle and whose round
-   * bulb grows with the clock. It barely moves while it fills; at release it stretches for ~70 ms and lets go.
-   */
-  private drawHanging(c: CanvasRenderingContext2D, g: Geom) {
+  /* ---------- the drop forming out of the header ---------- */
+  private drawFilm(c: CanvasRenderingContext2D, g: Geom) {
+    const S = this.scale(), ax = g.anchor.x, ay = g.anchor.y, half = g.filmW / 2
     const v = this.phase === 'pinch' ? 1 : this.vol
-    const S = this.scale()
-    const R = g.rMax * Math.cbrt(0.06 + 0.94 * v)
-    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.07) : 0
     const t = this.t
-    const amp = this.reduced ? 0 : 0.008 + 0.02 * Math.pow(v, 3) + (this.ripe && this.phase === 'hang' ? 0.02 : 0)
-    const wob = amp * Math.sin(t * 6.5)
-    const L = R * (2.15 + 0.35 * v + 0.45 * pinch) * (1 - wob) * (1 - 0.18 * this.recoil)
-    const Wd = R * (1 + wob * 0.8) * (1 - 0.12 * pinch)
-    const m = 1.6 + 0.8 * pinch // sharper tip as it lets go
-    const ax = g.anchor.x + (this.reduced ? 0 : 0.6 * Math.sin(t * 1.1) * v), ay = g.anchor.y - 1 * S
+    // the film: a thin sheet of water along the header's bottom edge
     c.save()
-    c.beginPath()
-    const N = 64
-    for (let i = 0; i <= N; i++) {
-      const a = (i / N) * Math.PI * 2
+    const fg = c.createLinearGradient(ax - half, 0, ax + half, 0)
+    fg.addColorStop(0, 'rgba(62,214,122,0)'); fg.addColorStop(0.2, 'rgba(62,214,122,0.35)'); fg.addColorStop(0.5, 'rgba(110,231,160,0.55)'); fg.addColorStop(0.8, 'rgba(62,214,122,0.35)'); fg.addColorStop(1, 'rgba(62,214,122,0)')
+    c.fillStyle = fg
+    c.beginPath(); c.moveTo(ax - half, ay)
+    for (let i = 0; i <= 24; i++) { const x = ax - half + (2 * half * i) / 24; const y = ay + (1.2 + 0.6 * Math.sin(i * 0.9 + t * 1.3)) * S * Math.sin((Math.PI * i) / 24); c.lineTo(x, y) }
+    c.lineTo(ax + half, ay); c.closePath(); c.fill()
+    c.restore()
+    // tiny beads that slowly draw together toward the middle
+    const gather = smooth(0.15, 0.75, v)
+    for (const b of this.beads) {
+      const x = ax + b.o * half * 0.8 * (1 - gather) + (this.reduced ? 0 : Math.sin(t * 0.7 + b.ph) * 1.5 * (1 - gather))
+      const rb = (1.4 + 3.2 * Math.min(1, v * 1.6)) * S * (1 - smooth(0.55, 0.85, v))
+      if (rb < 0.4) continue
+      c.save(); c.beginPath(); c.ellipse(x, ay + rb * 0.55, rb, rb * 1.1, 0, 0, Math.PI * 2)
+      this.liquidFill(c, x, ay + rb * 0.55, rb, 0.5); c.restore()
+    }
+    // one bulge that stretches into a true teardrop (x = sin a · |sin(a/2)|^m, y = (1 − cos a)/2 · L)
+    const k = smooth(0.4, 1, v)
+    if (k <= 0.01 && this.phase === 'form') return
+    const pinch = this.phase === 'pinch' ? Math.min(1, this.pinchT / 0.07) : 0
+    const R = g.rMax * Math.cbrt(0.05 + 0.95 * Math.max(k, pinch))
+    const wob = this.reduced ? 0 : (0.01 + (this.ripe ? 0.025 : 0)) * Math.sin(t * 6.5)
+    const L = R * lerp(0.9, 2.5, Math.max(k, pinch)) * (1 + 0.15 * pinch) * (1 - wob) * (1 - 0.15 * this.recoil)
+    const Wd = R * (1 + wob * 0.8) * (1 - 0.1 * pinch)
+    const m = lerp(0.25, 1.7, Math.max(k, pinch)) + 0.5 * pinch
+    c.save(); c.beginPath()
+    for (let i = 0; i <= 64; i++) {
+      const a = (i / 64) * Math.PI * 2
       const x = ax + Wd * Math.sin(a) * Math.pow(Math.abs(Math.sin(a / 2)), m)
       const y = ay + ((1 - Math.cos(a)) / 2) * L
       i ? c.lineTo(x, y) : c.moveTo(x, y)
     }
     c.closePath()
-    this.liquidFill(c, ax, ay + L * 0.68, R, 0.35 + 0.65 * v)
+    this.liquidFill(c, ax, ay + L * 0.66, R, 0.35 + 0.65 * k)
     c.restore()
   }
 
-  /** Shaded liquid: deep core, lighter rim, a specular glint and a soft caustic. */
+  /** Glassy liquid: deep core, dark refraction crescent, bright rim, specular glint and a caustic. */
   private liquidFill(c: CanvasRenderingContext2D, x: number, y: number, R: number, glow: number) {
-    c.shadowColor = `rgba(31,166,78,${0.35 * glow})`
-    c.shadowBlur = R * 0.9
-    const grd = c.createRadialGradient(x - R * 0.35, y - R * 0.4, R * 0.1, x, y, R * 1.25)
-    grd.addColorStop(0, '#7BEBA9'); grd.addColorStop(0.35, '#23B257'); grd.addColorStop(0.8, '#0E6E31'); grd.addColorStop(1, '#0A4F24')
-    c.fillStyle = grd
-    c.fill()
-    c.shadowBlur = 0
+    c.shadowColor = `rgba(31,166,78,${0.35 * glow})`; c.shadowBlur = R * 0.8
+    const grd = c.createRadialGradient(x - R * 0.3, y - R * 0.35, R * 0.08, x, y, R * 1.2)
+    grd.addColorStop(0, '#9BF2C0'); grd.addColorStop(0.3, '#2DBE63'); grd.addColorStop(0.75, '#0C6A2F'); grd.addColorStop(1, '#06401C')
+    c.fillStyle = grd; c.fill(); c.shadowBlur = 0
+    c.lineWidth = Math.max(0.8, R * 0.05); c.strokeStyle = 'rgba(190,255,215,0.35)'; c.stroke()
     c.clip()
-    // caustic: brighter band near the bottom (light focused through the drop)
-    const cg = c.createRadialGradient(x + R * 0.15, y + R * 0.65, 0, x + R * 0.15, y + R * 0.65, R * 0.6)
-    cg.addColorStop(0, 'rgba(160,255,200,0.35)'); cg.addColorStop(1, 'rgba(160,255,200,0)')
-    c.fillStyle = cg
-    c.fillRect(x - R * 2, y - R * 2, R * 4, R * 4)
-    // specular glint
-    c.beginPath()
-    c.ellipse(x - R * 0.38, y - R * 0.3, R * 0.16, R * 0.3, -0.5, 0, Math.PI * 2)
-    c.fillStyle = 'rgba(255,255,255,0.5)'
-    c.fill()
+    const rf = c.createRadialGradient(x - R * 0.45, y + R * 0.55, 0, x - R * 0.45, y + R * 0.55, R * 0.8)
+    rf.addColorStop(0, 'rgba(2,20,8,0.55)'); rf.addColorStop(1, 'rgba(2,20,8,0)')
+    c.fillStyle = rf; c.fillRect(x - R * 2, y - R * 2, R * 4, R * 4)
+    const cg = c.createRadialGradient(x + R * 0.2, y + R * 0.62, 0, x + R * 0.2, y + R * 0.62, R * 0.55)
+    cg.addColorStop(0, 'rgba(170,255,205,0.45)'); cg.addColorStop(1, 'rgba(170,255,205,0)')
+    c.fillStyle = cg; c.fillRect(x - R * 2, y - R * 2, R * 4, R * 4)
+    c.beginPath(); c.ellipse(x - R * 0.36, y - R * 0.34, R * 0.14, R * 0.28, -0.5, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.7)'; c.fill()
+    c.beginPath(); c.arc(x + R * 0.3, y - R * 0.5, R * 0.05, 0, Math.PI * 2); c.fillStyle = 'rgba(255,255,255,0.55)'; c.fill()
   }
 
   private drawDrop(c: CanvasRenderingContext2D, d: Drop) {
     const sp = Math.hypot(d.vx, d.vy)
-    if (d.kind === 'main' || d.kind === 'drip' || d.kind === 'mist' || d.kind === 'river') {
-      // fall stretch along velocity plus a decaying shape oscillation from the pinch-off
-      const osc = d.osc * Math.exp(-d.age * 5) * Math.cos(d.age * 34)
-      const st = Math.min(0.32, sp / 5000)
-      const ry = d.r * (1 + st + osc), rx = d.r * (1 - st * 0.6 - osc * 0.7)
-      c.save()
-      if (d.trail.length > 1) this.trail(c, d)
-      c.beginPath()
-      // teardrop: a slightly pointed top while falling
-      c.moveTo(d.x, d.y - ry * (1.15 + st))
-      c.bezierCurveTo(d.x + rx * 0.55, d.y - ry * 0.75, d.x + rx, d.y - ry * 0.2, d.x + rx, d.y + ry * 0.1)
+    if (d.kind === 'main' || d.kind === 'mist') {
+      const st = Math.min(0.3, sp / 5000), ry = d.r * (1 + st), rx = d.r * (1 - st * 0.6)
+      c.save(); c.beginPath()
+      c.moveTo(d.x, d.y - ry * (1.25 + st))
+      c.bezierCurveTo(d.x + rx * 0.5, d.y - ry * 0.8, d.x + rx, d.y - ry * 0.2, d.x + rx, d.y + ry * 0.1)
       c.arc(d.x, d.y + ry * 0.1, rx, 0, Math.PI, false)
-      c.bezierCurveTo(d.x - rx, d.y - ry * 0.2, d.x - rx * 0.55, d.y - ry * 0.75, d.x, d.y - ry * (1.15 + st))
-      c.closePath()
-      this.liquidFill(c, d.x, d.y, Math.max(rx, 2), 1)
-      c.restore()
+      c.bezierCurveTo(d.x - rx, d.y - ry * 0.2, d.x - rx * 0.5, d.y - ry * 0.8, d.x, d.y - ry * (1.25 + st))
+      c.closePath(); this.liquidFill(c, d.x, d.y, Math.max(rx, 2), 1); c.restore()
       return
     }
-    // small satellites and crown beads
     c.save()
-    if (d.trail.length > 1) this.trail(c, d)
-    const a = d.kind === 'crown' ? Math.max(0, 1 - d.age / 0.95) : 1
-    c.globalAlpha = a
-    c.translate(d.x, d.y)
-    c.rotate(Math.atan2(d.vy, d.vx) - Math.PI / 2)
-    const st = Math.min(0.6, sp / 1400)
-    c.beginPath()
-    c.ellipse(0, 0, d.r * (1 - st * 0.3), d.r * (1 + st), 0, 0, Math.PI * 2)
-    c.fillStyle = '#3ED67A'
-    c.shadowColor = 'rgba(62,214,122,0.7)'
-    c.shadowBlur = 8
-    c.fill()
+    if (d.trail.length > 1) {
+      c.beginPath(); c.moveTo(d.trail[0].x, d.trail[0].y); for (const p of d.trail) c.lineTo(p.x, p.y)
+      c.strokeStyle = 'rgba(110,231,160,0.25)'; c.lineWidth = Math.max(1, d.r * 0.7); c.lineCap = 'round'; c.stroke()
+    }
+    c.beginPath(); c.arc(d.x, d.y, d.r, 0, Math.PI * 2)
+    if (d.kind === 'sat') { c.shadowColor = 'rgba(62,214,122,0.8)'; c.shadowBlur = 6 + 6 * (1 - (d.to?.s ?? 1)) } // farther = softer
+    this.liquidFill(c, d.x, d.y, d.r, 0.6)
     c.restore()
   }
 
-  private trail(c: CanvasRenderingContext2D, d: Drop) {
-    c.beginPath()
-    c.moveTo(d.trail[0].x, d.trail[0].y)
-    for (const p of d.trail) c.lineTo(p.x, p.y)
-    c.strokeStyle = 'rgba(62,214,122,0.22)'
-    c.lineWidth = Math.max(1, d.r * 0.8)
-    c.lineCap = 'round'
-    c.stroke()
+  /* ---------- the tilted pool ---------- */
+  private drawPool(c: CanvasRenderingContext2D, g: Geom) {
+    const { hub, poolR, tilt } = g, S = this.scale()
+    c.save()
+    const pg = c.createRadialGradient(hub.x, hub.y - poolR * tilt * 0.4, poolR * 0.1, hub.x, hub.y, poolR * 1.05)
+    pg.addColorStop(0, 'rgba(22,138,60,0.10)'); pg.addColorStop(0.65, 'rgba(12,40,22,0.18)'); pg.addColorStop(1, 'rgba(7,17,10,0)')
+    c.beginPath(); c.ellipse(hub.x, hub.y, poolR * 1.05, poolR * 1.05 * tilt, 0, 0, Math.PI * 2); c.fillStyle = pg; c.fill()
+    // faint depth rings on the surface (thinner and dimmer toward the back)
+    for (let k = 1; k <= 4; k++) {
+      const r = (poolR * k) / 4
+      c.beginPath(); c.ellipse(hub.x, hub.y, r, r * tilt, 0, 0, Math.PI * 2)
+      c.strokeStyle = `rgba(62,214,122,${0.05 + 0.015 * (4 - k)})`; c.lineWidth = 1; c.stroke()
+    }
+    // hub: a glassy pool with a glowing rim that flares on impact
+    const glow = 0.12 + 0.5 * this.hubGlow
+    c.beginPath(); c.ellipse(hub.x, hub.y, hub.r, hub.r * tilt, 0, 0, Math.PI * 2)
+    c.shadowColor = `rgba(31,166,78,${glow})`; c.shadowBlur = 36 * S
+    const hg = c.createRadialGradient(hub.x - hub.r * 0.3, hub.y - hub.r * tilt * 0.4, 1, hub.x, hub.y, hub.r)
+    hg.addColorStop(0, `rgba(110,231,160,${0.08 + 0.3 * this.hubGlow})`); hg.addColorStop(0.5, '#0B1A10'); hg.addColorStop(1, '#07110A')
+    c.fillStyle = hg; c.fill(); c.shadowBlur = 0
+    c.lineWidth = 1.2; c.strokeStyle = `rgba(110,231,160,${0.22 + 0.45 * this.hubGlow})`; c.stroke()
+    // a specular streak across the near rim
+    c.beginPath(); c.ellipse(hub.x, hub.y, hub.r * 0.92, hub.r * tilt * 0.92, 0, Math.PI * 0.15, Math.PI * 0.55)
+    c.strokeStyle = 'rgba(220,255,235,0.18)'; c.lineWidth = 2; c.stroke()
+    c.restore()
   }
-
-  private drawRing(c: CanvasRenderingContext2D, r: Ring) {
+  private drawRing(c: CanvasRenderingContext2D, g: Geom, r: Ring) {
     if (r.age < 0) return
-    const p = r.age / r.life
-    const e = 1 - Math.pow(1 - p, 3)
-    c.beginPath()
-    c.arc(r.x, r.y, lerp(r.r0, r.max, e), 0, Math.PI * 2)
-    c.strokeStyle = `rgba(62,214,122,${r.a * (1 - p)})`
-    c.lineWidth = 1.5
-    c.stroke()
+    const p = r.age / r.life, e = 1 - Math.pow(1 - p, 3), R = lerp(r.r0, r.max, e)
+    c.beginPath(); c.ellipse(r.x, r.y, R, R * g.tilt, 0, 0, Math.PI * 2)
+    c.strokeStyle = `rgba(110,231,160,${r.a * (1 - p)})`; c.lineWidth = 1.6; c.stroke()
+    // a darker trough just inside the crest reads as a wave, not a line
+    c.beginPath(); c.ellipse(r.x, r.y + 1.5, R * 0.97, R * 0.97 * g.tilt, 0, 0, Math.PI * 2)
+    c.strokeStyle = `rgba(2,12,6,${r.a * 0.6 * (1 - p)})`; c.lineWidth = 2; c.stroke()
+  }
+  private drawFront(c: CanvasRenderingContext2D, g: Geom, f: Ring) {
+    if (f.age < 0) return
+    const p = f.age / f.life, R = lerp(f.r0, f.max, 1 - Math.pow(1 - p, 2)), a0 = f.a0 ?? 0, span = f.span ?? 0.5
+    const alpha = f.a * Math.sin(Math.PI * Math.min(1, p * 1.2)) * (1 - p)
+    c.beginPath(); c.ellipse(f.x, f.y, R, R * g.tilt, 0, a0 - span / 2, a0 + span / 2)
+    c.strokeStyle = `rgba(160,245,195,${alpha})`; c.lineWidth = 2.2; c.lineCap = 'round'; c.stroke()
+  }
+  private drawCrown(c: CanvasRenderingContext2D, g: Geom) {
+    const cr = this.crown!, hub = g.hub, S = this.scale()
+    const p = cr.age / cr.life, rise = Math.sin(Math.PI * Math.min(1, p)), rad = hub.r * lerp(0.25, 0.75, Math.sqrt(p))
+    const H = hub.r * 0.75 * rise
+    const N = 14
+    const tip = (i: number) => { const a = (i / N) * Math.PI * 2; const b = this.plane(Math.cos(a) * rad, Math.sin(a) * rad); return { b, top: { x: b.x, y: b.y - H * (0.75 + 0.25 * Math.sin(i * 2.3)) }, front: Math.sin(a) } }
+    c.save()
+    // back half first, then front half, so the rim reads as a raised 3D wall
+    for (const front of [false, true]) {
+      c.beginPath()
+      let first = true
+      for (let i = 0; i <= N; i++) {
+        const q = tip(i)
+        if ((q.front > 0) !== front) { first = true; continue }
+        if (first) { c.moveTo(q.b.x, q.b.y); first = false }
+        c.lineTo(q.top.x, q.top.y)
+      }
+      for (let i = N; i >= 0; i--) { const q = tip(i); if ((q.front > 0) === front) c.lineTo(q.b.x, q.b.y) }
+      const wg = c.createLinearGradient(0, hub.y - H, 0, hub.y + rad * g.tilt)
+      wg.addColorStop(0, `rgba(190,255,215,${0.55 * (1 - p)})`); wg.addColorStop(0.5, `rgba(45,190,99,${0.35 * (1 - p)})`); wg.addColorStop(1, `rgba(6,40,18,${0.2 * (1 - p)})`)
+      c.fillStyle = wg; c.fill()
+      c.strokeStyle = `rgba(220,255,235,${0.5 * (1 - p)})`; c.lineWidth = 1; c.stroke()
+    }
+    // beads on the spikes
+    if (p < 0.55) for (let i = 0; i < N; i += 2) { const q = tip(i); c.beginPath(); c.arc(q.top.x, q.top.y - 2 * S, (2 + 1.5 * rise) * S, 0, Math.PI * 2); this.liquidFill(c, q.top.x, q.top.y - 2 * S, (2 + 1.5 * rise) * S, 0.6) }
+    c.restore()
   }
 
   private bez(a: Pt, b: Pt, bow: number) {
-    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2
-    const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2, dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1
     return { x: mx - (dy / L) * bow, y: my + (dx / L) * bow }
   }
-
   private drawCouncil(c: CanvasRenderingContext2D, g: Geom, dt: number) {
-    const hub = g.hub
-    const S = this.scale()
-    // paths node → hub
+    const hub = g.hub, S = this.scale()
     g.nodes.forEach((n) => {
-      const ctl = this.bez(n, hub, 22 * S)
+      const ctl = this.bez(n, hub, 14 * S * n.s)
       c.beginPath(); c.moveTo(n.x, n.y); c.quadraticCurveTo(ctl.x, ctl.y, hub.x, hub.y)
-      c.strokeStyle = n.lit ? 'rgba(62,214,122,0.16)' : 'rgba(28,51,36,0.9)'
-      c.lineWidth = 1.1
-      c.stroke()
+      c.strokeStyle = n.lit ? `rgba(62,214,122,${0.12 + 0.08 * n.s})` : 'rgba(28,51,36,0.85)'; c.lineWidth = 0.8 + 0.5 * n.s; c.stroke()
     })
-    // flowing dots (information travelling to the hub); lit strategies flow faster and brighter
     if (!this.reduced) for (const d of this.dots) {
-      const n = g.nodes[d.n]
-      if (!n) continue
-      const speed = n.lit ? d.s * 1.6 : d.s * 0.45
-      d.u = (d.u + dt * speed) % 1
-      const k = d.u, ctl = this.bez(n, hub, 22 * S)
-      const x = (1 - k) * (1 - k) * n.x + 2 * (1 - k) * k * ctl.x + k * k * hub.x
-      const y = (1 - k) * (1 - k) * n.y + 2 * (1 - k) * k * ctl.y + k * k * hub.y
+      const n = g.nodes[d.n]; if (!n) continue
+      d.u = (d.u + dt * (n.lit ? d.s * 1.6 : d.s * 0.45)) % 1
+      const k = d.u, ctl = this.bez(n, hub, 14 * S * n.s)
+      const x = (1 - k) * (1 - k) * n.x + 2 * (1 - k) * k * ctl.x + k * k * hub.x, y = (1 - k) * (1 - k) * n.y + 2 * (1 - k) * k * ctl.y + k * k * hub.y
       const edge = Math.min(1, k * 8, (1 - k) * 6)
-      c.beginPath(); c.arc(x, y, n.lit ? 2.1 : 1.4, 0, Math.PI * 2)
-      c.fillStyle = `rgba(62,214,122,${(n.lit ? 0.7 : 0.22) * edge})`
-      c.fill()
+      c.beginPath(); c.arc(x, y, (n.lit ? 2 : 1.3) * lerp(n.s, 1, k), 0, Math.PI * 2); c.fillStyle = `rgba(62,214,122,${(n.lit ? 0.7 : 0.22) * edge})`; c.fill()
     }
-    // hub: a dark pool with a glowing rim that flares on impact
-    const glow = 0.12 + 0.5 * this.hubGlow
-    c.save()
-    c.beginPath(); c.arc(hub.x, hub.y, hub.r, 0, Math.PI * 2)
-    c.shadowColor = `rgba(31,166,78,${glow})`; c.shadowBlur = 40 * S
-    const hg = c.createRadialGradient(hub.x - hub.r * 0.3, hub.y - hub.r * 0.35, 1, hub.x, hub.y, hub.r)
-    hg.addColorStop(0, `rgba(62,214,122,${0.05 + 0.25 * this.hubGlow})`); hg.addColorStop(0.45, '#0B1A10'); hg.addColorStop(1, '#07110A')
-    c.fillStyle = hg; c.fill()
-    c.shadowBlur = 0
-    c.lineWidth = 1; c.strokeStyle = `rgba(62,214,122,${0.18 + 0.4 * this.hubGlow})`; c.stroke()
-    // gentle surface shimmer only right after an impact
-    if (this.hubGlow > 0.05) {
-    c.beginPath()
-    const amp = (2 + 6 * this.hubGlow) * S
-    for (let i = 0; i <= 40; i++) {
-      const x = hub.x - hub.r * 0.7 + (hub.r * 1.4 * i) / 40
-      const y = hub.y + hub.r * 0.15 + Math.sin(i * 0.5 + this.t * 2.2) * amp * Math.sin((Math.PI * i) / 40)
-      i ? c.lineTo(x, y) : c.moveTo(x, y)
-    }
-    c.strokeStyle = `rgba(62,214,122,${0.4 * this.hubGlow})`; c.lineWidth = 1.2; c.stroke()
-    }
-    c.restore()
-    // nodes: orb + a thin usage ring (share of the strategy's money cap in use)
-    for (const n of g.nodes) {
-      const r = 7 * S + 2
-      c.beginPath(); c.arc(n.x, n.y, r, 0, Math.PI * 2)
-      if (n.lit) {
-        c.save(); c.shadowColor = 'rgba(31,166,78,0.7)'; c.shadowBlur = 14 + 4 * Math.sin(this.t * 2 + n.x)
-        c.fillStyle = '#1FA64E'; c.fill(); c.restore()
-        c.strokeStyle = '#3ED67A'
-      } else { c.fillStyle = '#0D1A12'; c.fill(); c.strokeStyle = '#2A4632' }
-      c.lineWidth = 1; c.stroke()
-      c.beginPath(); c.arc(n.x, n.y, r + 5, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * Math.max(0, n.usage))
-      c.strokeStyle = 'rgba(237,245,239,0.55)'; c.lineWidth = 1.5; if (n.usage > 0) c.stroke()
+    // nodes stand on the plane: a contact shadow on the surface, an orb above it (back to front)
+    const order = g.nodes.map((n, i) => i).sort((a, b) => g.nodes[a].y - g.nodes[b].y)
+    for (const i of order) {
+      const n = g.nodes[i], r = (7 * S + 2) * n.s, lift = r * 1.3
+      const f = this.flash.has(i) ? Math.max(0, 1 - (this.t - this.flash.get(i)!) / 1.2) : 0
+      if (f <= 0) this.flash.delete(i)
+      c.beginPath(); c.ellipse(n.x, n.y, r * 1.3, r * 1.3 * g.tilt, 0, 0, Math.PI * 2); c.fillStyle = n.lit ? 'rgba(31,166,78,0.25)' : 'rgba(0,0,0,0.35)'; c.fill()
+      const y = n.y - lift - (f ? 6 * S * Math.sin(Math.PI * f) : 0)
+      c.save(); c.beginPath(); c.arc(n.x, y, r * (1 + 0.35 * f), 0, Math.PI * 2)
+      if (n.lit || f) { c.shadowColor = `rgba(62,214,122,${0.6 + 0.4 * f})`; c.shadowBlur = 12 + 18 * f; this.liquidFill(c, n.x, y, r * (1 + 0.35 * f), 0.8) }
+      else { c.fillStyle = '#0D1A12'; c.fill(); c.strokeStyle = '#2A4632'; c.lineWidth = 1; c.stroke() }
+      c.restore()
+      if (n.usage > 0) { c.beginPath(); c.ellipse(n.x, n.y, r * 1.9, r * 1.9 * g.tilt, 0, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * n.usage); c.strokeStyle = 'rgba(237,245,239,0.5)'; c.lineWidth = 1.4; c.stroke() }
     }
   }
 }

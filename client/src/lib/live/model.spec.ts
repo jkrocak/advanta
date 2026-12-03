@@ -50,16 +50,17 @@ describe('news droplets and paging', () => {
   it('pages keep pinned items on top and cycle the rest', () => {
     const xs = Array.from({ length: 10 }, (_, i) => i)
     expect(pageOf(xs, 20, 3, () => false)).toEqual({ shown: xs, pages: 1, page: 0 })
-    const p1 = pageOf(xs, 4, 1, (x) => x === 7)
-    expect(p1.shown).toEqual([7, 3, 4, 5])
+    const p0 = pageOf(xs, 4, 0, (x) => x === 7), p1 = pageOf(xs, 4, 1, (x) => x === 7)
+    expect(p0.shown).toEqual([7, 0, 1, 2]) // hot leads page one only
+    expect(p1.shown).toEqual([3, 4, 5, 6])
     expect(p1.pages).toBe(3)
   })
   it('pages never repeat when many items are pinnable', () => {
     const xs = Array.from({ length: 31 }, (_, i) => i)
     const seen = new Set<number>()
-    const a = pageOf(xs, 9, 0, () => true), b = pageOf(xs, 9, 1, () => true)
-    expect(a.shown.slice(3)).not.toEqual(b.shown.slice(3))
-    for (let k = 0; k < a.pages; k++) pageOf(xs, 9, k, () => true).shown.forEach((x) => seen.add(x))
+    const a = pageOf(xs, 9, 0, (x) => x % 2 === 0), b = pageOf(xs, 9, 1, (x) => x % 2 === 0)
+    expect(a.shown.filter((x) => b.shown.includes(x))).toEqual([]) // no item on two pages
+    for (let k = 0; k < a.pages; k++) pageOf(xs, 9, k, (x) => x % 2 === 0).shown.forEach((x) => seen.add(x))
     expect(seen.size).toBe(31)
   })
 })

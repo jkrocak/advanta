@@ -172,13 +172,11 @@ export const moveOf = (spark: number[] | undefined) => (spark && spark.length > 
 /** Pinned first (hot news / about to trip), then pages of `cap`. Pinned stay on every page (they are page one's head). */
 export function pageOf<T>(items: T[], cap: number, page: number, pinned: (x: T) => boolean): { shown: T[]; pages: number; page: number } {
   if (items.length <= cap) return { shown: items, pages: 1, page: 0 }
-  // at most a third of the page is pinned, so every page turn shows different items
-  const pin = items.filter(pinned).slice(0, Math.max(0, Math.floor(cap / 3)))
-  const rest = items.filter((x) => !pin.includes(x))
-  const per = Math.max(1, cap - pin.length)
-  const pages = Math.max(1, Math.ceil(rest.length / per))
+  // hot items lead page one only; then a plain slice, so no two pages ever share an item
+  const order = [...items.filter(pinned), ...items.filter((x) => !pinned(x))]
+  const pages = Math.ceil(order.length / cap)
   const p = ((page % pages) + pages) % pages
-  return { shown: [...pin, ...rest.slice(p * per, p * per + per)], pages, page: p }
+  return { shown: order.slice(p * cap, p * cap + cap), pages, page: p }
 }
 
 /* ---------- event pop-ups (real fills only) ---------- */

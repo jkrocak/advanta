@@ -1,5 +1,8 @@
 import { Module } from '@nestjs/common';
 import { MongooseModule } from '@nestjs/mongoose';
+import { LabCandidateSchema, LabRunSchema, LabTradeSchema } from './lab/lab.schemas';
+import { LabService } from './lab/lab.service';
+import { LabController } from './lab/lab.controller';
 import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
@@ -18,6 +21,9 @@ import { ProvisionalService } from './provisional.service';
   imports: [
     MongooseModule.forFeature([
       { name: 'DailyBars', schema: DailyBarsSchema },
+      { name: 'LabCandidate', schema: LabCandidateSchema },
+      { name: 'LabTrade', schema: LabTradeSchema },
+      { name: 'LabRun', schema: LabRunSchema },
       { name: 'JobRun', schema: JobRunSchema },
       { name: 'PaperAccount', schema: PaperAccountSchema },
       { name: 'PaperPosition', schema: PaperPositionSchema },
@@ -36,7 +42,7 @@ import { ProvisionalService } from './provisional.service';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService],
-  controllers: [LquidController, HealthController],
+  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, LabService],
+  controllers: [LquidController, HealthController, LabController],
 })
 export class LquidModule {}

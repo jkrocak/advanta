@@ -42,9 +42,9 @@
     </header>
 
     <!-- hub mark (crisp DOM over the canvas pool) and strategy labels -->
-    <div v-if="geom" class="lf-hubmark" :style="{ left: geom.hub.x + 'px', top: geom.hub.y + 'px', width: geom.hub.r * 0.62 + 'px', height: geom.hub.r * 0.62 + 'px' }"><LquidMark class="h-full w-full" /></div>
-    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="pos(geom?.nodes[i], 0, 14)">
-      {{ n.short }}<sup v-if="n.likely">{{ n.likely }}</sup>
+    <div v-if="geom" class="lf-hubmark" :style="{ left: geom.hub.x + 'px', top: geom.hub.y + 'px', width: geom.hub.r * 0.62 + 'px', height: geom.hub.r * 0.62 + 'px', transform: `translate(-50%, -50%) scaleY(${geom.tilt})` }"><LquidMark class="h-full w-full" /></div>
+    <div v-for="(n, i) in nodes" :key="n.id" class="lf-node" :class="{ lit: n.likely > 0, hit: nodeHit.has(n.id) }" :style="[pos(geom?.nodes[i], 0, 8), { fontSize: 11 * (geom?.nodes[i]?.s ?? 1) + 'px', zIndex: Math.round((geom?.nodes[i]?.s ?? 1) * 10) }]">
+      <span class="cnt l" :class="{ on: n.likely }" title="Potential buys">{{ n.likely || '·' }}</span><span class="nm">{{ n.short }}</span><span class="cnt r" :class="{ on: n.open }" title="Open trades">{{ n.open || '·' }}</span>
     </div>
 
     <!-- portfolio KPIs left of the drop (tap for the full portfolio details) -->
@@ -165,8 +165,8 @@
     </TransitionGroup>
 
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
+    <div v-if="ex && exBridge" class="lf-bridge" :class="{ open: ex.open }" :style="exBridge" />
     <div v-if="ex" class="lf-ex" :class="[{ open: ex.open }, 'from-' + ex.side]" :style="exStyle" @click.stop>
-      <i v-if="exNotch != null" class="lf-notch" :style="{ top: exNotch + 'px' }" />
       <div class="lf-ex-in">
         <div class="flex items-center gap-3">
           <b class="text-2xl">{{ ex.symbol === 'MARKET' ? 'Market' : ex.symbol }}</b>
@@ -246,14 +246,23 @@ const NewsDrop = defineComponent({
   props: { d: { type: Object as () => ND, required: true }, arriving: Boolean },
   emits: ['open'],
   setup(p, { emit }) {
+    // importance reads as water: basic news = a thin film with a bead; more = a small hanging drop; big = a full
+    // teardrop about to fall, trembling. Red/green = bearish/bullish; nothing at all without a real score.
+    const FILM = 'M1 1H31Q31 3.2 28.5 3.2H3.5Q1 3.2 1 1z'
+    const SHAPE = {
+      film: { w: 20, h: 8, d: FILM + 'M12 3C12 6.5 20 6.5 20 3z' },
+      drop: { w: 15, h: 19, d: FILM + 'M11 3Q14 4 14 8C7 10 6.5 21 16 22.5C25.5 21 25 10 18 8Q18 4 21 3z' },
+      tear: { w: 18, h: 27, d: FILM + 'M13 3Q15.5 5 15.5 8C9 17 3 23 3 31C3 38.5 9 43 16 43C23 43 29 38.5 29 31C29 23 23 17 16.5 8Q16.5 5 19 3z' },
+    }
     return () => {
-      const s = 10 + 12 * p.d.importance
+      const tier = p.d.heat >= 3 ? 'tear' : p.d.heat === 2 ? 'drop' : 'film'
+      const sh = SHAPE[tier], hl = tier === 'film' ? null : tier === 'drop' ? h('ellipse', { cx: 13, cy: 14, rx: 2, ry: 3.2, class: 'hl' }) : h('ellipse', { cx: 11.5, cy: 28, rx: 2.6, ry: 5, class: 'hl' })
       return h('button', {
-        class: ['lf-nd', p.d.dir, `heat${p.d.heat}`, { arriving: p.arriving }],
-        style: { width: s + 'px', height: s * 1.25 + 'px' },
+        class: ['lf-nd', p.d.dir, 't-' + tier, { arriving: p.arriving }],
+        style: { width: sh.w + 'px', height: sh.h + 'px' },
         title: `${p.d.dir === 'bull' ? 'Bullish' : 'Bearish'} news · tap for headlines`,
         onClick: (e: MouseEvent) => { e.stopPropagation(); emit('open', e) },
-      }, [h('svg', { viewBox: '0 0 32 40' }, [h('path', { d: 'M16 39C7.5 39 3 33 3 26.5 3 18 16 1 16 1s13 17 13 25.5C29 33 24.5 39 16 39z' })])])
+      }, [h('svg', { viewBox: tier === 'film' ? '0 0 32 8' : tier === 'drop' ? '0 0 32 24' : '0 0 32 44', preserveAspectRatio: 'none' }, [h('path', { d: sh.d }), hl])])
     }
   },
 })
@@ -310,15 +319,19 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(420, W.
 const geom = computed<Geom | null>(() => {
   const w = W.value, st = stage.value, sh = st.bottom - st.top, s = S.value
   const centerH = portrait.value ? sh * 0.55 : sh
-  const anchor = { x: w / 2, y: st.top + 46 * s }
-  const hub = { x: w / 2, y: st.top + centerH * (portrait.value ? 0.62 : 0.64), r: Math.max(34, 62 * s) }
-  const nodeR = portrait.value ? Math.min(w * 0.34, centerH * 0.3) : Math.min(w * 0.17, centerH * 0.33)
+  // v4: the drop forms out of the header's bottom edge; the hub-and-spoke council lies on a tilted pool
+  const anchor = { x: w / 2, y: TOP }
+  const tilt = 0.4
+  const hub = { x: w / 2, y: st.top + centerH * (portrait.value ? 0.66 : 0.68), r: Math.max(40, 74 * s) }
+  const free = portrait.value ? w * 0.42 : (w - 2 * (w * 0.025 + laneW.value + 28)) / 2
+  const nodeR = Math.min(free * 0.86, (centerH * (portrait.value ? 0.3 : 0.27)) / tilt)
   const list = nodes.value
   const ns = list.map((n, i) => {
-    const a = ((-36 + (252 * i) / Math.max(1, list.length - 1)) * Math.PI) / 180
-    return { x: hub.x + Math.cos(a) * nodeR, y: hub.y + Math.sin(a) * nodeR, lit: n.likely > 0 ? 1 : 0, usage: n.usage }
+    const a = -Math.PI / 2 + (Math.PI * 2 * (i + 0.5)) / Math.max(1, list.length)
+    const depth = (Math.sin(a) + 1) / 2 // 0 = back, 1 = front
+    return { x: hub.x + Math.cos(a) * nodeR, y: hub.y + Math.sin(a) * nodeR * tilt, lit: n.likely > 0 ? 1 : 0, usage: n.usage, s: 0.74 + 0.36 * depth }
   })
-  return { w, h: H.value, anchor, rMax: Math.max(20, 40 * s), ledge: 70 * s, hub, nodes: ns, river: null }
+  return { w, h: H.value, anchor, filmW: Math.max(160, 300 * s), rMax: Math.max(18, 34 * s), hub, poolR: nodeR * 1.18, tilt, nodes: ns }
 })
 function laneRect(which: 'wait' | 'trades') {
   const w = W.value, st = stage.value, sh = st.bottom - st.top
@@ -378,7 +391,7 @@ const secTone = (sym: string) => { const x = sec.value?.sectors?.find((r) => r.s
 const secMax = computed(() => ({ day: Math.max(0.005, ...(sec.value?.sectors || []).map((x) => Math.abs(x.day))), week: Math.max(0.01, ...(sec.value?.sectors || []).map((x) => Math.abs(x.week))) }))
 const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(v) / max) * 50); return v >= 0 ? { left: '50%', width: w + '%' } : { left: 50 - w + '%', width: w + '%' } }
 const navOpen = ref(false)
-const navLinks = [{ to: '/trades', label: 'Trades' }, { to: '/stocks', label: 'Stocks' }, { to: '/strategy', label: 'Strategies' }, { to: '/paper', label: 'Sleeves' }]
+const navLinks = [{ to: '/trades', label: 'Trades' }, { to: '/stocks', label: 'Stocks' }, { to: '/strategy', label: 'Strategies' }, { to: '/paper', label: 'Sleeves' }, { to: '/lab', label: 'Lab' }]
 const dashOpen = ref(false)
 let dashTimer: any
 function openDash() { dashOpen.value = true; clearTimeout(dashTimer); dashTimer = setTimeout(closeDash, 5 * 60_000) }
@@ -432,7 +445,7 @@ const feed = ref<FeedItem[]>([])
 const feedW = computed(() => Math.min(380, (geom.value?.hub.r ?? 60) * 6))
 const feedX = computed(() => W.value / 2 - feedW.value / 2)
 const feedTop = computed(() => (geom.value ? geom.value.anchor.y + (geom.value.rMax * 2.6) : 160))
-const feedBottom = computed(() => (geom.value ? geom.value.hub.y - geom.value.hub.r - 26 : 500))
+const feedBottom = computed(() => (geom.value ? geom.value.hub.y - geom.value.poolR * geom.value.tilt - 34 : 500))
 const feedEls = new Map<number, HTMLElement>()
 const feedRef = (id: number, el: any) => { if (el) feedEls.set(id, el as HTMLElement); else feedEls.delete(id) }
 let feedId = 0, feedIx = 0, feedSpawn = 0, feedPaused = 0, feedHold = false
@@ -553,16 +566,26 @@ const exBox = computed(() => {
   if (!e) return null
   if (portrait.value) return { left: 10, top: TOP + 8, width: W.value - 20, height: H.value - TOP - 18 }
   const pad = W.value * 0.025, lw = laneW.value, gap = 16
-  const room = W.value - 2 * (pad + lw + gap)
-  const width = Math.min(720, room)
-  const height = Math.min(620, stage.value.bottom - TOP - 16)
-  const cy = e.from.top + e.from.height / 2
-  const top = Math.max(TOP + 10, Math.min(stage.value.bottom - height, cy - height * 0.3))
+  // never cover the KPI / sector panels on the far side: stop short of them
+  const sideW = parseFloat(sideStyle('right').width)
+  const room = W.value - 2 * (pad + lw + gap) - (portrait.value ? 0 : sideW + 12)
+  const width = Math.max(360, Math.min(720, room))
+  // pinned to the top of the column; it reaches down far enough to meet the selected card, so it reads as one piece
+  const top = TOP + 10
+  const cardBottom = e.from.top + e.from.height + 14
+  const height = Math.min(stage.value.bottom - top, Math.max(Math.min(560, stage.value.bottom - top), cardBottom - top))
   const left = e.side === 'left' ? pad + lw + gap : e.side === 'right' ? W.value - pad - lw - gap - width : (W.value - width) / 2
   return { left, top, width, height }
 })
+/** The bridge fills the gap between the selected card and the pop-out, so the detail is an extension of the card. */
+const exBridge = computed(() => {
+  const e = ex.value, b = exBox.value
+  if (!e || !b || portrait.value || e.side === 'center') return null
+  const l = e.side === 'left' ? e.from.left + e.from.width - 2 : b.left + b.width - 2
+  const r = e.side === 'left' ? b.left + 2 : e.from.left + 2
+  return { left: l + 'px', top: e.from.top + 'px', width: Math.max(0, r - l) + 'px', height: e.from.height + 'px' }
+})
 const exStyle = computed(() => { const b = exBox.value; return b ? { left: b.left + 'px', top: b.top + 'px', width: b.width + 'px', height: b.height + 'px' } : {} })
-const exNotch = computed(() => { const e = ex.value, b = exBox.value; if (!e || !b || portrait.value || e.side === 'center') return null; return Math.max(14, Math.min(b.height - 28, e.from.top + e.from.height / 2 - b.top - 8)) })
 const exRows = computed(() => (ex.value ? waiting.value.filter((w) => w.symbol === ex.value!.symbol) : []))
 const exTrade = computed(() => (ex.value ? trades.value.find((t) => t.symbol === ex.value!.symbol) ?? null : null))
 const exBoard = computed(() => (ex.value ? (prov.value?.board || []).filter((r: any) => r.symbol === ex.value!.symbol && (r.status === 'likely' || r.status === 'confirmed')) : []))
@@ -663,6 +686,22 @@ async function load() {
   if (first) dropKeys = new Set(nowWait.map((w) => w.key))
   first = false
 }
+declare const __BUILD_ID__: string
+let verTimer: ReturnType<typeof setInterval> | undefined
+const markInput = () => { lastInput = Date.now() }
+/** Self-update for an unattended screen: a new deploy has a new build id, so reload once to pick it up. */
+async function checkVersion() {
+  try {
+    const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
+    if (!r.ok) return
+    const v = await r.json()
+    if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__) return
+    // never mid-interaction: no open detail, no pop-up, no click/touch in the last 45 s
+    if (ex.value || alerts.value.length || Date.now() - lastInput < 45_000) return
+    location.reload()
+  } catch { /* offline: try again later */ }
+}
+let lastInput = 0
 async function loadSlow() {
   const syms = [...new Set([...waiting.value.map((w) => w.symbol), ...trades.value.map((t) => t.symbol)])]
   const [n, s, x] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live')])
@@ -755,6 +794,8 @@ onMounted(async () => {
   feedRaf = requestAnimationFrame(feedLoop)
   schedule()
   slowTimer = setInterval(() => { if (!document.hidden) loadSlow().catch(() => {}) }, 5 * 60e3)
+  verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 60_000) // new deploy → quiet reload when idle
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, markInput, { passive: true })
   tickTimer = setInterval(tick, 250)
   pageTimer = setInterval(turnPages, PAGE_DWELL_MS)
   sayTimer = setInterval(() => { lineIx.value++; if (lineIx.value % 3 === 0) lastSay.value = null }, 9000)
@@ -767,7 +808,8 @@ onBeforeUnmount(() => {
   for (const t of [pollTimer, exTimer, idleTimer, dashTimer]) clearTimeout(t)
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
-  for (const t of [slowTimer, tickTimer, sayTimer, pageTimer]) clearInterval(t)
+  for (const t of [slowTimer, tickTimer, sayTimer, pageTimer, verTimer]) clearInterval(t)
+  for (const ev of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(ev, markInput)
   document.removeEventListener('visibilitychange', onVis)
   document.removeEventListener('fullscreenchange', onFs)
   wake?.release?.().catch?.(() => {})
@@ -798,7 +840,10 @@ onBeforeUnmount(() => {
 .lf-hubmark { position: absolute; transform: translate(-50%, -50%); z-index: 2; opacity: .85; pointer-events: none; }
 .lf-node { position: absolute; transform: translateX(-50%); font-size: 11px; font-weight: 550; letter-spacing: .02em; color: #8FA396; white-space: nowrap; pointer-events: none; z-index: 2; }
 .lf-node.lit { color: #EDF5EF; }
-.lf-node sup { margin-left: 3px; font-size: 9px; color: #3ED67A; font-weight: 700; }
+.lf-node { display: flex; align-items: baseline; gap: 6px; }
+.lf-node .cnt { min-width: 14px; font-size: .9em; font-variant-numeric: tabular-nums; color: #2A4632; font-weight: 700; }
+.lf-node .cnt.l { text-align: right; } .lf-node .cnt.r { text-align: left; }
+.lf-node .cnt.on { color: #3ED67A; }
 .lf-feed { position: absolute; inset: 0; pointer-events: none; z-index: 2; }
 .lf-fi { position: absolute; top: 0; display: flex; align-items: flex-start; gap: 7px; font-size: 13px; line-height: 1.35; color: #C9D6CD; opacity: 0; will-change: transform; }
 .lf-fi.market { color: #8FA396; font-size: 12px; }
@@ -843,7 +888,8 @@ onBeforeUnmount(() => {
 .lf-dots button { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .6s; padding: 0; }
 .lf-dots button:hover { background: rgba(237,245,239,.45); }
 .lf-dots button.on { background: rgba(237,245,239,.75); }
-:deep(.lf-nd) { position: absolute; top: 3px; max-height: 20px; max-width: 16px; transform-origin: 50% 0; z-index: 4; padding: 0; cursor: pointer; }
+:deep(.lf-nd) { position: absolute; top: 0; transform-origin: 50% 0; z-index: 4; padding: 0; cursor: pointer; }
+:deep(.lf-nd .hl) { fill: rgba(255,255,255,.55); }
 .lf-wc :deep(.lf-nd) { right: 30px; } /* Potential buys: top right, hanging above the price */
 .lf-tc :deep(.lf-nd) { left: 9px; }  /* trades: top left */
 .lf-wc.hasdrop .lf-px { align-self: flex-end; margin-bottom: 6px; }
@@ -851,9 +897,8 @@ onBeforeUnmount(() => {
 :deep(.lf-nd svg) { width: 100%; height: 100%; overflow: visible; }
 :deep(.lf-nd.bull path) { fill: #2FBF68; filter: drop-shadow(0 0 4px rgba(47,191,104,.55)); }
 :deep(.lf-nd.bear path) { fill: #D9707E; filter: drop-shadow(0 0 4px rgba(217,112,126,.5)); }
-:deep(.lf-nd.heat1) { animation: lfsway 3.2s ease-in-out infinite; }
-:deep(.lf-nd.heat2) { animation: lfshake 0.9s ease-in-out infinite; --amp: 5deg; }
-:deep(.lf-nd.heat3) { animation: lfshake 0.45s ease-in-out infinite; --amp: 9deg; }
+:deep(.lf-nd.t-drop) { animation: lfsway 3.2s ease-in-out infinite; }
+:deep(.lf-nd.t-tear) { animation: lfshake 0.5s ease-in-out infinite; --amp: 5deg; }
 :deep(.lf-nd.arriving) { animation: lfarrive 1.2s cubic-bezier(.2,.9,.3,1.4); }
 .lf-foot { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
 .lf-bar { position: relative; width: min(560px, 60vw); height: 8px; border-radius: 999px; background: #14261A; box-shadow: inset 0 1px 2px rgba(0,0,0,.4); overflow: hidden; }
@@ -914,7 +959,10 @@ onBeforeUnmount(() => {
 .lf-fh { font-size: 12px; color: #C9D6CD; margin-bottom: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .lf-fh b { color: #EDF5EF; }
 .lf-fi.bullish, .lf-fi.bearish { padding-left: 8px; border-left: 2px solid; } .lf-fi.bullish { border-color: rgba(62,214,122,.6); } .lf-fi.bearish { border-color: rgba(232,160,168,.6); }
 .lf-fi .lf-dir { width: 12px; height: 12px; margin-top: 2px; }
-.lf-wc.sel, .lf-tc.sel { border-color: rgba(62,214,122,.55); box-shadow: 0 0 0 1px rgba(62,214,122,.25); }
+.lf-wc.sel, .lf-tc.sel { border-color: rgba(62,214,122,.55); box-shadow: 0 0 0 1px rgba(62,214,122,.25); background: #0C1810; }
+.lf-bridge { position: absolute; z-index: 9; background: #0C1810; border-top: 1px solid rgba(62,214,122,.55); border-bottom: 1px solid rgba(62,214,122,.55); opacity: 0; transition: opacity .3s; pointer-events: none; }
+.lf-bridge.open { opacity: 1; }
+.lf-ex.from-left, .lf-ex.from-right { border-color: rgba(62,214,122,.55); }
 .lf-node.hit { color: #EDF5EF; text-shadow: 0 0 12px rgba(62,214,122,.9); }
 .lf-ghost { pointer-events: none; box-shadow: 0 18px 40px rgba(0,0,0,.45), 0 0 0 1px rgba(62,214,122,.5); }
 .lf-ex { transform-origin: left center; }
@@ -932,7 +980,7 @@ onBeforeUnmount(() => {
 .portrait .lf-fs { width: 26px; }
 .portrait .lf-top .pill { padding: 1px 6px; font-size: 10px; }
 .portrait .lf-wc .lf-sx { display: none; }
-.portrait .lf-wc :deep(.lf-nd) { max-height: 14px; max-width: 11px; top: 2px; right: 26px; }
+.portrait .lf-wc :deep(.lf-nd) { transform: scale(.75); right: 26px; }
 .portrait .lf-wc.hasdrop .lf-px { margin-bottom: 3px; }
 .lf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
 .lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }

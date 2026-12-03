@@ -3,8 +3,13 @@ import { fileURLToPath, URL } from 'node:url'
 import { defineConfig } from 'vite'
 import vue from '@vitejs/plugin-vue'
 
+// build id: the open dashboard (a TV, a tablet) polls /version.json and reloads itself after a deploy
+const BUILD_ID = new Date().toISOString()
+const versionFile = { name: 'lq-version', generateBundle(this: any) { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) }) } }
+
 export default defineConfig({
-  plugins: [vue()],
+  define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },
+  plugins: [vue(), versionFile],
   resolve: {
     alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) },
   },
