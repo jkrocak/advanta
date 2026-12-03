@@ -405,6 +405,15 @@ export function exitSignalAt(ctx: SignalContext, i: number, cfg: StrategyConfig)
   return false;
 }
 
+/** Display only: where the daily wave stands vs the trigger (a green dot = wt1 crossing above wt2). */
+function dotText(w: { wt1: number[]; wt2: number[] }, i: number, bars: Bar[]) {
+  const now = `wt1 ${f1(w.wt1[i])} / wt2 ${f1(w.wt2[i])}`;
+  if (!(w.wt1[i] > w.wt2[i])) return `${now}: no cross yet`;
+  let k = i;
+  while (k > 0 && w.wt1[k - 1] > w.wt2[k - 1]) k--;
+  return k === i ? `${now}: crossed today (not a qualifying dot)` : `${now}: already crossed up on ${bars[k].d} (${i - k} sessions ago); the next dot needs a new dip first`;
+}
+
 function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResult {
   const r = cfg.rules;
   const D = dailyOf(ctx.bars);
@@ -424,7 +433,7 @@ function evalCipher(ctx: SignalContext, i: number, cfg: CipherConfig): CheckResu
     { rule: 'Daily: price dipped further after it', pass: !!a?.furtherDip, value: a ? `low ${f2(a.dipLowB)} vs ${f2(a.dipLowA)}` : 'n/a' },
     { rule: 'Daily: WaveTrend higher low (bullish divergence)', pass: !!a?.higherWtLow, value: a ? `wt1 low ${f1(a.wtLowB)} vs ${f1(a.wtLowA)}` : 'n/a' },
     { rule: 'Daily: money flow turning up', pass: !!a?.mfTurningUp, value: `${f1(w.mf[i - 1])} → ${f1(w.mf[i])}` },
-    { rule: 'Daily: second green dot today', pass: p.greenToday, value: `wt1 ${f1(w.wt1[i])} / wt2 ${f1(w.wt2[i])}` },
+    { rule: 'Daily: second green dot today', pass: p.greenToday, value: dotText(w, i, ctx.bars) },
   ];
   if (r.firstDipMax != null) items.splice(4, 0, { rule: `Daily: first dip reached ${r.firstDipMax} or lower`, pass: !!a, value: a ? `wt1 low ${f1(a.wtLowA)}` : `no green dot under a red wave after a dip to ${r.firstDipMax}` });
   const allPass = items.every((x) => x.pass);

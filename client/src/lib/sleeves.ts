@@ -8,6 +8,8 @@ export const SLEEVE_COLOR: Record<string, string> = {
   cipher_confluence_v1_1: '#F472B6',
   range_reversion_1h: '#FACC15',
   range_reversion_4h: '#FB923C',
+  double7_pullback: '#A3E635',
+  high52_momentum: '#38BDF8',
 }
 export const CASH_COLOR = '#24392B'
 export const sleeveColor = (id: string) => SLEEVE_COLOR[id] ?? '#8FA396'

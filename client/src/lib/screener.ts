@@ -73,15 +73,17 @@ export const PRESETS: Preset[] = [
 
 export const SAVED_KEY = 'lquid.views.v1'
 export const FAV_KEY = 'lquid.favs.v1'
-export const COLS_KEY = 'lquid.stocks.cols.v1'
+export const COLS_KEY = 'lquid.stocks.cols.v2' // v2: one Strategy column replaces the per-strategy columns by default
 
 /** One strategy's state on a scan row; tolerant of a strategy that is registered but absent from an older scan row. */
 export interface StrategyCell { state: 'signal' | 'rules' | 'na'; passed: number | null; total: number | null; score: number | null; text: string }
 export function strategyCell(row: any, id: string): StrategyCell {
   const s = row?.strategies?.[id]
-  if (!s || typeof s.total !== 'number' || s.total <= 0) return { state: 'na', passed: null, total: null, score: null, text: 'n/a' }
-  if (s.signal) return { state: 'signal', passed: s.passed, total: s.total, score: 100, text: 'signal' }
-  return { state: 'rules', passed: s.passed, total: s.total, score: (100 * s.passed) / s.total, text: `${s.passed}/${s.total}` }
+  const met = typeof s?.of === 'number' ? s.met : s?.passed
+  const of = typeof s?.of === 'number' ? s.of : s?.total
+  if (!s || typeof of !== 'number' || of <= 0) return { state: 'na', passed: null, total: null, score: null, text: 'n/a' }
+  if (s.signal) return { state: 'signal', passed: met, total: of, score: 100, text: 'signal' }
+  return { state: 'rules', passed: met, total: of, score: (100 * met) / of, text: `${met}/${of}${s.lowConfidence ? ' (low conf.)' : ''}` }
 }
 
 /** Human labels for the active-filter chips. `strategies` is the registered list ({id, short}). */
@@ -115,4 +117,30 @@ export const STAGE_CLASS: Record<string, string> = {
   BASING_ON_SHELF: 'text-sky-300 bg-sky-500/10 ring-sky-400/30',
   EARLY_RECOVERY: 'text-emerald-200 bg-emerald-500/10 ring-emerald-400/30',
   UNCLEAR: 'text-lq-muted bg-white/5 ring-white/10',
+}
+
+/**
+ * Closest strategy chip (t2335u). The server counts each strategy's documented entry conditions (scored-only and
+ * rule-skipped rows excluded) and picks the closest: highest fraction met, ties to the older sleeve; a stock in a
+ * trade comes first. Rows arrive in that fixed order.
+ */
+export interface Chip { label: string; tone: 'trade' | 'signal' | 'near' | 'mid' | 'far' | 'none'; frac: number; title: string }
+export function closestChip(row: any, shortOf: (id: string) => string): Chip {
+  if (row?.inTrade) {
+    const s = (row.inTrade.sleeves || []).map(shortOf).join(', ')
+    return { label: `In trade · ${s}`, tone: 'trade', frac: 2, title: `Open paper position (${s}) since ${row.inTrade.since}` }
+  }
+  const c = row?.closest
+  if (!c) return { label: '—', tone: 'none', frac: -1, title: 'No strategy can be read for this stock' }
+  const st = row.strategies?.[c.id]
+  const tone = st?.signal ? 'signal' : c.frac >= 0.85 ? 'near' : c.frac >= 0.6 ? 'mid' : 'far'
+  return { label: `${shortOf(c.id)} ${c.met}/${c.of}`, tone, frac: c.frac, title: `${shortOf(c.id)}: ${c.met} of ${c.of} entry conditions met${st?.signal ? ' (signal)' : ''}. Tap for every strategy.` }
+}
+export const CHIP_CLASS: Record<Chip['tone'], string> = {
+  trade: 'text-white bg-lq-green ring-lq-hi font-semibold',
+  signal: 'text-lq-soft bg-lq-green/20 ring-lq-green/60',
+  near: 'text-teal-100 bg-teal-400/15 ring-teal-300/40',
+  mid: 'text-amber-100 bg-amber-400/10 ring-amber-300/30',
+  far: 'text-lq-muted bg-white/5 ring-lq-line',
+  none: 'text-lq-muted ring-lq-line',
 }

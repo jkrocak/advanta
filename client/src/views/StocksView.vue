@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-end gap-3">
       <div>
         <h1 class="text-2xl font-semibold">Stocks</h1>
-        <p class="muted text-sm">{{ rowsAll.length }} stocks ({{ status?.universe?.version }}: {{ status?.universe?.original }} original + {{ status?.universe?.added }} added) against {{ store.strategies.length }} rule sets. Default order: strategy signals first, then most oversold. Click a column to sort.</p>
+        <p class="muted text-sm">{{ rowsAll.length }} stocks against {{ store.strategies.length }} daily strategies. The Strategy chip shows the closest one: conditions met out of its entry conditions. Tap a chip for all of them.</p>
         <p class="mt-1 text-xs" :class="stale ? 'text-amber-200' : 'muted'" data-testid="asof">
           <span v-if="stale" class="pill mr-1 text-amber-200 bg-amber-500/10 ring-amber-400/30">stale</span>{{ asOfText }}
         </p>
@@ -20,9 +20,23 @@
       <button class="rounded-full px-3 py-1 text-lq-muted ring-1 ring-dashed ring-lq-line hover:bg-white/5" title="Save the current filters and sort as a view. Stored in this browser only (not synced to other devices)." @click="saveView">＋ Save view <span class="text-[10px] opacity-60">(this browser only)</span></button>
     </div>
 
+    <!-- Top 10 / All, and the sort -->
+    <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="viewbar">
+      <div class="inline-flex rounded-full p-0.5 ring-1 ring-lq-line">
+        <button class="rounded-full px-3 py-1" :class="top ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="view-top" @click="setView('')">Top 10</button>
+        <button class="rounded-full px-3 py-1" :class="!top ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="view-all" @click="setView('all')">All {{ filtered.length }}</button>
+      </div>
+      <span class="muted text-xs">Sort</span>
+      <div class="inline-flex rounded-full p-0.5 ring-1 ring-lq-line">
+        <button class="rounded-full px-3 py-1" :class="sortMode === 'closest' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-closest" @click="setSort('closest')">Closest</button>
+        <button class="rounded-full px-3 py-1" :class="sortMode === 'az' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-az" @click="setSort('az')">A–Z</button>
+      </div>
+      <span v-if="top" class="muted text-xs">In a trade first, then the closest to a signal.</span>
+    </div>
+
     <!-- active filters, result count, reset -->
     <div class="flex flex-wrap items-center gap-2 text-sm" data-testid="chips">
-      <span class="font-semibold" data-testid="shown">{{ filtered.length }} of {{ rowsAll.length }} shown</span>
+      <span class="font-semibold" data-testid="shown">{{ top ? `Top ${shownRows.length}` : filtered.length }} of {{ rowsAll.length }} shown</span>
       <span v-if="activeCount(filters)" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40" data-testid="active-count">{{ activeCount(filters) }} filter{{ activeCount(filters) > 1 ? 's' : '' }} active</span>
       <button v-for="c in chips" :key="c.key" class="rounded-full bg-white/5 px-2.5 py-0.5 text-xs ring-1 ring-lq-line hover:bg-white/10" :title="'Remove this filter'" @click="set(c.key, '')">{{ c.label }} <span class="opacity-60">×</span></button>
       <button v-if="activeCount(filters)" class="btn-ghost !px-2.5 !py-0.5 text-xs" data-testid="reset-all" @click="applyQuery({})">Reset all filters</button>
@@ -67,10 +81,11 @@
     </details>
 
     <div class="card overflow-hidden p-0">
-      <DataTable :cols="cols" :rows="filtered" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => $router.push(`/stocks/${r.symbol}`)">
+      <DataTable :cols="cols" :rows="shownRows" :default-sort="top ? null : { key: 'symbol', dir: 'asc' }" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => $router.push(`/stocks/${r.symbol}`)">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'fav'"><button class="text-base leading-none" :class="favs.has(row.symbol) ? 'text-amber-300' : 'text-lq-muted/40 hover:text-amber-200'" :title="favs.has(row.symbol) ? 'Remove from favourites' : 'Add to favourites'" @click.stop="toggleFav(row.symbol)">{{ favs.has(row.symbol) ? '★' : '☆' }}</button></template>
-          <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-soft" title="Open position in a paper account">●</span></template>
+          <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-soft" title="Open position in the paper portfolio">●</span><span v-if="row.lowConfidence" class="ml-1 rounded bg-amber-400/15 px-1 text-[10px] font-normal text-amber-200" :title="`Only ${row.historyYears?.toFixed(1)} years of history: low confidence. Cipher reads (monthly/weekly WaveTrend, 3-year shelf) are not trusted and never traded.`">&lt;2y</span></template>
+          <template v-else-if="col.key === 'strategy'"><button class="pill whitespace-nowrap" :class="CHIP_CLASS[chipOf(row).tone]" :title="chipOf(row).title" data-testid="strategy-chip" @click.stop="sheet = row">{{ chipOf(row).label }}</button></template>
           <template v-else-if="col.key === 'phase'"><PhasePill :phase="row.phase" /></template>
           <template v-else-if="col.key === 'stage'"><span v-if="row.stage" class="pill whitespace-nowrap" :class="STAGE_CLASS[row.stage]">{{ STAGE_LABEL[row.stage] }}</span><span v-else class="muted">n/a</span></template>
           <template v-else-if="col.key.startsWith('st:')">
@@ -90,7 +105,36 @@
         </template>
       </DataTable>
     </div>
-    <p class="text-xs muted">● = open paper position. ★ favourites, saved views and column choices are stored in this browser only. Sector, size and market cap come from Nasdaq quote data {{ factsText }}; $ volume is the 50-day average from the stored daily bars. End-of-day data, not a live feed.</p>
+    <!-- strategy sheet: every strategy's score and what is missing (tap a chip) -->
+    <div v-if="sheet" class="fixed inset-0 z-50 flex items-end justify-center bg-black/60 sm:items-center" data-testid="sheet" @click.self="sheet = null">
+      <div class="max-h-[85vh] w-full overflow-y-auto rounded-t-2xl border border-lq-line bg-lq-deep p-4 sm:max-w-lg sm:rounded-2xl">
+        <div class="flex items-start justify-between gap-3">
+          <div>
+            <div class="text-lg font-semibold">{{ sheet.symbol }} <span class="muted text-sm font-normal">{{ sheet.name }}</span></div>
+            <div class="muted text-xs">Entry conditions met on the {{ scan?.date }} close. Closest first.</div>
+          </div>
+          <button class="btn-ghost !px-2.5 !py-0.5" @click="sheet = null">Close</button>
+        </div>
+        <p v-if="sheet.inTrade" class="mt-2 text-sm text-lq-soft">In a trade: {{ chipOf(sheet).title }}.</p>
+        <p v-if="sheet.lowConfidence" class="mt-2 rounded-lg bg-amber-400/10 p-2 text-xs text-amber-100">Low confidence: only {{ sheet.historyYears?.toFixed(1) }} years of history (under 2). The Cipher strategies read monthly and weekly WaveTrend and a 3-year volume shelf, so their read here is not trusted and is never traded.</p>
+        <ul class="mt-3 space-y-2">
+          <li v-for="x in sheetRows" :key="x.id" class="rounded-lg bg-white/5 p-2 text-sm">
+            <div class="flex items-center justify-between gap-2">
+              <span class="flex items-center gap-2"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }"></span>{{ x.short }}</span>
+              <span class="whitespace-nowrap">
+                <span v-if="x.signal" class="pill text-lq-soft bg-lq-green/15 ring-lq-green/40">signal</span>
+                <span v-else-if="x.lowConfidence" class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">low confidence</span>
+                <span class="ml-1 font-semibold">{{ x.met }}/{{ x.of }}</span>
+              </span>
+            </div>
+            <div v-if="x.missing.length" class="muted mt-1 text-xs">Missing: <span v-for="(m, k) in x.missing" :key="k">{{ m.rule }} <span class="text-lq-text/70">({{ m.value }})</span><span v-if="k < x.missing.length - 1">; </span></span></div>
+            <div v-else-if="!x.signal" class="muted mt-1 text-xs">All conditions met but not a paper signal: {{ notSignalWhy(x) }}</div>
+          </li>
+        </ul>
+        <RouterLink :to="`/stocks/${sheet.symbol}`" class="btn-ghost mt-3 inline-block text-sm">Open {{ sheet.symbol }} →</RouterLink>
+      </div>
+    </div>
+    <p class="text-xs muted">Strategy chip: the strategy with the highest share of its entry conditions met (ties go to the older strategy); a stock in a trade shows "In trade". Conditions are counted, not distances: the missing one is usually the trigger itself. &lt;2y = under 2 years of history (low confidence). ● = open paper position. ★ favourites, saved views and column choices are stored in this browser only. Sector, size and market cap come from Nasdaq quote data {{ factsText }}; $ volume is the 50-day average from the stored daily bars. End-of-day data, not a live feed.</p>
   </div>
 </template>
 
@@ -104,7 +148,8 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 import { mergeQuery, pickQuery, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
-import { activeCount, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, STAGE_CLASS, STAGE_LABEL, type Filters, type Preset } from '../lib/screener'
+import { sleeveColor } from '../lib/sleeves'
+import { activeCount, CHIP_CLASS, closestChip, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, STAGE_CLASS, STAGE_LABEL, type Filters, type Preset } from '../lib/screener'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -126,7 +171,7 @@ const sizes: [string, string][] = [['mega', 'Mega (≥ $200B)'], ['large', 'Larg
 const load = <T>(k: string, d: T): T => { try { return JSON.parse(localStorage.getItem(k) || '') ?? d } catch { return d } }
 const favs = ref(new Set<string>(load<string[]>(FAV_KEY, [])))
 const saved = ref<{ name: string; qs: string }[]>(load(SAVED_KEY, []))
-const held = computed(() => new Set<string>((store.compare || []).flatMap((r: any) => r.openSymbols || [])))
+const held = computed(() => new Set<string>([...(store.compare || []).flatMap((r: any) => r.openSymbols || []), ...rowsAll.value.filter((r) => r.inTrade).map((r) => r.symbol)]))
 const ctx = computed(() => ({ held: held.value, favs: favs.value }))
 function toggleFav(s: string) {
   const n = new Set(favs.value)
@@ -136,6 +181,31 @@ function toggleFav(s: string) {
 }
 
 const filtered = computed(() => rowsAll.value.filter((r) => matches(r, filters.value, ctx.value)))
+
+// Top 10 (default): rows arrive in the fixed closest order (in a trade, fraction met, older strategy, A–Z)
+const top = computed(() => route.query.view !== 'all')
+const shownRows = computed(() => (top.value ? filtered.value.slice(0, 10) : filtered.value))
+const sortMode = computed(() => (route.query.sort === 'symbol' ? 'az' : route.query.sort === 'strategy' || (top.value && !route.query.sort) ? 'closest' : route.query.sort ? 'other' : 'az'))
+function setView(v: string) { router.replace({ query: mergeQuery(route.query, { view: v || undefined, page: undefined }) }) }
+function setSort(m: 'closest' | 'az') { router.replace({ query: mergeQuery(route.query, m === 'az' ? { sort: 'symbol', dir: 'asc', page: undefined } : { sort: 'strategy', dir: 'desc', page: undefined }) }) }
+const shortOf = (id: string) => store.strategies.find((s: any) => s.id === id)?.short ?? (store.compare || []).find((r: any) => r.id === id)?.short ?? id
+const chipOf = (row: any) => closestChip(row, shortOf)
+const sheet = ref<any>(null)
+const sheetRows = computed(() => {
+  const r = sheet.value
+  if (!r) return []
+  return store.strategies
+    .map((s: any, k: number) => ({ id: s.id, short: s.short, k, ...(r.strategies?.[s.id] ?? { met: 0, of: 0, missing: [], signal: false }) }))
+    .filter((x: any) => x.of > 0)
+    .sort((a: any, b: any) => Number(!!a.lowConfidence) - Number(!!b.lowConfidence) || b.met / b.of - a.met / a.of || a.k - b.k)
+})
+function notSignalWhy(x: any) {
+  const s = store.strategies.find((c: any) => c.id === x.id)
+  if (x.lowConfidence) return 'low confidence (under 2 years of history)'
+  if (s?.startsOn && scan.value?.date < s.startsOn) return `this strategy starts on the ${s.startsOn} close`
+  if (sheet.value?.added) return 'stock added in universe_v1; it trades from its effective date'
+  return 'a rule outside the checklist (data readiness) is not met'
+}
 const chips = computed(() => filterChips(filters.value, store.strategies))
 
 // debounced search (150 ms) mirrored to the URL
@@ -169,7 +239,7 @@ const isPreset = (p: Preset) => { const f = filters.value as any; const keys = F
 function saveView() {
   const name = (window.prompt('Name this view (filters + sort are saved in this browser):') || '').trim()
   if (!name) return
-  const q = pickQuery(route.query, [...FILTER_KEYS, 'sort', 'dir', 'ps'])
+  const q = pickQuery(route.query, [...FILTER_KEYS, 'view', 'sort', 'dir', 'ps'])
   const qs = new URLSearchParams(q as any).toString()
   saved.value = [...saved.value.filter((v) => v.name !== name), { name, qs }]
   localStorage.setItem(SAVED_KEY, JSON.stringify(saved.value))
@@ -182,7 +252,7 @@ function delView(name: string) {
 // columns
 const stratCols = computed<Col[]>(() =>
   store.strategies.map((s: any) => ({
-    key: 'st:' + s.id, label: s.short, tip: T.strategy(s.name), align: 'left', default: true,
+    key: 'st:' + s.id, label: s.short, tip: T.strategy(s.name), align: 'left',
     get: (r: any) => strategyCell(r, s.id).score,
     csv: (r: any) => strategyCell(r, s.id).text,
   })),
@@ -202,6 +272,7 @@ const allCols = computed<Col[]>(() => [
   { key: 'chg', label: '1d', unit: '%', tip: T.change1d, get: (r: any) => r.change1d, csv: (r: any) => (r.change1d == null ? null : r.change1d * 100), fmt: (v: any) => pct(v, 1, true), align: 'right', default: true },
   { key: 'phase', label: 'Phase', tip: T.phase, get: (r: any) => r.phase, default: true },
   { key: 'stage', label: 'Stage (draft)', tip: T.stage, get: (r: any) => r.stage ?? null, csv: (r: any) => r.stage ?? null, default: true },
+  { key: 'strategy', label: 'Strategy', tip: 'Closest strategy: the one with the highest share of its entry conditions met (ties: older strategy). In a trade comes first. Tap for every strategy and what is missing.', align: 'left', default: true, get: (r: any) => chipOf(r).frac, csv: (r: any) => chipOf(r).label },
   ...stratCols.value,
   { key: 'rsi2', label: 'RSI(2)', tip: T.rsi2, get: (r: any) => r.rsi2, fmt: (v: any) => num(v, 1), align: 'right', default: true },
   { key: 'trend', label: '> 200d', tip: T.trend, get: (r: any) => r.aboveSma200, csv: (r: any) => yn(r.aboveSma200), default: true },

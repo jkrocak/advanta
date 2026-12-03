@@ -2,6 +2,7 @@ import { Controller, Get, NotFoundException, Param, Post, Query, UseGuards } fro
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { byClosest } from './core/closeness';
+import { DAILY_SLEEVE_FROM } from './core/strategies';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
 import { LquidDataService } from './lquid-data.service';
@@ -49,7 +50,7 @@ export class LquidController {
       alpacaConfigured: this.data.alpacaConfigured,
       market: mkt.summary,
       headline: HEADLINE.id,
-      strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s) })),
+      strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s), startsOn: DAILY_SLEEVE_FROM[s.id] ?? null })),
       alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       ladder: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), name: c.name, short: c.short, rung: c.rung, kind: c.kind, rulesText: c.rulesText, source: c.source, rules: c.rules, leader: c.leader ?? null })),
       universeSize: UNIVERSE.length,
