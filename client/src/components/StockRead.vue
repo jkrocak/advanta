@@ -23,7 +23,8 @@
       <div v-if="a.shelf && charts" class="card" data-testid="shelf-card">
         <div class="card-title">Volume shelf (estimated from daily bars)</div>
         <div v-if="fz" class="mb-3 rounded-lg border border-lq-line p-3 text-sm" data-testid="shelf-edges">
-          <div class="mb-1 flex flex-wrap items-center gap-2 font-semibold">Shelf edges (default: full history)
+          <div class="mb-1 flex flex-wrap items-center gap-2 font-semibold">Shelf edges (lookback: {{ fz.truncated ? num(fz.lookbackYears, 1) + ' years of ' + num(fz.historyYears, 1) : 'full history, ' + num(fz.historyYears, 1) + ' years' }})
+            <span class="pill normal-case tracking-normal" :class="fz.confident ? 'text-lq-soft bg-lq-green/15 ring-lq-green/40' : 'text-amber-200 bg-amber-500/10 ring-amber-400/30'" :title="`Confident needs at least ${a.shelf.zoneParams.minYearsConfident} years of daily history`" data-testid="shelf-confidence">{{ fz.confident ? 'confident' : 'low confidence' }} · {{ num(fz.historyYears, 1) }}y of history</span>
             <span class="pill normal-case tracking-normal" :class="fz.resistanceFromAbove ? 'text-amber-200 bg-amber-500/10 ring-amber-400/30' : fz.onZone ? 'text-lq-soft bg-lq-green/15 ring-lq-green/40' : 'text-lq-muted bg-white/5 ring-white/10'" data-testid="shelf-position">{{ POS[fz.position] }}{{ fz.resistanceFromAbove ? ' · resistance on the way down' : '' }}</span></div>
           <dl v-if="fz.ref" class="grid grid-cols-2 gap-y-0.5 sm:grid-cols-[auto_1fr]">
             <dt class="muted pr-4">Heavy zone top edge</dt><dd class="tabular-nums" data-testid="shelf-top">{{ usd(fz.ref.top, 0) }} <span class="muted text-xs">close is {{ pct(fz.distTopPct, 1, true) }} vs the edge</span></dd>
@@ -33,7 +34,7 @@
             <dt class="muted pr-4">Thin region above the edge</dt><dd class="tabular-nums"><template v-if="fz.thinAbove">{{ usd(fz.thinAbove.from, 0) }}–{{ usd(fz.thinAbove.to, 0) }}: {{ num(fz.thinAbove.meanRel, 2) }}× average, {{ pct(fz.thinAbove.shareOfVolume, 0) }} of volume {{ fz.thinAbove.thin ? '(thin)' : '' }}</template><template v-else>none</template></dd>
           </dl>
           <p v-else class="muted text-xs">No price band reaches {{ a.shelf.zoneParams.heavyRel }}× the average bin volume.</p>
-          <p class="muted mt-1 text-xs">Edge = outer side of the last heavy price bin (bin width {{ usd(fz.binWidth, 1) }}, so ± one bin). Heavy bin = at least {{ a.shelf.zoneParams.heavyRel }}× the mean bin volume; gaps up to {{ a.shelf.zoneParams.mergeGapBins }} bins are merged; "at the edge" = within {{ a.shelf.zoneParams.edgeAtr }} ATR. Anchored on the first daily bar we hold ({{ fz.anchorDate }}).</p>
+          <p class="muted mt-1 text-xs">Edge = outer side of the last heavy price bin (bin width {{ usd(fz.binWidth, 1) }}, so ± one bin). Heavy bin = at least {{ a.shelf.zoneParams.heavyRel }}× the mean bin volume; gaps up to {{ a.shelf.zoneParams.mergeGapBins }} bins are merged; "at the edge" = within {{ a.shelf.zoneParams.edgeAtr }} ATR. Lookback = the shorter of all history and {{ a.shelf.zoneParams.lookbackYears }} years (established stocks do not need their beginning; young ones use it all); anchored on {{ fz.anchorDate }}. Under {{ a.shelf.zoneParams.minYearsConfident }} years of history the shelf is flagged low confidence.</p>
         </div>
         <div class="grid gap-3 text-sm lg:grid-cols-3">
           <div v-for="p in shelves" :key="p.label" class="rounded-lg border border-lq-line p-3">
@@ -49,7 +50,7 @@
             </dl>
           </div>
         </div>
-        <p class="muted mt-2 text-xs">Each day's volume is spread evenly over that day's high–low range, so this is an approximation of a true anchored volume profile (which uses intraday trades). "On a shelf" means the close's price bin holds at least {{ a.shelf.params.shelfRelVolume }}× the average bin volume. Chart lines: bright gold = full-history shelf top (and bottom when it is above the lowest price traded); dim gold = last-{{ a.shelf.params.recentBars }}-session zone edges; dashed grey = POC since the peak. TradingView builds its profile from intraday trades; we spread each day's volume over its range, so edges can differ by about one bin. Context only; no strategy uses it yet.</p>
+        <p class="muted mt-2 text-xs">Each day's volume is spread evenly over that day's high–low range, so this is an approximation of a true anchored volume profile (which uses intraday trades). "On a shelf" means the close's price bin holds at least {{ a.shelf.params.shelfRelVolume }}× the average bin volume. Chart lines: bright gold = shelf top (lookback window) (and bottom when it is above the lowest price traded); dim gold = last-{{ a.shelf.params.recentBars }}-session zone edges; dashed grey = POC since the peak. TradingView builds its profile from intraday trades; we spread each day's volume over its range, so edges can differ by about one bin. Context only; no strategy uses it yet.</p>
       </div>
       <div v-if="a.cipher && charts" class="card">
         <div class="card-title">Cipher pieces — daily</div>
@@ -126,8 +127,8 @@ const segments = computed(() => {
   ]
 })
 const POS: Record<string, string> = { above: 'above the zone (thin air)', at_top_edge: 'at the top edge', inside: 'inside the zone', at_bottom_edge: 'at the bottom edge', below: 'below the zone', no_zone: 'no heavy zone' }
-const fz = computed(() => props.a.shelf?.zones?.full || null)
-const shelves = computed(() => (['full', 'peak', 'recent'] as const).map((k) => (props.a.shelf?.[k] ? { ...props.a.shelf[k], zone: props.a.shelf.zones?.[k] } : null)).filter(Boolean) as any[])
+const fz = computed(() => props.a.shelf?.zones?.lookback || null)
+const shelves = computed(() => (['lookback', 'peak', 'recent'] as const).map((k) => (props.a.shelf?.[k] ? { ...props.a.shelf[k], zone: props.a.shelf.zones?.[k] } : null)).filter(Boolean) as any[])
 const lines = computed(() => {
   const out: { price: number; title: string; color: string }[] = brk.value?.plan
     ? [
@@ -135,7 +136,7 @@ const lines = computed(() => {
         { price: brk.value.plan.baseLow, title: 'base low', color: '#8FA396' },
       ]
     : []
-  const f = props.a.shelf?.zones?.full?.ref
+  const f = props.a.shelf?.zones?.lookback?.ref
   if (f) {
     out.push({ price: f.top, title: 'shelf top', color: '#e6b422' })
     if (!f.touchesProfileLow) out.push({ price: f.bottom, title: 'shelf bottom', color: '#e6b422' })

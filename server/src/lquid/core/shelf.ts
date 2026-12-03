@@ -62,12 +62,20 @@ export function shelfProfile(bars: Bar[], i: number, from: number, label: string
  * `heavyRel` × the mean bin volume. Contiguous heavy bins form a zone; a gap of at most `mergeGapBins` bins whose own volume is
  * still at least `gapMinRel` × mean does not break a zone. Zones narrower than `minBins` bins are dropped.
  */
-export const ZONE_PARAMS = Object.freeze({ bins: 80, heavyRel: 1.25, mergeGapBins: 2, gapMinRel: 0.75, minBins: 2, edgeAtr: 0.5, fromAboveLookback: 120, fromAboveAtr: 1, thinRel: 0.75 });
+export const ZONE_PARAMS = Object.freeze({ bins: 80, heavyRel: 1.25, mergeGapBins: 2, gapMinRel: 0.75, minBins: 2, lookbackYears: 3, minYearsConfident: 2, edgeAtr: 0.5, fromAboveLookback: 120, fromAboveAtr: 1, thinRel: 0.75 });
 
 export type ZonePosition = 'above' | 'at_top_edge' | 'inside' | 'at_bottom_edge' | 'below' | 'no_zone';
 export interface HeavyZone { bottom: number; top: number; bins: number; shareOfVolume: number; poc: number; meanRel: number; touchesProfileLow: boolean }
 export interface ZoneRead {
   label: string;
+  /** years of daily history we hold up to bar i */
+  historyYears: number;
+  /** years actually covered by this profile */
+  lookbackYears: number;
+  /** true when the profile was cut to `lookbackYears` (an established stock with more history than that) */
+  truncated: boolean;
+  /** false (low confidence) when the stock has under `minYearsConfident` years of history */
+  confident: boolean;
   anchorDate: string;
   bars: number;
   binWidth: number;
@@ -118,7 +126,8 @@ export function zoneRead(bars: Bar[], i: number, from: number, label: string, at
   const mean = vp.total / P.bins;
   const zones = zonesFromVolumes(vp.vol, vp.lo, vp.binWidth, P);
   const c = bars[i].c;
-  const base = { label, anchorDate: bars[from].d, bars: i - from + 1, binWidth: vp.binWidth, profileLo: vp.lo, profileHi: vp.hi, zones };
+  const yrs = (a: string, z: string) => (Date.parse(z) - Date.parse(a)) / (365.25 * 864e5);
+  const base = { label, historyYears: yrs(bars[0].d, bars[i].d), lookbackYears: yrs(bars[from].d, bars[i].d), truncated: from > 0, confident: yrs(bars[0].d, bars[i].d) >= P.minYearsConfident, anchorDate: bars[from].d, bars: i - from + 1, binWidth: vp.binWidth, profileLo: vp.lo, profileHi: vp.hi, zones };
   if (!zones.length) return { ...base, ref: null, position: 'no_zone', cameFromAbove: false, resistanceFromAbove: false, onZone: false, thinAbove: null, distTopPct: null };
   const dist = (z: HeavyZone) => (c >= z.bottom && c <= z.top ? 0 : Math.min(Math.abs(c - z.bottom), Math.abs(c - z.top)));
   const ref = zones.reduce((a, z) => (dist(z) < dist(a) ? z : a));
@@ -145,19 +154,29 @@ export function zoneRead(bars: Bar[], i: number, from: number, label: string, at
   return { ...base, ref, position, cameFromAbove, resistanceFromAbove: position === 'at_top_edge' && cameFromAbove, onZone: position === 'inside' || position === 'at_top_edge' || position === 'at_bottom_edge', thinAbove, distTopPct: c / ref.top - 1 };
 }
 
-/** Three anchors: the first bar we hold (default: full history), the highest high of the last 250 sessions ("since the peak"), and the last 60 sessions. */
+/** First bar of the default shelf window: min(full history, `lookbackYears`) back from bar i (date arithmetic, 365.25-day years). */
+export function lookbackStart(bars: Bar[], i: number, years = ZONE_PARAMS.lookbackYears): number {
+  const cutoff = Date.parse(bars[i].d) - years * 365.25 * 864e5;
+  let k = 0;
+  while (k < i && Date.parse(bars[k].d) < cutoff) k++;
+  return k;
+}
+
+/** Three anchors: the lookback window (default: min(full history, 3 years)), the highest high of the last 250 sessions ("since the peak"), and the last 60 sessions. */
 export function volumeShelf(bars: Bar[], i: number, atr = NaN, P = SHELF_PARAMS) {
   let pk = Math.max(0, i - P.peakLookback + 1);
   for (let k = pk; k <= i; k++) if (bars[k].h > bars[pk].h) pk = k;
   const a = isFinite(atr) ? atr : 0;
   const rf = Math.max(0, i - P.recentBars + 1);
+  const lb = lookbackStart(bars, i);
+  const LB_LABEL = `lookback: ${lb > 0 ? ZONE_PARAMS.lookbackYears + ' years' : 'full history'}`;
   return {
     params: P,
     zoneParams: ZONE_PARAMS,
-    /** default anchor: first bar we hold (IPO bar for young stocks; at most 10 years of daily bars for old ones) */
-    full: shelfProfile(bars, i, 0, 'full history (first bar)', P),
+    /** default anchor: min(full history, 3 years) — the IPO bar for young stocks, the last 3 years for established ones */
+    lookback: shelfProfile(bars, i, lb, LB_LABEL, P),
     zones: {
-      full: zoneRead(bars, i, 0, 'full history (first bar)', a),
+      lookback: zoneRead(bars, i, lb, LB_LABEL, a),
       peak: zoneRead(bars, i, pk, 'since the peak (250-session high)', a),
       recent: zoneRead(bars, i, rf, `last ${P.recentBars} sessions`, a),
     },

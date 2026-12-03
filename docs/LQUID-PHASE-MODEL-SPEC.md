@@ -24,7 +24,7 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 | priorAdvance | the 250-session high was ≥ 30% above the low that came before it (a real run-up happened) |
 | afterDecline | 50-day not rising, or close < 200-day |
 | sideways | the last 20 sessions span ≤ 8 × ATR, with ≥ 2 closes in the bottom third and ≥ 2 in the top third |
-| shelf | the close is **inside the heavy volume zone, or within 0.5 ATR of its top edge**, in the **full-history** profile (heavy bin = ≥ 1.25× the mean bin; see "Volume shelf and its edges" below) |
+| shelf | the close is **inside the heavy volume zone, or within 0.5 ATR of its top edge**, in the **lookback** profile (= the shorter of all history and 3 years; heavy bin = ≥ 1.25× the mean bin; see "Volume shelf and its edges" below) |
 | weeklyCipher / dailyCipher | WaveTrend wt1 > wt2 (not bearish) on the weekly / daily |
 | basedRecently | BASING_ON_SHELF was true at some point in the last 30 sessions |
 | breakout | close above the last swing high made after the peak |
@@ -51,10 +51,14 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 6. **Resistance on the way down** = at the top edge **and** a close more than 1 ATR above that edge within the last 120 sessions (price came from above). If price reaches the edge without that history it is a plain "test from below".
 7. Edge precision is **±1 bin** (bin width = profile range ÷ 80; about $5.8 for ALAB).
 
-**Anchors.**
-- **Default: full history** = the first daily bar we hold (the IPO bar for young stocks like ALAB; for old stocks at most the last 10 years of daily bars, which is a limit of our stored data, not a rule choice).
+**Anchors and lookback (Jeremy, t2315u).** The default profile covers `min(full history, N years)` ending today, with **N = 3** (`ZONE_PARAMS.lookbackYears`).
+- **Young stocks (history ≤ 3 years, such as ALAB at about 2.7 years):** the lookback is the full history, from the IPO bar.
+- **Established stocks (e.g. MSFT, AAPL, with more than 3 years):** only the last 3 years. They do not need their beginning. Jeremy's reasoning, recorded as a hypothesis and not as evidence: people anchor on recent history, and economy and election cycles run about 2–4 years.
+- **Confidence flag:** a stock with **under 2 years** of daily history (`minYearsConfident = 2`) is flagged **low confidence**, because there is too little volume history for a reliable shelf. The stock page shows the lookback used, the history length and the flag. Low-confidence shelves are still computed and displayed. They do not block anything (nothing is gated anyway).
+- **N is one of the few forward-adjustable dials** (§6e/§6f). It moves only through the forward protocol, never by fitting past charts.
 - **Alternates (always computed and shown):** the highest high of the last 250 sessions ("since the peak") and the last 60 sessions. They answer "where did recent holders buy", not "where is the big shelf".
-- Caveat for old stocks: a 10-year profile can be dominated by prices far from today's; the alternates remain next to it.
+- Data limit: we store at most 10 years of daily bars, so the lookback cannot exceed that whatever N is.
+- Dates use 365.25-day years. The cut is made on a bar date, so the window starts on the first bar on or after (today − N years).
 
 ### ALAB today (2026-12-02 close, $207.54): **BASING_ON_SHELF**
 
@@ -70,7 +74,7 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 | priorAdvance | ✓ | +410% run-up into the peak |
 | afterDecline | ✓ | |
 | sideways | ✓ | 20-session range 167.14–240.05 = 2.9 × ATR; 3 closes in the low third, 5 in the high third |
-| shelf | ✓ | close is at the top edge of the full-history heavy zone 36–216, coming from above (resistance on the way down). Alternates: close bin 1.75× average (since peak), 2.22× (last 60) |
+| shelf | ✓ | close is at the top edge of the lookback heavy zone 36–216 (full history, 2.7 years, confident), coming from above (resistance on the way down). Alternates: close bin 1.75× average (since peak), 2.22× (last 60) |
 | weeklyCipher | ✗ | wt1 −33.6 below wt2 −29.0: weekly still bearish |
 | dailyCipher | ✓ | wt1 −27.3 above wt2 −35.2 |
 | basedRecently | ✓ | first BASING read 2026-12-01 |
@@ -78,11 +82,11 @@ Inputs are daily bars, plus weekly bars built from those daily bars. All indicat
 
 **Confirmation for EARLY_RECOVERY:** a close above **240.05** and the weekly WaveTrend turning up (wt1 > wt2).
 
-**Shelf numbers (full-history anchor, 2024-03-20 → 2026-12-02, 679 sessions):**
+**Shelf numbers (lookback anchor = full history for ALAB, 2024-03-20 → 2026-12-02, 679 sessions):**
 
 | Measure | Value |
 |---|---|
-| Heavy zone | **$36.2 – $215.7** (one zone; the bottom runs to the lowest price traded) |
+| Heavy zone | **$36.2 – $215.7** (one zone; the bottom runs to the lowest price traded). Lookback used: full history, 2.7 years, **confident** (≥ 2 years) |
 | **Top edge** | **$215.7** (± one $5.8 bin) |
 | Bottom edge | $36.2 = the profile low, so no real bottom edge |
 | POC | about $91 (80 bins; $88 on the 40-bin card) |
@@ -120,7 +124,7 @@ Alternates for context only: last 60 sessions zone $187.7–$231.7 (POC $209.7);
 
 Two weak spots:
 - **No TOPPING was detected.** The July drop went through −20% before the topping checks fired. Topping is the weakest rule.
-- With the earlier 250/60-session anchors the September bounce read as BASING then EARLY_RECOVERY and failed. With the full-history anchor it correctly stays UNCLEAR, because price at $270–380 was above the heavy zone. Confirmation reduces false starts but does not remove them, and the April 2026 EARLY_RECOVERY read (price $171–198, inside the zone) is kept as is.
+- With the earlier 250/60-session anchors the September bounce read as BASING then EARLY_RECOVERY and failed. With the lookback (full-history for ALAB) anchor it correctly stays UNCLEAR, because price at $270–380 was above the heavy zone. Confirmation reduces false starts but does not remove them, and the April 2026 EARLY_RECOVERY read (price $171–198, inside the zone) is kept as is.
 
 ## 2. Swing-pivot trend channel (display only)
 
@@ -266,7 +270,7 @@ The tables in §4 and §5 are the per-phase playbooks. The default breakout hand
 | Drawdown that counts as "declined" | 20% | a round number; changing it per stock would fit history |
 | Sideways width | ≤ 8 × ATR over 20 sessions | ALAB is 2.9×; very volatile names make this easy to pass |
 | Shelf strength | heavy bin ≥ 1.25× the average bin; merge gaps ≤ 2 bins; at-edge = ±0.5 ATR | daily-bar estimate; review only with intraday data |
-| Shelf anchor | **full history** (alternates: 250-session high, last 60 sessions) | a per-stock anchor date is a discretionary input; log it if used |
+| **Shelf lookback N** (forward-adjustable) | **3 years**: lookback = min(full history, N). Minimum **2 years** of history for a "confident" shelf. Alternates: 250-session high, last 60 sessions | N is a free choice that can be overfit to charts; it moves only by the forward protocol (±0.25 year steps, bounded to 2–4 years) using blocks after the lock date. A per-stock anchor date is not allowed |
 | Pivot size | 5 bars (phase) / 3 bars (channel) | smaller means more noise and more flips |
 | Minimum dwell | 5 days / 3 weeks / 2 months | trades lag against flip-flops |
 | Breakout default | wait for a retest | follow vs. retest is the biggest behavioural choice |
@@ -301,6 +305,8 @@ The dials may be adjusted, but **only forward**: from blocks that finish after t
 8. **Review cadence.** Monthly ledger review. Dial proposals are quarterly at most; nothing changes in between.
 9. **Rollback.** If the new version does worse than the old over a review cycle, revert. The revert is also a new version.
 
+**The shelf lookback N is one of the adjustable dials.** Example proposal: raise N from 3.0 to 3.25 years. Evidence would be forward-only: for edges recorded after the lock date, the share that acted as resistance (coming from above) or support (coming from below), measured as a reversal of at least 1 ATR within 10 sessions, compared across N = 2.75 / 3.0 / 3.25 computed side by side. It needs the ≥ 30 completed-block sample first. This is not machine learning and not a backfit.
+
 Overfitting guard: with one dial, a small step and a fresh sample each time, the model can drift only slowly, and every step stays explainable.
 
 ## 6g. Cross-timeframe hypothesis (to test forward; not assumed)
@@ -330,7 +336,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 
 **Phase model**
 1. Phase names and order as in §1: **accept as the draft**. TOPPING is the weakest rule; ALAB's crash skipped it.
-2. Shelf anchor: **full history (first bar we hold)** — Jeremy's read, adopted; the 250-session high and the last 60 sessions are shown as alternates.
+2. Shelf anchor: **lookback = min(full history, N = 3 years)**; at least 2 years of history for a confident shelf (Jeremy, t2314u + t2315u). The 250-session high and the last 60 sessions are shown as alternates. N is a forward-adjustable dial.
 3. Breakout handling in BASING: **wait for a retest** (alternatives: follow, or stand aside).
 4. Gating: **off**. Record snapshots for about 1 quarter, then decide strategy by strategy.
 5. Minimum dwell: **5 days / 3 weeks / 2 months**. Monthly n/a under **36 months** of history.
@@ -352,7 +358,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 14. (A) Shelf **scored** (vs required) for the first quarter.
 15. (B) Weekly leg: **require only "not bearish"** (as v1.0) vs a weekly green dot / improving gap. Recorded via the phase snapshot either way.
 16. (C) The second dot may count within 2 sessions: **no** (exact dot day) unless Jeremy prefers yes.
-17. (D) Anchor: same as decision 2 (**full history**; alternates 250 / 60 sessions).
+17. (D) Anchor: same as decision 2 (**min(full history, 3 years)**; alternates 250 / 60 sessions).
 18. (E) The yellow line on his chart: wt1 − wt2 or the 200-day average? **I assume wt1 − wt2**; it is display only either way.
 
 ## 8. What is built (display / record only)
@@ -360,7 +366,7 @@ Both tests use only ledger blocks after the lock date. Nothing is tuned on the p
 - Server:
   - `phaseModel` + channel added to the stock analysis;
   - `stage` per scan row (scan version 3);
-  - shelf-edge detection (`zoneRead`) on three anchors, full history by default;
+  - shelf-edge detection (`zoneRead`) on three anchors, default = min(full history, 3 years), with the lookback used and a confidence flag;
   - QQQ and ^VIX added to the nightly data refresh as **context-only** symbols (never traded), plus `POST jobs/context-bars` to seed them;
   - `marketContext` in the status endpoint.
 - Client:

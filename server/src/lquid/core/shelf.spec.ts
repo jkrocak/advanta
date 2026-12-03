@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { shelfProfile, volumeShelf, zoneRead, ZONE_PARAMS } from './shelf';
+import { lookbackStart, shelfProfile, volumeShelf, zoneRead, ZONE_PARAMS } from './shelf';
 import { Bar } from './types';
 
 const day = (i: number) => new Date(Date.UTC(2024, 0, 1) + i * 864e5).toISOString().slice(0, 10);
@@ -102,5 +102,41 @@ describe('heavy zone / shelf edges', () => {
     const a = zoneRead(b, 45, 0, 'x', 3)!;
     const c = zoneRead(b.slice(0, 46), 45, 0, 'x', 3)!;
     expect(a.ref!.top).toBeCloseTo(c.ref!.top, 9);
+  });
+});
+
+describe('lookback = min(full history, N years) and confidence', () => {
+  const longBars = (years: number): Bar[] => {
+    const n = Math.round(years * 365.25);
+    return Array.from({ length: n }, (_, k) => bar(k, 90 + (k % 5), 100 + (k % 5), 95, 1000));
+  };
+  it('defaults to 3 years and 2 years for a confident shelf', () => {
+    expect(ZONE_PARAMS.lookbackYears).toBe(3);
+    expect(ZONE_PARAMS.minYearsConfident).toBe(2);
+  });
+  it('an established stock (5 years) is cut to the last 3 years; a young one uses everything', () => {
+    const old = longBars(5), young = longBars(2.7);
+    const k = lookbackStart(old, old.length - 1);
+    expect((Date.parse(old[old.length - 1].d) - Date.parse(old[k].d)) / (365.25 * 864e5)).toBeCloseTo(3, 1);
+    expect(lookbackStart(young, young.length - 1)).toBe(0);
+    const zo = zoneRead(old, old.length - 1, k, 'x', 3)!;
+    expect(zo.truncated).toBe(true);
+    expect(zo.confident).toBe(true);
+    expect(zo.lookbackYears).toBeCloseTo(3, 1);
+    const zy = zoneRead(young, young.length - 1, 0, 'x', 3)!;
+    expect(zy.truncated).toBe(false);
+    expect(zy.confident).toBe(true);
+  });
+  it('under 2 years of history is flagged low confidence', () => {
+    const b = longBars(1.5);
+    const z = zoneRead(b, b.length - 1, 0, 'x', 3)!;
+    expect(z.confident).toBe(false);
+    expect(z.historyYears).toBeCloseTo(1.5, 1);
+  });
+  it('volumeShelf uses the lookback anchor by default', () => {
+    const b = longBars(5);
+    const s = volumeShelf(b, b.length - 1, 3);
+    expect(s.zones.lookback!.truncated).toBe(true);
+    expect(s.lookback!.anchorDate).toBe(s.zones.lookback!.anchorDate);
   });
 });
