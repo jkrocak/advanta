@@ -59,6 +59,18 @@ describe('useAuthStore', () => {
     expect(localStorage.getItem('accessToken')).toBeNull()
   })
 
+  it('logout still clears the session when the API call fails (expired session)', async () => {
+    vi.mocked(authApi.login).mockResolvedValue({ data: mockAuthResponse() } as any)
+    vi.mocked(authApi.logout).mockRejectedValue({ response: { status: 401 } })
+
+    const store = useAuthStore()
+    await store.login('test@test.com', 'password')
+    await expect(store.logout()).resolves.toBeUndefined()
+
+    expect(store.isAuthenticated).toBe(false)
+    expect(localStorage.getItem('refreshToken')).toBeNull()
+  })
+
   it('register sets tokens and user', async () => {
     vi.mocked(authApi.register).mockResolvedValue({ data: mockAuthResponse() } as any)
 

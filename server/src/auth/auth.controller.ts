@@ -1,7 +1,7 @@
-import { Controller, Post, Body, UseGuards } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, HttpCode } from '@nestjs/common';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
-import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
+import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard';
 import { AuthService } from './auth.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -28,9 +28,15 @@ export class AuthController {
     return this.authService.refresh(body.userId, body.refreshToken);
   }
 
-  @UseGuards(JwtAuthGuard)
+  // Idempotent: never 500s or 401s. With a valid session the stored refresh
+  // token is cleared; with none (expired/missing token) there is nothing to
+  // clear server-side and the client ends its session locally.
+  @Public()
+  @UseGuards(OptionalJwtAuthGuard)
+  @HttpCode(200)
   @Post('logout')
-  logout(@CurrentUser() user: any) {
-    return this.authService.logout(user.sub);
+  async logout(@CurrentUser() user: any) {
+    if (user?.sub) await this.authService.logout(user.sub);
+    return { ok: true };
   }
 }
