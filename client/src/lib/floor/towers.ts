@@ -17,7 +17,7 @@ export const TOWER_SECTORS = {
 /** Windows per column: the round-5 towers have 48 floors (one window per floor in every column). */
 export const TOWER_ROWS = 48
 /**
- * The round-5 meshes (manifest-r5.json). TOWER_WIN_<side>: one quad per window, every vertex of a quad on the centre
+ * The round-5 meshes (manifest-r6.json). TOWER_WIN_<side>: one quad per window, every vertex of a quad on the centre
  * of its texel in ONE shared texture (towerTextureGrid: the left tower's sectors are columns 0-5, the right's 6-10).
  * TOWER_ROOF_<side>: the tower's roof light (beaconTone's colour).
  */
