@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { SKY_CITY, skylineBuildings, skylineKey, windowOrder } from './skyline'
+import { SKY_CITY, beaconTone, skylineBuildings, skylineKey, windowOrder } from './skyline'
 
 const sectors = ['Tech', 'Discretionary', 'Industrials', 'Health', 'Finance', 'Energy', 'Utilities', 'Telecom', 'Staples', 'Real estate', 'Materials'].map((s) => ({ sector: s, short: s, day: 0.01 }))
 const at = (b: ReturnType<typeof skylineBuildings>, id: string) => b.find((x) => x.id === id)!
@@ -43,5 +43,47 @@ describe('skyline data windows', () => {
     const c = skylineBuildings({ sectors, bySymbol: { A: { sector: 'Tech', day: -0.01 } } })
     expect(skylineKey(a)).toBe(skylineKey(b))
     expect(skylineKey(a)).not.toBe(skylineKey(c))
+  })
+})
+
+describe('rooftop beacons', () => {
+  it('beaconTone: green only above 50% up, red at 50% or below, dim with no stocks', () => {
+    expect(beaconTone(6, 10)).toBe('green')
+    expect(beaconTone(5, 10)).toBe('red') // exactly half: red
+    expect(beaconTone(4, 10)).toBe('red')
+    expect(beaconTone(0, 10)).toBe('red')
+    expect(beaconTone(10, 10)).toBe('green')
+    expect(beaconTone(2, 3)).toBe('green')
+    expect(beaconTone(1, 2)).toBe('red')
+    expect(beaconTone(1, 1)).toBe('green')
+    expect(beaconTone(0, 0)).toBe('dim')
+  })
+  it('counts every tracked stock of the sector (not only the windows); flat and unknown are not up; no data is dim', () => {
+    // Health: 40 stocks on a 32-window building, 21 up (the 8 left out of the windows are all up) -> green
+    const many: Record<string, { sector: string; day: number | null }> = {}
+    for (let i = 0; i < 40; i++) many[`H${String(i).padStart(2, '0')}`] = { sector: 'Health', day: i < 19 ? -0.05 : i < 21 ? 0.04 : 0.001 }
+    // Tech: 10 stocks, 5 up, 1 flat (0.00% once rounded), 1 unknown, 3 down -> 5 of 10 = red
+    const tech = { T0: 0.01, T1: 0.02, T2: 0.03, T3: 0.04, T4: 0.05, T5: 0.00004, T6: null, T7: -0.01, T8: -0.02, T9: -0.03 }
+    for (const [k, d] of Object.entries(tech)) many[k] = { sector: 'Tech', day: d }
+    many.Z = { sector: 'Energy', day: null } // only unknown days: no data yet
+    const b = skylineBuildings({ sectors, bySymbol: many })
+    const h = at(b, 'L4'), t = at(b, 'R4')
+    expect([h.sector, h.tracked, h.trackedUp, h.beacon]).toEqual(['Health', 40, 21, 'green'])
+    expect(h.up).toBeLessThan(h.down) // the windows alone would say red
+    expect([t.sector, t.tracked, t.trackedUp, t.beacon]).toEqual(['Tech', 10, 5, 'red'])
+    many.T5 = { sector: 'Tech', day: 0.001 } // now 6 of 10
+    expect(at(skylineBuildings({ sectors, bySymbol: many }), 'R4').beacon).toBe('green')
+    expect(at(b, 'L1')).toMatchObject({ sector: 'Energy', tracked: 1, trackedUp: 0, beacon: 'dim' })
+    expect(at(b, 'R1')).toMatchObject({ tracked: 0, beacon: 'dim' }) // a sector with no tracked stocks
+    expect(skylineBuildings({ sectors: sectors.slice(0, 3), bySymbol: many }).filter((x) => !x.sector).every((x) => x.beacon === 'dim')).toBe(true) // buildings with no sector
+  })
+  it('key changes when a beacon changes even if no window does', () => {
+    const base = Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`H${String(i).padStart(2, '0')}`, { sector: 'Health', day: i < 20 ? -0.05 : 0.001 }]))
+    const a = skylineBuildings({ sectors, bySymbol: base })
+    const b = skylineBuildings({ sectors, bySymbol: { ...base, H39: { sector: 'Health', day: 0.002 }, X: { sector: 'Health', day: 0.0011 } } })
+    expect(at(a, 'L4').beacon).toBe('red') // 20 of 40
+    expect(at(b, 'L4').beacon).toBe('green') // 21 of 41
+    expect(at(a, 'L4').windows).toEqual(at(b, 'L4').windows)
+    expect(skylineKey(a)).not.toBe(skylineKey(b))
   })
 })

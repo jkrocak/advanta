@@ -12,7 +12,13 @@
  * 0..7) with one tone per window index i (texture column); windows with no stock are 'unused'.
  */
 export type SkyTone = 'up' | 'down' | 'flat'
-export interface SkyBuilding { id: string; sector: string; short: string; windows: (SkyTone | 'unused')[]; up: number; down: number }
+export type BeaconTone = 'green' | 'red' | 'dim'
+/**
+ * up/down count the building's windows. tracked = every symbol of the sector in the per-symbol map (not only the ones
+ * in windows), trackedUp = those up today (day rounds above 0.00%); beacon = beaconTone(trackedUp, tracked), or 'dim'
+ * when the building has no sector or none of its stocks has a day value yet.
+ */
+export interface SkyBuilding { id: string; sector: string; short: string; windows: (SkyTone | 'unused')[]; up: number; down: number; tracked: number; trackedUp: number; beacon: BeaconTone }
 export interface SkyInput {
   sectors: { sector: string; short?: string; day?: number | null }[]
   bySymbol?: Record<string, { sector?: string | null; day?: number | null } | null | undefined> | null
@@ -37,6 +43,11 @@ export const SKY_CITY: SkyCity = {
 
 const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const toneOf = (v: number | null | undefined): SkyTone => (!ok(v) || Math.round(v * 10000) === 0 ? 'flat' : v > 0 ? 'up' : 'down')
+/**
+ * The rooftop beacon (market-state item 3): green if more than half of the sector's tracked stocks are up, red
+ * otherwise (exactly half is red; flat and unknown count as not up), dim neutral with no stocks (n = 0).
+ */
+export const beaconTone = (up: number, n: number): BeaconTone => (!(n > 0) ? 'dim' : up * 2 > n ? 'green' : 'red')
 /** A building's window order: its visible windows first, then the others, each in index order. */
 export const windowOrder = (count: number, visible: readonly number[]) => {
   const vis = visible.filter((i) => i >= 0 && i < count)
@@ -54,7 +65,7 @@ export function skylineBuildings(x: SkyInput, city: SkyCity = SKY_CITY): SkyBuil
     .map((s, i) => ({ s, i, n: stocks.get(s.sector)?.length ?? 0 }))
     .sort((a, b) => b.n - a.n || a.i - b.i).slice(0, city.ids.length)
   if (!secs.length) return []
-  const out: SkyBuilding[] = city.ids.map((id, b) => ({ id, sector: '', short: '', windows: new Array(city.windows[b]).fill('unused'), up: 0, down: 0 }))
+  const out: SkyBuilding[] = city.ids.map((id, b) => ({ id, sector: '', short: '', windows: new Array(city.windows[b]).fill('unused'), up: 0, down: 0, tracked: 0, trackedUp: 0, beacon: 'dim' as BeaconTone }))
   secs.forEach(({ s }, r) => {
     const b = city.rank[r] ?? r, o = out[b], order = windowOrder(city.windows[b], city.visible[b] ?? [])
     const list = (stocks.get(s.sector) ?? []).slice().sort((a, b2) => {
@@ -64,9 +75,12 @@ export function skylineBuildings(x: SkyInput, city: SkyCity = SKY_CITY): SkyBuil
     list.forEach((t, k) => { o.windows[order[k]] = toneOf(t.day) })
     o.sector = s.sector; o.short = s.short ?? s.sector
     o.up = o.windows.filter((t) => t === 'up').length; o.down = o.windows.filter((t) => t === 'down').length
+    const all = stocks.get(s.sector) ?? []
+    o.tracked = all.length; o.trackedUp = all.filter((t) => toneOf(t.day) === 'up').length
+    o.beacon = all.some((t) => ok(t.day)) ? beaconTone(o.trackedUp, o.tracked) : 'dim'
   })
   return out
 }
 
 /** A stable key: the scene rewrites its window colours only when this changes. */
-export const skylineKey = (b: SkyBuilding[]) => b.map((x) => `${x.sector}:${x.windows.map((t) => t[0]).join('')}`).join('|')
+export const skylineKey = (b: SkyBuilding[]) => b.map((x) => `${x.sector}:${x.windows.map((t) => t[0]).join('')}:${x.beacon[0]}`).join('|')
