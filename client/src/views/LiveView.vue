@@ -47,7 +47,7 @@
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait ? '' : sparkD(w.spark, 100, 28)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span>
             </template>
@@ -66,7 +66,7 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :tone="t.pending || t.control ? '' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" :tone="t.pending || t.control ? '' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
@@ -180,7 +180,7 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 'vue'
+import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
@@ -371,6 +371,8 @@ async function loadSpark(sym: string) {
   sparks[sym] = []
   try { sparks[sym] = ((await lquidApi.stock(sym)).data.chart || []).slice(-30).map((b: any) => b.c) } catch { /* flat */ }
 }
+/** A mini chart needs at least two different prices; fewer would draw a flat line that looks broken (Qucy, round 7). */
+const hasSpark = (v: number[] | undefined) => new Set((v || []).filter((x) => Number.isFinite(x))).size >= 2
 function sparkD(series: number[] | undefined, w: number, hh: number) {
   const v = (series || []).filter((x) => isFinite(x))
   if (v.length < 2) return `M0 ${hh / 2} L${w} ${hh / 2}`
@@ -683,6 +685,12 @@ const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: 
 const gate = new RotationGate()
 const quiet = ref(false)
 let quietTimer: ReturnType<typeof setTimeout> | undefined
+function endQuiet() {
+  if (!quiet.value) return
+  clearTimeout(quietTimer); quiet.value = false
+  const t = Date.now(); wallCtl.restart('buy', wallView(), t); wallCtl.restart('trade', wallView(), t)
+}
+watch(() => !!ex.value, (open) => { if (open) endQuiet() }) // a card opened during the pause brings the panels back at once
 function startQuiet() {
   quiet.value = true; wallHi.value = null
   quietTimer = setTimeout(() => { quiet.value = false; const t = Date.now(); wallCtl.restart('buy', wallView(), t); wallCtl.restart('trade', wallView(), t) }, QUIET_MS)
@@ -795,6 +803,7 @@ onMounted(async () => {
 onBeforeUnmount(() => {
   ro?.disconnect()
   for (const t of [pollTimer, exTimer, idleTimer, dashTimer, quietTimer]) clearTimeout(t)
+  drips.cancel() // a burst cue still waiting must not play after leaving Live
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
   for (const t of [slowTimer, tickTimer, sayTimer, verTimer]) clearInterval(t)
@@ -840,6 +849,7 @@ onBeforeUnmount(() => {
 .lf-dir { flex: none; width: 9px; height: 9px; margin-top: 4px; } .lf-dir.bullish { fill: #3ED67A; } .lf-dir.bearish { fill: #E8A0A8; }
 .lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; transition: opacity .8s ease; }
 .lf-lane.quiet { opacity: 0; pointer-events: none; }
+.phone [data-testid=live-trades] { padding-bottom: 76px; } /* the fixed footer pill must not cover the last In-trades rows */
 .lf-lane h2 { height: 18px; line-height: 18px; white-space: nowrap; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }

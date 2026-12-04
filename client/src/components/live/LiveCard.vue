@@ -11,7 +11,8 @@
       <div class="lc-head"><slot name="head" /></div>
       <span v-if="$slots.sub" class="lc-sub"><slot name="sub" /></span>
     </div>
-    <svg v-if="sparkD" viewBox="0 0 100 28" preserveAspectRatio="none" class="lc-spark" :class="tone">
+    <span v-if="noChart" class="lc-spark lc-nochart" title="No recent prices to chart yet" />
+    <svg v-else-if="sparkD" viewBox="0 0 100 28" preserveAspectRatio="none" class="lc-spark" :class="tone">
       <line v-if="level != null" x1="0" x2="100" :y1="level" :y2="level" class="lvl" />
       <path :d="sparkD" />
     </svg>
@@ -23,7 +24,7 @@
 </template>
 
 <script setup lang="ts">
-withDefaults(defineProps<{ sparkD?: string; level?: number | null; tone?: '' | 'up' | 'down' }>(), { sparkD: '', level: null, tone: '' })
+withDefaults(defineProps<{ sparkD?: string; level?: number | null; tone?: '' | 'up' | 'down'; /** keep the chart's place but draw nothing (too few prices: a flat line would look broken) */ noChart?: boolean }>(), { sparkD: '', level: null, tone: '', noChart: false })
 </script>
 
 <style>
@@ -35,6 +36,7 @@ withDefaults(defineProps<{ sparkD?: string; level?: number | null; tone?: '' | '
 .lc-spark { width: 76px; height: 28px; flex: none; }
 .lc-spark path { fill: none; stroke: rgba(237,245,239,.6); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
 .lc-spark .lvl { stroke: rgba(62,214,122,.45); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
+.lc-nochart { display: block; }
 .lc-spark.up path { stroke: #3ED67A; } .lc-spark.down path { stroke: #D98990; }
 .lc-num { flex: none; min-width: 42px; text-align: right; line-height: 1.2; }
 .lc-main { display: block; font-size: 13px; font-weight: 500; color: #EDF5EF; }
