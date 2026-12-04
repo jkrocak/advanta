@@ -1,0 +1,420 @@
+{
+ "round": "6 (round 5 + glass back/left/right walls, near data skyscrapers, city 20 floors below, no desk plants, desk lights -33 %)",
+ "glb": "lquid-floor-r6.glb",
+ "frame": "three.js units: x right, y up, +z toward the viewer; load the GLB at the origin. Same frame as rounds 1-3.1: CAM (0, 6.9, 10.8) fixed; WALL_SLOT pivot (0, 5.7, -8.4), 21.6 x 5.4.",
+ "camera": {
+  "position": [
+   0,
+   6.9,
+   10.8
+  ],
+  "app_baked_fit_tv": {
+   "fov_vertical_deg": 70.97,
+   "pitch_rad": -0.14
+  },
+  "far_plane_min": 2100,
+  "note": "the floor reflections are baked from CAM (camera-projected FLOOR UVs, as in rounds 1-3.1); pitch/fov can change, the position cannot. The outside backdrops sit 1400 m out (corners ~1990 m), so far >= 2100. Scene fog (if any) must NOT apply to OUTSIDE_*, TOWER_* or the city meshes (set material.fog = false)."
+ },
+ "shader": {
+  "room_and_desks": "BAKED_room (SHELL, FLOOR) and BAKED_desks (DESK_0..9) use the round-1..3 mixing shader with ONE look: bind the *-bright sheet as both 'bright' and 'dark' (or set uDay = 1 and skip the dark map). glow = clamp(g.r * uRingColor * uRingK + g.g * uWallColor * uWallK, 0, 1); out = 1 - (1 - base) * (1 - glow). B is unused (0).",
+  "sheets": {
+   "room6-bright.jpg": "embedded in the GLB as BAKED_room map",
+   "room6-glow.jpg": "R = floor curves, ceiling strips, pillar lines and the drum outer glow; G = wall display + neon",
+   "desks6-bright.jpg": "embedded as BAKED_desks map",
+   "desks6-glow.jpg": "same channels for the desks"
+  },
+  "load": "flipY = false, colorSpace NoColorSpace (display-ready values), toneMapped off",
+  "lite": "*-1k.jpg copies"
+ },
+ "meshes": {
+  "SHELL": "baked room: flat ceiling (NO oval rings, no coffer), floor-to-ceiling glass frames on the back, left and right walls (thin mullions, head beam, sill, base strip; side mullions at the pillars z -9.7/-3.4/2.6/8.6/14, back 8 bays of 3 m), pillars + bases, the two floor plants in the back corners, display posts, drum rims + cap + 2 rods (brushed metal, baked). BAKED_room",
+  "FLOOR": "baked glossy floor, camera-projected UVs into the bottom 37.5 % of the room sheet (reflections correct from CAM). BAKED_room",
+  "DESK_0..DESK_9": "one baked mesh per desk (warm-wood curved pod top, walnut fascia with drawer seams, black plinth, warm lip light, monitor body + chrome neck + foot, keyboard, mouse, black office chair; NO desk plants since round 6; desk lamp (spot) and lip light baked ~33 % dimmer than round 5). Placed in world space at its slot (no cloning/mirroring). Share BAKED_desks (one material, one sheet). Hide DESK_i + MON_i + UG_i for unused slots.",
+  "MON_0..MON_9": "the ONE flat monitor screen per desk: plane 2.8 x 0.72 m, centre (desk x, 1.42, desk z + -0.385), faces +z. UV 0..1: u left->right, v such that row 0 of a flipY=false CanvasTexture is the TOP of the screen (i.e. draw the canvas normally and set texture.flipY = false). Material MONITOR (unlit, #04110a): give each its own CanvasTexture (strategy bar / TICKER / % / chart per addendum 4; aspect 2.8:0.72 = 3.89:1, e.g. canvas 1024 x 264).",
+  "UG_0..UG_9": "per-desk underglow: a floor strip ring around the plinth + a soft 5.4 x 3.0 floor pool, one mesh at y 0.003-0.004. Material UNDERGLOW (unlit, map underglow6.png = intensity mask, default already scaled x0.65 vs round 5). If the loader drives intensity itself (own uniform/colour scale or the round-5 mask), use ~0.65 of the round-5 intensity; do not apply both. In the app: clone the material per desk, set blending = AdditiveBlending, depthWrite = false, transparent = true, color = #5cff98 (up) / #ff4d4d (down); tween colour on rotation. Not in any baked sheet (live only).",
+  "TOWER_L / TOWER_R": "near skyscrapers a block over (~150 m, azimuth +-36 deg, seen through the back bay of each side wall): body from the street (y -75) to the crown, mast, thin corner light strips; unlit TOWER_FACADE (tower6-facade.jpg, dark glass curtain wall, floor lines match the data rows). Positions/sizes in towers.",
+  "TOWER_WIN_L / TOWER_WIN_R": "one quad per stock: left 6x48 (Tech, Discretionary, Industrials, Health, Finance, Energy = columns 0-5), right 5x48 (Utilities, Telecom, Staples, Real estate, Materials = columns 6-10). Every vertex of a quad has the same 'index UV' = centre of texel (col, row) of ONE shared DataTexture 11 x 48: in three.js uv = ((col + 0.5) / 11, (row + 0.5) / 48) with flipY = false, so DataTexture data index = row * 11 + col, row 0 = TOP floor (top stock first). NearestFilter, sRGB. Default map tower-data6.png (revised4 mixed example).",
+  "TOWER_ROOF_L / TOWER_ROOF_R": "one roof-light sphere per tower (unlit TOWER_ROOF): green #5cff98 if most of that tower's stocks are up, else red #ff4d4d; clone the material per tower.",
+  "OUTSIDE_B / OUTSIDE_L / OUTSIDE_R": "night skyline backdrop planes 1400 m out on the back and both sides (unlit OUTSIDE = outside6.jpg; UVs run past 0..1 so the sampler must REPEAT, glTF default).",
+  "OUTSIDE_GROUND": "street grid 75 m below the floor (20 floors), unlit street6.jpg tiled every 800 m (REPEAT).",
+  "OUTSIDE_CITY / OUTSIDE_CITY_FAR": "procedural city blocks (near < 450 m, far beyond), unlit city6-near.jpg / city6-far.jpg (same window sheet, far pre-dimmed), world-scaled tiling UVs (REPEAT). No fog on any of these.",
+  "GLASS_window_L / GLASS_window_R / GLASS_window_B": "floor-to-ceiling glass planes: L/R cover each side wall (z -9.7..14, y 0..10.8), B the back wall (x +-12). GLB material: Principled alpha 0.14 #a9c4b6. In three the glass NEEDS a small reflection cue to read as glass: a cheap fresnel term (alpha ~0.04 at normal incidence rising to ~0.4 at grazing, faint tint) or an envMap / a low-opacity reflection; see viewer/round6.html. transparent, depthWrite false, render after the room. Not in the bake.",
+  "TICKER_outer": "drum outer wall (outward normals): radius 3.0, y 9.05..10.35, centre x 0.0 z -6.2. UV u = theta / 2pi with theta from +z (the side facing the camera, u = 0) toward +x; v bottom->top (flipY=false canvas row 0 = top). Repeat the LED strip with texture.repeat.x so the dots stay round; scroll with offset.x. Green up items. Opaque.",
+  "TICKER_inner": "drum inner wall (inward normals), radius 2.95, same height; u = 1 - theta / 2pi so text reads left->right on the far inner wall seen through the OPEN bottom. Red down items, LED band on the lower ~46 % (addendum 3): in three.js texture.repeat.y = 1 / 0.46, offset.y = 1 - 1 / 0.46, wrapT = ClampToEdge (see viewer/round6.html).",
+  "TICKER_rimled": "thin LED lines on the top and bottom rims (unlit #9dffc4)",
+  "EMIS_floor_curves": "neon-green floor curves (unlit #5cff98; light on the room = glow R)",
+  "EMIS_ceiling_strips": "two linear ceiling strips (R)",
+  "EMIS_pillar_lines": "pillar lines (R)",
+  "EMIS_downlights": "warm ceiling downlights (in the base bake)",
+  "WALL_SLOT": "pivot node, unchanged from rounds 1-3.1, children SLOT_wall_display (21.6 x 5.4, HTML overlay), FRAME_wall, EMIS_wall_neon (G). Tilt baked at -0.18026 rad: copy the live tilt in aim()."
+ },
+ "desk_slots": [
+  {
+   "slot": 0,
+   "mesh": "DESK_0",
+   "monitor": "MON_0",
+   "underglow": "UG_0",
+   "position": "front-centre",
+   "x": 0,
+   "z": 0.9,
+   "tag_anchor": [
+    0,
+    1.83,
+    0.52
+   ]
+  },
+  {
+   "slot": 1,
+   "mesh": "DESK_1",
+   "monitor": "MON_1",
+   "underglow": "UG_1",
+   "position": "front-left",
+   "x": -4.05,
+   "z": 0.9,
+   "tag_anchor": [
+    -4.05,
+    1.83,
+    0.52
+   ]
+  },
+  {
+   "slot": 2,
+   "mesh": "DESK_2",
+   "monitor": "MON_2",
+   "underglow": "UG_2",
+   "position": "front-right",
+   "x": 4.05,
+   "z": 0.9,
+   "tag_anchor": [
+    4.05,
+    1.83,
+    0.52
+   ]
+  },
+  {
+   "slot": 3,
+   "mesh": "DESK_3",
+   "monitor": "MON_3",
+   "underglow": "UG_3",
+   "position": "middle-centre",
+   "x": 0,
+   "z": -2.7,
+   "tag_anchor": [
+    0,
+    1.83,
+    -3.08
+   ]
+  },
+  {
+   "slot": 4,
+   "mesh": "DESK_4",
+   "monitor": "MON_4",
+   "underglow": "UG_4",
+   "position": "middle-left",
+   "x": -4.05,
+   "z": -2.7,
+   "tag_anchor": [
+    -4.05,
+    1.83,
+    -3.08
+   ]
+  },
+  {
+   "slot": 5,
+   "mesh": "DESK_5",
+   "monitor": "MON_5",
+   "underglow": "UG_5",
+   "position": "middle-right",
+   "x": 4.05,
+   "z": -2.7,
+   "tag_anchor": [
+    4.05,
+    1.83,
+    -3.08
+   ]
+  },
+  {
+   "slot": 6,
+   "mesh": "DESK_6",
+   "monitor": "MON_6",
+   "underglow": "UG_6",
+   "position": "back-inner-left",
+   "x": -2.025,
+   "z": -6.3,
+   "tag_anchor": [
+    -2.025,
+    1.83,
+    -6.68
+   ]
+  },
+  {
+   "slot": 7,
+   "mesh": "DESK_7",
+   "monitor": "MON_7",
+   "underglow": "UG_7",
+   "position": "back-inner-right",
+   "x": 2.025,
+   "z": -6.3,
+   "tag_anchor": [
+    2.025,
+    1.83,
+    -6.68
+   ]
+  },
+  {
+   "slot": 8,
+   "mesh": "DESK_8",
+   "monitor": "MON_8",
+   "underglow": "UG_8",
+   "position": "back-outer-left",
+   "x": -6.075,
+   "z": -6.3,
+   "tag_anchor": [
+    -6.075,
+    1.83,
+    -6.68
+   ]
+  },
+  {
+   "slot": 9,
+   "mesh": "DESK_9",
+   "monitor": "MON_9",
+   "underglow": "UG_9",
+   "position": "back-outer-right",
+   "x": 6.075,
+   "z": -6.3,
+   "tag_anchor": [
+    6.075,
+    1.83,
+    -6.68
+   ]
+  }
+ ],
+ "desk_ranking": "slot 0 = busiest. Fill order: 0 front-centre, 1 front-left, 2 front-right, 3 middle-centre, 4 middle-left, 5 middle-right, 6..9 back (inner left, inner right, outer left, outer right). Positions are layout(10) anchors; revised4 mixed puts Double 77s in slot 0.",
+ "glass_walls": {
+  "B": {
+   "glass_z": -9.719999999999999,
+   "x": [
+    -12.0,
+    12.0
+   ],
+   "y": [
+    0,
+    10.8
+   ],
+   "mullions_x": [
+    -12.0,
+    -9.0,
+    -6.0,
+    -3.0,
+    0.0,
+    3.0,
+    6.0,
+    9.0,
+    12.0
+   ]
+  },
+  "L": {
+   "glass_x": -12.02,
+   "z": [
+    -9.7,
+    14.0
+   ],
+   "y": [
+    0,
+    10.8
+   ],
+   "mullions_z": [
+    -9.7,
+    -3.4,
+    2.6,
+    8.6,
+    14.0
+   ]
+  },
+  "R": {
+   "glass_x": 12.02,
+   "z": [
+    -9.7,
+    14.0
+   ],
+   "y": [
+    0,
+    10.8
+   ],
+   "mullions_z": [
+    -9.7,
+    -3.4,
+    2.6,
+    8.6,
+    14.0
+   ]
+  }
+ },
+ "city": {
+  "ground_y": -75.0,
+  "storey": 3.75,
+  "backdrop_distance": 1400.0,
+  "buildings": {
+   "near": 64,
+   "far": 744
+  },
+  "ground_tile_m": 800.0,
+  "facade_tile_m": [
+   16,
+   16
+  ]
+ },
+ "desk_lights": {
+  "spot": 45.0,
+  "lip": 6.0,
+  "exp_desks": 5.0,
+  "round5": {
+   "spot": 140,
+   "lip": 9,
+   "exp_desks": 6.0
+  },
+  "measured": "desk tops ~-35 %, lip strips ~-30 % linear vs round 5 preview",
+  "underglow_default_scale": 0.65,
+  "app_underglow_multiplier_vs_round5": 0.65
+ },
+ "towers": {
+  "L": {
+   "face_centre": [
+    -88.17,
+    -110.55
+   ],
+   "face_normal": [
+    0.218,
+    0.976
+   ],
+   "azimuth_deg": -36.0,
+   "distance": 150.0,
+   "width": 19.0,
+   "depth": 22.0,
+   "floor_h": 0.981,
+   "grid_top_y": 13.37,
+   "grid_bottom_y": -33.74,
+   "top_y": 14.17,
+   "base_y": -75.0,
+   "cols": 6,
+   "rows": 48,
+   "data_cols": [
+    0,
+    5
+   ],
+   "sectors": [
+    "Tech",
+    "Discretionary",
+    "Industrials",
+    "Health",
+    "Finance",
+    "Energy"
+   ],
+   "roof": [
+    -90.45,
+    22.67,
+    -120.75
+   ]
+  },
+  "R": {
+   "face_centre": [
+    88.17,
+    -110.55
+   ],
+   "face_normal": [
+    -0.218,
+    0.976
+   ],
+   "azimuth_deg": 36.0,
+   "distance": 150.0,
+   "width": 16.5,
+   "depth": 22.0,
+   "floor_h": 0.981,
+   "grid_top_y": 13.37,
+   "grid_bottom_y": -33.74,
+   "top_y": 14.17,
+   "base_y": -75.0,
+   "cols": 5,
+   "rows": 48,
+   "data_cols": [
+    6,
+    10
+   ],
+   "sectors": [
+    "Utilities",
+    "Telecom",
+    "Staples",
+    "Real estate",
+    "Materials"
+   ],
+   "roof": [
+    90.45,
+    22.67,
+    -120.75
+   ]
+  }
+ },
+ "drum": {
+  "x": 0.0,
+  "z": -6.2,
+  "R": 3.0,
+  "y0": 9.05,
+  "y1": 10.35
+ },
+ "tower_data_default": {
+  "rows": 48,
+  "cols": 11,
+  "sectors": [
+   "Tech",
+   "Discretionary",
+   "Industrials",
+   "Health",
+   "Finance",
+   "Energy",
+   "Utilities",
+   "Telecom",
+   "Staples",
+   "Real estate",
+   "Materials"
+  ],
+  "up_left": 159,
+  "total_left": 288,
+  "up_right": 145,
+  "total_right": 240
+ },
+ "budget": {
+  "triangles": 98070,
+  "draw_calls_estimate": 57,
+  "gpu_textures": "BAKED: room6-bright + desks6-bright (2048, embedded) + room6-glow + desks6-glow (2048) = 4 sheets (~90 MB with mips at RGBA8); small: outside6 1024x512, street6 1024, city6-near/far 256, tower6-facade 256, tower-data6 11x48, underglow6 512x256. Lite: the four *-1k.jpg sheets (~22 MB)."
+ },
+ "files": {
+  "city6-far.jpg": 5263,
+  "city6-near.jpg": 6295,
+  "desks6-bright-1k.jpg": 150096,
+  "desks6-bright.jpg": 432133,
+  "desks6-glow-1k.jpg": 40669,
+  "desks6-glow.jpg": 143084,
+  "lquid-floor-r6.glb": 3269328,
+  "manifest-r6.json": 12917,
+  "outside6.jpg": 37510,
+  "room6-bright-1k.jpg": 45353,
+  "room6-bright.jpg": 131724,
+  "room6-glow-1k.jpg": 50811,
+  "room6-glow.jpg": 166707,
+  "street6.jpg": 94938,
+  "three-check-r6.png": 1354673,
+  "tower-data6.png": 351,
+  "tower6-facade.jpg": 9015,
+  "underglow6.png": 11569
+ },
+ "bake": {
+  "samples": 64,
+  "pass_seconds": {
+   "base": 321.1,
+   "R": 296.3,
+   "G": 239.7
+  },
+  "machine": "box CPU, Cycles, bpy 5.3.0"
+ }
+}
