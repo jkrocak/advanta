@@ -75,6 +75,7 @@ export const PaperPositionSchema = new Schema(
     lastClose: Number,
     mark: Number, // latest known price (1h close during the session, the daily close at night)
     markAt: String,
+    markAtTs: Date, // quote time of the 5-minute mark refresh (absent until it first marks the position)
     sizing: Schema.Types.Mixed, // { equity, binding, limits } at entry
     fillSource: String, // daily fills: 'open-live' (morning job, first 1m bar at/after 09:30 ET) or 'nightly-bar' (daily bar open)
     partials: Schema.Types.Mixed, // managed: [{ date, shares, price, reason }]
