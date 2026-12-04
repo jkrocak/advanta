@@ -286,7 +286,7 @@ async function boot() {
     if (towers.value) s.setTowers(towers.value)
     measure(); paint()
     if (!document.hidden) s.start()
-  } catch { failed.value = true }
+  } catch (e) { console.warn('[floor] 3D scene failed to start, using the 2D layout', e); failed.value = true }
 }
 /* ---- the ceiling ticker: indices (header), breadth and sectors, all from data already here (closed market: a LAST CLOSE tag, from scan.marketOpen, the same state as the 'Market closed' line); redrawn only on change ---- */
 const ticker = computed(() => tickerItems({ indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol, closed: !props.scan.marketOpen }))

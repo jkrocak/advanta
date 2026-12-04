@@ -85,8 +85,8 @@ const R5_TICKER = { r: { outer: 3.0, inner: 2.95 }, ht: 1.3, band: 0.46, metal: 
 /**
  * The round-5 desk colour (UG_i, additive on the floor): the strategy's health on its current open trades (net open
  * P&L / cost, via setDeskTones + setDeskGlow; Jeremy, Dec 4, replaces 'follows the shown stock' for the glow only):
- * up #5cff98, down #ff4d4d, flat (nothing open) the same green, quieter; the brightness comes from setDeskGlow. It eases to a new tone over about the
- * monitor's cross-fade (`ease` s; at once under reduced motion). `k` = brightness at rest per tone, `lit` added while
+ * up #5cff98, down #ff4d4d, flat (nothing open) the same green, dim; the brightness comes from setDeskGlow. It eases to a new tone over about the
+ * monitor's cross-fade (`ease` s; at once under reduced motion). `k` = the fallback brightness per tone (also the start value) until setDeskGlow gives the desk its own from healthGlow (0.65 .. 1.7 by the amount; nothing open 0.3), `lit` added while
  * the desk has opportunities; an event (potential buy, trade entry) adds `buy` / `deal` and blends the colour to green,
  * fully green from DESK_TONE.ev of its strength on (as the r3 desks), so the pulse always reads green.
  */
