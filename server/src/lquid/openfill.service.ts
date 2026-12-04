@@ -89,7 +89,7 @@ export class OpenFillService implements OnModuleInit, OnModuleDestroy {
     if (await this.runs.findOne({ name: 'openfill', key, status: { $in: ['ok', 'partial', 'skipped', 'running'] } }).lean()) return null;
     const tries: any[] = await this.runs.find({ name: 'openfill', key }).sort({ startedAt: -1 }).lean();
     if (tries.length >= OPEN_FILL.maxAttempts) return null;
-    const last = tries[0]?.finishedAt ?? tries[0]?.startedAt;
+    const last = tries[0]?.startedAt;
     if (last && now.getTime() - new Date(last).getTime() < OPEN_FILL.retryGapMs) return null;
     return this.run({ now, final: tries.length + 1 >= OPEN_FILL.maxAttempts });
   }
@@ -110,7 +110,7 @@ export class OpenFillService implements OnModuleInit, OnModuleDestroy {
       if (done) return { status: 'already-run', key, previous: { status: done.status, finishedAt: done.finishedAt } };
     }
     this.running = true;
-    const run: any = dryRun ? { name: 'openfill', key, status: 'running', startedAt: new Date(), save: async () => run, toObject: () => ({ ...run, save: undefined, toObject: undefined }) } : await this.runs.create({ name: 'openfill', key, status: 'running', startedAt: new Date() });
+    const run: any = dryRun ? { name: 'openfill', key, status: 'running', startedAt: now, save: async () => run, toObject: () => ({ ...run, save: undefined, toObject: undefined }) } : await this.runs.create({ name: 'openfill', key, status: 'running', startedAt: now });
     const summary: any = { dryRun, final: !!opt.final };
     const attempt = async () => {
       const plan = await this.paper.openFillPlan(key);
