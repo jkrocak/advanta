@@ -1,4 +1,4 @@
-# Mark-refresh: deploy note (paper only; NOT deployed yet)
+# Mark-refresh: deploy note (paper only)
 
 **What it does.** Every 5 minutes on the ET wall-clock grid (09:30, 09:35, … 16:00 ET inclusive; weekdays) the
 server makes ONE batched Yahoo v7 spark call for the symbols of all open positions and writes only
@@ -25,23 +25,31 @@ Yahoo print cannot lift the high-water mark.
 **Env switch.** `LQUID_MARKREFRESH=off` disables it (default on). Also off with `NODE_ENV=test` or
 `LQUID_SCHEDULER=off`, and outside paper mode.
 
-**Deploy (operator box, both server and client):**
+**Deploy (operator box, both server and client; done by hand, not deploy.sh):**
 
 ```
-./deploy.sh <commit> server client     # the deployed baseline is 35a0cff; <commit> = this branch's tip
+# after a fast-forward of lquid-mvp to this tip (no force, nothing pushed to GitHub):
+cd ~/projects/advanta/server && npm run build && pm2 restart advanta-api
+cd ~/projects/advanta/client && npm run build && rsync -a --delete dist/ /srv/lquid/.
 ```
 
-**Rollback:**
+Do not change env values or TRADING_MODE. After a restart the first refresh is the next 5-minute grid
+time (no tick at boot). Do NOT deploy during the 4 PM CT (17:00 ET) nightly or around the :35 hourly pass,
+and never in the 16:00-17:15 ET nightly window.
+
+**Rollback (recorded before this deploy, 11:53 AM CT 2026-12-04).**
+
+Live baseline at record time:
+- server HEAD: `35a0cff` (`lquid-mvp`, Open-fill 10)
+- live client `/srv/lquid/version.json` id: `2026-12-04T17:18:32.953Z`
+
+Exact rollback (rebuild will mint a new version.json id; the bundle matches 35a0cff):
 
 ```
-git switch --detach 35a0cff
-# rebuild server + client, then
-pm2 restart advanta-api
-# rsync the rebuilt client as usual
+cd ~/projects/advanta && git switch --detach 35a0cff
+cd server && npm run build && pm2 restart advanta-api
+cd ../client && npm run build && rsync -a --delete dist/ /srv/lquid/.
 ```
 
 The leftover `markAtTs` fields are harmless to 35a0cff. Optional, to put control rows back on `lastClose` for
 display: `db.lq_paper_positions.updateMany({account: {$in: [<CONTROL_IDS>]}, status: 'open'}, {$unset: {mark: 1, markAt: 1, markAtTs: 1}})`.
-
-**Timing.** Do NOT deploy during the 4 PM CT (17:00 ET) nightly or around the :35 hourly pass. After a restart the
-first refresh is the next 5-minute grid time (no tick at boot).
