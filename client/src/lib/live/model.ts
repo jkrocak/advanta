@@ -5,7 +5,10 @@
  */
 export type WaitKind = 'likely' | 'confirmed' | 'order'
 export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
-export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null }
+/** pending: a daily order placed at the close that fills at the next open (no position yet, so no P&L). */
+export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string }
+/** Label of a daily order waiting for its open fill (the morning open-fill job records it shortly after 09:30 ET). */
+export const PENDING_LABEL = 'Pending - fills at the open'
 export type EventKind = 'likely' | 'confirmed' | 'not_confirmed' | 'entry' | 'exit' | 'skip' | 'veto'
 export interface LiveEvent { key: string; at: number; kind: EventKind; symbol: string; short: string; pnl?: number | null }
 export interface NodeItem { id: string; short: string; rung: string; likely: number; open: number; usage: number }
@@ -86,12 +89,28 @@ export function bySymbol<T extends { key: string; symbol: string; strategyId: st
   return [...out.values()]
 }
 
+/**
+ * Open positions (largest move first), then the daily orders that fill at the next open, flagged pending (muted, no
+ * P&L: the price shown is the signal close). Intraday (1h / 4h) orders are not included; they fill on the next bar.
+ */
 export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
-  return (pf?.open || []).map((p: any) => ({
+  const open: TradeItem[] = (pf?.open || []).map((p: any) => ({
     key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: short(p.strategyId),
     pnlPct: p.unrealizedPct ?? 0, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
   })).sort((a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct))
+  const have = new Set(open.map((t) => t.key))
+  const pending: TradeItem[] = (pf?.pending || [])
+    .filter((o: any) => (o.side ?? 'buy') === 'buy' && (o.status ?? 'pending') === 'pending' && rungOf(pf, o.strategyId) === 'daily' && !have.has(`${o.strategyId}|${o.symbol}`))
+    .map((o: any) => ({ key: `${o.strategyId}|${o.symbol}`, symbol: o.symbol, strategyId: o.strategyId, short: short(o.strategyId), pnlPct: 0, entry: o.refPrice ?? 0, price: o.refPrice ?? 0, stop: null, target: null, pending: true, label: PENDING_LABEL }))
+    .sort((a: TradeItem, b: TradeItem) => a.symbol.localeCompare(b.symbol))
+  return [...open, ...pending]
+}
+
+/** Potential buys without the daily orders already listed under In trades as pending (one stock, one place). */
+export function withoutPending<T extends { key: string; kind: string }>(waiting: T[], trades: TradeItem[]): T[] {
+  const pend = new Set(trades.filter((t) => t.pending).map((t) => t.key))
+  return waiting.filter((w) => !(w.kind === 'order' && pend.has(w.key)))
 }
 
 export function deriveEvents(prov: any, pf: any, limit = 24): LiveEvent[] {

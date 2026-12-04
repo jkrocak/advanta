@@ -75,8 +75,8 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs">{{ t.price.toFixed(2) }}</span><span class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
+          <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><span v-else class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
           </article>
@@ -156,7 +156,8 @@
                 <li v-for="m in r.missingNow || []" :key="m" class="no"><svg viewBox="0 0 16 16"><circle cx="8" cy="8" r="4.5" /></svg>{{ m }}</li>
               </ul>
             </template>
-            <div v-if="exTrade" class="lbl">Entry {{ exTrade.entry.toFixed(2) }} · <span :class="exTrade.pnlPct >= 0 ? 'up' : 'down'">{{ pct(exTrade.pnlPct, 1, true) }}</span></div>
+            <div v-if="exTrade && exTrade.pending" class="lbl">{{ exTrade.label }} · signal close {{ exTrade.price.toFixed(2) }}</div>
+            <div v-else-if="exTrade" class="lbl">Entry {{ exTrade.entry.toFixed(2) }} · <span :class="exTrade.pnlPct >= 0 ? 'up' : 'down'">{{ pct(exTrade.pnlPct, 1, true) }}</span></div>
           </div>
         </div>
         <div class="lbl mt-1">News</div>
@@ -195,10 +196,10 @@ import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
 import { deriveDesks, scanInfo } from '../lib/floor/desks'
-import { WallRotation, WALL_DEFAULTS, type WallItem } from '../lib/floor/wall'
+import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
-import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
+import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
@@ -234,7 +235,7 @@ const wTrack = ref<HTMLElement | null>(null)
 const swipeIx = ref(0)
 function onSwipe() { const el = wTrack.value; if (phone.value && el) swipeIx.value = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) }
 function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' }) }
-const waiting = computed<WaitItem[]>(() => deriveWaiting(prov.value, pf.value))
+const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), trades.value))
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf })))
@@ -318,7 +319,9 @@ const attentionList = computed(() => {
 const attention = computed(() => (attentionList.value.length ? `${attentionList.value[0]}${attentionList.value.length > 1 ? ` (+${attentionList.value.length - 1} more)` : ''} · tap for details` : ''))
 const statusText = computed(() => {
   const c = prov.value?.counts
-  return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${trades.value.length} open` : `${trades.value.length} open`
+  const n = trades.value.filter((t) => !t.pending).length, p = trades.value.length - n
+  const tail = `${n} open${p ? ` · ${p} pending for the open` : ''}`
+  return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${tail}` : tail
 })
 const sec = shallowRef<{ asOf: string; sectors: { sector: string; n: number; day: number; week: number }[]; bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> } | null>(null)
 const secSector = ref<Record<string, string>>({})
@@ -564,14 +567,14 @@ async function load() {
   const before = new Map<string, { el: HTMLElement; r: DOMRect }>()
   for (const w of wPage.value.shown) { const x = shotOf(w.key); if (x) for (const k of w.keys) before.set(k, x) }
   prov.value = p; pf.value = q
-  const nowWait = deriveWaiting(p, q), nowOpen = deriveTrades(q)
+  const nowOpen = deriveTrades(q), nowWait = withoutPending(deriveWaiting(p, q), nowOpen)
   for (const t of nowOpen) loadSpark(t.symbol)
   if (!first) {
     await new Promise((r) => requestAnimationFrame(r))
     announce(nowWait.map((w) => w.key).filter((k) => !prevWait.has(k)))
     for (const k of added(prevOpen, nowOpen)) {
       const b = before.get(k)
-      lastSay.value = `${k.split('|')[1]} moved into a trade`
+      lastSay.value = nowOpen.find((t) => t.key === k)?.pending ? `${k.split('|')[1]} order placed · fills at the open` : `${k.split('|')[1]} moved into a trade`
       if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
     }
   }
@@ -669,7 +672,7 @@ const wallNews = computed(() => {
   return [...newsRows.value.filter((r) => on.has(r.symbol)), ...marketRows.value].find((r) => (r.label === 'bullish' || r.label === 'bearish') && typeof r.score === 'number' && r.score !== 0 && r.headline) ?? null
 })
 const newsId = (r: Headline | null) => (r ? `${r.symbol}|${r.publishedAt}|${r.headline.slice(0, 40)}` : null)
-const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), news: newsId(wallNews.value) })
+const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: newsId(wallNews.value) })
 function stepWall() {
   const st = wallCtl.step(Date.now(), wallView())
   if (st.advance) turnPage(st.advance === 'buy' ? 'wait' : 'trades')
@@ -702,7 +705,7 @@ const wallData = computed<WallData>(() => {
     chart = {
       key: `${it.kind}:${it.symbol}`, symbol: it.kind === 'stock' ? it.symbol : null,
       title: it.kind === 'index' ? IDX[it.symbol] ?? it.symbol : it.symbol,
-      sub: it.kind === 'index' ? it.symbol : names.value[it.symbol] ?? (it.side === 'buy' ? 'Potential buy' : 'In trade'),
+      sub: it.kind === 'index' ? it.symbol : names.value[it.symbol] ?? wallSub(it),
       tf: '1D', price, change: ok ? c.change : null, candles: ok ? c.bars : [],
       note: ok ? `Daily bars · last close ${c.asOf ?? ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
     }
@@ -839,6 +842,8 @@ onBeforeUnmount(() => {
 .lf-wc-spark .lvl { stroke: rgba(62,214,122,.45); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .lf-tc { padding: 9px 12px 8px; font-size: 13px; box-shadow: inset 3px 0 0 #2A4632; }
 .lf-tc.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.down { box-shadow: inset 3px 0 0 #D98990; }
+.lf-tc.pending { opacity: .62; box-shadow: inset 3px 0 0 rgba(255,255,255,.18); } /* daily order waiting for the open: muted, no P&L */
+.lf-tc .lf-pend { white-space: nowrap; }
 .lf-tc .up { color: #3ED67A; } .lf-tc .down { color: #FDA4AF; }
 .lf-spark { width: 100%; height: 22px; margin-top: 3px; }
 .lf-spark path { fill: none; stroke: rgba(237,245,239,.55); stroke-width: 1.4; vector-effect: non-scaling-stroke; }

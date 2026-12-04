@@ -6,9 +6,12 @@
  */
 export type WallItem =
   | { kind: 'index'; symbol: string; label: string }
-  | { kind: 'stock'; symbol: string; side: 'buy' | 'trade' }
+  | { kind: 'stock'; symbol: string; side: 'buy' | 'trade'; pending?: boolean }
   | { kind: 'news'; id: string }
-export interface WallView { buys: string[]; trades: string[]; news: string | null }
+/** trades: open positions and pending daily orders in list order; pending: the ones that are daily orders waiting for the open. */
+export interface WallView { buys: string[]; trades: string[]; news: string | null; pending?: string[] }
+/** Centre-screen subtitle for a stock on the wall. */
+export const wallSub = (it: { side: 'buy' | 'trade'; pending?: boolean }) => (it.side === 'buy' ? 'Potential buy' : it.pending ? 'Pending - fills at the open' : 'In trade')
 export interface WallStep { item: WallItem; highlight: { side: 'buy' | 'trade'; symbol: string } | null; advance: 'buy' | 'trade' | null; paused: boolean }
 export interface WallOpts { indices: { symbol: string; label: string }[]; dwellStock: number; dwellIndex: number; dwellNews: number; resumeMs: number }
 
@@ -31,7 +34,7 @@ export class WallRotation {
   private build(phase: 'buy' | 'trade' | 'idle', v: WallView, now: number) {
     this.phase = phase; this.ix = 0; this.at = now
     if (phase === 'idle') this.queue = [this.index()]
-    else this.queue = [this.index(), ...(phase === 'buy' ? v.buys : v.trades).map((s) => ({ kind: 'stock' as const, symbol: s, side: phase }))]
+    else this.queue = [this.index(), ...(phase === 'buy' ? v.buys : v.trades).map((s) => ({ kind: 'stock' as const, symbol: s, side: phase, ...(phase === 'trade' && v.pending?.includes(s) ? { pending: true } : {}) }))]
   }
   /** Pick the next sequence: buys and trades alternate; an empty list is skipped; both empty → indices only. */
   private nextPhase(v: WallView, now: number) {

@@ -88,6 +88,7 @@ import StatusIcon from './StatusIcon.vue'
 import { usd } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import { ago, asMs, dayTimeOf, mmss, timeOf } from '../lib/time'
+import { dailyReviewTitle, orderOutcome } from '../lib/live/outcome'
 
 const props = defineProps<{ b: any; shortOf: (id: string) => string }>()
 // live clock, corrected by the server's UTC "now" so a wrong device clock doesn't skew the countdown
@@ -108,16 +109,17 @@ function reason(r: any) {
   return ''
 }
 const reasonFull = (r: any) => (r.status === 'likely' ? (r.missingNow || []).join('; ') : (r.missing || []).join('; '))
-const outcomeShort = (r: any) => (r.filled ? `Filled ${usd(r.fillPrice)}` : r.orderStatus === 'pending' ? 'Order placed · fills at the next open' : r.skipReason ? `Skipped · ${r.skipReason}` : r.outcome)
+// one wording for the board and the review: pending until the open fill (the 09:25 ET move happens before the open)
+const outcomeShort = (r: any) => orderOutcome(r)
 const resultKind = (r: any) => (r.status === 'not_confirmed' ? 'missed' : r.filled ? 'filled' : r.orderStatus === 'pending' ? 'confirmed' : r.orderStatus === 'skipped' || r.orderStatus === 'cancelled' || r.orderStatus === 'vetoed' ? 'skipped' : 'confirmed')
-const resultShort = (r: any) => (r.status === 'not_confirmed' ? `Missed · ${short((r.missing || [])[0]) || 'close'}` : r.filled ? `Filled ${usd(r.fillPrice)}` : r.orderStatus === 'pending' ? 'Waiting for open' : r.skipReason ? `${r.orderStatus === 'vetoed' ? 'Vetoed' : 'Skipped'} · ${r.skipReason}` : 'Confirmed')
+const resultShort = (r: any) => (r.status === 'not_confirmed' ? `Missed · ${short((r.missing || [])[0]) || 'close'}` : orderOutcome(r))
 const resultFull = (r: any) => r.outcome || (r.missing || []).join('; ')
 
 const reviewGroups = computed(() => {
   const rows: any[] = props.b?.review || []
   const out: { title: string; rows: any[] }[] = []
   const d = rows.filter((r) => r.tf === 'daily')
-  if (d.length) out.push({ title: 'Yesterday', rows: d })
+  if (d.length) out.push({ title: dailyReviewTitle(d[0].barKey, now.value), rows: d })
   const i = rows.filter((r) => r.tf !== 'daily')
   if (i.length) out.push({ title: 'Last bar', rows: i })
   return out

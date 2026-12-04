@@ -12,11 +12,12 @@ Phase 1 only: paper, local commits, no deploy / push / merge / prod DB.
 | 3 | `fillOpenOrders(d)` + live-open fetch/parse + preview (dry run) + `lq_job_runs` idempotency | done (Open-fill 2) |
 | 4 | Scheduler (09:32–10:30 ET, max 3 attempts, `LQUID_OPENFILL=off`) + API (preview / run) | done (Open-fill 2: `openfill.service.ts`, own 60 s timer; `GET jobs/openfill/preview`, `POST jobs/openfill`, `GET jobs/openfill`) |
 | 5 | Tests (equivalence, double fill, stale/holiday/429, entry-day exit, paused, lock, paper) | done (Open-fill 3: `openfill.spec.ts` 21, `core/open-fill.spec.ts` 12) |
-| 6 | (next) UI: deriveTrades pending, In Trades card, wall.ts, ProvisionalList fix | todo |
-| 7 | DEPLOY-AND-RUN.md + RESULT.md | todo |
+| 6 | UI: deriveTrades pending, In Trades card, wall.ts, ProvisionalList fix | done (Open-fill 4) |
+| 7 | (next) DEPLOY-AND-RUN.md + RESULT.md | todo |
 
 ## Blockers
 none
 
 ## Last green test command
 `cd server && npx vitest run && npm run build` → 222 passed, build ok (after Open-fill 3)
+`cd client && npm run type-check && npx vitest run && npx vite build` → type-check ok, 55 passed, build ok (after Open-fill 4)

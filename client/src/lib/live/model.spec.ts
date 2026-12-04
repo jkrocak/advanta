@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
+import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -90,5 +90,46 @@ describe('bySymbol', () => {
     expect(cards[0].strats.map((s) => s.id)).toEqual(['a', 'b', 'c'])
     expect(cards[0].keys).toEqual(['a|AAPL', 'b|AAPL', 'c|AAPL'])
     expect(cards[0].key).toBe('sym|AAPL')
+  })
+})
+
+describe('deriveTrades: pending daily orders (fill at the open)', () => {
+  const pf = {
+    sleeves: [{ id: 'd7', short: 'Double 7s', rung: 'daily' }, { id: 'pb', short: 'Pullback', rung: 'daily' }, { id: 'r1h', short: 'Range 1h', rung: '1h' }],
+    open: [
+      { strategyId: 'pb', symbol: 'SMALL', entry: 100, price: 101, unrealizedPct: 0.01, stop: 92, target: null },
+      { strategyId: 'pb', symbol: 'BIG', entry: 100, price: 90, unrealizedPct: -0.1, stop: 92, target: null },
+    ],
+    pending: [
+      { strategyId: 'd7', symbol: 'ZZZ', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 55.5 },
+      { strategyId: 'd7', symbol: 'AAA', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 12 },
+      { strategyId: 'r1h', symbol: 'HRLY', side: 'buy', status: 'pending', signalDate: '2026-12-04 10:30', refPrice: 30 },
+      { strategyId: 'pb', symbol: 'SMALL', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 101 },
+    ],
+  }
+  it('positions first (largest move first), then daily pending orders flagged pending, muted label, no P&L', () => {
+    const t = deriveTrades(pf)
+    expect(t.map((x) => [x.symbol, !!x.pending])).toEqual([['BIG', false], ['SMALL', false], ['AAA', true], ['ZZZ', true]])
+    const z = t.find((x) => x.symbol === 'ZZZ')!
+    expect(z).toMatchObject({ pending: true, label: PENDING_LABEL, pnlPct: 0, price: 55.5, stop: null, target: null, short: 'Double 7s' })
+    expect(PENDING_LABEL).toBe('Pending - fills at the open')
+  })
+  it('intraday (1h / 4h) orders and orders already held as a position are not listed as pending', () => {
+    const t = deriveTrades(pf)
+    expect(t.some((x) => x.symbol === 'HRLY')).toBe(false)
+    expect(t.filter((x) => x.symbol === 'SMALL')).toHaveLength(1)
+  })
+  it('once filled the pending item becomes the position (same key, P&L shown)', () => {
+    const filled = { ...pf, pending: pf.pending.filter((o) => o.symbol !== 'ZZZ'), open: [...pf.open, { strategyId: 'd7', symbol: 'ZZZ', entry: 55.6, price: 56, unrealizedPct: 0.007, stop: 51, target: null }] }
+    const z = deriveTrades(filled).find((x) => x.symbol === 'ZZZ')!
+    expect(z.pending).toBeUndefined()
+    expect(z.key).toBe('d7|ZZZ')
+    expect(z.pnlPct).toBeCloseTo(0.007)
+  })
+  it('Potential buys leave out the daily orders now shown as pending trades (one stock, one place)', () => {
+    const w = deriveWaiting({ board: [{ strategyId: 'pb', symbol: 'LIKE', status: 'likely', firstSeen: '2026-12-04T15:00:00Z' }] }, pf)
+    const shown = withoutPending(w, deriveTrades(pf))
+    // ZZZ / AAA moved to In trades; the 1h order stays; SMALL (already held, not a pending trade) stays an order card
+    expect(shown.map((x) => x.symbol)).toEqual(['HRLY', 'SMALL', 'LIKE'])
   })
 })

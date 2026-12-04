@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { WallRotation, type WallView } from './wall'
+import { WallRotation, wallSub, type WallView } from './wall'
 
 const O = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 5, dwellIndex: 10, dwellNews: 8, resumeMs: 100 }
 const run = (w: WallRotation, v: WallView, from: number, to: number, step = 1) => { const out: string[] = []; const adv: string[] = []; let last = ''; for (let t = from; t <= to; t += step) { const s = w.step(t, v); const k = s.item.kind === 'news' ? `news:${s.item.id}` : `${s.item.kind}:${s.item.symbol}`; if (k !== last) out.push(k); last = k; if (s.advance) adv.push(`${t}:${s.advance}`) } return { out, adv } }
@@ -48,5 +48,16 @@ describe('market wall rotation', () => {
     w.restart('buy', { buys: ['C', 'D'], trades: [], news: null }, 12)
     expect(w.step(12, { buys: ['C', 'D'], trades: [], news: null }).item.kind).toBe('index')
     expect(w.step(23, { buys: ['C', 'D'], trades: [], news: null }).item).toMatchObject({ symbol: 'C' })
+  })
+})
+
+describe('market wall: pending daily orders in the trade sequence', () => {
+  it('pending orders are shown in the trade sequence, flagged pending, with their own subtitle', () => {
+    const w = new WallRotation(O)
+    const seen: any[] = []
+    for (let t = 0; t <= 40; t++) { const s = w.step(t, { buys: [], trades: ['X', 'P'], pending: ['P'], news: null }); if (s.item.kind === 'stock' && !seen.some((x) => x.symbol === (s.item as any).symbol)) seen.push(s.item) }
+    expect(seen).toEqual([{ kind: 'stock', symbol: 'X', side: 'trade' }, { kind: 'stock', symbol: 'P', side: 'trade', pending: true }])
+    expect(seen.map(wallSub)).toEqual(['In trade', 'Pending - fills at the open'])
+    expect(wallSub({ side: 'buy' })).toBe('Potential buy')
   })
 })
