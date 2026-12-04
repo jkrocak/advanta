@@ -84,3 +84,9 @@ describe('open-fill: which orders it may fill', () => {
     expect(openFillPlan('2026-12-07', { lastProcessedDate: '2026-12-04' }, [o('A', '2026-12-04')], ids, 'paper').ok).toBe(true);
   });
 });
+
+describe("open-fill: session open clock", () => {
+  it("09:30 ET on 2026-12-04 is 14:30 UTC (EST)", () => {
+    expect(new Date(etInstant("2026-12-04", 9, 30)).toISOString()).toBe("2026-12-04T14:30:00.000Z");
+  });
+});

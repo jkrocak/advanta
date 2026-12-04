@@ -21,3 +21,6 @@ none
 ## Last green test command
 `cd server && npx vitest run && npm run build` → 223 passed, build ok (after Open-fill 5)
 `cd client && npm run type-check && npx vitest run && npx vite build` → type-check ok, 55 passed, build ok (after Open-fill 4)
+
+## 2026-12-04 11:08 CT
+Jeremy: run the one-time fill now, before deploy. Open-fill 7: open-live ledger `at` is 09:30 ET (not Date.now()); one-off worktree runner `server/scripts/openfill-run.ts` (schedulers forced off; no pm2 restart). Server tests 224 passed, build ok.

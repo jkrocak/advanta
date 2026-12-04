@@ -13,7 +13,7 @@ import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './co
 import { phaseModel } from './core/phase-model';
 import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
-import { decideDailyFill, FillSource, openFillPlan } from './core/open-fill';
+import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
@@ -449,7 +449,7 @@ export class PaperService implements OnModuleInit {
         f.allOpen.push(pos);
         continue;
       }
-      await this.ledger.create({ account: P, sleeve: cfg.id, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: f.wallet.cash, memo: `${strategyKey(cfg)} entry; size set by ${binding}${f.source === 'open-live' ? '; filled at the live 09:30 ET open' : ''}` });
+      await this.ledger.create({ account: P, sleeve: cfg.id, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: f.wallet.cash, memo: `${strategyKey(cfg)} entry; size set by ${binding}${f.source === 'open-live' ? '; filled at the live 09:30 ET open' : ''}`, ...(f.source === 'open-live' ? { at: new Date(etInstant(d, 9, 30)) } : {}) });
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares, sizing, fillSource: f.source });
       await o.save();
       const fillContext = f.fillContext ? await f.fillContext(o, cfg) : null;

@@ -206,6 +206,8 @@ describe('open-fill: live open differs from the daily bar open', () => {
     expect(by.DDD).toMatchObject({ action: 'cancelled', reason: 'opened 36.50, at or below the stop 37.00' });
     const pos = B.m.positions.docs.find((p: any) => p.symbol === 'AAA');
     expect(pos).toMatchObject({ entry: 101 * (1 + COST_PER_SIDE), entryDate: D, mark: 101, lastClose: 101, fillSource: 'open-live' });
+    const buy = B.m.ledger.docs.find((l: any) => l.kind === 'buy' && l.symbol === 'AAA');
+    expect(buy.at).toEqual(new Date(etInstant(D, 9, 30)));
     // nightly then steps the morning position through today's bar as its entry bar and marks it at the close
     await B.nightly();
     expect(B.m.positions.docs.find((p: any) => p.symbol === 'AAA')).toMatchObject({ lastClose: 100.5, mark: 100.5, markAt: D, status: 'open' });
