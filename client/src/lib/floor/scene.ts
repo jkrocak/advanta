@@ -6,7 +6,6 @@
  * Presentation only: nothing here touches trading.
  */
 import * as THREE from 'three'
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
@@ -78,6 +77,29 @@ function lipTex() {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
 
+/**
+ * The reflection environment: a near-black room with a few bright soft panels (the green-white market wall ahead, the
+ * ceiling ring and strips, warm downlights, a soft key above the viewer, dim city glass at the back and sides). Glossy
+ * surfaces then show crisp highlights on deep black instead of the uniform grey of a bright studio room. Built once
+ * into a PMREM; no runtime cost.
+ */
+function darkEnv() {
+  const s = new THREE.Scene()
+  const room = new THREE.Mesh(new THREE.BoxGeometry(34, 14, 34), new THREE.MeshBasicMaterial({ color: '#020302', side: THREE.BackSide }))
+  room.position.y = 6; s.add(room)
+  const panel = (w: number, h: number, hex: string, k: number, x: number, y: number, z: number, rx = 0, ry = 0) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ color: new THREE.Color(hex).multiplyScalar(k), side: THREE.DoubleSide }))
+    m.position.set(x, y, z); m.rotation.set(rx, ry, 0); s.add(m)
+  }
+  panel(16, 4.5, '#7fe0a4', 2.2, 0, 5.5, -16.5) // the market wall
+  panel(30, 6, '#3a3a2c', 1.0, 0, 3, -16.8) // the city glass behind it (dim, warm)
+  for (const x of [-16.8, 16.8]) panel(26, 6, '#2c3328', 0.8, x, 3, 0, 0, Math.PI / 2) // side glass
+  panel(9, 9, '#b8ffcc', 0.9, 0, 12.9, -4, Math.PI / 2) // the ceiling ring (soft disc)
+  for (const x of [-9, 9]) panel(0.6, 24, '#c8ffd8', 3, x, 12.9, 0, Math.PI / 2) // ceiling light strips
+  for (let i = 0; i < 6; i++) panel(1.2, 0.6, '#ffd6a0', 6, (i - 2.5) * 3.2, 12.9, -12, Math.PI / 2) // warm downlights
+  panel(12, 4, '#fff1de', 2.6, 0, 12.9, 10, Math.PI / 2) // a soft key above the viewer: the clear streak on glossy tops
+  return s
+}
 function radialTex(stops: [number, string][], size = 128) {
   const c = document.createElement('canvas'); c.width = c.height = size
   const x = c.getContext('2d')!, g = x.createRadialGradient(size / 2, size / 2, 0, size / 2, size / 2, size / 2)
@@ -148,21 +170,23 @@ export class FloorScene {
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
     this.renderer.toneMappingExposure = 1.3
-    this.renderer.setClearColor('#0b120e')
+    this.renderer.setClearColor('#050906')
     this.renderer.domElement.className = 'tf-canvas'
     host.appendChild(this.renderer.domElement)
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 120)
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
     const pm = new THREE.PMREMGenerator(this.renderer)
-    this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.fog = new THREE.Fog('#0b120e', 30, 70)
+    this.scene.environment = pm.fromScene(darkEnv(), 0.03).texture
+    pm.dispose()
+    this.scene.fog = new THREE.Fog('#050906', 30, 70)
     this.scene.environmentIntensity = 1.0
 
-    // light: a bright, clean neutral fill (the room reads lifted, not murky), a warm key from above and a soft cool
-    // fill from the front so desk faces are never black; green from the ring. No shadow maps.
-    this.scene.add(new THREE.HemisphereLight('#e4f5ea', '#18261d', 0.85))
-    const key = new THREE.DirectionalLight('#fff1de', 1.5); key.position.set(4, 11, 9); this.scene.add(key)
-    const fill = new THREE.DirectionalLight('#e6fff0', 0.55); fill.position.set(-3, 5, 14); this.scene.add(fill)
+    // light: contrast first (deep black room, bright accents): a modest neutral fill, a warm key from above for clear
+    // highlights on the glossy desks and a soft fill from the front so desk faces are never lost; green from the ring.
+    // No shadow maps.
+    this.scene.add(new THREE.HemisphereLight('#e4f5ea', '#0c140f', 0.42))
+    const key = new THREE.DirectionalLight('#fff1de', 1.6); key.position.set(4, 11, 9); this.scene.add(key)
+    const fill = new THREE.DirectionalLight('#e6fff0', 0.38); fill.position.set(-3, 5, 14); this.scene.add(fill)
     const ringLight = new THREE.PointLight('#b8ffcc', 22, 16, 2); ringLight.position.set(0, RING_Y - 0.4, BASIN.z); this.scene.add(ringLight)
 
     this.buildRoom()
@@ -186,17 +210,17 @@ export class FloorScene {
     const upd = this.mirror.onBeforeRender.bind(this.mirror)
     this.mirror.onBeforeRender = (...a: Parameters<typeof upd>) => { if (this.frames % 2 === 0 || !this.running) upd(...a) } // reflections refresh at half rate
     // deep black, polished (the mirror below gives the reflections; lite mode shows the fake wall reflection only)
-    this.floorMat = new THREE.MeshStandardMaterial({ color: '#020303', roughness: 0.2, metalness: 0.92, envMapIntensity: 0.12, transparent: true, opacity: 0.8 })
+    this.floorMat = new THREE.MeshStandardMaterial({ color: '#010201', roughness: 0.16, metalness: 0.9, envMapIntensity: 0.35, transparent: true, opacity: 0.8 })
     const floor = this.add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
-    for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
+    for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: '#5cff98', transparent: true, opacity: 0.7, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
-    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#070c09', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
+    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#030504', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
     // small warm downlights in the ceiling over the wall (as in the reference)
     const dl = new THREE.MeshBasicMaterial({ color: '#ffe3b8', toneMapped: false })
     for (let i = 0; i < 8; i++) { this.add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
     for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); this.scene.add(q) }
-    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#121815', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
+    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#080c0a', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
     for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
     for (const [r, o] of [[RING_R + 1.6, 0.9], [RING_R + 2.45, 0.6]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
@@ -233,10 +257,10 @@ export class FloorScene {
       this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * (RX - 1.2), 6, WALL.z - 0.7)
       this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * (RX - 2.1), 3.6, WALL.z - 0.56)
       // the front side walls (solid, darker)
-      this.add(new THREE.PlaneGeometry(14, 12), this.std('#121614', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
+      this.add(new THREE.PlaneGeometry(14, 12), this.std('#080b09', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
     }
     // ceiling light strips along the side walls
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.6 }), s * (RX - 1.8), CEIL - 0.06, -1)
+    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.95 }), s * (RX - 1.8), CEIL - 0.06, -1)
   }
   /**
    * Fewer draw calls: merge a group's static meshes that look the same (same material settings) into one mesh each.
@@ -432,7 +456,7 @@ export class FloorScene {
     this.add(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), M.metal, lx, H + 0.015, lz, g)
     this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, lx, H + 0.17, lz, g)
     this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), lx, H + 0.35, lz, g)
-    const lg = this.glowQuad(this.warmTex, 1.25, 1.25, 0.55); lg.position.set(lx, H + 0.004, lz); g.add(lg)
+    const lg = this.glowQuad(this.warmTex, 1.9, 1.6, 0.85); lg.position.set(lx, H + 0.004, lz); g.add(lg)
     g.updateMatrixWorld(true)
     const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
     glow.userData.keep = scr.userData.keep = rd.userData.keep = true
