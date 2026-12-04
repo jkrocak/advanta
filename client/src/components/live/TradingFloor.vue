@@ -273,6 +273,7 @@ async function boot() {
   try {
     const mod = await import('../../lib/floor/scene')
     if (!mod.FloorScene.supported()) { failed.value = true; return }
+    if (scene.value || mode.value !== '3d' || !gl.value) return // the floor went flat (tablet/phone) while the scene code loaded: no hidden 3D
     const s = new mod.FloorScene(gl.value, props.reduced)
     s.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed.value = true; s.stop() })
     scene.value = s
