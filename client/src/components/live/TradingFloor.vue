@@ -246,7 +246,15 @@ function flash(targets: string[]) {
     scene.value?.flashDesk(id)
   }
 }
-defineExpose({ flash, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
+/** A desk whose strategy entered a trade: its pill glows brighter and its desk lights give a stronger pulse. */
+function trade(targets: string[]) {
+  for (const id of targets) {
+    if (!props.desks.some((d) => d.strategyId === id)) continue
+    dealSet.value = new Set([...dealSet.value, id]); setTimeout(() => { const n = new Set(dealSet.value); n.delete(id); dealSet.value = n }, 3200)
+    scene.value?.tradeDesk(id)
+  }
+}
+defineExpose({ flash, trade, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
 
 onMounted(() => {
   ro = new ResizeObserver(measure); ro.observe(box.value!)
@@ -307,6 +315,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-stock.none { border-color: rgba(143,163,150,.28); box-shadow: none; color: #8FA396; } .tf-stock.none b { font-size: .95em; font-weight: 600; } .tf-stock.none .lg { background: rgba(143,163,150,.22); color: #C9D6CD; }
 .tf-tag.error .tf-stock { border-color: rgba(232,133,143,.5); }
 .tf-tag.hit .tf-stock, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
+@media (prefers-reduced-motion: reduce) { .tf-stock { transition: none; } }
 .tf-tag.deal .tf-stock { border-color: #9DFFC4; box-shadow: 0 0 0 3px rgba(157,255,196,.6), 0 0 34px rgba(92,255,152,.75); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .flat .tw-big { font-size: 1.75em; }

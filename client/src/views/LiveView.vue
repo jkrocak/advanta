@@ -571,6 +571,7 @@ async function load() {
     announce(nowWait.map((w) => w.key).filter((k) => !prevWait.has(k)))
     for (const k of added(prevOpen, nowOpen)) {
       const b = before.get(k)
+      floor.value?.trade([k.split('|')[0]])
       lastSay.value = `${k.split('|')[1]} moved into a trade`
       if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
     }

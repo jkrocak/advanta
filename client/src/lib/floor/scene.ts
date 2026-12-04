@@ -104,7 +104,7 @@ function cityTex(seed: number) {
 
 interface Desk {
   id: string; g: THREE.Group; glow: THREE.Mesh; led: THREE.MeshBasicMaterial; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
-  anchor: THREE.Vector3; lit: number; flash: number; target: THREE.Vector3
+  anchor: THREE.Vector3; lit: number; flash: number; deal: number; target: THREE.Vector3
 }
 
 export class FloorScene {
@@ -417,7 +417,7 @@ export class FloorScene {
     const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
     glow.userData.keep = scr.userData.keep = rd.userData.keep = true
     this.mergeStatic(g)
-    return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, target }
+    return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, deal: 0, target }
   }
   private placeDesk(d: Desk, x: number, z: number, sc: number) {
     d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); d.g.updateMatrixWorld(true)
@@ -427,19 +427,38 @@ export class FloorScene {
   deskCanvases(id: string) { return this.desks.get(id)?.canv ?? [] }
   markScreens(id: string) { this.desks.get(id)?.tex.forEach((t) => (t.needsUpdate = true)) }
   setDeskLit(id: string, lit: number) { const d = this.desks.get(id); if (d) d.lit = lit }
+  /** A new potential buy at this desk: a clear, short green pulse of its under-glow. */
   flashDesk(id: string) { const d = this.desks.get(id); if (d) d.flash = 1 }
+  /** This desk's strategy entered a trade: a stronger, longer mint double pulse with a wider pool of light. */
+  tradeDesk(id: string) { const d = this.desks.get(id); if (d) d.deal = 1 }
 
   /* ---------------- timer ring, drop, splash ---------------- */
   /** prog 0..1 = how far the light has swept round from the back; fade 0..1 = overall brightness. */
   setRing(prog: number, fade: number) {
     for (const m of [this.ringMat, this.haloMat]) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
   }
+  private ledBase = new THREE.Color('#5cff98')
+  private ledDeal = new THREE.Color('#d2ffe4')
+  /**
+   * Desk glow, green only: calm and steady while the desk has opportunities (dimmer when it has none); a short pulse
+   * for a new potential buy (1.6 s); a stronger mint double pulse with a wider pool when it enters a trade (3.2 s).
+   * With reduced motion the events show as a steady brighter glow for the same time, without pulsing.
+   */
   private stepFx(dt: number) {
     for (const d of this.desks.values()) {
       d.flash = Math.max(0, d.flash - dt / 1.6)
-      const k = 0.35 + 0.35 * d.lit + 0.6 * d.flash
-      ;(d.glow.material as THREE.MeshBasicMaterial).opacity = k
-      d.led.opacity = Math.min(1, 0.6 + 0.4 * d.lit + 0.3 * d.flash)
+      d.deal = Math.max(0, d.deal - dt / 3.2)
+      let buy: number, deal: number
+      if (this.reduced) { buy = d.flash > 0 ? 0.7 : 0; deal = d.deal > 0 ? 0.8 : 0 }
+      else {
+        buy = Math.sin(Math.min(1, (1 - d.flash) * 4) * Math.PI / 2) * d.flash // a quick rise, then fades out
+        deal = d.deal > 0 ? (0.55 + 0.45 * Math.cos((1 - d.deal) * Math.PI * 4)) * Math.min(1, d.deal * 2.5) : 0 // two strong beats, then out
+      }
+      const gm = d.glow.material as THREE.MeshBasicMaterial
+      gm.opacity = Math.min(1, 0.24 + 0.26 * d.lit + 0.5 * buy + 0.75 * deal)
+      d.glow.scale.setScalar(1 + 0.08 * buy + 0.3 * deal)
+      d.led.opacity = Math.min(1, 0.55 + 0.3 * d.lit + 0.4 * buy + deal)
+      d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
     }
   }
 
