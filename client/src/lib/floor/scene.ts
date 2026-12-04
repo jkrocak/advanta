@@ -142,12 +142,12 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  * under the ring's place on two thin rods. Outside face = items that are up (green), inside face (seen on the far side
  * through the open bottom) = items that are down (red). `r`, `y0`..`y1` = radius and height; `track` = canvas pixels
  * once round the cylinder (so the type keeps its shape: `cond` squeezes it to the face's pixel ratio); `speed` = turns
- * per second (slow; none under reduced motion). The round-3.1 bake has a plain flat ceiling there (y 10.8; no ring,
+ * per second (round 7: 0.028, 4x the old 0.007, so an item crosses the front face in about 8-15 s; none under reduced motion). The round-3.1 bake has a plain flat ceiling there (y 10.8; no ring,
  * coffer or cove), so nothing is patched at runtime. `z`: the drum sits 1.1 in front of the old ring's centre so its far
  * side stays in front of the back wall (z -9.66). `y1` sits just under the ceiling so the drum's far bottom edge clears the wall's green frame at the TV fit. `inside`: the inside face's type (seen about twice
  * as far, on the far side): font size (share of `h`), letter spacing, glow blur and a sharper mip (bias).
  */
-const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
+const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.028, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
 /**
  * v5 (?room=v5): a taller, solid drum at the same place (r, z, rods, scroll speed as TICKER). Outside: an opaque
  * cylinder with the up items, never see-through. Inside: a separate cylinder `gap` inside it (inward normals, u
