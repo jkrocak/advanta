@@ -66,12 +66,12 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" :tone="t.pending || t.control ? '' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
             <template #sub><span class="lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ t.control ? 'Shadow · ' : '' }}{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
-            <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''">{{ pct(t.pnlPct, 1, true) }}</span></template>
+            <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
             <template #sec><template v-if="t.pending">at the open</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
           </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
@@ -238,7 +238,9 @@ const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
 const tradeCards = computed(() => sortTradeCards(bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
 /** Signed whole-dollar P&L for the In-trades cards (cents under $10). */
-const pnlUsd = (v: number) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}`
+const pnlUsd = (raw: number) => { const v = Math.abs(raw) < 10 ? Math.round(raw * 100) / 100 : Math.round(raw); return `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}` }
+/** In trades: the % is the only colour on the card; sign from the $ P&L when known (rounded, so no red on -$0.00), else the %. */
+const tradeTone = (t: { pnl?: number | null; pnlPct: number }) => { const v = t.pnl != null ? Math.round(t.pnl * 100) / 100 : t.pnlPct; return v > 0 ? 'up' : v < 0 ? 'down' : '' }
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 const desks = computed(() => deriveDesks(prov.value, pf.value, now.value))
@@ -862,11 +864,10 @@ onBeforeUnmount(() => {
 .lf-tf { margin-left: 6px; font-size: 9px; font-weight: 700; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.06); color: #8FA396; vertical-align: 2px; }
 .lf-met { margin-left: 6px; font-size: 9.5px; font-weight: 600; color: #8FA396; letter-spacing: .02em; vertical-align: 1px; }
 .lf-ok { display: inline; width: 12px; height: 12px; margin-left: 4px; fill: none; stroke: #3ED67A; stroke-width: 2; vertical-align: -1px; }
-.lf-tc { padding: 0 12px 0 14px; font-size: 13px; box-shadow: inset 3px 0 0 #2A4632; }
+.lf-tc { padding: 0 12px; font-size: 13px; }
 .lf-tc.control { opacity: .62; } /* shadow benchmark rows: muted, after the real trades */
 .lf-tpx { margin-left: 6px; font-size: 11px; color: #8FA396; }
-.lf-tc.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.down { box-shadow: inset 3px 0 0 #D98990; }
-.lf-tc.pending { opacity: .62; box-shadow: inset 3px 0 0 rgba(255,255,255,.18); } /* daily order waiting for the open: muted, no P&L */
+.lf-tc.pending { opacity: .62; } /* daily order waiting for the open: muted, no P&L */
 .lf-tc .lf-pend { white-space: nowrap; }
 .lf-tc .up { color: #3ED67A; } .lf-tc .down { color: #FDA4AF; }
 .portrait .lf-tc .lf-tpx { display: none; }
@@ -927,7 +928,6 @@ onBeforeUnmount(() => {
 .lf-join .edge { fill: none; stroke: rgba(62,214,122,.6); stroke-width: 1; filter: drop-shadow(0 0 6px rgba(62,214,122,.35)); }
 .lf-ex.joined, .lf-ex.joined.from-left, .lf-ex.joined.from-right { background: transparent; border-color: transparent; box-shadow: none; }
 .lf-wc.sel.joined, .lf-tc.sel.joined { border-color: transparent; box-shadow: none; }
-.lf-tc.sel.joined.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.sel.joined.down { box-shadow: inset 3px 0 0 #D98990; }
 .lf-wc.sel.joined.join-left, .lf-tc.sel.joined.join-left { border-top-right-radius: 0; border-bottom-right-radius: 0; }
 .lf-wc.sel.joined.join-right, .lf-tc.sel.joined.join-right { border-top-left-radius: 0; border-bottom-left-radius: 0; }
 .lf-ex.from-left, .lf-ex.from-right { border-color: rgba(62,214,122,.55); }
@@ -1016,8 +1016,6 @@ onBeforeUnmount(() => {
 .lf:not(.portrait) .lf-lane { padding: 12px 12px 10px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(62,214,122,.24); background: linear-gradient(180deg, rgba(9,26,16,.77), rgba(5,15,9,.75)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 26px rgba(31,166,78,.12), 0 18px 40px rgba(0,0,0,.45); }
 .lf:not(.portrait) .lf-lane::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 11s linear infinite; }
 .lf-wc.onwall, .lf-tc.onwall { border-color: rgba(110,231,160,.7); box-shadow: inset 0 1px 0 rgba(190,255,215,.1), 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
-.lf-tc.onwall.up { box-shadow: inset 3px 0 0 #168A3C, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
-.lf-tc.onwall.down { box-shadow: inset 3px 0 0 #D98990, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 @media (max-width: 1100px) { .lf-idx { display: none; } }
 .narrowlane .lf-wc .lf-sx, .narrowlane .lf-tc .lf-sx { display: none; }
 </style>
