@@ -91,6 +91,7 @@ import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, type DeskTone } from '../../lib/floor/deskTone'
 import { roomOptions } from '../../lib/floor/room'
+import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
 export interface WallData {
@@ -273,6 +274,7 @@ async function boot() {
     s.setTicker(ticker.value)
     s.setSkyline(skyline.value)
     s.setDeskTones(tones.value)
+    if (towers.value) s.setTowers(towers.value)
     measure(); paint()
     if (!document.hidden) s.start()
   } catch { failed.value = true }
@@ -283,6 +285,9 @@ watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
 watch(() => skylineKey(skyline.value), () => scene.value?.setSkyline(skyline.value))
+/* ---- v5: the two towers' data windows (one column per sector, one window per stock), same per-symbol data, read only; held for the bake's tower meshes ---- */
+const towers = computed(() => (V5 ? towerWindows({ bySymbol: props.bySymbol }) : null))
+watch(() => (towers.value ? towerKey(towers.value) : ''), () => { if (towers.value) scene.value?.setTowers(towers.value) })
 /* ---- per-desk tone: each desk's resting red/green from its strategy's open P&L (no position = flat) ---- */
 const tones = computed(() => { const t: Record<string, DeskTone> = {}; for (const d of props.desks) t[d.strategyId] = V5 ? shows.value[d.strategyId]?.tone ?? deskTone(props.deskPnl?.[d.strategyId]) : deskTone(props.deskPnl?.[d.strategyId]); return t }) // v5: the shown stock's tone (deskShow)
 watch(() => Object.entries(tones.value).map((e) => e.join(':')).join('|'), () => scene.value?.setDeskTones(tones.value))

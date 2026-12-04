@@ -13,6 +13,8 @@ import { tickerKey } from './ticker'
 import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey, windowOrder } from './skyline'
 import type { DeskTone } from './deskTone'
+import type { Tower, Towers } from './towers'
+import { TOWER_HOOKS, towerKey, towerTexture } from './towers'
 import { roomOptions, type RoomOptions } from './room'
 /** The room switches (?room=baked|procedural|v5, ?roomDay) live in room.ts (no Three.js there); re-exported here. */
 export { BAKED_ROOM_DEFAULT, roomOptions, type RoomOptions } from './room'
@@ -678,6 +680,7 @@ export class FloorScene {
       this.baked = { root: gltf.scene, mat, floor: floorMat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
       this.scene.add(gltf.scene)
       this.setRoomDay(this.room.day)
+      if (this.room.v5) this.bindTowers() // v5: the towers' data, if this bake has their meshes
       this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
       this.renderOnce()
       // then the desks: the kit, or (if it fails) the procedural desks in the baked room
@@ -930,6 +933,48 @@ export class FloorScene {
     if (key === this.sky.key) return
     this.sky.key = key; this.sky.items = items
     this.writeSky()
+  }
+
+  /* ---------------- v5: the two towers' data (hooks only; the tower meshes come with the final5 bake) ---------------- */
+  /** The towers' data (towerWindows), one cols x rows DataTexture per tower once data arrives, and the last key. */
+  private towers: { items: Towers | null; key: string; tex: Partial<Record<'L' | 'R', THREE.DataTexture>> } = { items: null, key: '', tex: {} }
+  /** v5 only: hold the towers' data and show it on their meshes, if the bake has them (TOWER_HOOKS). Off: nothing. */
+  setTowers(t: Towers) {
+    if (!this.room.v5) return
+    const key = towerKey(t)
+    if (key === this.towers.key) return
+    this.towers.key = key; this.towers.items = t
+    for (const tw of [t.left, t.right]) this.towerTex(tw)
+    this.bindTowers()
+  }
+  /** Write one tower's texels (towerTexture: texel (col, row) = sector col, stock rank row, row 0 = top). */
+  private towerTex(tw: Tower) {
+    const p = towerTexture(tw)
+    let tex = this.towers.tex[tw.side]
+    if (!tex || tex.image.width !== p.width || tex.image.height !== p.height) {
+      tex?.dispose()
+      tex = new THREE.DataTexture(p.data, p.width, p.height, THREE.RGBAFormat)
+      tex.name = `tower-data-${tw.side}`; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false
+      this.towers.tex[tw.side] = tex
+    } else (tex.image.data as Uint8Array).set(p.data)
+    tex.needsUpdate = true
+  }
+  /**
+   * Hook the data onto the baked meshes named in TOWER_HOOKS: the window mesh's material shows the tower texture as
+   * its map, the roof light takes the beacon's colour (green / red / dim). Meshes or materials missing (the current
+   * r3.1 bake has no towers): a no-op. Provisional until the final5 manifest says how its tower materials want the data.
+   */
+  private bindTowers() {
+    const root = this.baked?.root, t = this.towers.items
+    if (!root || !t) return
+    for (const tw of [t.left, t.right]) {
+      const win = root.getObjectByName(TOWER_HOOKS.win[tw.side]) as THREE.Mesh | undefined, tex = this.towers.tex[tw.side]
+      const wm = win?.material as THREE.MeshBasicMaterial | undefined
+      if (wm && 'map' in wm && tex && wm.map !== tex) { wm.map = tex; wm.needsUpdate = true }
+      const bm = (root.getObjectByName(TOWER_HOOKS.beacon[tw.side]) as THREE.Mesh | undefined)?.material as THREE.MeshBasicMaterial | undefined
+      if (bm?.color) bm.color.set(tw.beacon === 'green' ? SKY.colors.up : tw.beacon === 'red' ? SKY.colors.down : SKY.colors.flat)
+    }
+    if (!this.running) this.renderOnce()
   }
 
   /* ---------------- desks ---------------- */
@@ -1274,6 +1319,7 @@ export class FloorScene {
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
     this.sky.data.dispose(); this.sky.mats = []; this.beacons = []
+    Object.values(this.towers.tex).forEach((x) => x?.dispose()); this.towers = { items: null, key: '', tex: {} }
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
