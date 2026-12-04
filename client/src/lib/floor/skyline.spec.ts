@@ -35,6 +35,10 @@ describe('skyline data windows', () => {
     expect(l4.sector).toBe('Health')
     expect(l4.windows.every((t) => t !== 'unused')).toBe(true) // 40 stocks, 32 windows
     expect(l4.windows[1]).toBe('down') // S39: −4.0%, the first visible window
+    expect(l4.extra).toEqual(['down', 'up', 'down', 'up', 'down', 'up', 'down', 'up']) // past the 32 windows: S7 (−0.8%) .. S0 (+0.1%)
+    const lots = Object.fromEntries(Array.from({ length: 120 }, (_, i) => [`T${i}`, { sector: 'Health', day: 0.01 }]))
+    expect(at(skylineBuildings({ sectors, bySymbol: lots }), 'L4').extra).toHaveLength(64) // capped at SKY_EXTRA per window
+    expect(at(b, 'R1').extra).toEqual([])
     expect(skylineBuildings({ sectors: [], bySymbol: many })).toEqual([])
   })
   it('key changes only when a window or sector changes', () => {
@@ -43,6 +47,8 @@ describe('skyline data windows', () => {
     const c = skylineBuildings({ sectors, bySymbol: { A: { sector: 'Tech', day: -0.01 } } })
     expect(skylineKey(a)).toBe(skylineKey(b))
     expect(skylineKey(a)).not.toBe(skylineKey(c))
+    const many = (d: number) => Object.fromEntries(Array.from({ length: 40 }, (_, i) => [`S${i}`, { sector: 'Tech', day: i === 0 ? d : 0.05 }]))
+    expect(skylineKey(skylineBuildings({ sectors, bySymbol: many(0.01) }))).not.toBe(skylineKey(skylineBuildings({ sectors, bySymbol: many(-0.01) }))) // an extra office's tone
   })
 })
 

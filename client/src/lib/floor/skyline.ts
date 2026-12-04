@@ -10,6 +10,8 @@
  * stock takes the building's k-th window in `order` (the windows seen at the TV fit first, then the rest, each top-left
  * first), so the biggest moves land where they show. The output is in building order (L1..L4, R1..R4 = texture rows
  * 0..7) with one tone per window index i (texture column); windows with no stock are 'unused'.
+ * Extra: the scene draws each window as several small offices, one stock per office, so the sector's stocks past the
+ * window count (same order, up to SKY_EXTRA per window) come out in `extra`; extra k goes to window order[k % n].
  */
 export type SkyTone = 'up' | 'down' | 'flat'
 export type BeaconTone = 'green' | 'red' | 'dim'
@@ -18,7 +20,7 @@ export type BeaconTone = 'green' | 'red' | 'dim'
  * in windows), trackedUp = those up today (day rounds above 0.00%); beacon = beaconTone(trackedUp, tracked), or 'dim'
  * when the building has no sector or none of its stocks has a day value yet.
  */
-export interface SkyBuilding { id: string; sector: string; short: string; windows: (SkyTone | 'unused')[]; up: number; down: number; tracked: number; trackedUp: number; beacon: BeaconTone }
+export interface SkyBuilding { id: string; sector: string; short: string; windows: (SkyTone | 'unused')[]; extra: SkyTone[]; up: number; down: number; tracked: number; trackedUp: number; beacon: BeaconTone }
 export interface SkyInput {
   sectors: { sector: string; short?: string; day?: number | null }[]
   bySymbol?: Record<string, { sector?: string | null; day?: number | null } | null | undefined> | null
@@ -26,6 +28,8 @@ export interface SkyInput {
 export interface SkyCity { ids: readonly string[]; windows: readonly number[]; visible: readonly (readonly number[])[]; rank: readonly number[] }
 export const SKY_BUILDINGS = 8
 export const SKY_WINDOWS = 32
+/** Extra stocks per window (each its own small office in the window's grid), past the window count. */
+export const SKY_EXTRA = 2
 /**
  * The round-3 bake's data buildings (docs room-spec-round-3.json, city.buildings): window count (3x6 or 4x8, row-major
  * from the top-left) and the windows visible at the app's baked TV fit between the rails (ray-cast in the bake). L4/R4
@@ -65,14 +69,15 @@ export function skylineBuildings(x: SkyInput, city: SkyCity = SKY_CITY): SkyBuil
     .map((s, i) => ({ s, i, n: stocks.get(s.sector)?.length ?? 0 }))
     .sort((a, b) => b.n - a.n || a.i - b.i).slice(0, city.ids.length)
   if (!secs.length) return []
-  const out: SkyBuilding[] = city.ids.map((id, b) => ({ id, sector: '', short: '', windows: new Array(city.windows[b]).fill('unused'), up: 0, down: 0, tracked: 0, trackedUp: 0, beacon: 'dim' as BeaconTone }))
+  const out: SkyBuilding[] = city.ids.map((id, b) => ({ id, sector: '', short: '', windows: new Array(city.windows[b]).fill('unused'), extra: [] as SkyTone[], up: 0, down: 0, tracked: 0, trackedUp: 0, beacon: 'dim' as BeaconTone }))
   secs.forEach(({ s }, r) => {
     const b = city.rank[r] ?? r, o = out[b], order = windowOrder(city.windows[b], city.visible[b] ?? [])
     const list = (stocks.get(s.sector) ?? []).slice().sort((a, b2) => {
       const ka = toneOf(a.day) === 'flat' ? -1 : Math.abs(a.day!), kb = toneOf(b2.day) === 'flat' ? -1 : Math.abs(b2.day!)
       return kb - ka || (a.sym < b2.sym ? -1 : a.sym > b2.sym ? 1 : 0)
-    }).slice(0, order.length)
-    list.forEach((t, k) => { o.windows[order[k]] = toneOf(t.day) })
+    })
+    list.slice(0, order.length).forEach((t, k) => { o.windows[order[k]] = toneOf(t.day) })
+    o.extra = list.slice(order.length, order.length * (1 + SKY_EXTRA)).map((t) => toneOf(t.day))
     o.sector = s.sector; o.short = s.short ?? s.sector
     o.up = o.windows.filter((t) => t === 'up').length; o.down = o.windows.filter((t) => t === 'down').length
     const all = stocks.get(s.sector) ?? []
@@ -83,4 +88,4 @@ export function skylineBuildings(x: SkyInput, city: SkyCity = SKY_CITY): SkyBuil
 }
 
 /** A stable key: the scene rewrites its window colours only when this changes. */
-export const skylineKey = (b: SkyBuilding[]) => b.map((x) => `${x.sector}:${x.windows.map((t) => t[0]).join('')}:${x.beacon[0]}`).join('|')
+export const skylineKey = (b: SkyBuilding[]) => b.map((x) => `${x.sector}:${x.windows.map((t) => t[0]).join('')}:${x.extra.map((t) => t[0]).join('')}:${x.beacon[0]}`).join('|')

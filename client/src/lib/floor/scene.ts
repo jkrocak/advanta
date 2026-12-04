@@ -11,7 +11,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { TickerItem, TickerItems, TickerTone } from './ticker'
 import { tickerKey } from './ticker'
 import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
-import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey } from './skyline'
+import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey, windowOrder } from './skyline'
 import type { DeskTone } from './deskTone'
 
 /**
@@ -105,7 +105,8 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 409
  * Small offices (market-state skyline pass): each slot quad gets a second attribute aCell (0..1 across the quad, from
  * its own four corners, at load) and the SKY_WIN material draws it as a grid of SKY.cells small offices with
  * mullions. The shared DataTexture is 8x wider (texel (i * 8 + cell, b)): one market item lights ONE small office
- * (green up, red down, a step dimmer and less saturated than the wall; flat a dim neutral lit office); every other
+ * (green up, red down, a step dimmer and less saturated than the wall; flat a dim neutral lit office), the sector's
+ * stocks past the slot count (skylineBuildings' extra, up to 2 per slot) their own offices in the same slots; every other
  * office is an unlit pane (alpha 0 in the texture), a hair of variation each. Far away (cells under ~2 px) the grid
  * fades to its average so it never shimmers.
  * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each slot. Beacons are item 3;
@@ -208,8 +209,16 @@ function skyCells(geo: THREE.BufferGeometry) {
   geo.setAttribute('aCell', new THREE.BufferAttribute(a, 2))
   return true
 }
-/** The office (0..7) one market item lights in slot i of building b: fixed, scattered, never the same pattern twice. */
-const skyCell = (b: number, i: number) => ((b * 7 + i * 5 + ((i * 13 + b * 3) >> 2)) % (SKY.cells.x * SKY.cells.y) + SKY.cells.x * SKY.cells.y) % (SKY.cells.x * SKY.cells.y)
+/**
+ * The offices (0..7) a slot's items light, in order (slot i of building b): a fixed shuffle per slot (integer hash),
+ * so the lit offices scatter with no diagonal pattern. [0] = the slot's own stock, [1..] = its extra stocks.
+ */
+const skyCells8 = (b: number, i: number) => {
+  const c = Array.from({ length: SKY.cells.x * SKY.cells.y }, (_, k) => k)
+  let h = (Math.imul(b + 1, 0x9e3779b1) ^ Math.imul(i + 7, 0x85ebca6b)) >>> 0
+  for (let k = c.length - 1; k > 0; k--) { h = (Math.imul(h ^ (h >>> 15), 0x2c1b3c6d) + 0x297a2d39) >>> 0; const j = h % (k + 1); [c[k], c[j]] = [c[j], c[k]] }
+  return c
+}
 /**
  * The rooftop beacons (market-state item 3): one SKY_BEACON_<id> light per data building (exported unlit material
  * SKY_BEACON, shared). Each mesh gets its own clone, coloured by skylineBuildings' beacon (green: more than half of
@@ -848,7 +857,12 @@ export class FloorScene {
     const col = SKY_RGB // display values (sRGB)
     px.fill(0) // every office unlit (alpha 0)
     const lit = (row: number, i: number, c: number, t: SkyTone) => { const o = (row * W + i * C + c) * 4; px.set(col[t], o); px[o + 3] = 255 }
-    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, i) => { if (t !== 'unused') lit(row, i, skyCell(row, i), t) }))
+    items.slice(0, SKY_BUILDINGS).forEach((b, row) => {
+      b.windows.slice(0, SKY_WINDOWS).forEach((t, i) => { if (t !== 'unused') lit(row, i, skyCells8(row, i)[0], t) })
+      // extra stocks: their own offices in the same slots (visible slots first), the slot's next shuffled offices
+      const n = Math.min(SKY_CITY.windows[row] ?? 0, SKY_WINDOWS), order = windowOrder(n, SKY_CITY.visible[row] ?? [])
+      b.extra?.forEach((t, k) => { const i = order[k % n], r = 1 + Math.floor(k / n); if (i !== undefined && r < C) lit(row, i, skyCells8(row, i)[r], t) })
+    })
     data.needsUpdate = true
     this.writeBeacons()
     if (render && !this.running) this.renderOnce()
