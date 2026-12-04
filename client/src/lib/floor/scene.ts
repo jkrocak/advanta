@@ -147,21 +147,23 @@ export class FloorScene {
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping
-    this.renderer.toneMappingExposure = 1.05
-    this.renderer.setClearColor('#050806')
+    this.renderer.toneMappingExposure = 1.3
+    this.renderer.setClearColor('#0b120e')
     this.renderer.domElement.className = 'tf-canvas'
     host.appendChild(this.renderer.domElement)
     this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 120)
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
     const pm = new THREE.PMREMGenerator(this.renderer)
     this.scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture
-    this.scene.fog = new THREE.Fog('#050806', 22, 48)
-    this.scene.environmentIntensity = 0.55
+    this.scene.fog = new THREE.Fog('#0b120e', 30, 70)
+    this.scene.environmentIntensity = 1.0
 
-    // light: a soft neutral fill, a warm key from above, green from the basin and the ring
-    this.scene.add(new THREE.HemisphereLight('#cfe6d6', '#0a160e', 0.2))
-    const key = new THREE.DirectionalLight('#fff1de', 0.6); key.position.set(4, 11, 9); this.scene.add(key)
-    const ringLight = new THREE.PointLight('#b8ffcc', 14, 13, 2); ringLight.position.set(0, RING_Y - 0.4, BASIN.z); this.scene.add(ringLight)
+    // light: a bright, clean neutral fill (the room reads lifted, not murky), a warm key from above and a soft cool
+    // fill from the front so desk faces are never black; green from the ring. No shadow maps.
+    this.scene.add(new THREE.HemisphereLight('#e4f5ea', '#18261d', 0.85))
+    const key = new THREE.DirectionalLight('#fff1de', 1.5); key.position.set(4, 11, 9); this.scene.add(key)
+    const fill = new THREE.DirectionalLight('#e6fff0', 0.55); fill.position.set(-3, 5, 14); this.scene.add(fill)
+    const ringLight = new THREE.PointLight('#b8ffcc', 22, 16, 2); ringLight.position.set(0, RING_Y - 0.4, BASIN.z); this.scene.add(ringLight)
 
     this.buildRoom()
     const ring = this.buildRing(); this.ringMat = ring.core; this.haloMat = ring.halo
@@ -184,17 +186,17 @@ export class FloorScene {
     const upd = this.mirror.onBeforeRender.bind(this.mirror)
     this.mirror.onBeforeRender = (...a: Parameters<typeof upd>) => { if (this.frames % 2 === 0 || !this.running) upd(...a) } // reflections refresh at half rate
     // deep black, polished (the mirror below gives the reflections; lite mode shows the fake wall reflection only)
-    this.floorMat = new THREE.MeshStandardMaterial({ color: '#010202', roughness: 0.22, metalness: 0.55, envMapIntensity: 0.05, transparent: true, opacity: 0.8 })
+    this.floorMat = new THREE.MeshStandardMaterial({ color: '#020303', roughness: 0.2, metalness: 0.92, envMapIntensity: 0.12, transparent: true, opacity: 0.8 })
     const floor = this.add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
     for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
-    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#020403', 0.9, 0.1, 0.06), 0, 6, WALL.z - 1.3)
+    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#070c09', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
     // small warm downlights in the ceiling over the wall (as in the reference)
     const dl = new THREE.MeshBasicMaterial({ color: '#ffe3b8', toneMapped: false })
     for (let i = 0; i < 8; i++) { this.add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
     for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); this.scene.add(q) }
-    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#070908', 0.8, 0.1, 0.2), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
+    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#121815', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
     for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
     for (const [r, o] of [[RING_R + 1.6, 0.65], [RING_R + 2.45, 0.38]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
@@ -231,7 +233,7 @@ export class FloorScene {
       this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * (RX - 1.2), 6, WALL.z - 0.7)
       this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * (RX - 2.1), 3.6, WALL.z - 0.56)
       // the front side walls (solid, darker)
-      this.add(new THREE.PlaneGeometry(14, 12), this.std('#0a0c0b', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
+      this.add(new THREE.PlaneGeometry(14, 12), this.std('#121614', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
     }
     // ceiling light strips along the side walls
     for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.6 }), s * (RX - 1.8), CEIL - 0.06, -1)
