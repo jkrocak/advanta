@@ -6,7 +6,7 @@
 export type WaitKind = 'likely' | 'confirmed' | 'order'
 export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
 /** pending: a daily order placed at the close that fills at the next open (no position yet, so no P&L). */
-export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean }
+export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean; /** $ P&L of the position (unrealized; from the API, else (price - entry) x shares); null when unknown or pending */ pnl?: number | null }
 /** Label of a daily order waiting for its open fill (the morning open-fill job records it shortly after 09:30 ET). */
 export const PENDING_LABEL = 'Pending - fills at the open'
 export type EventKind = 'likely' | 'confirmed' | 'not_confirmed' | 'entry' | 'exit' | 'skip' | 'veto'
@@ -117,7 +117,7 @@ export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
   const row = (p: any, control: boolean): TradeItem => ({
     key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: control ? p.sleeveName ?? short(p.strategyId) : short(p.strategyId),
-    pnlPct: p.unrealizedPct ?? 0, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
+    pnlPct: p.unrealizedPct ?? 0, pnl: typeof p.unrealized === 'number' ? p.unrealized : p.shares && p.price != null && p.entry != null ? (p.price - p.entry) * p.shares : null, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
     ...(p.markAtTs ? { markAtTs: String(p.markAtTs) } : {}), ...(control ? { control: true } : {}),
   })
   const byMove = (a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct)
@@ -240,6 +240,23 @@ export const moveOf = (spark: number[] | undefined) => (spark && spark.length > 
 export function sortWaitCards<T extends { kind: string; symbol: string }>(cards: T[]): T[] {
   const g = (c: T) => (c.kind === 'likely' ? 1 : 0)
   return [...cards].sort((a, b) => g(a) - g(b) || a.symbol.localeCompare(b.symbol, 'en'))
+}
+
+/**
+ * In-trades order (round 7, Jeremy): real open trades by $ P&L, best first (unknown $ last, then by %); then the daily
+ * orders waiting for the open (alphabetical); then the shadow benchmark rows (random controls, muted) by $ P&L.
+ */
+export function sortTradeCards<T extends { symbol: string; pnlPct: number; pnl?: number | null; pending?: boolean; control?: boolean }>(cards: T[]): T[] {
+  const g = (c: T) => (c.pending ? 1 : c.control ? 2 : 0)
+  const v = (c: T) => (typeof c.pnl === 'number' && Number.isFinite(c.pnl) ? c.pnl : null)
+  return [...cards].sort((a, b) => {
+    if (g(a) !== g(b)) return g(a) - g(b)
+    if (g(a) === 1) return a.symbol.localeCompare(b.symbol, 'en')
+    const x = v(a), y = v(b)
+    if (x != null && y != null && x !== y) return y - x
+    if ((x == null) !== (y == null)) return x == null ? 1 : -1
+    return b.pnlPct - a.pnlPct || a.symbol.localeCompare(b.symbol, 'en')
+  })
 }
 
 /** Pinned first (hot news / about to trip), then pages of `cap`. Pinned stay on every page (they are page one's head). */

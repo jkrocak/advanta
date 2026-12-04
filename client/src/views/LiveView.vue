@@ -66,11 +66,14 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><template v-else><span v-if="t.markAtTs" class="ml-auto muted text-[10px] tabular-nums lf-upd" data-testid="trade-updated" :title="`price as of ${new Date(t.markAtTs).toLocaleString()}`">{{ updatedLabel(t.markAtTs) }}</span><span class="tabular-nums" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted', t.markAtTs ? '' : 'ml-auto']">{{ pct(t.pnlPct, 1, true) }}</span></template></div>
-            <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
-            <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
-          </article>
+          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :tone="t.pending || t.control ? '' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+            <template #head>
+              <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
+            </template>
+            <template #sub><span class="lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ t.control ? 'Shadow · ' : '' }}{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
+            <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : ''">{{ pct(t.pnlPct, 1, true) }}</span></template>
+            <template #sec><template v-if="t.pending">at the open</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
+          </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
         </div>
       </Transition>
@@ -192,8 +195,8 @@ import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
-import { tradeAlerts, heldLabel, sortWaitCards, type Alert } from '../lib/live/model'
-import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, updatedLabel, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
+import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, type Alert } from '../lib/live/model'
+import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
@@ -233,7 +236,9 @@ const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.val
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
-const tradeCards = computed(() => bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' })))
+const tradeCards = computed(() => sortTradeCards(bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
+/** Signed whole-dollar P&L for the In-trades cards (cents under $10). */
+const pnlUsd = (v: number) => `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}`
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 const desks = computed(() => deriveDesks(prov.value, pf.value, now.value))
@@ -294,7 +299,7 @@ const wGroups = computed(() => {
   const n = pageOf(waitCards.value, PHONE_GROUP, 0, noPin).pages // same order as the paged lists (pinned first)
   return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, noPin).shown)
 })
-const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
+const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, noPin)) // P&L order is the order (no news jumps)
 const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
 
@@ -373,7 +378,6 @@ function sparkD(series: number[] | undefined, w: number, hh: number) {
   return v.map((x, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * w).toFixed(1)} ${(hh - 2 - ((x - lo) / span) * (hh - 4)).toFixed(1)}`).join(' ')
 }
 const yOf = (series: number[], x: number) => { const lo = Math.min(...series, x), hi = Math.max(...series, x), span = hi - lo || 1; return 26 - ((x - lo) / span) * 24 }
-const hp = (t: TradeItem) => { const top = t.target ?? t.entry * 1.1; return Math.max(0, Math.min(1, (t.price - (t.stop ?? 0)) / (top - (t.stop ?? 0) || 1))) }
 
 /* ---------- sound + pop-ups ---------- */
 const drips = new Drips(reduced)
@@ -848,16 +852,14 @@ onBeforeUnmount(() => {
 .lf-tf { margin-left: 6px; font-size: 9px; font-weight: 700; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.06); color: #8FA396; vertical-align: 2px; }
 .lf-met { margin-left: 6px; font-size: 9.5px; font-weight: 600; color: #8FA396; letter-spacing: .02em; vertical-align: 1px; }
 .lf-ok { display: inline; width: 12px; height: 12px; margin-left: 4px; fill: none; stroke: #3ED67A; stroke-width: 2; vertical-align: -1px; }
-.lf-tc { padding: 9px 12px 8px; font-size: 13px; box-shadow: inset 3px 0 0 #2A4632; }
+.lf-tc { padding: 0 12px 0 14px; font-size: 13px; box-shadow: inset 3px 0 0 #2A4632; }
+.lf-tc.control { opacity: .62; } /* shadow benchmark rows: muted, after the real trades */
+.lf-tpx { margin-left: 6px; font-size: 11px; color: #8FA396; }
 .lf-tc.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.down { box-shadow: inset 3px 0 0 #D98990; }
 .lf-tc.pending { opacity: .62; box-shadow: inset 3px 0 0 rgba(255,255,255,.18); } /* daily order waiting for the open: muted, no P&L */
 .lf-tc .lf-pend { white-space: nowrap; }
 .lf-tc .up { color: #3ED67A; } .lf-tc .down { color: #FDA4AF; }
-.lf-spark { width: 100%; height: 22px; margin-top: 3px; }
-.lf-spark path { fill: none; stroke: rgba(237,245,239,.55); stroke-width: 1.4; vector-effect: non-scaling-stroke; }
-.lf-tc.up .lf-spark path { stroke: #3ED67A; } .lf-tc.down .lf-spark path { stroke: #D98990; }
-.lf-hp { margin-top: 2px; height: 3px; border-radius: 2px; background: rgba(255,255,255,.08); overflow: hidden; }
-.lf-hp i { display: block; height: 100%; background: rgba(237,245,239,.5); }
+.portrait .lf-tc .lf-tpx { display: none; }
 .lf-slot { height: 62px; border: 1px dashed rgba(28,51,36,.95); border-radius: 14px; transition: box-shadow .6s, border-color .6s; }
 .portrait .lf-slot { height: 50px; }
 .lf-slot.glow { border-color: rgba(62,214,122,.6); box-shadow: 0 0 18px rgba(31,166,78,.3); }

@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
-import { sortWaitCards } from './model'
+import { sortTradeCards, sortWaitCards } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -192,5 +192,39 @@ describe('sortWaitCards (Potential buys order)', () => {
   })
   it('sorts symbols with punctuation and case predictably', () => {
     expect(sortWaitCards([c('BRK.B', 'likely'), c('BA', 'likely'), c('bac', 'likely')]).map((x) => x.symbol)).toEqual(['BA', 'bac', 'BRK.B'])
+  })
+})
+
+describe('sortTradeCards (In trades order)', () => {
+  const c = (symbol: string, pnl: number | null, pnlPct = 0, extra: { pending?: boolean; control?: boolean } = {}) => ({ symbol, pnl, pnlPct, ...extra })
+  it('real trades by $ P&L best first, then pending (A-Z), then shadow rows by $ P&L', () => {
+    const out = sortTradeCards([
+      c('SHB', 5, 0.01, { control: true }), c('LOSS', -40, -0.04), c('PZ', null, 0, { pending: true }), c('WIN', 120, 0.02),
+      c('SHA', 30, 0.02, { control: true }), c('PA', null, 0, { pending: true }), c('FLAT', 0, 0),
+    ])
+    expect(out.map((x) => x.symbol)).toEqual(['WIN', 'FLAT', 'LOSS', 'PA', 'PZ', 'SHA', 'SHB'])
+  })
+  it('$ beats %: a small % on a big position ranks above a big % on a small one', () => {
+    expect(sortTradeCards([c('SMALL', 10, 0.08), c('BIG', 50, 0.01)]).map((x) => x.symbol)).toEqual(['BIG', 'SMALL'])
+  })
+  it('unknown $ goes after known $ in its group, ordered by %', () => {
+    expect(sortTradeCards([c('U1', null, 0.01), c('K', -5, -0.01), c('U2', null, 0.03)]).map((x) => x.symbol)).toEqual(['K', 'U2', 'U1'])
+  })
+  it('does not mutate its input', () => {
+    const a = [c('B', 1), c('A', 2)]
+    sortTradeCards(a)
+    expect(a.map((x) => x.symbol)).toEqual(['B', 'A'])
+  })
+})
+
+describe('deriveTrades $ P&L', () => {
+  it('uses unrealized when present, else (price - entry) x shares, null for pending', () => {
+    const t = deriveTrades({ sleeves: [{ id: 'pb', short: 'PB', rung: 'daily' }], open: [
+      { strategyId: 'pb', symbol: 'A', entry: 10, price: 12, shares: 5, unrealized: 9.5, unrealizedPct: 0.2 },
+      { strategyId: 'pb', symbol: 'B', entry: 10, price: 9, shares: 4, unrealizedPct: -0.1 },
+    ], pending: [{ strategyId: 'pb', symbol: 'C', side: 'buy', status: 'pending', refPrice: 5 }] })
+    expect(t.find((x) => x.symbol === 'A')!.pnl).toBe(9.5)
+    expect(t.find((x) => x.symbol === 'B')!.pnl).toBe(-4)
+    expect(t.find((x) => x.symbol === 'C')!.pnl ?? null).toBeNull()
   })
 })
