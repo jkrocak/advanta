@@ -9,6 +9,34 @@ import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
+/**
+ * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
+ * sheets mixed in one unlit shader) instead of the procedural one. Off by default until it is approved: flip this to
+ * true to make it the default. `?room=baked` turns it on, `?room=procedural` forces it off, `?roomDay=0..1` sets its
+ * brightness (1 = bright, about 0.15 = dark).
+ */
+export const BAKED_ROOM_DEFAULT = false
+export interface RoomOptions { baked: boolean; day: number }
+export function roomOptions(search = typeof location === 'undefined' ? '' : location.search): RoomOptions {
+  const q = new URLSearchParams(search), room = q.get('room'), day = parseFloat(q.get('roomDay') ?? '')
+  return { baked: room === 'baked' ? true : room === 'procedural' ? false : BAKED_ROOM_DEFAULT, day: Number.isFinite(day) ? Math.max(0, Math.min(1, day)) : 1 }
+}
+/** The baked room's files (client/public/floor): the GLB carries the 2048 bright sheet; lite mode swaps in the 1k sheets. */
+const BAKED_DIR = `${import.meta.env.BASE_URL ?? '/'}floor/`
+const BAKED_FILES = { glb: 'lquid-room-r1.glb', full: { dark: 'room-dark.jpg', glow: 'room-glow.jpg' }, lite: { bright: 'room-bright-1k.jpg', dark: 'room-dark-1k.jpg', glow: 'room-glow-1k.jpg' } }
+/**
+ * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: ring, ceiling, aisle and
+ * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
+ * straight out (no tone mapping, no colour space conversion): what the bake shows is what ships.
+ */
+const BAKED_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK; uniform vec3 uRing, uWall; varying vec2 vUv;
+  void main(){
+    vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb;
+    vec3 g = clamp(m.r * uRing * uRingK + m.g * uWall * uWallK, 0.0, 1.0);
+    gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
+  }`
+
 export interface Rect { left: number; top: number; width: number; height: number }
 export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number } }
 
@@ -139,16 +167,19 @@ export class FloorScene {
   private clock = new THREE.Clock()
   private desks = new Map<string, Desk>()
   private deskOrder: string[] = []
-  private mirror!: Reflector
-  private floorMat!: THREE.MeshStandardMaterial
+  private mirror: Reflector | null = null
+  private floorMat: THREE.MeshStandardMaterial | null = null
   private inset = 1
   private needH = 0
   private needV = 0
   private top = 0
   private bot = 0
   frames = 0
-  private ringMat: THREE.ShaderMaterial
-  private haloMat: THREE.ShaderMaterial
+  private ringMat: THREE.ShaderMaterial | null = null
+  private haloMat: THREE.ShaderMaterial | null = null
+  /** The baked room, once loaded (null: loading, off, or failed and replaced by the procedural room). */
+  private baked: { root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; lite: boolean; tex: THREE.Texture[] } | null = null
+  private disposed = false
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
   private deskGlowTex = deskGlowTex()
@@ -164,7 +195,7 @@ export class FloorScene {
   lite = false
   onFrame: (() => void) | null = null
 
-  constructor(private host: HTMLElement, private reduced: boolean) {
+  constructor(private host: HTMLElement, private reduced: boolean, readonly room: RoomOptions = roomOptions()) {
     // always antialiased (MSAA): thin desk edges, LED lines and the ring shimmer badly without it
     this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, powerPreference: 'high-performance' })
     this.renderer.outputColorSpace = THREE.SRGBColorSpace
@@ -189,10 +220,17 @@ export class FloorScene {
     const fill = new THREE.DirectionalLight('#e6fff0', 0.38); fill.position.set(-3, 5, 14); this.scene.add(fill)
     const ringLight = new THREE.PointLight('#b8ffcc', 22, 16, 2); ringLight.position.set(0, RING_Y - 0.4, BASIN.z); this.scene.add(ringLight)
 
-    this.buildRoom()
-    const ring = this.buildRing(); this.ringMat = ring.core; this.haloMat = ring.halo
-    this.scene.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && ((m.material as THREE.Material).type === 'ShaderMaterial' || m === (this.mirror as unknown))) m.userData.keep = true })
-    this.mergeStatic(this.scene) // the room is static: fewer draw calls
+    if (this.room.baked) { // the baked shell loads lazily; the procedural room is never built unless that fails
+      this.wallG.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(this.wallG)
+      this.loadBaked()
+    } else this.buildProcedural(this.scene)
+  }
+  /** The procedural room: floor mirror, walls, ceiling, coffers, wall frame, side glass and the static ring. */
+  private buildProcedural(root: THREE.Object3D) {
+    this.buildRoom(root)
+    const ring = this.buildRing(root); this.ringMat = ring.core; this.haloMat = ring.halo
+    root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && ((m.material as THREE.Material).type === 'ShaderMaterial' || m === (this.mirror as unknown))) m.userData.keep = true })
+    this.mergeStatic(root) // the room is static: fewer draw calls
     this.setRing(1, 1) // a static lit ring
   }
 
@@ -203,65 +241,148 @@ export class FloorScene {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(sx, sz), new THREE.MeshBasicMaterial({ map: tex, color, transparent: true, opacity, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     m.rotation.x = -Math.PI / 2; return m
   }
-  private buildRoom() {
+  private buildRoom(root: THREE.Object3D) {
+    const add = (geo: THREE.BufferGeometry, mat: THREE.Material, x = 0, y = 0, z = 0, parent: THREE.Object3D = root) => this.add(geo, mat, x, y, z, parent)
     // polished dark floor with fine inlay rings around the basin
     this.mirror = new Reflector(new THREE.PlaneGeometry(70, 70), { textureWidth: 512, textureHeight: 512, color: new THREE.Color('#8a948e'), clipBias: 0.003 })
-    this.mirror.rotation.x = -Math.PI / 2; this.mirror.position.y = -0.002; this.scene.add(this.mirror)
+    this.mirror.rotation.x = -Math.PI / 2; this.mirror.position.y = -0.002; root.add(this.mirror)
     const upd = this.mirror.onBeforeRender.bind(this.mirror)
     this.mirror.onBeforeRender = (...a: Parameters<typeof upd>) => { if (this.frames % 2 === 0 || !this.running) upd(...a) } // reflections refresh at half rate
     // deep black, polished (the mirror below gives the reflections; lite mode shows the fake wall reflection only)
     this.floorMat = new THREE.MeshStandardMaterial({ color: '#010201', roughness: 0.16, metalness: 0.9, envMapIntensity: 0.35, transparent: true, opacity: 0.8 })
-    const floor = this.add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
+    const floor = add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
-    for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: '#5cff98', transparent: true, opacity: 0.7, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
+    for (const z of [-4.1, -0.9]) { const l = add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: '#5cff98', transparent: true, opacity: 0.7, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
-    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#030504', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
+    add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#030504', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
     // small warm downlights in the ceiling over the wall (as in the reference)
     const dl = new THREE.MeshBasicMaterial({ color: '#ffe3b8', toneMapped: false })
-    for (let i = 0; i < 8; i++) { this.add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
-    for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); this.scene.add(q) }
-    const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#080c0a', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
+    for (let i = 0; i < 8; i++) { add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
+    for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); root.add(q) }
+    const ceil = add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#080c0a', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
-    for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
-    for (const [r, o] of [[RING_R + 1.6, 0.9], [RING_R + 2.45, 0.6]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
+    for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
+    for (const [r, o] of [[RING_R + 1.6, 0.9], [RING_R + 2.45, 0.6]] as [number, number][]) { const c = add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
     // market wall frame (the live content is HTML on top of the screen)
     // (built in its own group at the screen centre; measureNeed tilts it to face the camera)
-    const wg = this.wallG; wg.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(wg)
+    const wg = this.wallG; wg.position.set(WALL.cx, WALL.cy, WALL.z); root.add(wg)
     const frame = this.std('#111614', 0.35, 0.7)
-    this.add(new THREE.BoxGeometry(WALL.w + 0.36, WALL.h + 0.36, 0.16), frame, 0, 0, -0.1, wg)
-    this.add(new THREE.PlaneGeometry(WALL.w, WALL.h), new THREE.MeshBasicMaterial({ color: '#06170e', toneMapped: false }), 0, 0, 0, wg)
+    add(new THREE.BoxGeometry(WALL.w + 0.36, WALL.h + 0.36, 0.16), frame, 0, 0, -0.1, wg)
+    add(new THREE.PlaneGeometry(WALL.w, WALL.h), new THREE.MeshBasicMaterial({ color: '#06170e', toneMapped: false }), 0, 0, 0, wg)
     // a strong green neon frame line with a soft glow around it
     const edge = new THREE.MeshBasicMaterial({ color: '#3ED67A', toneMapped: false }), eT = 0.07
     for (const s of [-1, 1]) {
-      this.add(new THREE.BoxGeometry(WALL.w + 0.24 + eT, eT, 0.02), edge, 0, s * (WALL.h / 2 + 0.12), 0.02, wg)
-      this.add(new THREE.BoxGeometry(eT, WALL.h + 0.24 + eT, 0.02), edge, s * (WALL.w / 2 + 0.12), 0, 0.02, wg)
+      add(new THREE.BoxGeometry(WALL.w + 0.24 + eT, eT, 0.02), edge, 0, s * (WALL.h / 2 + 0.12), 0.02, wg)
+      add(new THREE.BoxGeometry(eT, WALL.h + 0.24 + eT, 0.02), edge, s * (WALL.w / 2 + 0.12), 0, 0.02, wg)
     }
     const fm = 0.6, fg = new THREE.Mesh(new THREE.PlaneGeometry(WALL.w + 0.24 + 2 * fm, WALL.h + 0.24 + 2 * fm), new THREE.MeshBasicMaterial({ map: frameGlowTex(WALL.w + 0.24, WALL.h + 0.24, fm), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     ;(fg.material as THREE.MeshBasicMaterial).opacity = 0.75
     fg.position.set(0, 0, 0.03); wg.add(fg)
     const halo = this.glowQuad(this.glowTex, WALL.w * 1.4, WALL.h * 2.0, 0.2); halo.rotation.x = 0; halo.position.set(0, 0, -0.2); wg.add(halo)
     this.mergeStatic(wg); wg.traverse((o) => (o.userData.keep = true))
-    const refl = this.glowQuad(floorReflTex(), WALL.w + 0.6, 7.5, 0.62); refl.position.set(0, 0.005, WALL.z + 3.75); this.scene.add(refl)
+    const refl = this.glowQuad(floorReflTex(), WALL.w + 0.6, 7.5, 0.62); refl.position.set(0, 0.005, WALL.z + 3.75); root.add(refl)
     // glass walls with city windows at the sides, between dark pillars with warm up-lights
     for (const s of [-1, 1]) {
       const city = cityTex(s > 0 ? 7 : 3)
-      this.add(new THREE.PlaneGeometry(11, 4.6), this.std('#080a09', 0.8, 0.1, 0.1), s * (RX + 0.05), 9.7, -5.4).rotation.y = -s * Math.PI / 2 // wall above the windows
+      add(new THREE.PlaneGeometry(11, 4.6), this.std('#080a09', 0.8, 0.1, 0.1), s * (RX + 0.05), 9.7, -5.4).rotation.y = -s * Math.PI / 2 // wall above the windows
       for (let k = 0; k < 3; k++) {
         const z = -8.6 + k * 3.2, x = s * RX
-        const win = this.add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshBasicMaterial({ map: city, toneMapped: false, color: '#5d6a62' }), x, 3.8, z); win.rotation.y = -s * Math.PI / 2
-        const glass = this.add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshPhysicalMaterial({ color: '#0d1a14', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, envMapIntensity: 1.2 }), x - s * 0.04, 3.8, z); glass.rotation.y = -s * Math.PI / 2
-        this.add(new THREE.BoxGeometry(0.5, 12, 0.5), this.std('#0e1210', 0.45, 0.5), x, 6, z + 1.6)
-        const up = this.glowQuad(this.glowTex, 1.0, 2.8, 0.3); up.rotation.set(0, -s * Math.PI / 2, 0); up.position.set(x - s * 0.27, 1.6, z + 1.6); this.scene.add(up)
+        const win = add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshBasicMaterial({ map: city, toneMapped: false, color: '#5d6a62' }), x, 3.8, z); win.rotation.y = -s * Math.PI / 2
+        const glass = add(new THREE.PlaneGeometry(3.0, 7.2), new THREE.MeshPhysicalMaterial({ color: '#0d1a14', roughness: 0.05, metalness: 0.1, transparent: true, opacity: 0.35, envMapIntensity: 1.2 }), x - s * 0.04, 3.8, z); glass.rotation.y = -s * Math.PI / 2
+        add(new THREE.BoxGeometry(0.5, 12, 0.5), this.std('#0e1210', 0.45, 0.5), x, 6, z + 1.6)
+        const up = this.glowQuad(this.glowTex, 1.0, 2.8, 0.3); up.rotation.set(0, -s * Math.PI / 2, 0); up.position.set(x - s * 0.27, 1.6, z + 1.6); root.add(up)
       }
       // back corner glass panes beside the wall
-      this.add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * (RX - 1.2), 6, WALL.z - 0.7)
-      this.add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * (RX - 2.1), 3.6, WALL.z - 0.56)
+      add(new THREE.BoxGeometry(2.6, 12, 0.2), this.std('#0b0e0c', 0.5, 0.4, 0.3), s * (RX - 1.2), 6, WALL.z - 0.7)
+      add(new THREE.BoxGeometry(0.03, 6.4, 0.03), new THREE.MeshBasicMaterial({ color: '#5bf095', toneMapped: false, transparent: true, opacity: 0.55 }), s * (RX - 2.1), 3.6, WALL.z - 0.56)
       // the front side walls (solid, darker)
-      this.add(new THREE.PlaneGeometry(14, 12), this.std('#080b09', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
+      add(new THREE.PlaneGeometry(14, 12), this.std('#080b09', 0.8, 0.1), s * (RX + 0.1), 6, 7).rotation.y = -s * Math.PI / 2
     }
     // ceiling light strips along the side walls
-    for (const s of [-1, 1]) this.add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.95 }), s * (RX - 1.8), CEIL - 0.06, -1)
+    for (const s of [-1, 1]) add(new THREE.BoxGeometry(0.08, 0.04, 18), new THREE.MeshBasicMaterial({ color: '#c8ffd8', toneMapped: false, transparent: true, opacity: 0.95 }), s * (RX - 1.8), CEIL - 0.06, -1)
   }
+  /* ---------------- baked room ---------------- */
+  /** A baked lighting sheet: glTF orientation (no flip), display values (no colour conversion). */
+  private async sheet(file: string) {
+    const t = await new THREE.TextureLoader().loadAsync(BAKED_DIR + file)
+    return this.asSheet(t)
+  }
+  private asSheet(t: THREE.Texture) {
+    t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.anisotropy = Math.min(8, this.renderer.capabilities.getMaxAnisotropy()); t.needsUpdate = true
+    return t
+  }
+  /** Drop a texture that never needs to reach the GPU again (and free its decoded image). */
+  private dropTex(t: THREE.Texture | null | undefined) { if (!t) return; t.dispose(); (t.image as ImageBitmap | undefined)?.close?.() }
+  /**
+   * Load the baked shell (only when the flag is on: nothing is fetched otherwise). SHELL and FLOOR get the mixing
+   * shader; the EMIS_* glows stay their own unlit meshes; the live wall overlay lines up with WALL_SLOT (tilted with
+   * wallG in aim()). Lite mode uses the 1k sheets. If anything fails, the procedural room is built instead.
+   */
+  private loadBaked() {
+    const lite = this.lite
+    ;(async () => {
+      const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+      const set = lite ? BAKED_FILES.lite : BAKED_FILES.full
+      const [gltf, dark, glow, bright1k] = await Promise.all([
+        new GLTFLoader().loadAsync(BAKED_DIR + BAKED_FILES.glb), this.sheet(set.dark), this.sheet(set.glow), lite ? this.sheet(BAKED_FILES.lite.bright) : Promise.resolve(null),
+      ])
+      if (this.disposed) { [dark, glow, bright1k].forEach((t) => this.dropTex(t)); return }
+      const color = (hex: string) => new THREE.Color(hex).convertLinearToSRGB() // display values, as baked
+      const mat = new THREE.ShaderMaterial({
+        uniforms: { tBright: { value: bright1k }, tDark: { value: dark }, tGlow: { value: glow }, uDay: { value: this.room.day }, uRing: { value: color('#5cff98') }, uRingK: { value: 1 }, uWall: { value: color('#3ED67A') }, uWallK: { value: 1 } },
+        vertexShader: BAKED_VS, fragmentShader: BAKED_FS,
+      })
+      let slot: THREE.Object3D | null = null
+      const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
+      gltf.scene.traverse((o) => {
+        if (o.name === 'WALL_SLOT') slot = o
+        const m = o as THREE.Mesh
+        if (!m.isMesh) return
+        const om = m.material as THREE.MeshBasicMaterial
+        if (om.name === 'BAKED_room') {
+          if (om.map && om.map !== mat.uniforms.tBright.value) { if (mat.uniforms.tBright.value) this.dropTex(om.map); else mat.uniforms.tBright.value = this.asSheet(om.map) }
+          om.dispose(); m.material = mat; return
+        }
+        om.fog = false; om.toneMapped = false // the bake's colours as they are
+        if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
+      })
+      this.baked = { root: gltf.scene, mat, slot, panels, lite, tex: [mat.uniforms.tBright.value, dark, glow] }
+      this.scene.add(gltf.scene)
+      this.setRoomDay(this.room.day)
+      this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
+      if (this.lite) this.bakedLite()
+      this.renderOnce()
+    })().catch((e) => {
+      if (this.disposed) return
+      console.warn('[floor] baked room unavailable, using the procedural room', e)
+      this.baked = null
+      const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
+      this.setSize(this.w, this.h)
+    })
+  }
+  /** Lite mode (a slow device): swap the 2048 sheets for the 1k ones and free the big ones. */
+  private bakedLite() {
+    const b = this.baked
+    if (!b || b.lite || this.disposed) return
+    b.lite = true
+    const L = BAKED_FILES.lite
+    Promise.all([this.sheet(L.bright), this.sheet(L.dark), this.sheet(L.glow)]).then((ts) => {
+      if (this.disposed || this.baked !== b) { ts.forEach((t) => this.dropTex(t)); return }
+      const u = b.mat.uniforms
+      b.tex.forEach((t) => this.dropTex(t))
+      ;[u.tBright.value, u.tDark.value, u.tGlow.value] = ts; b.tex = ts
+    }).catch(() => { b.lite = false }) // keep the full sheets
+  }
+  /** The baked room's brightness: 1 = bright (default), about 0.15 = dark. No effect on the procedural room. */
+  setRoomDay(v: number) {
+    this.room.day = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1))
+    const b = this.baked
+    if (!b) return
+    b.mat.uniforms.uDay.value = this.room.day
+    for (const p of b.panels) p.m.color.copy(p.base).multiplyScalar(0.25 + 0.75 * this.room.day) // the ceiling panels are in the bright bake only
+    if (!this.running) this.renderOnce()
+  }
+
   /**
    * Fewer draw calls: merge a group's static meshes that look the same (same material settings) into one mesh each.
    * Meshes marked userData.keep (animated or textured per desk) stay separate.
@@ -290,7 +411,7 @@ export class FloorScene {
       root.add(new THREE.Mesh(merged, b.mat))
     }
   }
-  private buildRing() {
+  private buildRing(root: THREE.Object3D) {
     const vs = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
     const fs = (halo: boolean) => `
       uniform float uProg; uniform float uFade; uniform float uTime; varying vec3 vP;
@@ -309,7 +430,7 @@ export class FloorScene {
     const u = () => ({ uProg: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } })
     const core = new THREE.ShaderMaterial({ uniforms: u(), vertexShader: vs, fragmentShader: fs(false), toneMapped: false, side: THREE.DoubleSide })
     const halo = new THREE.ShaderMaterial({ uniforms: u(), vertexShader: vs, fragmentShader: fs(true), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
-    const g = new THREE.Group(); g.position.set(BASIN.x, RING_Y, BASIN.z); g.rotation.x = -Math.PI / 2; this.scene.add(g)
+    const g = new THREE.Group(); g.position.set(BASIN.x, RING_Y, BASIN.z); g.rotation.x = -Math.PI / 2; root.add(g)
     // housing (dark metal), lit core, soft halo
     // a slim lit band set into a dark ceiling coffer (the coffer disc sits just above it)
     this.add(new THREE.CircleGeometry(RING_R + 0.9, 96), this.std('#060807', 0.7, 0.3, 0.2), 0, 0, 0.3, g).rotation.x = Math.PI
@@ -376,6 +497,7 @@ export class FloorScene {
     // the wall screen faces the camera square-on, so it projects to an exact rectangle and the HTML overlay fits it
     const f = this.cam.getWorldDirection(new THREE.Vector3())
     this.wallG.lookAt(this.wallG.position.clone().sub(f)); this.wallG.updateMatrixWorld(true)
+    if (this.baked?.slot) { this.baked.slot.quaternion.copy(this.wallG.quaternion); this.baked.slot.updateMatrixWorld(true) } // the baked frame follows
   }
   /** The share of the canvas width the room is actually seen through (the side panels cover the rest). */
   setInset(frac: number) { const f = Math.max(0.3, Math.min(1, frac)); if (Math.abs(f - this.inset) > 0.005) { this.inset = f; this.setSize(this.w, this.h) } }
@@ -479,7 +601,7 @@ export class FloorScene {
   /* ---------------- timer ring, drop, splash ---------------- */
   /** prog 0..1 = how far the light has swept round from the back; fade 0..1 = overall brightness. */
   setRing(prog: number, fade: number) {
-    for (const m of [this.ringMat, this.haloMat]) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
+    for (const m of [this.ringMat, this.haloMat]) if (m) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
   }
   private ledBase = new THREE.Color('#5cff98')
   private ledDeal = new THREE.Color('#d2ffe4')
@@ -490,6 +612,7 @@ export class FloorScene {
    * With reduced motion the events show as a steady brighter glow for the same time, without pulsing.
    */
   private stepFx(dt: number) {
+    let buyMax = 0, dealMax = 0
     for (const d of this.desks.values()) {
       d.flash = Math.max(0, d.flash - dt / 1.6)
       d.deal = Math.max(0, d.deal - dt / 3.2)
@@ -504,7 +627,11 @@ export class FloorScene {
       d.glow.scale.setScalar(1 + 0.18 * buy + 0.4 * deal)
       d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + 0.65 * buy + deal)
       d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
+      buyMax = Math.max(buyMax, buy); dealMax = Math.max(dealMax, deal)
     }
+    // the baked room's green light swells a little with the events (static under reduced motion)
+    const u = this.baked?.mat.uniforms
+    if (u && !this.reduced) { u.uRingK.value = 1 + 0.3 * buyMax + 0.55 * dealMax; u.uWallK.value = 1 + 0.15 * buyMax + 0.4 * dealMax }
   }
 
   /* ---------------- frame ---------------- */
@@ -522,8 +649,10 @@ export class FloorScene {
     const vt = Math.max(base, (this.needH * 1.03) / (this.inset * a), this.needV * 1.02)
     this.cam.fov = THREE.MathUtils.radToDeg(2 * Math.atan(vt))
     this.aim(Math.atan(vt))
-    const pr = this.renderer.getPixelRatio(); this.mirror.getRenderTarget().setSize(Math.round(this.w * pr * 0.6), Math.round(this.h * pr * 0.6))
-    this.mirror.visible = !this.lite; this.floorMat.opacity = this.lite ? 1 : 0.8
+    const pr = this.renderer.getPixelRatio()
+    if (this.mirror) { this.mirror.getRenderTarget().setSize(Math.round(this.w * pr * 0.6), Math.round(this.h * pr * 0.6)); this.mirror.visible = !this.lite }
+    if (this.floorMat) this.floorMat.opacity = this.lite ? 1 : 0.8
+    if (this.lite) this.bakedLite() // the baked room has its reflections in the bake: no mirror at all
     this.cam.updateProjectionMatrix()
     this.renderOnce()
   }
@@ -560,7 +689,12 @@ export class FloorScene {
     this.frames++
   }
   dispose() {
-    this.stop()
+    this.stop(); this.disposed = true
+    if (this.baked) {
+      this.baked.tex.forEach((t) => this.dropTex(t))
+      this.baked.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; m?.map?.dispose() })
+      this.baked = null
+    }
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
