@@ -13,7 +13,8 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
  * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
  * sheets mixed in one unlit shader) instead of the procedural one. Off by default until it is approved: flip this to
  * true to make it the default. `?room=baked` turns it on, `?room=procedural` forces it off, `?roomDay=0..1` sets its
- * brightness (1 = bright, about 0.15 = dark).
+ * brightness (1 = bright, about 0.15 = dark). The same flag brings the baked desk set (one baked kit per desk instead
+ * of the procedural desks, chairs, lamps and keyboards).
  */
 export const BAKED_ROOM_DEFAULT = false
 export interface RoomOptions { baked: boolean; day: number }
@@ -469,6 +470,7 @@ export class FloorScene {
   private syncRoom() {
     const b = this.baked
     if (!b || this.disposed) return
+    if (this.lite && b.r1Bright && !b.tex.includes(b.r1Bright)) { this.dropTex(b.r1Bright); b.r1Bright = null } // lite never needs it again
     const want = this.roomSet()
     if (want !== b.want) {
       b.want = want
@@ -479,7 +481,7 @@ export class FloorScene {
         for (const t of b.tex) { if (t === b.r1Bright) t.dispose(); else this.dropTex(t) } // the GLB's bright sheet is parked (GPU copy freed), not dropped
         const u = b.mat.uniforms
         ;[u.tBright.value, u.tDark.value, u.tGlow.value] = [br, dk, gl]; b.tex = [br, dk, gl]; b.set = want
-        if (this.lite && b.r1Bright && b.r1Bright !== br) { this.dropTex(b.r1Bright); b.r1Bright = null } // lite never needs it again
+        if (this.lite && b.r1Bright && b.r1Bright !== br) { this.dropTex(b.r1Bright); b.r1Bright = null }
         this.syncDecals(); if (!this.running) this.renderOnce()
       }).catch((e) => { if (b.want === want) b.want = b.set; console.warn('[floor] room sheets unavailable, keeping the current ones', e) })
     }
