@@ -50,9 +50,9 @@
          (small screens, no WebGL) -->
     <template v-if="mode === '3d'">
       <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId), deal: dealSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
-        :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" :aria-label="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}${cur(d) ? `, now showing ${cur(d)!.symbol}` : ''}`" @click.stop="openDesk(d.strategyId)">
-        <span v-if="cur(d)" class="tf-stock"><i class="lg">{{ cur(d)!.symbol[0] }}</i><b>{{ cur(d)!.symbol }}</b><em v-if="meta(cur(d)!.symbol).sector">{{ meta(cur(d)!.symbol).sector }}</em><span class="ct tabular-nums" :title="`${meta(cur(d)!.symbol).n} ${meta(cur(d)!.symbol).n === 1 ? 'strategy is' : 'strategies are'} watching ${cur(d)!.symbol}`">{{ meta(cur(d)!.symbol).n }}</span></span>
-        <span v-else class="tf-stock none"><i class="lg">–</i><b>No stocks</b></span>
+        :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" :aria-label="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}${d.open ? `, ${d.open} in trades` : ''}${tagC(d) ? `, now showing ${tagC(d)!.symbol}` : ''}`" @click.stop="openDesk(d.strategyId)">
+        <span v-if="tagC(d)" class="tf-stock"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b>{{ tagC(d)!.symbol }}</b><em v-if="meta(tagC(d)!.symbol).sector">{{ meta(tagC(d)!.symbol).sector }}</em><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
+        <span v-else class="tf-stock none"><i class="lg zero" title="0 potential buys">0</i><b>No stocks</b><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
       </button>
     </template>
     <div v-else class="tf-grid" data-testid="desk-grid" :style="swipe ? {} : { top: flatWallH + 8 + 'px' }">
@@ -168,6 +168,8 @@ function tagStyle(id: string) {
 const ROT_MS = 7_000
 const deskIx = ref<Record<string, number>>({})
 const cur = (d: DeskState) => (d.candidates.length ? d.candidates[(deskIx.value[d.strategyId] ?? 0) % d.candidates.length] : null)
+/** The stock named on a desk's 3D tag: in v5 the one its monitor shows now (shows, the monitor's own clock), else the 2D rotation's. */
+const tagC = (d: DeskState) => { if (!V5) return cur(d); const sym = shows.value[d.strategyId]?.stock?.symbol; return (sym ? d.candidates.find((c) => c.symbol === sym) : undefined) ?? (d.candidates[0] ?? null) }
 let rotTimer: any
 const deskPhase: Record<string, number> = {}
 /** Each desk turns on its own beat (staggered across the room), so monitors never all change at once. */
@@ -367,6 +369,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf:not(.flat) .tw-rows span, .tf:not(.flat) .tw-sub, .tf:not(.flat) .tw-foot { color: #A9C7B4; }
 .tf:not(.flat) .tw-rows b { color: #EDFFF3; }
 .tf:not(.flat) .up { color: #5cff98; text-shadow: 0 0 .45em rgba(62,214,122,.65); }
+.tw-rows b.down { color: #FF8A94; } .tf:not(.flat) .tw-rows b.down { color: #ff6b78; text-shadow: 0 0 .45em rgba(255,77,90,.5); } .tw-rows b.up { color: #5cff98; } /* round 7: Today, Open P&L, Realized, Since start in red/green */
 .tf:not(.flat) .tw-ch b { font-size: 1.9em; color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.5); }
 .tf:not(.flat) .tw-chg { font-size: 1.35em; font-weight: 700; } .tf:not(.flat) .tw-px { color: #EDFFF3; }
 .tf:not(.flat) .tw-tf { color: #9DFFC4; border-color: rgba(92,255,152,.4); }
@@ -404,6 +407,8 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-stock b { font-size: 1.12em; font-weight: 800; letter-spacing: .01em; }
 .tf-stock .lg { flex: none; width: 1.5em; height: 1.5em; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: .9em; font-weight: 800; color: #04120A; background: linear-gradient(180deg, #8dffb8, #2fbf68); }
 .tf-stock em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: .78em; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: rgba(62,214,122,.14); color: #9fe9bd; }
+.tf-stock .lg.rt { margin-left: auto; }
+.tf-stock .lg.zero { background: rgba(143,163,150,.22); color: #C9D6CD; }
 .tf-tag .ct { flex: none; margin-left: auto; min-width: 1.6em; height: 1.5em; line-height: 1.5em; padding: 0 .45em; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 800; }
 .tf-stock.none { border-color: rgba(143,163,150,.28); box-shadow: none; color: #8FA396; } .tf-stock.none b { font-size: .95em; font-weight: 600; } .tf-stock.none .lg { background: rgba(143,163,150,.22); color: #C9D6CD; }
 .tf-tag.error .tf-stock { border-color: rgba(232,133,143,.5); }

@@ -116,7 +116,7 @@ function drawShown(P: HTMLCanvasElement, s: ShownStock, info: DeskShowInfo) {
   // the header: ticker left, day change right (both bigger further back)
   const pad = w * 0.025, base = h * (back ? 0.22 : 0.17), fs = back ? 0.2 : 0.15
   x.textBaseline = 'alphabetic'; x.textAlign = 'left'
-  x.fillStyle = INK; x.font = `700 ${Math.round(h * fs)}px ${F}`; x.fillText(c.symbol, pad, base)
+  // round 7 (Jeremy): no ticker inside the chart: the desk's tag above the monitor already names the stock
   if (day != null) {
     x.textAlign = 'right'; x.fillStyle = Math.round(day * 10000) === 0 ? MUTED : down ? DOWN : UP; x.font = `700 ${Math.round(h * fs * 0.9)}px ${F}`
     const p = Math.abs(Math.round(day * 10000) / 100)

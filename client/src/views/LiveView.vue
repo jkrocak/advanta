@@ -679,8 +679,8 @@ const wallNews = computed(() => {
   const on = new Set([...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)])
   return [...newsRows.value.filter((r) => on.has(r.symbol)), ...marketRows.value].find((r) => (r.label === 'bullish' || r.label === 'bearish') && typeof r.score === 'number' && r.score !== 0 && r.headline) ?? null
 })
-const newsId = (r: Headline | null) => (r ? `${r.symbol}|${r.publishedAt}|${r.headline.slice(0, 40)}` : null)
-const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: newsId(wallNews.value) })
+// round 7 (Jeremy): no headlines on the main screen (news is kept for the drum's news mode later); charts and indices only
+const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null })
 /** Round 7: after a full pass through both lists the panels clear for QUIET_MS so the skyline shows (not on a phone, not with reduced motion). */
 const gate = new RotationGate()
 const quiet = ref(false)
