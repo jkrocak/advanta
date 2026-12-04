@@ -131,7 +131,7 @@ const BAKED_LIFT = { pow: 0.85, gain: 1.1 }
  * The floor's share of the glow mask (R: strip, aisle and pillar light, G: the wall's green): the floor bake carries a broad
  * soft pool and streaks that, screen-blended at full strength, wash the whole front floor green (the haze).
  */
-const FLOOR_GLOW = { r: 0.45, g: 0.6 }
+const FLOOR_GLOW = { r: 0.45, g: 0.3 } // round 7: g halved 0.6 -> 0.3 (Jeremy: the wall display's green rectangle on the floor 'more subtle'; floor only: the wall, pillars and the R channel are unchanged)
 /**
  * The green inlay lines along the aisles (z = -4.1 and -0.9) stop at this |x| (both modes): at full length (±11) they ran
  * out past the desks and under the side rails as stray green lines. ±6.4 ends them behind the outer front desks (both fits).
