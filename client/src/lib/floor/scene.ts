@@ -329,11 +329,13 @@ export class FloorScene {
   private loadBaked() {
     const lite = this.lite
     ;(async () => {
-      const { GLTFLoader } = await import('three/examples/jsm/loaders/GLTFLoader.js')
+      // the loader chunk, the GLB and the sheets all download at once
       const set = lite ? BAKED_FILES.lite : BAKED_FILES.full
-      const [gltf, dark, glow, bright1k] = await Promise.all([
-        new GLTFLoader().loadAsync(BAKED_DIR + BAKED_FILES.glb), this.sheet(set.dark), this.sheet(set.glow), lite ? this.sheet(BAKED_FILES.lite.bright) : Promise.resolve(null),
+      const glb = fetch(BAKED_DIR + BAKED_FILES.glb).then((r) => { if (!r.ok) throw new Error(`${BAKED_FILES.glb}: ${r.status}`); return r.arrayBuffer() })
+      const [{ GLTFLoader }, buf, dark, glow, bright1k] = await Promise.all([
+        import('three/examples/jsm/loaders/GLTFLoader.js'), glb, this.sheet(set.dark), this.sheet(set.glow), lite ? this.sheet(BAKED_FILES.lite.bright) : Promise.resolve(null),
       ])
+      const gltf = await new GLTFLoader().parseAsync(buf, BAKED_DIR)
       if (this.disposed) { [dark, glow, bright1k].forEach((t) => this.dropTex(t)); return }
       const color = (hex: string) => new THREE.Color(hex).convertLinearToSRGB() // display values, as baked
       const mat = new THREE.ShaderMaterial({
