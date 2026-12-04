@@ -53,20 +53,20 @@ const KIT_FILES = { glb: 'lquid-desk-r3.glb', full: { dark: 'desk-dark.jpg', glo
 const D10_FILES = { full: { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }, lite: { bright: 'room-d10-bright-1k.jpg', dark: 'room-d10-dark-1k.jpg', glow: 'room-d10-glow-1k.jpg' } }
 const D10_COUNT = 10
 /**
- * v5 (?room=v5): the round-5 floor (final5 bake, manifest-r5.json beside it): ONE GLB at the origin with the room, the
- * ten desks already standing in their slots and every live mesh (MON_i, UG_i, towers, drum, window glass). Its two
+ * v5 (the default; ?room=v5): the round-6 floor (final6 bake, manifest-r6.json beside it; the const names keep R5_ from round 5): ONE GLB at the origin with the room, the
+ * ten desks already standing in their slots (no desk plants, chairs facing the desks) and every live mesh (MON_i, UG_i, towers, drum, glass walls, city). Parts are found by name. Its two
  * bright sheets (room, desks) are in the GLB; the glow sheets load beside it. ONE look (no dark sheet, no d10 set, no
  * kit, no cloning, mirroring or decal). Lite mode swaps in the 1k copies of all four and frees the 2048 ones.
  */
-const R5_FILES = { glb: 'lquid-floor-r5.glb', glow: { room: 'room5-glow.jpg', desk: 'desks5-glow.jpg' }, lite: { room: 'room5-bright-1k.jpg', roomGlow: 'room5-glow-1k.jpg', desk: 'desks5-bright-1k.jpg', deskGlow: 'desks5-glow-1k.jpg' } }
+const R5_FILES = { glb: 'lquid-floor-r6.glb', glow: { room: 'room6-glow.jpg', desk: 'desks6-glow.jpg' }, lite: { room: 'room6-bright-1k.jpg', roomGlow: 'room6-glow-1k.jpg', desk: 'desks6-bright-1k.jpg', deskGlow: 'desks6-glow-1k.jpg' } }
 /**
  * The round-5 desk slots (x, z), busiest first: front centre, left, right; middle centre, left, right; back inner left,
  * inner right, outer left, outer right. Ranked desk i stands at slot i (DESK_i, MON_i, UG_i); unused slots are hidden,
  * desks past ten have no slot (no furniture, no tag). Tag anchor (x, 1.83, z - 0.38) = ANCHOR() at the slot.
  */
 const R5_SLOTS: readonly (readonly [number, number])[] = [[0, 0.9], [-4.05, 0.9], [4.05, 0.9], [0, -2.7], [-4.05, -2.7], [4.05, -2.7], [-2.025, -6.3], [2.025, -6.3], [-6.075, -6.3], [6.075, -6.3]]
-/** The far plane with the round-5 floor: its night backdrops stand about 620 m out (the bake asks for at least 1300). */
-const R5_FAR = 1400
+/** The far plane with the round-6 floor: its city backdrops' corners are about 1990 m out (the bake asks for at least 2100). */
+const R5_FAR = 2100
 /**
  * The round-5 towers: the window grid's light haze (its material colour; the facade is already hazed) and the roof
  * light per beaconTone (green #5cff98 when most of the tower's stocks are up, red #ff4d4d otherwise, dim: no data).
@@ -90,9 +90,16 @@ const R5_TICKER = { r: { outer: 3.0, inner: 2.95 }, ht: 1.3, band: 0.46, metal: 
  * the desk has opportunities; an event (potential buy, trade entry) adds `buy` / `deal` and blends the colour to green,
  * fully green from DESK_TONE.ev of its strength on (as the r3 desks), so the pulse always reads green.
  */
+// round 6: the GLB's UG_i mask is already pre-scaled x0.65 (desk lights ~30% lower), so these app-side values are NOT scaled again
 const R5_UG = { up: '#5cff98', down: '#ff4d4d', k: { up: 1, down: 1, flat: 0.55 } as Record<DeskTone, number>, lit: 0.1, buy: 0.9, deal: 1.4, ease: 0.1 }
-/** The round-5 window glass (GLASS_window_L/R): a faint green tint, not in the bake. */
-const R5_GLASS = { color: '#a9c4b6', opacity: 0.14, roughness: 0.04 }
+/**
+ * The round-6 glass walls (every GLASS_*: left, right, back): the bake has no glass look, and a plain alpha reads as open
+ * air. A cheap fresnel term (as viewer/round6.html): almost clear facing the glass (alpha `face`), a faint cool tint
+ * building to `edge` at grazing angles, no depth write, drawn after the room (the GLB has no normals: computed on load).
+ */
+const R5_GLASS = { tint: '#c9ddd3', face: 0.04, edge: 0.36, power: 3, k: 0.35, order: 10 }
+const R5_GLASS_VS = 'varying vec3 vN; varying vec3 vV; void main(){ vec4 wp = modelMatrix * vec4(position, 1.0); vN = normalize(mat3(modelMatrix) * normal); vV = normalize(cameraPosition - wp.xyz); gl_Position = projectionMatrix * viewMatrix * wp; }'
+const R5_GLASS_FS = 'uniform vec3 uTint; uniform vec4 uA; varying vec3 vN; varying vec3 vV; void main(){ float f = pow(1.0 - abs(dot(normalize(vN), normalize(vV))), uA.z); gl_FragColor = vec4(uTint * uA.w, uA.x + uA.y * f); }'
 /** The decal's warm pool strength (its B channel is normalised; at full strength it washes the whole floor in front). */
 const DECAL_WARM = 0.2
 /**
@@ -817,7 +824,11 @@ export class FloorScene {
           om.dispose(); m.material = mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (towers, backdrops, EMIS_*, drum, monitors)
-        if (m.name.startsWith('GLASS_')) { om.dispose(); m.material = new THREE.MeshPhysicalMaterial({ color: R5_GLASS.color, transparent: true, opacity: R5_GLASS.opacity, roughness: R5_GLASS.roughness, depthWrite: false, fog: false }) }
+        if (m.name.startsWith('GLASS_')) {
+          om.dispose(); if (!m.geometry.attributes.normal) m.geometry.computeVertexNormals()
+          m.renderOrder = R5_GLASS.order
+          m.material = new THREE.ShaderMaterial({ transparent: true, depthWrite: false, side: THREE.DoubleSide, uniforms: { uTint: { value: new THREE.Color(R5_GLASS.tint) }, uA: { value: new THREE.Vector4(R5_GLASS.face, R5_GLASS.edge, R5_GLASS.power, R5_GLASS.k) } }, vertexShader: R5_GLASS_VS, fragmentShader: R5_GLASS_FS })
+        }
         else if (/^UG_\d$/.test(m.name)) { // each desk its own additive pool (UNDERGLOW's map is the intensity mask)
           ugSrc.add(om); const c = om.clone(); c.name = m.name; c.blending = THREE.AdditiveBlending; c.transparent = true; c.depthWrite = false; m.material = c
         }
