@@ -37,14 +37,14 @@ function deskOutline(inset = 0): [number, number][] {
   const w = DESK.W / 2 - inset, d = DESK.D / 2 - inset, c = DESK.C
   return [[-w, -d], [w, -d], [w, d - c], [w - c, d], [-w + c, d], [-w, d - c]]
 }
-/** A soft green pool for the floor around a desk base, following the desk's outline. */
+/** A faint, tight green pool for the floor around a desk base, following the desk's outline (events scale it up). */
 function deskGlowTex() {
   const c = document.createElement('canvas'); c.width = 512; c.height = 256
   const x = c.getContext('2d')!, pw = DESK.W + 1.8, pd = DESK.D + 1.8
   const P = (p: [number, number]) => [(p[0] / pw + 0.5) * 512, (p[1] / pd + 0.5) * 256] as const
   const path = (pts: [number, number][]) => { x.beginPath(); pts.forEach((p, i) => (i ? x.lineTo(...P(p)) : x.moveTo(...P(p)))); x.closePath() }
-  x.filter = 'blur(26px)'; x.fillStyle = 'rgba(62,214,122,0.75)'; path(deskOutline(-0.18)); x.fill()
-  x.filter = 'blur(8px)'; x.strokeStyle = 'rgba(120,255,170,0.95)'; x.lineWidth = 14; path(deskOutline(-0.05)); x.stroke()
+  x.filter = 'blur(14px)'; x.fillStyle = 'rgba(62,214,122,0.7)'; path(deskOutline(-0.07)); x.fill()
+  x.filter = 'blur(5px)'; x.strokeStyle = 'rgba(120,255,170,0.9)'; x.lineWidth = 8; path(deskOutline(-0.03)); x.stroke()
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
 /**
@@ -69,11 +69,11 @@ function floorReflTex() {
   x.filter = 'blur(4px)'; for (const px of [30, 482]) { const v = x.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(141,255,184,0.9)'); v.addColorStop(1, 'rgba(62,214,122,0)'); x.fillStyle = v; x.fillRect(px - 4, 0, 8, 256) }
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
-/** A vertical amber fade (bright at the top), for the light falling from under the desk top's front lip. */
+/** A short, faint vertical amber fade (brightest at the top), for the light just under the desk top's front lip. */
 function lipTex() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 64
   const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 0, 64)
-  g.addColorStop(0, 'rgba(255,196,120,0.95)'); g.addColorStop(0.25, 'rgba(255,170,90,0.45)'); g.addColorStop(1, 'rgba(255,150,70,0)')
+  g.addColorStop(0, 'rgba(255,196,120,0.8)'); g.addColorStop(0.2, 'rgba(255,170,90,0.25)'); g.addColorStop(0.6, 'rgba(255,150,70,0)')
   x.fillStyle = g; x.fillRect(0, 0, 4, 64)
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
@@ -366,11 +366,11 @@ export class FloorScene {
     slab(deskOutline(), H - T, H, M.top)
     slab(deskOutline(0.1), PL, H - T, M.body)
     slab(deskOutline(0.16), 0, PL, M.bezel)
-    // along each front-facing edge (the chamfers and the front): a bright green LED line at the foot and amber light
-    // falling from under the top's lip down the body's face
-    const led = new THREE.MeshBasicMaterial({ color: '#5cff98', toneMapped: false, transparent: true, opacity: 0.9 })
-    const amber = new THREE.MeshBasicMaterial({ color: '#ffbf73', toneMapped: false })
-    const lip = new THREE.MeshBasicMaterial({ map: this.lipTex, transparent: true, opacity: 0.6, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    // along each front-facing edge (the chamfers and the front): a subtle green LED line at the foot and a faint
+    // amber light just under the top's lip (kept quiet so the event glows stand out)
+    const led = new THREE.MeshBasicMaterial({ color: '#5cff98', toneMapped: false, transparent: true, opacity: 0.25 })
+    const amber = new THREE.MeshBasicMaterial({ color: '#7a5a36', toneMapped: false })
+    const lip = new THREE.MeshBasicMaterial({ map: this.lipTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
     const edges = (o: [number, number][], from: number, to: number, fn: (mx: number, mz: number, len: number, ang: number) => void) => {
       for (let i = from; i < to; i++) { const a = o[i], b = o[(i + 1) % o.length]; fn((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(-(b[1] - a[1]), b[0] - a[0])) }
     }
@@ -379,9 +379,9 @@ export class FloorScene {
     edges(body, 2, 5, (mx, mz, len, ang) => {
       const n = [-Math.sin(ang), -Math.cos(ang)] // the edge's outward normal (x, z): the outline runs clockwise seen from above
       const s = this.add(new THREE.BoxGeometry(len, 0.014, 0.03), amber, mx + n[0] * 0.04, H - T - 0.012, mz + n[1] * 0.04, g); s.rotation.y = ang
-      const f = this.add(new THREE.PlaneGeometry(len, 0.3), lip, mx + n[0] * 0.006, H - T - 0.15, mz + n[1] * 0.006, g); f.rotation.y = ang + Math.PI
+      const f = this.add(new THREE.PlaneGeometry(len, 0.2), lip, mx + n[0] * 0.006, H - T - 0.1, mz + n[1] * 0.006, g); f.rotation.y = ang + Math.PI
     })
-    const glow = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.8, DESK.D + 1.8), new THREE.MeshBasicMaterial({ map: this.deskGlowTex, transparent: true, opacity: 0.78, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
+    const glow = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.8, DESK.D + 1.8), new THREE.MeshBasicMaterial({ map: this.deskGlowTex, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0); g.add(glow)
     // one large flat monitor on a centre stand
     const screens: THREE.Mesh[] = [], canv: HTMLCanvasElement[] = [], tex: THREE.CanvasTexture[] = []
@@ -440,7 +440,8 @@ export class FloorScene {
   private ledBase = new THREE.Color('#5cff98')
   private ledDeal = new THREE.Color('#d2ffe4')
   /**
-   * Desk glow, green only: calm and steady while the desk has opportunities (dimmer when it has none); a short pulse
+   * Desk glow, green only, on a quiet baseline (faint pool and LED line): a little brighter and steady while the desk
+   * has opportunities, barely there when it has none; a short pulse
    * for a new potential buy (1.6 s); a stronger mint double pulse with a wider pool when it enters a trade (3.2 s).
    * With reduced motion the events show as a steady brighter glow for the same time, without pulsing.
    */
@@ -455,9 +456,9 @@ export class FloorScene {
         deal = d.deal > 0 ? (0.55 + 0.45 * Math.cos((1 - d.deal) * Math.PI * 4)) * Math.min(1, d.deal * 2.5) : 0 // two strong beats, then out
       }
       const gm = d.glow.material as THREE.MeshBasicMaterial
-      gm.opacity = Math.min(1, 0.24 + 0.26 * d.lit + 0.5 * buy + 0.75 * deal)
-      d.glow.scale.setScalar(1 + 0.08 * buy + 0.3 * deal)
-      d.led.opacity = Math.min(1, 0.55 + 0.3 * d.lit + 0.4 * buy + deal)
+      gm.opacity = Math.min(1, 0.07 + 0.11 * d.lit + 0.7 * buy + 0.95 * deal)
+      d.glow.scale.setScalar(1 + 0.18 * buy + 0.4 * deal)
+      d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + 0.65 * buy + deal)
       d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
     }
   }
