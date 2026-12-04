@@ -12,6 +12,7 @@ import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
+import { OpenFillService } from './openfill.service';
 import { LADDER, ladderKey } from './core/ladder-config';
 import { allocKey, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
 import { lastCompletedSessionDate } from './market-time';
@@ -34,6 +35,7 @@ export class LquidController {
     private readonly intraday: IntradayService,
     private readonly provisional: ProvisionalService,
     private readonly sentiment: SentimentService,
+    private readonly openfill: OpenFillService,
   ) {}
 
   /** Record-only headline direction capture: coverage, market roll-up, longest bullish streaks. Nothing trades on it. */
@@ -173,6 +175,31 @@ export class LquidController {
   intradayPass() {
     if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running' };
     return this.intraday.runPass();
+  }
+
+  /**
+   * Morning open-fill (paper only): preview what today's run would fill at the real 09:30 ET open. Read only: no
+   * order, ledger, position, cash or job-run writes.
+   */
+  @Get('jobs/openfill/preview')
+  openFillPreview() {
+    return this.openfill.preview();
+  }
+
+  /**
+   * Morning open-fill, one attempt now for today's ET session (normally the 09:32-10:29 ET job). Fills last night's
+   * pending daily orders at the first 1-minute bar at/after 09:30 ET (never the current price); stocks without an open
+   * stay pending for the nightly. A day that already has a successful run is a no-op.
+   */
+  @Post('jobs/openfill')
+  openFillRun() {
+    if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running' };
+    return this.openfill.run({ final: true });
+  }
+
+  @Get('jobs/openfill')
+  openFillRecent() {
+    return this.openfill.recent();
   }
 
   @Get('intraday/status')
