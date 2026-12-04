@@ -88,7 +88,7 @@ function ctxsOf() {
   for (const [s, t] of Object.entries(TODAY)) { const b = bars(t.o, t); m.set(s, makeContext(s, b, computeIndicators(b), () => true)); }
   return m;
 }
-const order = (strategyId: string, symbol: string, extra: any = {}) => ({ account: 'portfolio', side: 'buy', status: 'pending', strategyId, strategyVersion: '1.0.0', symbol, signalDate: SIG, score: 1, refPrice: TODAY[symbol].o, maxEntry: null, plan: null, notes: [], reserved: { shares: 0, cost: 0, risk: 0 }, ...extra });
+const order = (strategyId: string, symbol: string, extra: any = {}) => ({ account: 'portfolio', side: 'buy', status: 'pending', strategyId, strategyVersion: '1.0.0', symbol, signalDate: SIG, score: 1, refPrice: TODAY[symbol]?.o ?? 50, maxEntry: null, plan: null, notes: [], reserved: { shares: 0, cost: 0, risk: 0 }, ...extra });
 /** Ranked order (sleeve priority): AAA, BBB (pullback), CCC (breakout), DDD (range, managed), EEE (high52, last). */
 const ORDERS = () => [
   order('pullback_rsi2', 'AAA', { score: 2, reserved: { shares: 3, cost: 300, risk: 24 } }),
@@ -98,9 +98,9 @@ const ORDERS = () => [
   order('high52_momentum', 'EEE'),
 ];
 
-function world(o: { paused?: boolean; orders?: any[]; delayMs?: number; onWrite?: (op: string) => void; lastProcessedDate?: string } = {}) {
+function world(o: { paused?: boolean; orders?: any[]; delayMs?: number; onWrite?: (op: string) => void; lastProcessedDate?: string; cash?: number } = {}) {
   const m = { accounts: model('acct', o), positions: model('pos', o), orders: model('ord', o), ledger: model('led', o), equity: model('eq', o), runs: model('run', o) };
-  m.accounts.docs.push(new (m.accounts as any)({ name: 'portfolio', kind: 'portfolio', cash: 9000, hwm: 10000, startingEquity: 10000, lastProcessedDate: o.lastProcessedDate ?? SIG, paused: !!o.paused }));
+  m.accounts.docs.push(new (m.accounts as any)({ name: 'portfolio', kind: 'portfolio', cash: o.cash ?? 9000, hwm: 10000, startingEquity: 10000, lastProcessedDate: o.lastProcessedDate ?? SIG, paused: !!o.paused }));
   // an older position (pullback FFF since 12-02) that stays open today
   m.positions.docs.push(new (m.positions as any)({ account: 'portfolio', symbol: 'FFF', strategyId: 'pullback_rsi2', strategyVersion: '1.0.0', entryDate: '2026-12-02', entry: 200, shares: 5, status: 'open', lastClose: 199, mark: 199, markAt: SIG, state: { entry: 200, stop: 184, target: null, barsHeld: 1, pendingExit: null } }));
   for (const x of o.orders ?? ORDERS()) m.orders.docs.push(new (m.orders as any)(x));
@@ -282,6 +282,25 @@ describe('open-fill: preview (dry run)', () => {
     const real = await world().paper.fillOpenOrders(D, new Map([['AAA', 101], ['BBB', 49], ['CCC', 83], ['DDD', 40], ['EEE', 60]]));
     expect(real.fills).toEqual(prev.fills);
     expect(real.cashAfter).toBeCloseTo(prev.cashAfter!, 9);
+  });
+});
+
+describe('open-fill: preview of a day like Dec 4 (fixture, not production data)', () => {
+  it('20 pending orders with about $9.5k cash: the caps fill some, every other order is skipped with a reason', async () => {
+    const sleeves = ['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'double7_pullback'];
+    const os = Array.from({ length: 20 }, (_, k) => ({ ...order(sleeves[k % 5], `S${String(k).padStart(2, '0')}`, { score: 20 - k, refPrice: 50 }), symbol: `S${String(k).padStart(2, '0')}` }));
+    const w = world({ orders: os, cash: 9500 });
+    const opens = new Map(os.map((o, k) => [o.symbol, 50 + k * 0.5]));
+    const p = await w.paper.fillOpenOrders(D, opens, { dryRun: true });
+    const fills = p.fills.filter((f) => f.action === 'fill');
+    const skipped = p.fills.filter((f) => f.action !== 'fill');
+    console.log(`[fixture preview] ${fills.length} fills, ${skipped.length} skipped; cash ${p.cashBefore} -> ${p.cashAfter!.toFixed(2)}; skip reasons: ${[...new Set(skipped.map((f) => f.reason))].join(' | ')}`);
+    // deterministic for this synthetic book (the real count depends on the real opens and stops; the spec expects ~7-9)
+    expect([fills.length, skipped.length]).toEqual([11, 9]);
+    expect(new Set(skipped.map((f) => f.reason!.split(' (')[0]))).toEqual(new Set(['sleeve full', 'open risk cap']));
+    expect(skipped.every((f) => typeof f.reason === 'string' && f.reason.length > 0)).toBe(true);
+    expect(p.cashAfter!).toBeGreaterThanOrEqual(0.2 * p.startEquity! - 1e-6); // >= 20% cash kept
+    expect(w.m.orders.docs.every((o: any) => o.status === 'pending')).toBe(true); // preview wrote nothing
   });
 });
 

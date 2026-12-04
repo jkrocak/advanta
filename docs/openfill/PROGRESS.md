@@ -19,5 +19,5 @@ Phase 1 only: paper, local commits, no deploy / push / merge / prod DB.
 none
 
 ## Last green test command
-`cd server && npx vitest run && npm run build` → 222 passed, build ok (after Open-fill 3)
+`cd server && npx vitest run && npm run build` → 223 passed, build ok (after Open-fill 5)
 `cd client && npm run type-check && npx vitest run && npx vite build` → type-check ok, 55 passed, build ok (after Open-fill 4)
