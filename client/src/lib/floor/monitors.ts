@@ -13,14 +13,14 @@ function bg(x: CanvasRenderingContext2D, w: number, h: number, tint = 0) {
   const g = x.createLinearGradient(0, 0, 0, h); g.addColorStop(0, tint ? '#0c1d13' : '#0b1510'); g.addColorStop(1, '#030705')
   x.fillStyle = g; x.fillRect(0, 0, w, h)
 }
-function line(x: CanvasRenderingContext2D, v: number[], X: number, Y: number, w: number, h: number, col: string, fill = true, level?: number | null) {
+function line(x: CanvasRenderingContext2D, v: number[], X: number, Y: number, w: number, h: number, col: string, fill = true, level?: number | null, fa = '55') {
   const s = v.filter((a) => isFinite(a))
   if (s.length < 2) { x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.14)}px ${F}`; x.fillText('chart unavailable', X, Y + h / 2); return }
   const lo = Math.min(...s, level ?? Infinity), hi = Math.max(...s, level ?? -Infinity), sp = hi - lo || 1
   const px = (i: number) => X + (i / (s.length - 1)) * w, py = (a: number) => Y + h - ((a - lo) / sp) * h
   if (level != null) { x.setLineDash([8, 7]); x.strokeStyle = 'rgba(237,245,239,0.35)'; x.lineWidth = 2; x.beginPath(); x.moveTo(X, py(level)); x.lineTo(X + w, py(level)); x.stroke(); x.setLineDash([]) }
   x.beginPath(); s.forEach((a, i) => (i ? x.lineTo(px(i), py(a)) : x.moveTo(px(i), py(a))))
-  if (fill) { x.save(); x.lineTo(X + w, Y + h); x.lineTo(X, Y + h); x.closePath(); const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, col + '55'); g.addColorStop(1, col + '00'); x.fillStyle = g; x.fill(); x.restore(); x.beginPath(); s.forEach((a, i) => (i ? x.lineTo(px(i), py(a)) : x.moveTo(px(i), py(a)))) }
+  if (fill) { x.save(); x.lineTo(X + w, Y + h); x.lineTo(X, Y + h); x.closePath(); const g = x.createLinearGradient(0, Y, 0, Y + h); g.addColorStop(0, col + fa); g.addColorStop(1, col + '00'); x.fillStyle = g; x.fill(); x.restore(); x.beginPath(); s.forEach((a, i) => (i ? x.lineTo(px(i), py(a)) : x.moveTo(px(i), py(a)))) }
   x.strokeStyle = col; x.lineWidth = Math.max(2, h * 0.018); x.lineJoin = 'round'; x.stroke()
 }
 const chg = (c: Candidate) => (c.price != null && c.firstPrice ? c.price / c.firstPrice - 1 : null)
@@ -97,9 +97,11 @@ export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan
 
 /**
  * v5 (?room=v5): what a desk's monitor shows for one stock (deskShow): a background tinted by the stock's tone (dark
- * green when up or flat, dark red when down), ticker and day change, and its chart, tiered loosely by the desk's row
- * (back desks: bigger type and a simpler line chart; front desks: also the strategy's open P&L and "x of y up", both
- * desk-level, fixed through the rotation). The flag-off monitor (drawDesk) is unchanged.
+ * green when up or flat, dark red when down), its day change large at the top right, and a filled red/green line
+ * (area) chart of the day below it (round 7: no candles and no ticker on the desk monitors; the desk's tag above the
+ * monitor names the stock; the big back screen keeps its candles). Tiered loosely by the desk's row (back desks: bigger
+ * type; front desks: also the strategy's open P&L and "x of y up", both desk-level, fixed through the rotation).
+ * The flag-off monitor (drawDesk) is unchanged.
  */
 export interface DeskShowInfo { tier: 'front' | 'mid' | 'back'; pnl: number | null; up: number; held: number }
 export interface ShownStock { c: Candidate; day: number | null; chart: DeskChart | null }
@@ -108,19 +110,17 @@ function drawShown(P: HTMLCanvasElement, s: ShownStock, info: DeskShowInfo) {
   const x = P.getContext('2d')!, w = P.width, h = P.height, { c, day, chart } = s, down = day != null && Math.round(day * 10000) < 0
   x.fillStyle = down ? V5_BG.down : V5_BG.up; x.fillRect(0, 0, w, h)
   const back = info.tier === 'back', front = info.tier === 'front'
-  const head = back ? 0.3 : 0.24, foot = front ? 0.16 : 0
-  // the chart: candles below the header (a plain line on the back row, where candles would only read as noise)
-  const cy = h * head, ch = h * (1 - head - foot) - 4
-  if (!back && chart && chart.bars.length > 1) candles(x, chart.bars.slice(-48), 0, cy, w, ch, 0)
-  else line(x, chart && chart.bars.length > 1 ? chart.bars.map((b) => b.c) : c.spark, w * 0.02, cy + ch * 0.06, w * 0.96, ch * 0.88, down ? DOWN : UP, true)
-  // the header: ticker left, day change right (both bigger further back)
-  const pad = w * 0.025, base = h * (back ? 0.22 : 0.17), fs = back ? 0.2 : 0.15
-  x.textBaseline = 'alphabetic'; x.textAlign = 'left'
-  x.fillStyle = INK; x.font = `700 ${Math.round(h * fs)}px ${F}`; x.fillText(c.symbol, pad, base)
+  const head = back ? 0.36 : 0.3, foot = front ? 0.16 : 0
+  // the chart: a filled line (area) in the stock's tone, below the header
+  const cy = h * head, ch = h * (1 - head - foot) - 4, col = down ? DOWN : UP
+  line(x, chart && chart.bars.length > 1 ? chart.bars.map((b) => b.c) : c.spark, w * 0.02, cy + ch * 0.04, w * 0.96, ch * 0.92, col, true, null, '8C')
+  // the header: the day change, large, at the right (bigger further back)
+  const pad = w * 0.025, base = h * (back ? 0.31 : 0.255), fs = back ? 0.3 : 0.25
+  x.textBaseline = 'alphabetic'
   if (day != null) {
-    x.textAlign = 'right'; x.fillStyle = Math.round(day * 10000) === 0 ? MUTED : down ? DOWN : UP; x.font = `700 ${Math.round(h * fs * 0.9)}px ${F}`
-    const p = Math.abs(Math.round(day * 10000) / 100)
-    x.fillText(`${Math.round(day * 10000) === 0 ? '' : down ? '▼ −' : '▲ +'}${p.toFixed(2)}%`, w - pad, base)
+    const z = Math.round(day * 10000) === 0
+    x.textAlign = 'right'; x.fillStyle = z ? MUTED : col; x.font = `800 ${Math.round(h * fs)}px ${F}`
+    x.fillText(`${z ? '' : down ? '▼ −' : '▲ +'}${Math.abs(Math.round(day * 10000) / 100).toFixed(2)}%`, w - pad, base)
   }
   // front row only: the strategy's open P&L and its "x of y up" (desk-level)
   if (front) {

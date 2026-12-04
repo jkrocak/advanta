@@ -6,7 +6,7 @@
 export type WaitKind = 'likely' | 'confirmed' | 'order'
 export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
 /** pending: a daily order placed at the close that fills at the next open (no position yet, so no P&L). */
-export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean; /** $ P&L of the position (unrealized; from the API, else (price - entry) x shares); null when unknown or pending */ pnl?: number | null }
+export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean; /** $ P&L of the position (unrealized; from the API, else (price - entry) x shares); null when unknown or pending */ pnl?: number | null; /** entry x shares (the money in the position), for the combined % of a stock held under several strategies; null when unknown */ cost?: number | null }
 /** Label of a daily order waiting for its open fill (the morning open-fill job records it shortly after 09:30 ET). */
 export const PENDING_LABEL = 'Pending - fills at the open'
 export type EventKind = 'likely' | 'confirmed' | 'not_confirmed' | 'entry' | 'exit' | 'skip' | 'veto'
@@ -109,6 +109,25 @@ export function bySymbol<T extends { key: string; symbol: string; strategyId: st
 }
 
 /**
+ * In-trades cards, one per stock (bySymbol), with the $ and % of a stock held under several strategies summed across
+ * them (not the lead strategy's alone): $ = the sum of every strategy's $ P&L (unknown when any is unknown), % = that
+ * sum over the money in the positions (entry x shares), else the plain average of the %. Real and shadow (control)
+ * rows are not mixed: a card totals the rows of its own kind. Pending orders carry no P&L.
+ */
+export function tradeCards<T extends TradeItem>(items: T[], strat: (x: T) => Strat): Card<T>[] {
+  return bySymbol(items, strat).map((c) => {
+    if (c.pending) return c
+    const same = items.filter((x) => x.symbol === c.symbol && !x.pending && !!x.control === !!c.control)
+    if (same.length < 2) return c
+    const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+    const pnl = same.every((x) => fin(x.pnl)) ? same.reduce((a, x) => a + (x.pnl as number), 0) : null
+    const cost = same.every((x) => fin(x.cost) && (x.cost as number) > 0) ? same.reduce((a, x) => a + (x.cost as number), 0) : null
+    const pnlPct = pnl != null && cost ? pnl / cost : same.reduce((a, x) => a + x.pnlPct, 0) / same.length
+    return { ...c, pnl, pnlPct }
+  })
+}
+
+/**
  * Open positions (largest move first), then the random-control shadow positions (pf.controlOpen: benchmarks, not
  * capital; flagged `control`), then the daily orders that fill at the next open, flagged pending (muted, no
  * P&L: the price shown is the signal close). Intraday (1h / 4h) orders are not included; they fill on the next bar.
@@ -117,7 +136,7 @@ export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
   const row = (p: any, control: boolean): TradeItem => ({
     key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: control ? p.sleeveName ?? short(p.strategyId) : short(p.strategyId),
-    pnlPct: p.unrealizedPct ?? 0, pnl: typeof p.unrealized === 'number' ? p.unrealized : p.shares && p.price != null && p.entry != null ? (p.price - p.entry) * p.shares : null, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
+    pnlPct: p.unrealizedPct ?? 0, pnl: typeof p.unrealized === 'number' ? p.unrealized : p.shares && p.price != null && p.entry != null ? (p.price - p.entry) * p.shares : null, cost: p.shares && p.entry ? p.shares * p.entry : null, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
     ...(p.markAtTs ? { markAtTs: String(p.markAtTs) } : {}), ...(control ? { control: true } : {}),
   })
   const byMove = (a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct)
