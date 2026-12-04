@@ -232,6 +232,16 @@ export function newsDrops(rows: Headline[], moves: Record<string, number | null>
 /** Today's move from a spark series (last vs the one before). */
 export const moveOf = (spark: number[] | undefined) => (spark && spark.length > 1 && spark[spark.length - 2] ? spark[spark.length - 1] / spark[spark.length - 2] - 1 : null)
 
+/**
+ * Potential-buys order (round 7, Jeremy): two groups, alphabetical by ticker inside each. Group one = stocks that carry
+ * the check mark (a confirmed signal or a real order for the next open), group two = the rest (still likely).
+ * A merged card takes the kind of its strongest strategy (bySymbol puts that one first).
+ */
+export function sortWaitCards<T extends { kind: string; symbol: string }>(cards: T[]): T[] {
+  const g = (c: T) => (c.kind === 'likely' ? 1 : 0)
+  return [...cards].sort((a, b) => g(a) - g(b) || a.symbol.localeCompare(b.symbol, 'en'))
+}
+
 /** Pinned first (hot news / about to trip), then pages of `cap`. Pinned stay on every page (they are page one's head). */
 export function pageOf<T>(items: T[], cap: number, page: number, pinned: (x: T) => boolean): { shown: T[]; pages: number; page: number } {
   if (items.length <= cap) return { shown: items, pages: 1, page: 0 }

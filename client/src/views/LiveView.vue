@@ -42,27 +42,18 @@
     <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="deskPnlMap" :desk-health="deskHealthMap" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
-    <section class="lf-lane" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <article v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
-            <svg viewBox="0 0 32 32" class="lf-ring" :title="`${w.met} of ${w.of} conditions`">
-              <circle cx="16" cy="16" r="13" class="bg" />
-              <circle cx="16" cy="16" r="13" class="fg" :stroke-dasharray="81.7" :stroke-dashoffset="81.7 * (1 - (w.of ? w.met / w.of : 1))" />
-              <circle cx="16" cy="16" r="4" :fill="sleeveColor(w.strategyId)" />
-            </svg>
-            <div class="lf-wc-id">
-              <div><b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><path d="M3.5 8.5l3 3 6-7" /></svg></div>
-              <span class="muted lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span>
-            </div>
-            <svg v-if="!portrait" viewBox="0 0 100 28" preserveAspectRatio="none" class="lf-wc-spark">
-              <line v-if="w.firstPrice && w.spark.length > 1" x1="0" x2="100" :y1="yOf(w.spark, w.firstPrice)" :y2="yOf(w.spark, w.firstPrice)" class="lvl" />
-              <path :d="sparkD(w.spark, 100, 28)" />
-            </svg>
-            <span v-if="w.price" class="lf-px tabular-nums">{{ w.price.toFixed(2) }}</span>
-          </article>
+          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait ? '' : sparkD(w.spark, 100, 28)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+            <template #head>
+              <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span>
+            </template>
+            <template #sub><span class="lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span></template>
+            <template v-if="w.price" #main>{{ w.price.toFixed(2) }}</template>
+          </LiveCard>
           </div>
         </div>
       </Transition>
@@ -71,7 +62,7 @@
     </section>
 
     <!-- RIGHT: trades we are in -->
-    <section class="lf-lane" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
@@ -190,6 +181,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef } from 
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
+import LiveCard from '../components/live/LiveCard.vue'
 import { lquidApi } from '../api'
 import api from '../api/axios'
 import { pct } from '../format'
@@ -197,9 +189,10 @@ import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
 import { deriveDesks, scanInfo } from '../lib/floor/desks'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
+import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
-import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
+import { tradeAlerts, heldLabel, sortWaitCards, type Alert } from '../lib/live/model'
 import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, updatedLabel, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -239,7 +232,7 @@ function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ lef
 const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), trades.value))
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
-const waitCards = computed(() => bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf })))
+const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
 const tradeCards = computed(() => bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' })))
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
@@ -292,12 +285,14 @@ const cardH = computed(() => (portrait.value ? 50 : 62))
 const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22)) / (cardH.value + 8)))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
-const wPage = computed(() => pageOf(waitCards.value, capOf('wait'), pages.wait, isPinnedW))
+// Potential buys keep the alphabetical order inside their two groups (confirmed first): hot items no longer jump the queue (they still get the pinned outline)
+const noPin = () => false
+const wPage = computed(() => pageOf(waitCards.value, capOf('wait'), pages.wait, noPin))
 /** Potential buys as groups: one page at a time on larger screens; every group side by side on a phone (swipe between them). */
 const wGroups = computed(() => {
   if (!phone.value) return [wPage.value.shown]
-  const n = pageOf(waitCards.value, PHONE_GROUP, 0, isPinnedW).pages // same order as the paged lists (pinned first)
-  return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, isPinnedW).shown)
+  const n = pageOf(waitCards.value, PHONE_GROUP, 0, noPin).pages // same order as the paged lists (pinned first)
+  return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, noPin).shown)
 })
 const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, (t) => (news.value[t.symbol]?.heat ?? 0) >= 2))
 const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : Math.min(3, capOf('trades'))))
@@ -680,9 +675,23 @@ const wallNews = computed(() => {
 })
 const newsId = (r: Headline | null) => (r ? `${r.symbol}|${r.publishedAt}|${r.headline.slice(0, 40)}` : null)
 const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: newsId(wallNews.value) })
+/** Round 7: after a full pass through both lists the panels clear for QUIET_MS so the skyline shows (not on a phone, not with reduced motion). */
+const gate = new RotationGate()
+const quiet = ref(false)
+let quietTimer: ReturnType<typeof setTimeout> | undefined
+function startQuiet() {
+  quiet.value = true; wallHi.value = null
+  quietTimer = setTimeout(() => { quiet.value = false; const t = Date.now(); wallCtl.restart('buy', wallView(), t); wallCtl.restart('trade', wallView(), t) }, QUIET_MS)
+}
 function stepWall() {
+  if (quiet.value) return // the empty view: the wall holds its place until the panels return
   const st = wallCtl.step(Date.now(), wallView())
-  if (st.advance) turnPage(st.advance === 'buy' ? 'wait' : 'trades')
+  if (st.advance) {
+    const side = st.advance, mine = side === 'buy' ? wPage.value : tPage.value, other = side === 'buy' ? tPage.value : wPage.value
+    const due = gate.finish(side, mine.pages <= 1 || mine.page >= mine.pages - 1, other.shown.length === 0)
+    turnPage(side === 'buy' ? 'wait' : 'trades')
+    if (due && !reduced && !phone.value && !ex.value && !hold.wait && !hold.trades && !st.paused && waitCards.value.length + tradeCards.value.length > 0) { startQuiet(); return }
+  }
   const it = st.item
   if (wallItem.value?.kind !== it.kind || (it.kind === 'news' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
     if (it.kind === 'news') wallNewsSnap = wallNews.value // the headline shown is fixed when its turn starts (paging can't blank it)
@@ -781,7 +790,7 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => {
   ro?.disconnect()
-  for (const t of [pollTimer, exTimer, idleTimer, dashTimer]) clearTimeout(t)
+  for (const t of [pollTimer, exTimer, idleTimer, dashTimer, quietTimer]) clearTimeout(t)
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
   for (const t of [slowTimer, tickTimer, sayTimer, verTimer]) clearInterval(t)
@@ -825,28 +834,20 @@ onBeforeUnmount(() => {
 .lf-fi.hang { color: #EDF5EF; }
 .lf-fi.hang .lf-chip { box-shadow: 0 0 0 1px rgba(62,214,122,.6), 0 0 14px rgba(62,214,122,.35); }
 .lf-dir { flex: none; width: 9px; height: 9px; margin-top: 4px; } .lf-dir.bullish { fill: #3ED67A; } .lf-dir.bearish { fill: #E8A0A8; }
-.lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; }
+.lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; transition: opacity .8s ease; }
+.lf-lane.quiet { opacity: 0; pointer-events: none; }
 .lf-lane h2 { height: 18px; line-height: 18px; white-space: nowrap; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
-.lf-wc { display: flex; align-items: center; gap: 10px; padding: 0 12px; }
+.lf-wc { padding: 0 12px; }
 .lf-wc.pinned { border-color: rgba(62,214,122,.28); }
 .lf-wc.incoming, .lf-tc.incoming { opacity: .2; }
 .lf-wc.hit { box-shadow: 0 0 0 1px rgba(62,214,122,.65), 0 0 22px rgba(31,166,78,.35); animation: lfhit 1.1s cubic-bezier(.2,.8,.2,1); }
-.lf-ring { width: 30px; height: 30px; flex: none; transform: rotate(-90deg); }
-.lf-ring .bg { fill: none; stroke: rgba(255,255,255,.08); stroke-width: 2.5; }
-.lf-ring .fg { fill: none; stroke: rgba(237,245,239,.75); stroke-width: 2.5; stroke-linecap: round; transition: stroke-dashoffset 1s; }
-.lf-wc.order .lf-ring .fg, .lf-wc.confirmed .lf-ring .fg { stroke: #3ED67A; }
-.lf-wc-id { min-width: 0; flex: 1; line-height: 1.2; }
-.lf-wc-id b { font-size: 14px; }
-.lf-wc-id .muted { font-size: 11px; }
 .lf-sd { display: inline-flex; gap: 3px; margin-left: 6px; vertical-align: 1px; } .lf-sd i { width: 6px; height: 6px; border-radius: 99px; box-shadow: 0 0 0 1px rgba(0,0,0,.4); }
 .lf-tf { margin-left: 6px; font-size: 9px; font-weight: 700; letter-spacing: .06em; padding: 1px 4px; border-radius: 4px; background: rgba(255,255,255,.06); color: #8FA396; vertical-align: 2px; }
+.lf-met { margin-left: 6px; font-size: 9.5px; font-weight: 600; color: #8FA396; letter-spacing: .02em; vertical-align: 1px; }
 .lf-ok { display: inline; width: 12px; height: 12px; margin-left: 4px; fill: none; stroke: #3ED67A; stroke-width: 2; vertical-align: -1px; }
-.lf-wc-spark { width: 96px; height: 28px; flex: none; }
-.lf-wc-spark path { fill: none; stroke: rgba(237,245,239,.6); stroke-width: 1.3; vector-effect: non-scaling-stroke; }
-.lf-wc-spark .lvl { stroke: rgba(62,214,122,.45); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .lf-tc { padding: 9px 12px 8px; font-size: 13px; box-shadow: inset 3px 0 0 #2A4632; }
 .lf-tc.up { box-shadow: inset 3px 0 0 #168A3C; } .lf-tc.down { box-shadow: inset 3px 0 0 #D98990; }
 .lf-tc.pending { opacity: .62; box-shadow: inset 3px 0 0 rgba(255,255,255,.18); } /* daily order waiting for the open: muted, no P&L */
@@ -864,7 +865,7 @@ onBeforeUnmount(() => {
 .lf-dots button { width: 7px; height: 7px; border-radius: 50%; background: rgba(255,255,255,.15); transition: background .6s; padding: 0; }
 .lf-dots button:hover { background: rgba(237,245,239,.45); }
 .lf-dots button.on { background: rgba(237,245,239,.75); }
-.lf-wc.hasdrop .lf-px { align-self: flex-end; margin-bottom: 6px; }
+.lf-wc.hasdrop :deep(.lc-num) { align-self: flex-end; margin-bottom: 6px; }
 .lf-tc.hasdrop { padding-left: 34px; }
 /* card news water: the svg's top edge sits exactly on the card's inner top edge */
 .lf-wc :deep(.lf-nd) { right: 14px; } /* Potential buys: top right */
@@ -932,9 +933,8 @@ onBeforeUnmount(() => {
 .portrait .lf-fs { width: 26px; }
 .portrait .lf-top .pill { padding: 1px 6px; font-size: 10px; }
 .portrait .lf-wc .lf-sx { display: none; }
-.portrait .lf-wc.hasdrop .lf-px { margin-bottom: 3px; }
+.portrait .lf-wc.hasdrop :deep(.lc-num) { margin-bottom: 3px; }
 .lf-name { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block; max-width: 100%; }
-.lf-px { font-size: 13px; color: #EDF5EF; width: 62px; text-align: right; flex: none; }
 .lf-wc, .lf-tc { cursor: pointer; }
 .lf-fi { pointer-events: auto; cursor: pointer; }
 .lf-ex { position: absolute; z-index: 9; will-change: transform; border-radius: 18px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 24px 70px rgba(0,0,0,.55); overflow: hidden; transition: left .45s cubic-bezier(.2,.8,.2,1), top .45s cubic-bezier(.2,.8,.2,1), width .45s cubic-bezier(.2,.8,.2,1), height .45s cubic-bezier(.2,.8,.2,1), opacity .3s, transform .3s; opacity: 0; user-select: text; }
@@ -982,7 +982,7 @@ onBeforeUnmount(() => {
 .lf-hudchip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(62,214,122,.35); background: rgba(10,30,18,.7); box-shadow: 0 0 10px rgba(31,166,78,.18); color: #CFF5DC; }
 .lf-lane h2 { display: inline-flex; align-items: center; gap: 6px; color: #CFE3D5; text-shadow: 0 0 10px rgba(62,214,122,.25); }
 .lf-lane h2::after { content: ''; flex: 1; min-width: 40px; height: 1px; margin-left: 6px; background: linear-gradient(90deg, rgba(62,214,122,.45), transparent); }
-.lf-wc, .lf-tc { background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border-color: rgba(62,214,122,.16); box-shadow: inset 0 1px 0 rgba(190,255,215,.06), 0 0 12px rgba(31,166,78,.06); }
+.lf-wc, .lf-tc { background: linear-gradient(180deg, rgba(18,42,27,.8), rgba(9,23,14,.8)); border-color: rgba(62,214,122,.16); box-shadow: inset 0 1px 0 rgba(190,255,215,.06), 0 0 12px rgba(31,166,78,.06); }
 .lf-wc.pinned { border-color: rgba(62,214,122,.4); box-shadow: inset 0 1px 0 rgba(190,255,215,.08), 0 0 16px rgba(31,166,78,.16); }
 .lf-kpi::before, .lf-sec::before, .lf-quest::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 9s linear infinite; }
 @keyframes lfsweep { 0% { left: -40%; } 60%, 100% { left: 110%; } }
@@ -1001,13 +1001,11 @@ onBeforeUnmount(() => {
 
 /* ---------- trading floor (v6): framed side panels over the room, wall highlight, index chips ---------- */
 .lf-idx { font-size: 12px; color: #8FA396; white-space: nowrap; } .lf-idx b { font-weight: 600; margin-left: 3px; }
-.lf:not(.portrait) .lf-lane { padding: 12px 12px 10px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(62,214,122,.24); background: linear-gradient(180deg, rgba(9,26,16,.9), rgba(5,15,9,.88)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 26px rgba(31,166,78,.12), 0 18px 40px rgba(0,0,0,.45); }
+.lf:not(.portrait) .lf-lane { padding: 12px 12px 10px; box-sizing: border-box; border-radius: 16px; border: 1px solid rgba(62,214,122,.24); background: linear-gradient(180deg, rgba(9,26,16,.77), rgba(5,15,9,.75)); box-shadow: inset 0 1px 0 rgba(190,255,215,.07), 0 0 26px rgba(31,166,78,.12), 0 18px 40px rgba(0,0,0,.45); }
 .lf:not(.portrait) .lf-lane::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 11s linear infinite; }
 .lf-wc.onwall, .lf-tc.onwall { border-color: rgba(110,231,160,.7); box-shadow: inset 0 1px 0 rgba(190,255,215,.1), 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 .lf-tc.onwall.up { box-shadow: inset 3px 0 0 #168A3C, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 .lf-tc.onwall.down { box-shadow: inset 3px 0 0 #D98990, 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 @media (max-width: 1100px) { .lf-idx { display: none; } }
 .narrowlane .lf-wc .lf-sx, .narrowlane .lf-tc .lf-sx { display: none; }
-.lf-wc-id > div { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
-.narrowlane .lf-wc-spark { width: 64px; }
 </style>

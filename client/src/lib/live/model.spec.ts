@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
+import { sortWaitCards } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -174,5 +175,22 @@ describe('updatedLabel: ET clock with suffix; date when the mark is not today', 
   })
   it('includes the year when the mark is from another year', () => {
     expect(updatedLabel(etToMs('2025-12-31', 16, 0), etToMs('2026-01-02', 9, 30))).toBe('updated Dec 31, 2025, 4:00 ET')
+  })
+})
+
+describe('sortWaitCards (Potential buys order)', () => {
+  const c = (symbol: string, kind: string) => ({ symbol, kind })
+  it('confirmed and orders first, then likely; alphabetical inside each group', () => {
+    const out = sortWaitCards([c('MSFT', 'likely'), c('NVDA', 'confirmed'), c('AAPL', 'likely'), c('CRDO', 'confirmed'), c('ORLY', 'order'), c('ARM', 'likely')])
+    expect(out.map((x) => x.symbol)).toEqual(['CRDO', 'NVDA', 'ORLY', 'AAPL', 'ARM', 'MSFT'])
+  })
+  it('does not mutate its input and handles empty', () => {
+    const a = [c('B', 'likely'), c('A', 'likely')]
+    sortWaitCards(a)
+    expect(a.map((x) => x.symbol)).toEqual(['B', 'A'])
+    expect(sortWaitCards([])).toEqual([])
+  })
+  it('sorts symbols with punctuation and case predictably', () => {
+    expect(sortWaitCards([c('BRK.B', 'likely'), c('BA', 'likely'), c('bac', 'likely')]).map((x) => x.symbol)).toEqual(['BA', 'bac', 'BRK.B'])
   })
 })
