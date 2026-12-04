@@ -13,20 +13,9 @@ import { tickerKey } from './ticker'
 import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey, windowOrder } from './skyline'
 import type { DeskTone } from './deskTone'
-
-/**
- * The baked room (a Blender-baked shell: walls, a plain ceiling, windows and a polished floor, lit by three lighting
- * sheets mixed in one unlit shader) instead of the procedural one. Off by default until it is approved: flip this to
- * true to make it the default. `?room=baked` turns it on, `?room=procedural` forces it off, `?roomDay=0..1` sets its
- * brightness (1 = bright, about 0.15 = dark). The same flag brings the baked desk set (one baked kit per desk instead
- * of the procedural desks, chairs, lamps and keyboards).
- */
-export const BAKED_ROOM_DEFAULT = false
-export interface RoomOptions { baked: boolean; day: number }
-export function roomOptions(search = typeof location === 'undefined' ? '' : location.search): RoomOptions {
-  const q = new URLSearchParams(search), room = q.get('room'), day = parseFloat(q.get('roomDay') ?? '')
-  return { baked: room === 'baked' ? true : room === 'procedural' ? false : BAKED_ROOM_DEFAULT, day: Number.isFinite(day) ? Math.max(0, Math.min(1, day)) : 1 }
-}
+import { roomOptions, type RoomOptions } from './room'
+/** The room switches (?room=baked|procedural|v5, ?roomDay) live in room.ts (no Three.js there); re-exported here. */
+export { BAKED_ROOM_DEFAULT, roomOptions, type RoomOptions } from './room'
 /**
  * Baked mode only: a wider view, so the room reads around the wall (the ceiling ticker whole, the corner pillars and their green
  * lines beside it) instead of the 21.6-wide wall filling the space between the rails. `h` is the least half-width of

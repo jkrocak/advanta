@@ -95,6 +95,63 @@ export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan
   x.textAlign = 'left'
 }
 
+/**
+ * v5 (?room=v5): what a desk's monitor shows for one stock (deskShow): a background tinted by the stock's tone (dark
+ * green when up or flat, dark red when down), ticker and day change, and its chart, tiered loosely by the desk's row
+ * (back desks: bigger type and a simpler line chart; front desks: also the strategy's open P&L and "x of y up", both
+ * desk-level, fixed through the rotation). The flag-off monitor (drawDesk) is unchanged.
+ */
+export interface DeskShowInfo { tier: 'front' | 'mid' | 'back'; pnl: number | null; up: number; held: number }
+export interface ShownStock { c: Candidate; day: number | null; chart: DeskChart | null }
+const V5_BG = { up: '#04110B', down: '#110607' }
+function drawShown(P: HTMLCanvasElement, s: ShownStock, info: DeskShowInfo) {
+  const x = P.getContext('2d')!, w = P.width, h = P.height, { c, day, chart } = s, down = day != null && Math.round(day * 10000) < 0
+  x.fillStyle = down ? V5_BG.down : V5_BG.up; x.fillRect(0, 0, w, h)
+  const back = info.tier === 'back', front = info.tier === 'front'
+  const head = back ? 0.3 : 0.24, foot = front ? 0.16 : 0
+  // the chart: candles below the header (a plain line on the back row, where candles would only read as noise)
+  const cy = h * head, ch = h * (1 - head - foot) - 4
+  if (!back && chart && chart.bars.length > 1) candles(x, chart.bars.slice(-48), 0, cy, w, ch, 0)
+  else line(x, chart && chart.bars.length > 1 ? chart.bars.map((b) => b.c) : c.spark, w * 0.02, cy + ch * 0.06, w * 0.96, ch * 0.88, down ? DOWN : UP, true)
+  // the header: ticker left, day change right (both bigger further back)
+  const pad = w * 0.025, base = h * (back ? 0.22 : 0.17), fs = back ? 0.2 : 0.15
+  x.textBaseline = 'alphabetic'; x.textAlign = 'left'
+  x.fillStyle = INK; x.font = `700 ${Math.round(h * fs)}px ${F}`; x.fillText(c.symbol, pad, base)
+  if (day != null) {
+    x.textAlign = 'right'; x.fillStyle = Math.round(day * 10000) === 0 ? MUTED : down ? DOWN : UP; x.font = `700 ${Math.round(h * fs * 0.9)}px ${F}`
+    const p = Math.abs(Math.round(day * 10000) / 100)
+    x.fillText(`${Math.round(day * 10000) === 0 ? '' : down ? '▼ −' : '▲ +'}${p.toFixed(2)}%`, w - pad, base)
+  }
+  // front row only: the strategy's open P&L and its "x of y up" (desk-level)
+  if (front) {
+    const fy = h - h * foot * 0.3
+    x.fillStyle = 'rgba(3,8,5,0.7)'; x.fillRect(0, h - h * foot, w, h * foot)
+    x.font = `600 ${Math.round(h * 0.085)}px ${F}`; x.textAlign = 'left'; x.fillStyle = MUTED; x.fillText('Open P&L', pad, fy)
+    const lw = x.measureText('Open P&L ').width, pnl = info.pnl
+    x.fillStyle = pnl == null || Math.abs(pnl) < 0.005 ? INK : pnl > 0 ? UP : DOWN
+    x.fillText(pnl == null ? '—' : `${pnl >= 0 ? '+' : '−'}$${Math.abs(Math.round(pnl)).toLocaleString()}`, pad + lw, fy)
+    if (info.held) { x.textAlign = 'right'; x.fillStyle = MUTED; x.fillText(`${info.up} of ${info.held} up`, w - pad, fy) }
+  }
+  x.textAlign = 'left'
+}
+let fadeCanvas: HTMLCanvasElement | null = null
+/**
+ * v5: draw a desk's monitor for the stock it shows now; while it cross-fades, the outgoing stock first and the incoming
+ * one over it at `fade` opacity. No stock (empty list, inactive, failed): exactly as drawDesk.
+ */
+export function drawDeskV5(cv: HTMLCanvasElement[], d: DeskState, scan: ScanInfo, cur: ShownStock | null, prev: ShownStock | null, fade: number, info: DeskShowInfo) {
+  const P = cv[0]; if (!P) return
+  if (!cur) { drawDesk(cv, { ...d, candidates: [] }, 0, scan, null); return }
+  if (cv[1]) drawReadout(cv[1], d)
+  if (!prev || fade >= 1) { drawShown(P, cur, info); return }
+  drawShown(P, prev, info)
+  if (fade <= 0) return
+  const o = (fadeCanvas ??= document.createElement('canvas'))
+  if (o.width !== P.width || o.height !== P.height) { o.width = P.width; o.height = P.height }
+  drawShown(o, cur, info)
+  const x = P.getContext('2d')!; x.globalAlpha = fade; x.drawImage(o, 0, 0); x.globalAlpha = 1
+}
+
 const LED = '#5cff98', LED_HI = '#9DFFC4', LCD_F = 'ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace'
 /**
  * The slim LED/LCD readout along the bottom of a desk monitor: the strategy's name (left) and its count of potential

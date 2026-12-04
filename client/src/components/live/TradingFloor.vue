@@ -85,11 +85,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
-import { drawDesk, type DeskChart } from '../../lib/floor/monitors'
+import { drawDesk, drawDeskV5, type DeskChart, type ShownStock } from '../../lib/floor/monitors'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, type DeskTone } from '../../lib/floor/deskTone'
+import { roomOptions } from '../../lib/floor/room'
+import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
 export interface WallData {
   pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null } | null
@@ -177,11 +179,49 @@ function rotate() {
 function paint() {
   const s = scene.value
   if (!s) return
+  if (V5) shows.value = showAll() // v5: what each desk shows now (its colour follows)
   for (const d of props.desks) {
     const cv = s.deskCanvases(d.strategyId)
-    if (cv.length) { const c = cur(d); drawDesk(cv, d, deskIx.value[d.strategyId] ?? 0, props.scan, c ? props.charts[c.symbol] ?? null : null); s.markScreens(d.strategyId) }
+    if (V5) paintShow(d)
+    else if (cv.length) { const c = cur(d); drawDesk(cv, d, deskIx.value[d.strategyId] ?? 0, props.scan, c ? props.charts[c.symbol] ?? null : null); s.markScreens(d.strategyId) }
     s.setDeskLit(d.strategyId, d.status === 'opportunities' ? 1 : 0)
   }
+}
+
+/*
+ * ---- v5 (?room=v5): each 3D monitor shows one stock of its desk's list at a time (deskShow: 6 s each, a 300 ms
+ * cross-fade, one shared clock, each desk on its own phase; reduced motion: the first stock, still) and the desk's
+ * colour follows that stock (its open P&L only when it has nothing to show). The 2D grid keeps its own 7 s rotation.
+ * Flag off: none of this runs. ----
+ */
+const V5 = roomOptions().v5
+const shows = shallowRef<Record<string, DeskShow>>({})
+/** A stock's day change as the monitor shows it: its chart's 1-day change, else the sector map's day value. */
+const dayOf = (sym: string) => props.charts[sym]?.change ?? props.bySymbol?.[sym]?.day ?? null
+function showAll(now = Date.now()) {
+  const o: Record<string, DeskShow> = {}, n = props.desks.length
+  props.desks.forEach((d, i) => { o[d.strategyId] = deskShowAt(deskShowStocks(d.candidates, dayOf), now, { reduced: props.reduced, phaseMs: deskShowPhase(i, n), fallbackPnl: props.deskPnl?.[d.strategyId] }) })
+  return o
+}
+/** Repaint key: a desk's canvas is redrawn only when what it shows (or its fade step) changes. */
+const showKey = (x: DeskShow | undefined) => (x ? `${x.stock?.symbol ?? ''}>${x.prev?.symbol ?? ''}:${Math.round(x.fade * 8)}:${x.tone}` : '')
+function paintShow(d: DeskState) {
+  const s = scene.value, cv = s?.deskCanvases(d.strategyId) ?? []
+  if (!s || !cv.length) return
+  const x = shows.value[d.strategyId], ids = rankedIds()
+  const shown = (sym: string | undefined): ShownStock | null => { const c = sym ? d.candidates.find((k) => k.symbol === sym) : undefined; return c ? { c, day: dayOf(c.symbol), chart: props.charts[c.symbol] ?? null } : null }
+  const up = deskUpCount(deskShowStocks(d.candidates, dayOf))
+  drawDeskV5(cv, d, props.scan, shown(x?.stock?.symbol), shown(x?.prev?.symbol), x?.fade ?? 0, { tier: deskTier(Math.max(0, ids.indexOf(d.strategyId)), ids.length), pnl: props.deskPnl?.[d.strategyId] ?? null, ...up })
+  s.markScreens(d.strategyId)
+}
+/** The v5 clock (every 50 ms while visible): repaint only the desks whose shown stock or fade step moved. */
+function tickShow() {
+  if (!scene.value) return
+  const next = showAll(), old = shows.value
+  const moved = props.desks.filter((d) => showKey(next[d.strategyId]) !== showKey(old[d.strategyId]))
+  if (!moved.length) return
+  shows.value = next
+  for (const d of moved) paintShow(d)
 }
 
 /* ---- wall chart (candles + volume) ---- */
@@ -244,14 +284,14 @@ watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
 watch(() => skylineKey(skyline.value), () => scene.value?.setSkyline(skyline.value))
 /* ---- per-desk tone: each desk's resting red/green from its strategy's open P&L (no position = flat) ---- */
-const tones = computed(() => { const t: Record<string, DeskTone> = {}; for (const d of props.desks) t[d.strategyId] = deskTone(props.deskPnl?.[d.strategyId]); return t })
+const tones = computed(() => { const t: Record<string, DeskTone> = {}; for (const d of props.desks) t[d.strategyId] = V5 ? shows.value[d.strategyId]?.tone ?? deskTone(props.deskPnl?.[d.strategyId]) : deskTone(props.deskPnl?.[d.strategyId]); return t }) // v5: the shown stock's tone (deskShow)
 watch(() => Object.entries(tones.value).map((e) => e.join(':')).join('|'), () => scene.value?.setDeskTones(tones.value))
 watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
 watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)
 watch(deskIx, paint)
 // ask for the candles of what each desk shows now and next, and repaint when they arrive
-const shownSyms = computed(() => props.desks.flatMap((d) => { const n = d.candidates.length; if (!n) return []; const i = deskIx.value[d.strategyId] ?? 0; return [d.candidates[i % n].symbol, d.candidates[(i + 1) % n].symbol] }))
+const shownSyms = computed(() => props.desks.flatMap((d) => { const n = d.candidates.length; if (!n) return []; const i = V5 ? Math.max(0, shows.value[d.strategyId]?.index ?? 0) : deskIx.value[d.strategyId] ?? 0; return [d.candidates[i % n].symbol, d.candidates[(i + 1) % n].symbol] })) // v5: the 3D monitors' stock
 watch(shownSyms, (v) => emit('need', [...new Set(v)]), { immediate: true })
 watch(() => shownSyms.value.map((s) => (props.charts[s] ? s : '')).join(','), paint)
 watch(mode, (m) => { if (m === '3d') nextTick(boot); else { scene.value?.dispose(); scene.value = null } nextTick(measure) })
@@ -277,7 +317,7 @@ defineExpose({ flash, trade, frames: () => scene.value?.frames ?? 0, lite: () =>
 onMounted(() => {
   ro = new ResizeObserver(measure); ro.observe(box.value!)
   measure(); boot()
-  rotTimer = setInterval(() => { if (!document.hidden) rotate() }, 500)
+  rotTimer = setInterval(() => { if (!document.hidden) { rotate(); if (V5) tickShow() } }, V5 ? 50 : 500) // v5: a finer tick for the cross-fades
   document.addEventListener('visibilitychange', onVis)
 })
 onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.removeEventListener('visibilitychange', onVis); scene.value?.dispose() })
