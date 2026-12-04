@@ -1,6 +1,6 @@
 /**
  * Desk monitor screens (2D canvas, mapped onto the 3D monitors): the stock this strategy is looking at now as a
- * full-bleed chart with a small ticker/price overlay. Empty, failed and inactive desks say so plainly.
+ * full-bleed chart with a small ticker/price overlay. Failed and inactive desks say so plainly; empty ones idle.
  */
 import type { Candidate, DeskState, ScanInfo } from './desks'
 import { tfShort } from './desks'
@@ -44,10 +44,24 @@ function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w:
   })
 }
 
+/** An empty list: a dim, flat idle chart (faint grid, a dashed level line, a row of small flat grey dojis). Visual only, no data. */
+function idle(x: CanvasRenderingContext2D, w: number, h: number) {
+  x.strokeStyle = 'rgba(143,163,150,0.08)'; x.lineWidth = 1
+  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(0, (h * g) / 4); x.lineTo(w, (h * g) / 4); x.stroke() }
+  const mid = h * 0.55, n = 28, bw = w / n
+  x.setLineDash([8, 7]); x.strokeStyle = 'rgba(143,163,150,0.22)'; x.lineWidth = 2; x.beginPath(); x.moveTo(0, mid); x.lineTo(w, mid); x.stroke(); x.setLineDash([])
+  x.fillStyle = 'rgba(143,163,150,0.28)'; x.strokeStyle = 'rgba(143,163,150,0.28)'; x.lineWidth = Math.max(1.5, bw * 0.12)
+  for (let i = 0; i < n; i++) {
+    const cx = i * bw + bw / 2, wick = h * (0.03 + 0.02 * ((i * 7) % 3)) // fixed, tiny wicks: a market at rest, not a series
+    x.beginPath(); x.moveTo(cx, mid - wick); x.lineTo(cx, mid + wick); x.stroke()
+    x.fillRect(cx - bw * 0.3, mid - 1.5, bw * 0.6, 3)
+  }
+}
+
 /**
  * One large flat monitor per desk: the stock this strategy is showing now as a candle chart running edge to edge
  * across the whole screen, with the ticker (top left) and price and day change (top right) as a small overlay inside
- * the chart. No filler: empty, failed and inactive desks say so in one line.
+ * the chart. No filler: failed and inactive desks say so in one line; an empty list shows a dim idle chart.
  */
 export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan: ScanInfo, chart: DeskChart | null) {
   const P = cv[0]; if (!P) return
@@ -55,8 +69,9 @@ export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan
   const x = P.getContext('2d')!, w = P.width, h = P.height
   const c = d.candidates.length ? d.candidates[ix % d.candidates.length] : null
   bg(x, w, h, c ? 1 : 0)
+  if (!c && d.status !== 'disabled' && d.status !== 'error') { idle(x, w, h); return } // an empty list: a quiet idle chart, no small print
   if (!c) {
-    const msg = d.status === 'disabled' ? 'Strategy inactive' : d.status === 'error' ? 'Last check failed' : 'No stocks on the list'
+    const msg = d.status === 'disabled' ? 'Strategy inactive' : 'Last check failed'
     x.fillStyle = INK; x.font = `600 ${Math.round(h * 0.17)}px ${F}`; x.textAlign = 'center'; x.textBaseline = 'alphabetic'; x.fillText(msg, w / 2, h * 0.5)
     x.fillStyle = MUTED; x.font = `500 ${Math.round(h * 0.1)}px ${F}`; x.fillText(`Next check ${tm(scan.nextAt)}`, w / 2, h * 0.7); x.textAlign = 'left'
     return
