@@ -10,7 +10,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { TickerItem, TickerItems, TickerTone } from './ticker'
 import { tickerKey } from './ticker'
-import type { BeaconTone, SkyBuilding } from './skyline'
+import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey } from './skyline'
 import type { DeskTone } from './deskTone'
 
@@ -100,24 +100,31 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
 const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
 /**
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
- * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
- * the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7). The scene swaps their map for one shared
- * DataTexture of window colours (display values): green up, red down (both a step dimmer and less saturated than the
- * wall, so the wall stays the focus), dim neutral flat/unknown, darker unused.
- * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each window. The facades are
- * dimmed (SKY.facade); beacons are item 3; the panorama stays as exported.
+ * SKY_WIN_<id> of window quads ("slots") whose UVs all point at the centre of one texel of a 32x8 grid: slot i
+ * (row-major from the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7).
+ * Small offices (market-state skyline pass): each slot quad gets a second attribute aCell (0..1 across the quad, from
+ * its own four corners, at load) and the SKY_WIN material draws it as a grid of SKY.cells small offices with
+ * mullions. The shared DataTexture is 8x wider (texel (i * 8 + cell, b)): one market item lights ONE small office
+ * (green up, red down, a step dimmer and less saturated than the wall; flat a dim neutral lit office); every other
+ * office is an unlit pane (alpha 0 in the texture), a hair of variation each. Far away (cells under ~2 px) the grid
+ * fades to its average so it never shimmers.
+ * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each slot. Beacons are item 3;
+ * the panorama stays as exported.
  */
 const SKY = {
   win: 'SKY_WIN_',
-  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#2b3430', unused: '#121614' }, // unused ~ the facade's unlit tiles: lit rows read deliberate
+  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#3a4440', unused: '#000000' }, // unused: alpha 0 = an unlit office (drawn by the shader)
+  /** Small offices per slot quad (x across, y up; a slot is ~0.8 x 0.55 m, so an office ~0.2 x 0.27 m). */
+  cells: { x: 4, y: 2 },
   /** The lit (up/down) tiles sit a step below the wall panel: display value x gain, pulled toward grey by 1 - sat. */
   lit: { gain: 0.72, sat: 0.85 },
   /**
-   * The data buildings' shared facade (exported SKY_FACADE, sky-facade.jpg: a dark grid with random warm/cool lit
-   * tiles) below and beside the data windows: its colour factor (linear; 0.21 ~ half the display value) keeps that
-   * speckle from competing with the data rows. Panorama, glass and wall untouched.
+   * The data buildings' shared facade (exported SKY_FACADE, all SKY_BLDG_*): its texture (big random warm/cool tiles)
+   * is no longer sampled; the material draws a dense grid of small dim unlit offices from its UVs instead (the bake's
+   * facade UVs are metric: 1 u = 12 m, 1 v = 24 m), the same office size as the data slots so the gaps between slots
+   * read as more offices, with a very sparse dim warm/cool lit one. No data on the facade. Panorama, glass, wall untouched.
    */
-  facadeMat: 'SKY_FACADE', facade: 0.21,
+  facadeMat: 'SKY_FACADE', facade: 0.21, facadeUv: [12, 24], office: [0.21, 0.275],
 } as const
 /** The window texel colours (display values, 0..255) per tone: SKY.colors, with up/down dimmed/desaturated by SKY.lit. */
 const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => {
@@ -126,6 +133,82 @@ const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => 
   const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
   return [k, c.map((v) => Math.round(SKY.lit.gain * (y + SKY.lit.sat * (v - y))))]
 })) as Record<keyof typeof SKY.colors, number[]>
+/** Office tones shared by the slots and the facade (linear): unlit pane, its frame/slab, and the facade's rare lit ones. */
+const SKY_GLSL_COMMON = /* glsl */ `
+float skyHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
+const vec3 SKY_PANE = vec3(0.0105, 0.0140, 0.0135);
+const vec3 SKY_FRAME = vec3(0.0016, 0.0020, 0.0020);
+// glass mask of one office cell: f = position in the cell (0..1), fr = frame share per side, w = fwidth of the cell coords
+float skyGlass(vec2 f, vec2 fr, vec2 w) {
+  vec2 a = smoothstep(fr - w * 0.5, fr + w * 0.5, f) * (1.0 - smoothstep(1.0 - fr - w * 0.5, 1.0 - fr + w * 0.5, f));
+  return a.x * a.y;
+}
+`
+/** SKY_WIN: the slot quad as SKY.cells small offices; the data texel per office (alpha 0 = unlit pane). */
+const SKY_WIN_FRAG = /* glsl */ `
+{
+  const vec2 CN = vec2(${SKY.cells.x}.0, ${SKY.cells.y}.0);
+  vec2 g = vCell * CN, w = fwidth(g);
+  vec2 id = clamp(floor(g), vec2(0.0), CN - 1.0), f = g - id;
+  float slot = floor(vMapUv.x * ${SKY_WINDOWS}.0);
+  vec4 tc = texture2D(map, vec2((slot * CN.x * CN.y + id.x + id.y * CN.x + 0.5) / ${SKY_WINDOWS * SKY.cells.x * SKY.cells.y}.0, vMapUv.y));
+  float h = skyHash(vec2(slot * 8.0 + id.x + id.y * 4.0, vMapUv.y * 61.0));
+  vec3 pane = SKY_PANE * (0.75 + 0.5 * h) * (0.85 + 0.3 * f.y);
+  vec3 lit = tc.rgb * (0.88 + 0.18 * f.y);
+  vec3 cell = mix(pane, lit, tc.a);
+  vec2 fr = vec2(0.13, 0.17);
+  float gm = skyGlass(f, fr, w);
+  vec3 col = mix(SKY_FRAME, cell, gm);
+  float far = smoothstep(0.35, 0.9, max(w.x, w.y));
+  diffuseColor.rgb *= mix(col, mix(SKY_FRAME, cell, (1.0 - 2.0 * fr.x) * (1.0 - 2.0 * fr.y)), far);
+}
+`
+/** SKY_FACADE: a dense grid of small dim unlit offices from the metric facade UVs; a rare dim warm/cool lit one. */
+const SKY_FACADE_FRAG = /* glsl */ `
+{
+  vec2 g = vMapUv * vec2(${SKY.facadeUv[0] / SKY.office[0]}, ${SKY.facadeUv[1] / SKY.office[1]}), w = fwidth(g);
+  vec2 id = floor(g), f = fract(g);
+  float h = skyHash(id), h2 = skyHash(id + 17.3);
+  vec3 pane = SKY_PANE * (0.7 + 0.6 * h) * (0.85 + 0.3 * (1.0 - f.y));
+  vec3 lamp = h2 < 0.5 ? vec3(0.11, 0.06, 0.022) : vec3(0.035, 0.05, 0.07);
+  vec3 cell = h < 0.012 ? lamp : pane;
+  vec2 fr = vec2(0.13, 0.17);
+  float gm = skyGlass(f, fr, w);
+  vec3 col = mix(SKY_FRAME, cell, gm);
+  float far = smoothstep(0.35, 0.9, max(w.x, w.y));
+  diffuseColor.rgb *= mix(col, mix(SKY_FRAME, SKY_PANE, (1.0 - 2.0 * fr.x) * (1.0 - 2.0 * fr.y)), far);
+}
+`
+/** Patch a MeshBasicMaterial's map step with `frag` (the map stays bound for its UVs; `cell`: also pass aCell). */
+function skyPatch(m: THREE.MeshBasicMaterial, key: string, frag: string, cell: boolean) {
+  m.onBeforeCompile = (sh) => {
+    if (cell) sh.vertexShader = 'attribute vec2 aCell;\nvarying vec2 vCell;\n' + sh.vertexShader.replace('#include <uv_vertex>', '#include <uv_vertex>\nvCell = aCell;')
+    sh.fragmentShader = (cell ? 'varying vec2 vCell;\n' : '') + SKY_GLSL_COMMON + sh.fragmentShader.replace('#include <map_fragment>', frag)
+  }
+  m.customProgramCacheKey = () => key
+  m.needsUpdate = true
+}
+/**
+ * aCell for a slot mesh: per quad (4 own vertices, 2 triangles) 0..1 across its width (along its bottom edge) and up
+ * its height (world y), from its corners. False (left as is) if the mesh isn't made of separate quads.
+ */
+function skyCells(geo: THREE.BufferGeometry) {
+  const p = geo.getAttribute('position'), n = p.count
+  if (!p || n % 4 || (geo.index && geo.index.count !== (n / 4) * 6)) return false
+  const a = new Float32Array(n * 2), v = [0, 1, 2, 3].map(() => new THREE.Vector3())
+  for (let q = 0; q < n; q += 4) {
+    v.forEach((x, k) => x.fromBufferAttribute(p, q + k))
+    const ys = v.map((x) => x.y), y0 = Math.min(...ys), y1 = Math.max(...ys)
+    const lo = v.filter((x) => x.y < (y0 + y1) / 2), dir = lo.length === 2 ? lo[1].clone().sub(lo[0]).setY(0).normalize() : null
+    if (!dir || y1 - y0 < 1e-4) return false
+    const t = v.map((x) => x.dot(dir)), t0 = Math.min(...t), t1 = Math.max(...t)
+    v.forEach((x, k) => { a[(q + k) * 2] = (t[k] - t0) / (t1 - t0 || 1); a[(q + k) * 2 + 1] = (x.y - y0) / (y1 - y0) })
+  }
+  geo.setAttribute('aCell', new THREE.BufferAttribute(a, 2))
+  return true
+}
+/** The office (0..7) one market item lights in slot i of building b: fixed, scattered, never the same pattern twice. */
+const skyCell = (b: number, i: number) => ((b * 7 + i * 5 + ((i * 13 + b * 3) >> 2)) % (SKY.cells.x * SKY.cells.y) + SKY.cells.x * SKY.cells.y) % (SKY.cells.x * SKY.cells.y)
 /**
  * The rooftop beacons (market-state item 3): one SKY_BEACON_<id> light per data building (exported unlit material
  * SKY_BEACON, shared). Each mesh gets its own clone, coloured by skylineBuildings' beacon (green: more than half of
@@ -374,12 +457,13 @@ export class FloorScene {
   /** The ceiling ticker: its two faces (outside up, inside down), their canvases, and the items last drawn. */
   private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }[]; key: string; items: TickerItems } | null = null
   /**
-   * The city's data windows: one shared 32x8 texture of window colours (texel (i, b) = window i of building b), the
-   * SKY_WIN_* materials that show it (their exported default map stays until data arrives), the items last written.
+   * The city's data windows: one shared (32 x 8 offices) x 8 texture of office colours (texel (i * 8 + c, b) = office c
+   * of slot i of building b; alpha 0 = unlit), the SKY_WIN_* materials that show it, the items last written.
    */
   private sky: { data: THREE.DataTexture; mats: THREE.MeshBasicMaterial[]; key: string; items: SkyBuilding[] } = (() => {
-    const data = new THREE.DataTexture(new Uint8Array(SKY_WINDOWS * SKY_BUILDINGS * 4), SKY_WINDOWS, SKY_BUILDINGS, THREE.RGBAFormat)
-    data.name = 'sky-data-windows'; data.colorSpace = THREE.SRGBColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.generateMipmaps = false; data.flipY = false
+    const W = SKY_WINDOWS * SKY.cells.x * SKY.cells.y
+    const data = new THREE.DataTexture(new Uint8Array(W * SKY_BUILDINGS * 4), W, SKY_BUILDINGS, THREE.RGBAFormat)
+    data.name = 'sky-data-windows'; data.colorSpace = THREE.SRGBColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.generateMipmaps = false; data.flipY = false; data.needsUpdate = true
     return { data, mats: [], key: '', items: [] }
   })()
   /** The rooftop beacons: per building its own material clone, building index b (SKY_CITY.ids), tone colour (linear). */
@@ -555,7 +639,10 @@ export class FloorScene {
           om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (the glass, the city panorama and buildings too)
-        if (m.name.startsWith(SKY.win) && !this.sky.mats.includes(om)) this.sky.mats.push(om)
+        if (m.name.startsWith(SKY.win)) {
+          if (!skyCells(m.geometry)) { console.warn('[floor] skyline slots not separate quads:', m.name); m.geometry.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count * 2), 2)) }
+          if (!this.sky.mats.includes(om)) { this.sky.mats.push(om); this.dropTex(om.map); om.map = this.sky.data; skyPatch(om, 'sky-win', SKY_WIN_FRAG, true) }
+        }
         if (om.name === SKY.facadeMat) om.color.setScalar(SKY.facade) // shared by all SKY_BLDG_*: set, not multiplied
         if (m.name.startsWith(BEACON.prefix)) { // its own clone of the shared exported material (fog/tone mapping off as set above)
           const b = SKY_CITY.ids.indexOf(m.name.slice(BEACON.prefix.length))
@@ -755,12 +842,12 @@ export class FloorScene {
    * row b = building b (SKY_CITY.ids), texel i = its window i. No canvas work, nothing per frame.
    */
   private writeSky(render = true) {
-    const { data, mats, items } = this.sky, px = data.image.data as Uint8Array
+    const { data, items } = this.sky, px = data.image.data as Uint8Array, W = data.image.width, C = SKY.cells.x * SKY.cells.y
     const col = SKY_RGB // display values (sRGB)
-    for (let o = 0; o < px.length; o += 4) { px.set(col.unused, o); px[o + 3] = 255 }
-    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => px.set(col[t], (row * SKY_WINDOWS + k) * 4)))
+    px.fill(0) // every office unlit (alpha 0)
+    const lit = (row: number, i: number, c: number, t: SkyTone) => { const o = (row * W + i * C + c) * 4; px.set(col[t], o); px[o + 3] = 255 }
+    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, i) => { if (t !== 'unused') lit(row, i, skyCell(row, i), t) }))
     data.needsUpdate = true
-    if (items.length) for (const m of mats) if (m.map !== data) { this.dropTex(m.map); m.map = data; m.needsUpdate = true }
     this.writeBeacons()
     if (render && !this.running) this.renderOnce()
   }
