@@ -92,10 +92,11 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096,
  * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
  * the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7). The scene swaps their map for one shared
  * DataTexture of window colours (display values): green up, red down, dim neutral flat/unknown, darker unused.
- * Building b shows the sector ranked b (skylineBuildings). The facades, beacons and the panorama stay as exported.
+ * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each window. The facades, beacons
+ * and the panorama stay as exported.
  */
 const SKY = {
-  win: 'SKY_WIN_', ids: ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4'],
+  win: 'SKY_WIN_',
   colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b', unused: '#463c30' },
 } as const
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
@@ -702,7 +703,7 @@ export class FloorScene {
   /* ---------------- city data windows ---------------- */
   /**
    * Write the window colours (only when they change) into the shared texture and show it on the SKY_WIN_* meshes:
-   * row b = building b (SKY.ids), texel i = its window i. No canvas work, nothing per frame.
+   * row b = building b (SKY_CITY.ids), texel i = its window i. No canvas work, nothing per frame.
    */
   private writeSky(render = true) {
     const { data, mats, items } = this.sky, px = data.image.data as Uint8Array

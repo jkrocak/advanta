@@ -1,27 +1,49 @@
 /**
- * The skyline's data windows (market-state visuals, Phase A item 2): 8 buildings, one per sector, each window a top
+ * The city's data windows (market-state visuals, Phase A item 2): 8 buildings, one per sector, each window a top
  * stock in that sector, green if it is up today, red if down, dim neutral if flat (0.00% once rounded) or unknown.
  * Read only: the sector list the wall already shows and the per-symbol { sector, day } map (day = fraction, 0.01 = 1%).
  * Presentation only.
  *
  * Sectors: the 8 with the most tracked stocks (per-symbol map), ties in the wall's order; with no per-symbol data, the
- * wall's first 8. Building order = that rank (the scene puts #1 and #2 on the buildings seen best).
- * Windows: the sector's stocks by size of move (largest |day| first, ties by symbol), flat and unknown last, at most
- * `windows` of them. A sector with no tracked stocks has no windows (the scene leaves that building as baked).
+ * wall's first 8. Rank r goes to building SKY_CITY.rank[r] (the best-seen buildings first).
+ * Windows: the sector's stocks by size of move (largest |day| first, ties by symbol), flat and unknown last. The k-th
+ * stock takes the building's k-th window in `order` (the windows seen at the TV fit first, then the rest, each top-left
+ * first), so the biggest moves land where they show. The output is in building order (L1..L4, R1..R4 = texture rows
+ * 0..7) with one tone per window index i (texture column); windows with no stock are 'unused'.
  */
 export type SkyTone = 'up' | 'down' | 'flat'
-export interface SkyBuilding { sector: string; short: string; windows: SkyTone[]; up: number; down: number }
+export interface SkyBuilding { id: string; sector: string; short: string; windows: (SkyTone | 'unused')[]; up: number; down: number }
 export interface SkyInput {
   sectors: { sector: string; short?: string; day?: number | null }[]
   bySymbol?: Record<string, { sector?: string | null; day?: number | null } | null | undefined> | null
 }
+export interface SkyCity { ids: readonly string[]; windows: readonly number[]; visible: readonly (readonly number[])[]; rank: readonly number[] }
 export const SKY_BUILDINGS = 8
 export const SKY_WINDOWS = 32
+/**
+ * The round-3 bake's data buildings (docs room-spec-round-3.json, city.buildings): window count (3x6 or 4x8, row-major
+ * from the top-left) and the windows visible at the app's baked TV fit between the rails (ray-cast in the bake). L4/R4
+ * (beside the display, through the side glass) show the most, then L1, R1, L3, R2, R3 (9 each), L2 (6).
+ */
+export const SKY_CITY: SkyCity = {
+  ids: ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4'],
+  windows: [18, 18, 18, 32, 18, 18, 18, 32],
+  visible: [
+    [0, 1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5], [0, 1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 5, 6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29, 30],
+    [0, 1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8], [0, 1, 2, 3, 4, 5, 6, 7, 8], [1, 2, 5, 6, 9, 10, 13, 14, 17, 18, 21, 22, 25, 26, 29, 30],
+  ],
+  rank: [3, 7, 0, 4, 2, 5, 6, 1], // sector rank -> building: L4, R4, L1, R1, L3, R2, R3, L2
+}
 
 const ok = (v: number | null | undefined): v is number => typeof v === 'number' && Number.isFinite(v)
 const toneOf = (v: number | null | undefined): SkyTone => (!ok(v) || Math.round(v * 10000) === 0 ? 'flat' : v > 0 ? 'up' : 'down')
+/** A building's window order: its visible windows first, then the others, each in index order. */
+export const windowOrder = (count: number, visible: readonly number[]) => {
+  const vis = visible.filter((i) => i >= 0 && i < count)
+  return [...vis, ...Array.from({ length: count }, (_, i) => i).filter((i) => !vis.includes(i))]
+}
 
-export function skylineBuildings(x: SkyInput, buildings = SKY_BUILDINGS, windows = SKY_WINDOWS): SkyBuilding[] {
+export function skylineBuildings(x: SkyInput, city: SkyCity = SKY_CITY): SkyBuilding[] {
   const stocks = new Map<string, { sym: string; day: number | null | undefined }[]>()
   for (const [sym, s] of Object.entries(x.bySymbol ?? {})) {
     if (!s?.sector) continue
@@ -30,15 +52,20 @@ export function skylineBuildings(x: SkyInput, buildings = SKY_BUILDINGS, windows
   const seen = new Set<string>()
   const secs = x.sectors.filter((s) => s.sector && !seen.has(s.sector) && seen.add(s.sector))
     .map((s, i) => ({ s, i, n: stocks.get(s.sector)?.length ?? 0 }))
-    .sort((a, b) => b.n - a.n || a.i - b.i).slice(0, buildings)
-  return secs.map(({ s }) => {
-    const list = (stocks.get(s.sector) ?? []).slice().sort((a, b) => {
-      const ka = toneOf(a.day) === 'flat' ? -1 : Math.abs(a.day!), kb = toneOf(b.day) === 'flat' ? -1 : Math.abs(b.day!)
-      return kb - ka || (a.sym < b.sym ? -1 : a.sym > b.sym ? 1 : 0)
-    }).slice(0, windows)
-    const w = list.map((t) => toneOf(t.day))
-    return { sector: s.sector, short: s.short ?? s.sector, windows: w, up: w.filter((t) => t === 'up').length, down: w.filter((t) => t === 'down').length }
+    .sort((a, b) => b.n - a.n || a.i - b.i).slice(0, city.ids.length)
+  if (!secs.length) return []
+  const out: SkyBuilding[] = city.ids.map((id, b) => ({ id, sector: '', short: '', windows: new Array(city.windows[b]).fill('unused'), up: 0, down: 0 }))
+  secs.forEach(({ s }, r) => {
+    const b = city.rank[r] ?? r, o = out[b], order = windowOrder(city.windows[b], city.visible[b] ?? [])
+    const list = (stocks.get(s.sector) ?? []).slice().sort((a, b2) => {
+      const ka = toneOf(a.day) === 'flat' ? -1 : Math.abs(a.day!), kb = toneOf(b2.day) === 'flat' ? -1 : Math.abs(b2.day!)
+      return kb - ka || (a.sym < b2.sym ? -1 : a.sym > b2.sym ? 1 : 0)
+    }).slice(0, order.length)
+    list.forEach((t, k) => { o.windows[order[k]] = toneOf(t.day) })
+    o.sector = s.sector; o.short = s.short ?? s.sector
+    o.up = o.windows.filter((t) => t === 'up').length; o.down = o.windows.filter((t) => t === 'down').length
   })
+  return out
 }
 
 /** A stable key: the scene rewrites its window colours only when this changes. */
