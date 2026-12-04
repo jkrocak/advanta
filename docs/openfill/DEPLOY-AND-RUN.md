@@ -247,3 +247,11 @@ WAITING <strategy>  <ticker>  <reason> -> nightly fills (if any)
 - Exact rollback (server + client): `cd ~/projects/advanta && git switch --detach f6348ec && cd server && npm run build && pm2 restart advanta-api && cd ../client && npm run build && rsync -a --delete dist/ /srv/lquid/`
 - Qucy note b (write `account.cash` per fill / in a finally in `fillOpenOrdersLocked`) is NOT in this deploy; later item.
 - Deploy method: `./deploy.sh f6348ec server client` from the operator box (no `push` flag; GitHub push is not part of this approval).
+
+## Phase 2 record: deployed (Dec 4, 2026, 11:19 AM CT)
+
+- Deployed commit: `c2d8023` (Open-fill 9) on `lquid-mvp`; server checkout fast-forwarded from `f6348ec`. Server `npm run build` ok, `pm2 restart advanta-api` at 11:19 AM CT (before the 11:35 CT hourly pass), client built and rsynced to `/srv/lquid` (new `version.json` id `2026-12-04T17:18:32.953Z`). No `push` flag: nothing was pushed to GitHub.
+- Method note: the first `./deploy.sh f6348ec server client` call was aborted by the tool after its fast-forward step. The build, rsync and restart steps were then run by hand on the server exactly as deploy.sh does them (server build, client build, `rsync -a --delete dist/ /srv/lquid/`, `pm2 restart advanta-api`).
+- Verified after: `advanta-api` online, `/api/lquid/health` 200 with `mode: paper`; the 12 new positions present, cash 4808.08, no pending orders, `lastProcessedDate` 2026-12-03, one `openfill/2026-12-04` run (ok); a preview for 2026-12-04 now returns "no pending daily orders" (no writes); the new client bundle contains the "Pending - fills at the open" wording.
+- Marks: `scripts/openfill-markonly.ts` ran `IntradayService.markPortfolio()` once (stored 1h bars, no Yahoo); `scripts/openfill-marks.ts` is the read-only check. The 12 new fills still carried their opens as marks because the last hourly pass (10:33 CT) ran before the 11:10 CT fill.
+- Watch: first automatic morning run Mon Dec 7 at 8:32 CT; `LQUID_OPENFILL=off` needs an API restart; after tonight's nightly (after 4 PM CT) check the 12 positions stepped without errors and there are no unexpected buys.
