@@ -47,6 +47,28 @@ function deskGlowTex() {
   x.filter = 'blur(8px)'; x.strokeStyle = 'rgba(120,255,170,0.95)'; x.lineWidth = 14; path(deskOutline(-0.05)); x.stroke()
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
+/**
+ * The wall screen's neon frame glow: a soft green band around the frame line (transparent inside, so nothing shows
+ * through the screen). The plane it maps onto is the screen plus `m` on every side.
+ */
+function frameGlowTex(w: number, h: number, m: number) {
+  const W = 1024, H = Math.round(1024 * ((h + 2 * m) / (w + 2 * m))), sx = W / (w + 2 * m), sy = H / (h + 2 * m)
+  const c = document.createElement('canvas'); c.width = W; c.height = H
+  const x = c.getContext('2d')!, fx = m * sx, fy = m * sy, fw = w * sx, fh = h * sy
+  x.filter = 'blur(14px)'; x.strokeStyle = 'rgba(62,214,122,0.7)'; x.lineWidth = 26; x.strokeRect(fx, fy, fw, fh)
+  x.filter = 'blur(4px)'; x.strokeStyle = 'rgba(92,255,152,0.85)'; x.lineWidth = 8; x.strokeRect(fx, fy, fw, fh)
+  x.filter = 'none'; x.globalCompositeOperation = 'destination-out'; x.fillRect(fx + 2, fy + 2, fw - 4, fh - 4) // keep the screen itself clear
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
+/** The wall frame's reflection on the polished floor: green streaks fading toward the room (cheap; works in lite mode too). */
+function floorReflTex() {
+  const c = document.createElement('canvas'); c.width = 512; c.height = 256
+  const x = c.getContext('2d')!, g = x.createLinearGradient(0, 0, 0, 256)
+  g.addColorStop(0, 'rgba(62,214,122,0.55)'); g.addColorStop(0.35, 'rgba(46,190,100,0.18)'); g.addColorStop(1, 'rgba(20,90,45,0)')
+  x.fillStyle = g; x.filter = 'blur(10px)'; x.fillRect(24, 0, 464, 256)
+  x.filter = 'blur(4px)'; for (const px of [30, 482]) { const v = x.createLinearGradient(0, 0, 0, 256); v.addColorStop(0, 'rgba(141,255,184,0.9)'); v.addColorStop(1, 'rgba(62,214,122,0)'); x.fillStyle = v; x.fillRect(px - 4, 0, 8, 256) }
+  const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
+}
 /** A vertical amber fade (bright at the top), for the light falling from under the desk top's front lip. */
 function lipTex() {
   const c = document.createElement('canvas'); c.width = 4; c.height = 64
@@ -161,12 +183,17 @@ export class FloorScene {
     this.mirror.rotation.x = -Math.PI / 2; this.mirror.position.y = -0.002; this.scene.add(this.mirror)
     const upd = this.mirror.onBeforeRender.bind(this.mirror)
     this.mirror.onBeforeRender = (...a: Parameters<typeof upd>) => { if (this.frames % 2 === 0 || !this.running) upd(...a) } // reflections refresh at half rate
-    this.floorMat = new THREE.MeshStandardMaterial({ color: '#030404', roughness: 0.3, metalness: 0.4, envMapIntensity: 0.12, transparent: true, opacity: 0.8 })
+    // deep black, polished (the mirror below gives the reflections; lite mode shows the fake wall reflection only)
+    this.floorMat = new THREE.MeshStandardMaterial({ color: '#010202', roughness: 0.22, metalness: 0.55, envMapIntensity: 0.05, transparent: true, opacity: 0.8 })
     const floor = this.add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
     for (const z of [-4.1, -0.9]) { const l = this.add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: GREEN, transparent: true, opacity: 0.35, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
-    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#060807', 0.8, 0.1, 0.15), 0, 6, WALL.z - 1.3)
+    this.add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#020403', 0.9, 0.1, 0.06), 0, 6, WALL.z - 1.3)
+    // small warm downlights in the ceiling over the wall (as in the reference)
+    const dl = new THREE.MeshBasicMaterial({ color: '#ffe3b8', toneMapped: false })
+    for (let i = 0; i < 8; i++) { this.add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
+    for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); this.scene.add(q) }
     const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#070908', 0.8, 0.1, 0.2), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
     for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
@@ -177,13 +204,18 @@ export class FloorScene {
     const frame = this.std('#111614', 0.35, 0.7)
     this.add(new THREE.BoxGeometry(WALL.w + 0.36, WALL.h + 0.36, 0.16), frame, 0, 0, -0.1, wg)
     this.add(new THREE.PlaneGeometry(WALL.w, WALL.h), new THREE.MeshBasicMaterial({ color: '#031009', toneMapped: false }), 0, 0, 0, wg)
-    const edge = new THREE.MeshBasicMaterial({ color: '#6dffa4', toneMapped: false })
+    // a strong green neon frame line with a soft glow around it
+    const edge = new THREE.MeshBasicMaterial({ color: '#3ED67A', toneMapped: false }), eT = 0.07
     for (const s of [-1, 1]) {
-      this.add(new THREE.BoxGeometry(WALL.w + 0.3, 0.045, 0.02), edge, 0, s * (WALL.h / 2 + 0.12), 0.02, wg)
-      this.add(new THREE.BoxGeometry(0.045, WALL.h + 0.28, 0.02), edge, s * (WALL.w / 2 + 0.15), 0, 0.02, wg)
+      this.add(new THREE.BoxGeometry(WALL.w + 0.24 + eT, eT, 0.02), edge, 0, s * (WALL.h / 2 + 0.12), 0.02, wg)
+      this.add(new THREE.BoxGeometry(eT, WALL.h + 0.24 + eT, 0.02), edge, s * (WALL.w / 2 + 0.12), 0, 0.02, wg)
     }
-    const halo = this.glowQuad(this.glowTex, WALL.w * 1.5, WALL.h * 2.2, 0.26); halo.rotation.x = 0; halo.position.set(0, 0, -0.2); wg.add(halo)
+    const fm = 0.6, fg = new THREE.Mesh(new THREE.PlaneGeometry(WALL.w + 0.24 + 2 * fm, WALL.h + 0.24 + 2 * fm), new THREE.MeshBasicMaterial({ map: frameGlowTex(WALL.w + 0.24, WALL.h + 0.24, fm), transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
+    ;(fg.material as THREE.MeshBasicMaterial).opacity = 0.75
+    fg.position.set(0, 0, 0.03); wg.add(fg)
+    const halo = this.glowQuad(this.glowTex, WALL.w * 1.4, WALL.h * 2.0, 0.2); halo.rotation.x = 0; halo.position.set(0, 0, -0.2); wg.add(halo)
     this.mergeStatic(wg); wg.traverse((o) => (o.userData.keep = true))
+    const refl = this.glowQuad(floorReflTex(), WALL.w + 0.6, 7.5, 0.5); refl.position.set(0, 0.005, WALL.z + 3.75); this.scene.add(refl)
     // glass walls with city windows at the sides, between dark pillars with warm up-lights
     for (const s of [-1, 1]) {
       const city = cityTex(s > 0 ? 7 : 3)
