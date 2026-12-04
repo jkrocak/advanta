@@ -41,6 +41,8 @@ const BAKED_FILES = { glb: 'lquid-room-r1.glb', full: { dark: 'room-dark.jpg', g
 const KIT_FILES = { glb: 'lquid-desk-r2.glb', dark: 'desk-dark.jpg', glow: 'desk-glow.jpg' }
 const D10_FILES = { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }
 const D10_COUNT = 10
+/** The decal's warm pool strength (its B channel is normalised; at full strength it washes the whole floor in front). */
+const DECAL_WARM = 0.2
 /**
  * A baked desk's green (uDeskK on its kit and floor decal; 1 = as baked): subtle at rest, a little more while it has
  * opportunities, a short pulse for a new potential buy, a stronger one for a trade entry. `under` = the underglow
@@ -67,7 +69,7 @@ const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, u
  */
 const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShadow, uGlowOnly; uniform vec3 uDesk, uWarm; varying vec2 vUv;
   void main(){
-    vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.1, vUv) * smoothstep(0.0, 0.1, 1.0 - vUv); float k = e.x * e.y, base = 1.0 - uGlowOnly;
+    vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.2, vUv) * smoothstep(0.0, 0.2, 1.0 - vUv); float k = e.x * e.y, base = 1.0 - uGlowOnly;
     gl_FragColor = vec4((d.g * uDesk * max(0.0, uDeskK - uGlowOnly * uRestK) + d.b * uWarm * base) * k, mix(1.0, d.r, uShadow * k * base));
   }`
 
@@ -445,7 +447,7 @@ export class FloorScene {
     })
     if (!bright || !under) throw new Error('desk kit: missing DESK_KIT or EMIS_desk_underglow')
     // the kit shares the room's day, ring, wall and desk-green uniforms: one control for both
-    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB() }, uShadow: { value: 0.85 }, uGlowOnly: { value: 0 } }
+    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB().multiplyScalar(DECAL_WARM) }, uShadow: { value: 0.85 }, uGlowOnly: { value: 0 } }
     this.kit = { scene: gltf.scene, u, decal, under, tex: [bright, dark, glow, ...(decal ? [decal] : [])] }
     for (const d of this.desks.values()) this.dressKit(d)
     // compile the decal's program now (with 10 desks it first shows on an event: no hitch then)
