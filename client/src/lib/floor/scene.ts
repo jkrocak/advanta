@@ -530,6 +530,10 @@ export class FloorScene {
     desks: (THREE.Object3D | undefined)[]; mons: (THREE.Mesh | undefined)[]; ugs: (THREE.Mesh | undefined)[]; tex: THREE.Texture[]; lite: boolean
     /** each DESK_i's world box (the fit measures the real furniture) */
     boxes: (THREE.Box3 | null)[]
+    /** each slot's (x, z) read from its MON_i in the GLB (screen centre at desk z - 0.385), so a new bake's layout drops in; R5_SLOTS when missing */
+    spots: ([number, number] | null)[]
+    /** the drum's top front rim for the fit, from TICKER_outer's box (+0.4 m headroom); V5_FIT.drum when missing */
+    drum: THREE.Vector3 | null
   } | null = null
   /** v5: the round-5 drum's two live strips (TICKER_outer: up, TICKER_inner: down) and the items last drawn. */
   private r5Tick: { key: string; items: TickerItems; faces: { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; inside: boolean; dims: FaceDims }[] } = { key: '', items: { up: [], down: [] }, faces: [] }
@@ -813,7 +817,7 @@ export class FloorScene {
           om.dispose(); m.material = mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (towers, backdrops, EMIS_*, drum, monitors)
-        if (m.name.startsWith('GLASS_window')) { om.dispose(); m.material = new THREE.MeshPhysicalMaterial({ color: R5_GLASS.color, transparent: true, opacity: R5_GLASS.opacity, roughness: R5_GLASS.roughness, depthWrite: false, fog: false }) }
+        if (m.name.startsWith('GLASS_')) { om.dispose(); m.material = new THREE.MeshPhysicalMaterial({ color: R5_GLASS.color, transparent: true, opacity: R5_GLASS.opacity, roughness: R5_GLASS.roughness, depthWrite: false, fog: false }) }
         else if (/^UG_\d$/.test(m.name)) { // each desk its own additive pool (UNDERGLOW's map is the intensity mask)
           ugSrc.add(om); const c = om.clone(); c.name = m.name; c.blending = THREE.AdditiveBlending; c.transparent = true; c.depthWrite = false; m.material = c
         }
@@ -823,7 +827,12 @@ export class FloorScene {
       const tex = [room.uniforms.tBright.value, roomGlow, desk.uniforms.tBright.value, deskGlow].filter(Boolean) as THREE.Texture[]
       const desks = by('DESK_')
       gltf.scene.updateMatrixWorld(true)
-      this.r5 = { root: gltf.scene, room, desk, slot, desks, mons: by<THREE.Mesh>('MON_'), ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)) }
+      const mons = by<THREE.Mesh>('MON_'), center = (o: THREE.Object3D) => new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3())
+      const spots = mons.map((m) => { if (!m) return null; const c = center(m); return [c.x, c.z + 0.385] as [number, number] })
+      const tick = gltf.scene.getObjectByName('TICKER_outer'), tb = tick ? new THREE.Box3().setFromObject(tick) : null
+      const drum = tb && !tb.isEmpty() ? new THREE.Vector3((tb.min.x + tb.max.x) / 2, tb.max.y + 0.4, tb.max.z) : null
+      this.r5 = { root: gltf.scene, room, desk, slot, desks, mons, ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)), spots, drum }
+      for (const d of this.desks.values()) if (d.slot >= 0) this.slotDesk(d, d.slot) // the GLB's own slot positions
       this.scene.add(gltf.scene)
       this.cloneRoofs(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
       this.bindTicker(gltf.scene)
@@ -1234,7 +1243,7 @@ export class FloorScene {
   private slotted() { return this.room.v5 && this.room.baked }
   /** v5: ranked desk i at round-5 slot i (anchors and tags follow); past ten: no slot, hidden, no tag. */
   private slotDesk(d: Desk, i: number) {
-    const s = R5_SLOTS[i]
+    const s = i < R5_SLOTS.length ? this.r5?.spots[i] ?? R5_SLOTS[i] : undefined
     d.slot = s ? i : -1; d.g.visible = !!s
     if (s) this.placeDesk(d, s[0], s[1], 1)
   }
@@ -1245,7 +1254,7 @@ export class FloorScene {
     // the wall (with its frame) and every desk must be in view; the ceiling ring may run off the top edge
     // (v5: the round-5 drum's top front rim instead, and each desk's real box once the floor is in)
     const v5 = this.slotted(), boxes = this.r5?.boxes
-    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), v5 ? new THREE.Vector3(...V5_FIT.drum) : new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
+    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), v5 ? this.r5?.drum?.clone() ?? new THREE.Vector3(...V5_FIT.drum) : new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
     for (const d of this.desks.values()) {
       if (!d.g.visible) continue // v5: a desk past the ten slots
       const box = v5 ? boxes?.[d.slot] : null
