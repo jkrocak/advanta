@@ -236,3 +236,14 @@ WAITING <strategy>  <ticker>  <reason> -> nightly fills (if any)
 11. **Yahoo load.** About 20 extra chart calls per weekday morning, 0.4 s apart, with the same 429 back-off as the
     1h refresh (15 s, 45 s). On repeated 429 the batch stops, the run is `error`, and it retries up to 3 times.
 12. **Not built:** Phase B (rough-market behaviour), any broker or live-trading path.
+
+---
+
+## Phase 2 record: rollback note taken before the deploy (Dec 4, 2026, 11:19 AM CT)
+
+- Server checkout `~/projects/advanta` HEAD before deploy: `f6348ec70cd084fa7e534e1e2ee65e48b638e2f1` (branch `lquid-mvp`, clean).
+- Live client `/srv/lquid/version.json` before deploy: `{"id":"2026-12-03T22:38:22.562Z"}`.
+- `advanta-api` pm2 process: `/home/dev/projects/advanta/server/dist/src/main.js`.
+- Exact rollback (server + client): `cd ~/projects/advanta && git switch --detach f6348ec && cd server && npm run build && pm2 restart advanta-api && cd ../client && npm run build && rsync -a --delete dist/ /srv/lquid/`
+- Qucy note b (write `account.cash` per fill / in a finally in `fillOpenOrdersLocked`) is NOT in this deploy; later item.
+- Deploy method: `./deploy.sh f6348ec server client` from the operator box (no `push` flag; GitHub push is not part of this approval).
