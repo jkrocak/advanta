@@ -1,0 +1,22 @@
+# Open-fill (phase 1) progress
+
+Branch `lquid-openfill` (from `lquid-mvp` f6348ec). Worktree `/home/dev/projects/lquid-worktrees/lquid-openfill`.
+Phase 1 only: paper, local commits, no deploy / push / merge / prod DB.
+
+## Steps
+| # | Step | Status |
+|---|---|---|
+| 0 | Spec copied verbatim to `docs/openfill/open-fill-spec.md`; progress file | done |
+| 1 | Extract `fillPendingDaily` (pure decision in `core/open-fill.ts`) | next |
+| 2 | Nightly step 1: `entryDate === d` stepped with `isEntryBar = true`; step 2 pending-only | todo |
+| 3 | `fillOpenOrders(d)` + live-open fetch/parse + preview (dry run) + `lq_job_runs` idempotency | todo |
+| 4 | Scheduler (09:32–10:30 ET, max 3 attempts, `LQUID_OPENFILL=off`) + API (preview / run) | todo |
+| 5 | Tests (equivalence, double fill, stale/holiday/429, entry-day exit, paused, lock, paper) | todo |
+| 6 | UI: deriveTrades pending, In Trades card, wall.ts, ProvisionalList fix | todo |
+| 7 | DEPLOY-AND-RUN.md + RESULT.md | todo |
+
+## Blockers
+none
+
+## Last green test command
+(none yet: step 0 is docs only)
