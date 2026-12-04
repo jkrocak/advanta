@@ -93,11 +93,12 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096,
  * best centred in the other panes (C: pane 1/2, J: pane 4, I: pane 5). In a building, a lit texel (luminance over
  * `lum`) is a window; its window cell (`cell` = the window pitch in pixels) picks one of the sector's stocks (hashed, so
  * colours scatter like the reference). `gain` lifts the data windows a little over the baked ones (they sit behind the
- * dark side glass); flat/unknown windows are dim neutral. A re-bake that keeps the mesh names and the image only needs
+ * dark side glass) and `bias` reads them from a sharper mip (a 2–3 px window seen from afar otherwise blurs to a fraction
+ * of its brightness); flat/unknown windows are dim neutral. Nothing outside the data windows changes. A re-bake that keeps the mesh names and the image only needs
  * new rects here.
  */
 const SKY = {
-  meshes: ['SKYLINE_L', 'SKYLINE_R'], img: [1024, 512], cell: [4.5, 3.4], lum: [0.1, 0.3], gain: 1.7,
+  meshes: ['SKYLINE_L', 'SKYLINE_R'], img: [1024, 512], cell: [4.5, 3.4], lum: [0.1, 0.3], gain: 2.2, bias: -1,
   colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b' },
   buildings: [
     { mesh: 'SKYLINE_L', tile: 2, px: [196, 225, 290, 390] }, { mesh: 'SKYLINE_R', tile: 2, px: [196, 225, 290, 390] }, // D (back pane: seen at TV)
@@ -160,7 +161,8 @@ const SKY_FS = `uniform sampler2D tMap, tData; uniform vec4 uRect[NB]; uniform f
       vec2 cell = floor((px - r.xy) / vec2(${SKY.cell[0].toFixed(2)}, ${SKY.cell[1].toFixed(2)}));
       float k = floor(fract(sin(dot(cell + uRow[i] * 17.0, vec2(12.9898, 78.233))) * 43758.5453) * uN[i]);
       vec4 t = texture2D(tData, vec2((k + 0.5) / ${SKY_WINDOWS.toFixed(1)}, (uRow[i] + 0.5) / ${SKY_BUILDINGS.toFixed(1)}));
-      c = mix(c, t.rgb * min(1.0, l * ${SKY.gain.toFixed(2)}), w);
+      float ls = dot(texture2D(tMap, vUv, ${SKY.bias.toFixed(1)}).rgb, vec3(0.3, 0.59, 0.11)); // sharper: the small windows keep their brightness at a distance
+      c = mix(c, t.rgb * min(1.0, ls * ${SKY.gain.toFixed(2)}), max(w, smoothstep(${SKY.lum[0].toFixed(3)}, ${SKY.lum[1].toFixed(3)}, ls)));
     }
     gl_FragColor = vec4(c, 1.0);
   }`
