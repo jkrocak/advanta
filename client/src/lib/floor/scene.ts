@@ -67,9 +67,9 @@ const BAKED_LIFT = { pow: 0.85, gain: 1.1 }
 const FLOOR_GLOW = { r: 0.45, g: 0.6 }
 /**
  * The green inlay lines along the aisles (z = -4.1 and -0.9) stop at this |x| (both modes): at full length (±11) they ran
- * out past the desks and under the side rails as stray green lines. ±7.6 ends them just past the outer desks.
+ * out past the desks and under the side rails as stray green lines. ±6.4 ends them behind the outer front desks (both fits).
  */
-const AISLE = { half: 7.6, z: [-4.1, -0.9] }
+const AISLE = { half: 6.4, z: [-4.1, -0.9] }
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
   void main(){
