@@ -289,7 +289,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf:not(.flat) .tf-wall { gap: .55em; padding: .55em; background: linear-gradient(180deg, rgba(20,60,36,.32), rgba(3,14,8,.18) 60%, rgba(10,40,22,.28)); box-shadow: inset 0 0 3em rgba(62,214,122,.14); }
 .tf:not(.flat) .tf-wall::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(115deg, rgba(220,255,235,.07) 0%, rgba(220,255,235,.025) 28%, transparent 42%); }
 .tf:not(.flat) .tf-wall > div { padding: .6em .85em; border-radius: .45em; border: 1px solid rgba(92,255,152,.32); background: linear-gradient(180deg, rgba(10,36,20,.62), rgba(3,15,8,.58)); box-shadow: inset 0 1px 0 rgba(200,255,220,.10), inset 0 0 1.6em rgba(62,214,122,.10), 0 0 .9em rgba(62,214,122,.12); }
-.tf:not(.flat) .tw-lbl { color: #9DFFC4; opacity: .85; font-weight: 600; letter-spacing: .1em; gap: .8em; }
+.tf:not(.flat) .tw-lbl { color: #9DFFC4; opacity: .85; font-weight: 600; letter-spacing: .08em; gap: .6em; white-space: nowrap; }
 .tf:not(.flat) .tw-big { color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.55), 0 0 .9em rgba(62,214,122,.3); }
 .tf:not(.flat) .tw-rows span, .tf:not(.flat) .tw-sub, .tf:not(.flat) .tw-foot { color: #A9C7B4; }
 .tf:not(.flat) .tw-rows b { color: #EDFFF3; }
