@@ -84,9 +84,10 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  * once round the cylinder (so the type keeps its shape: `cond` squeezes it to the face's pixel ratio); `speed` = turns
  * per second (slow; none under reduced motion); `patch` = the radius of the ceiling patch that darkens the baked ring
  * (centred on the ring; the outer coffer reaches r 5.85). `z`: the drum sits 1.1 in front of the ring's centre so its far
- * side stays in front of the back wall (z -9.66).
+ * side stays in front of the back wall (z -9.66). `y1` sits just under the coffer soffit (y 10.6 at this radius) so the
+ * drum's far bottom edge clears the wall's green frame at the TV fit.
  */
-const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
+const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
 /**
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
  * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
