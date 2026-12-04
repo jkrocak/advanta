@@ -412,6 +412,13 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-tag.deal .tf-stock { border-color: #9DFFC4; box-shadow: 0 0 0 3px rgba(157,255,196,.6), 0 0 34px rgba(92,255,152,.75); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .flat .tw-big { font-size: 1.75em; }
+/* tablet / phone (2D wall): the portfolio and sector columns get a floor width so no figure or sector name is cut off (Qucy, Dec 4) */
+.flat .tf-wall { grid-template-columns: minmax(8.4em, 28%) 1fr minmax(7.6em, 26%); }
+.flat .tf-wall > div { padding: .6em .6em; }
+.flat .tw-srow { grid-template-columns: minmax(1.8em, 1fr) auto 1.5em; gap: .35em; }
+.flat .tw-rows > div { gap: .3em; white-space: nowrap; }
+.swipe .tf-wall { grid-template-columns: minmax(11.2em, 35%) minmax(0, 1fr) minmax(7.2em, 23%); }
+.swipe .tw-ch { gap: .35em; font-size: .86em; } .swipe .tw-big { font-size: 1.55em; }
 .tf-cell { text-align: left; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border: 1px solid rgba(62,214,122,.2); font-size: 13px; color: #EDF5EF; display: flex; flex-direction: column; gap: 2px; }
 .tf-cell .ct { min-width: 22px; padding: 0 6px; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 700; }
 .tf-cell.idle .ct, .tf-cell.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; } .tf-cell.idle, .tf-cell.disabled { opacity: .75; }
