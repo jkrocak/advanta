@@ -39,7 +39,7 @@
     </header>
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="deskPnlMap" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
@@ -195,6 +195,7 @@ import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
 import { deriveDesks, scanInfo } from '../lib/floor/desks'
+import { deskPnl } from '../lib/floor/deskTone'
 import { WallRotation, WALL_DEFAULTS, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
@@ -242,6 +243,7 @@ const tradeCards = computed(() => bySymbol(trades.value, (t) => ({ id: t.strateg
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 const desks = computed(() => deriveDesks(prov.value, pf.value, now.value))
+const deskPnlMap = computed(() => deskPnl(pf.value?.open)) // each strategy's open P&L, for the desks' resting red/green
 const scan = computed(() => scanInfo(prov.value, now.value))
 const mood = computed(() => (status.value?.market ? { up: !!status.value.market.uptrend } : null))
 const moves = computed(() => {

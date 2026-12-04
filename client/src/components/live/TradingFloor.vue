@@ -89,6 +89,7 @@ import { drawDesk, type DeskChart } from '../../lib/floor/monitors'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
+import { deskTone, type DeskTone } from '../../lib/floor/deskTone'
 
 export interface WallData {
   pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null } | null
@@ -97,7 +98,7 @@ export interface WallData {
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
   status: string | null
 }
-const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null }>()
+const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
@@ -231,6 +232,7 @@ async function boot() {
     s.setInset(props.inset ?? 1)
     s.setTicker(ticker.value)
     s.setSkyline(skyline.value)
+    s.setDeskTones(tones.value)
     measure(); paint()
     if (!document.hidden) s.start()
   } catch { failed.value = true }
@@ -241,6 +243,9 @@ watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
 watch(() => skylineKey(skyline.value), () => scene.value?.setSkyline(skyline.value))
+/* ---- per-desk tone: each desk's resting red/green from its strategy's open P&L (no position = flat) ---- */
+const tones = computed(() => { const t: Record<string, DeskTone> = {}; for (const d of props.desks) t[d.strategyId] = deskTone(props.deskPnl?.[d.strategyId]); return t })
+watch(() => Object.entries(tones.value).map((e) => e.join(':')).join('|'), () => scene.value?.setDeskTones(tones.value))
 watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
 watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)

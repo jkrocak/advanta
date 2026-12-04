@@ -12,6 +12,7 @@ import type { TickerItem, TickerItems, TickerTone } from './ticker'
 import { tickerKey } from './ticker'
 import type { BeaconTone, SkyBuilding } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey } from './skyline'
+import type { DeskTone } from './deskTone'
 
 /**
  * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
@@ -57,6 +58,15 @@ const DECAL_WARM = 0.2
  * strip's resting brightness (of its baked colour).
  */
 const KIT_GLOW = { rest: 0.8, lit: 0.25, buy: 3, deal: 5.5, under: 0.45 }
+/**
+ * The desk's resting tone (item 4, from its strategy's open P&L): the colour of its desk green, underglow strip and
+ * LED line at rest. flat (nothing open) = as before; up = the same green, a touch brighter; down = a soft red at about
+ * the same quiet strength. `rest`/`under` are added to KIT_GLOW.rest / .under. An event (potential buy, trade entry)
+ * blends the colour back to green: fully green from `ev` of the pulse's strength on, so the pulse always reads green.
+ */
+const DESK_TONE = {
+  down: '#ff6262', rest: { up: 0.1, down: 0.1, flat: 0 }, under: { up: 0.08, down: 0.12, flat: 0 }, ev: 0.3,
+} as const
 /**
  * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: ring, ceiling, aisle and
  * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
@@ -131,8 +141,17 @@ const BEACON = {
 } as const
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
+  #ifdef FLOOR
+  uniform vec3 uDeskP[${D10_COUNT}], uTone; // per desk: x, z, its red weight (item 4); the red tone
+  #endif
   void main(){
-    vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb;
+    vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb, dc = uDesk;
+    #ifdef FLOOR
+    // the 10-desk floor's baked desk pools: each takes its nearest desk's resting tone (soft blend between neighbours)
+    float ws = 1e-4, wr = 0.0;
+    for (int i = 0; i < ${D10_COUNT}; i++) { vec2 q = (vW.xz - uDeskP[i].xy) * vec2(0.55, 1.0); float w = exp(-dot(q, q) * 1.6); ws += w; wr += w * uDeskP[i].z; }
+    dc = mix(uDesk, uTone, wr / ws);
+    #endif
     #ifdef FLOOR
     m.r *= 1.0 - smoothstep(${AISLE.half.toFixed(2)}, ${(AISLE.half + 0.4).toFixed(2)}, abs(vW.x)) * (1.0 - smoothstep(0.08, 0.2, min(abs(vW.z - (${AISLE.z[0].toFixed(2)})), abs(vW.z - (${AISLE.z[1].toFixed(2)}))))); // the aisle lines end with the EMIS lines
     #endif
@@ -144,7 +163,7 @@ const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, u
     base = mix(base, min(base, vec3(0.045, 0.055, 0.05)), cov); m.r *= 1.0 - cov;
     base += uRing * 0.1 * exp(-pow((length(vW.xz - vec2(0.0, ${TICKER.z.toFixed(2)})) - ${TICKER.r.toFixed(2)}) / 0.7, 2.0)) * cov;
     #endif
-    vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * uDesk * uDeskK, 0.0, 1.0);
+    vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * dc * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
   }`
 /**
@@ -320,10 +339,10 @@ function cityTex(seed: number) {
 }
 
 /** A baked desk: its kit clone and the per-desk parts that pulse (the kit's desk green, the underglow strip, the decal). */
-interface DeskKit { root: THREE.Object3D; k: { value: number }; rest: { value: number }; under: THREE.MeshBasicMaterial; decal: THREE.Mesh | null; slots: THREE.Object3D[]; mats: THREE.Material[] }
+interface DeskKit { root: THREE.Object3D; k: { value: number }; rest: { value: number }; col: { value: THREE.Color }; under: THREE.MeshBasicMaterial; decal: THREE.Mesh | null; slots: THREE.Object3D[]; mats: THREE.Material[] }
 interface Desk {
   id: string; g: THREE.Group; glow: THREE.Mesh | null; led: THREE.MeshBasicMaterial | null; kit: DeskKit | null; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
-  anchor: THREE.Vector3; lit: number; flash: number; deal: number; target: THREE.Vector3
+  anchor: THREE.Vector3; lit: number; flash: number; deal: number; target: THREE.Vector3; tone: DeskTone
 }
 /** The loaded desk kit, shared by every desk: the GLB scene and the uniforms all desk materials share with the room. */
 interface Kit { scene: THREE.Object3D; u: Record<string, THREE.IUniform>; decal: THREE.Texture | null; under: THREE.Color; tex: THREE.Texture[] }
@@ -349,7 +368,7 @@ export class FloorScene {
   frames = 0
   /** The baked room, once loaded (null: loading, off, or failed and replaced by the procedural room). */
   private baked: {
-    root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; tex: THREE.Texture[]
+    root: THREE.Object3D; mat: THREE.ShaderMaterial; floor: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; tex: THREE.Texture[]
     /** the room sheets shown (set) and asked for (want); r1Bright = the plain room's bright sheet from the GLB, kept for switching back */
     set: RoomSet; want: RoomSet; r1Bright: THREE.Texture | null
   } | null = null
@@ -530,7 +549,7 @@ export class FloorScene {
         vertexShader: BAKED_VS, fragmentShader: BAKED_FS,
       })
       // the floor: the same sheets and controls, less of the glow mask (no green wash over the front floor)
-      const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g } }, defines: { FLOOR: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
+      const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g }, uDeskP: { value: Array.from({ length: D10_COUNT }, () => new THREE.Vector3(0, 1e3, 0)) }, uTone: { value: this.toneDesk } }, defines: { FLOOR: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       // the shell: the same sheets and controls, with the ceiling over the ticker darkened (the baked rings hidden)
       const shellMat = new THREE.ShaderMaterial({ uniforms: mat.uniforms, defines: { SHELL: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
@@ -561,7 +580,7 @@ export class FloorScene {
       else this.writeBeacons()
       if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
       if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
-      this.baked = { root: gltf.scene, mat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
+      this.baked = { root: gltf.scene, mat, floor: floorMat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
       this.scene.add(gltf.scene)
       this.setRoomDay(this.room.day)
       this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
@@ -857,7 +876,7 @@ export class FloorScene {
     const rc = document.createElement('canvas'); rc.width = 1024; rc.height = Math.round(1024 * ((MON.strip - 0.02) / MON.W))
     const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = t.anisotropy; rt.minFilter = THREE.LinearMipmapLinearFilter
     g.updateMatrixWorld(true)
-    const d: Desk = { id, g, glow: null, led: null, kit: null, screens: [], canv: [c, rc], tex: [t, rt], anchor: g.localToWorld(ANCHOR()), lit: 0, flash: 0, deal: 0, target: g.localToWorld(TARGET()) }
+    const d: Desk = { id, g, glow: null, led: null, kit: null, screens: [], canv: [c, rc], tex: [t, rt], anchor: g.localToWorld(ANCHOR()), lit: 0, flash: 0, deal: 0, target: g.localToWorld(TARGET()), tone: this.tones.get(id) ?? 'flat' }
     if (this.kit) this.dressKit(d)
     else if (!this.room.baked || this.kitFailed) this.dressProcedural(d) // baked mode: bare until the kit arrives
     return d
@@ -868,16 +887,16 @@ export class FloorScene {
    * monitor and readout canvases go onto the two SLOT planes.
    */
   private dressKit(d: Desk) {
-    const K = this.kit!, root = K.scene.clone(), k = { value: KIT_GLOW.rest }, rest = { value: KIT_GLOW.rest }, mats: THREE.Material[] = [], slots: THREE.Object3D[] = []
+    const K = this.kit!, root = K.scene.clone(), k = { value: KIT_GLOW.rest }, rest = { value: KIT_GLOW.rest }, col = { value: (K.u.uDesk.value as THREE.Color).clone() }, mats: THREE.Material[] = [], slots: THREE.Object3D[] = []
     let under: THREE.MeshBasicMaterial | null = null, decal: THREE.Mesh | null = null
     root.traverse((o) => {
       const m = o as THREE.Mesh
       if (!m.isMesh) return
-      if (m.name === 'DESK_KIT') m.material = new THREE.ShaderMaterial({ uniforms: { ...K.u, uDeskK: k }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
+      if (m.name === 'DESK_KIT') m.material = new THREE.ShaderMaterial({ uniforms: { ...K.u, uDeskK: k, uDesk: col }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       else if (m.name === 'EMIS_desk_underglow') m.material = under = (m.material as THREE.MeshBasicMaterial).clone()
       else if (m.name === 'DECAL_floor' && K.decal) {
         m.material = new THREE.ShaderMaterial({
-          uniforms: { tDecal: { value: K.decal }, uDeskK: k, uRestK: rest, uDesk: K.u.uDesk, uWarm: K.u.uWarm, uShadow: K.u.uShadow, uGlowOnly: K.u.uGlowOnly }, vertexShader: BAKED_VS, fragmentShader: DECAL_FS,
+          uniforms: { tDecal: { value: K.decal }, uDeskK: k, uRestK: rest, uDesk: col, uWarm: K.u.uWarm, uShadow: K.u.uShadow, uGlowOnly: K.u.uGlowOnly }, vertexShader: BAKED_VS, fragmentShader: DECAL_FS,
           transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
           polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
         })
@@ -891,7 +910,7 @@ export class FloorScene {
       mats.push(m.material as THREE.Material)
     })
     d.g.add(root)
-    d.kit = { root, k, rest, under: under!, decal, slots, mats }
+    d.kit = { root, k, rest, col, under: under!, decal, slots, mats }
     this.mirrorKit(d)
     this.syncDecals()
   }
@@ -991,11 +1010,22 @@ export class FloorScene {
   flashDesk(id: string) { const d = this.desks.get(id); if (d) d.flash = 1 }
   /** This desk's strategy entered a trade: a stronger, longer mint double pulse with a wider pool of light. */
   tradeDesk(id: string) { const d = this.desks.get(id); if (d) d.deal = 1 }
+  /** Each desk's resting tone (its strategy's open P&L: up / down / flat); desks not in the map are flat. */
+  setDeskTones(tones: Record<string, DeskTone>) {
+    this.tones = new Map(Object.entries(tones))
+    for (const d of this.desks.values()) d.tone = this.tones.get(d.id) ?? 'flat'
+  }
+  private tones = new Map<string, DeskTone>()
 
   /* ---------------- desk glow ---------------- */
   private ledBase = new THREE.Color('#5cff98')
   private ledDeal = new THREE.Color('#d2ffe4')
   private ledDealLin = new THREE.Color('#d2ffe4').convertSRGBToLinear()
+  /** The resting tone's colours: the desk green (display value, as uDesk), the LED line, the underglow (linear). */
+  private toneDesk = new THREE.Color(DESK_TONE.down).convertLinearToSRGB()
+  private toneLed = new THREE.Color(DESK_TONE.down)
+  private toneUnder: THREE.Color | null = null
+  private tc = new THREE.Color()
   /**
    * Desk glow, green only, on a quiet baseline (faint pool and LED line): a little brighter and steady while the desk
    * has opportunities, barely there when it has none; a short pulse
@@ -1003,7 +1033,8 @@ export class FloorScene {
    * With reduced motion the events show as a steady brighter glow for the same time, without pulsing.
    */
   private stepFx(dt: number) {
-    let buyMax = 0, dealMax = 0
+    let buyMax = 0, dealMax = 0, di = 0
+    const dp = this.baked?.floor.uniforms.uDeskP.value as THREE.Vector3[] | undefined
     for (const d of this.desks.values()) {
       d.flash = Math.max(0, d.flash - dt / 1.6)
       d.deal = Math.max(0, d.deal - dt / 3.2)
@@ -1013,21 +1044,28 @@ export class FloorScene {
         buy = Math.sin(Math.min(1, (1 - d.flash) * 4) * Math.PI / 2) * d.flash // a quick rise, then fades out
         deal = d.deal > 0 ? (0.55 + 0.45 * Math.cos((1 - d.deal) * Math.PI * 4)) * Math.min(1, d.deal * 2.5) : 0 // two strong beats, then out
       }
-      if (d.kit) { // baked desk: its own desk green (kit, floor decal) and underglow strip; subtle at rest
-        d.kit.rest.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit
+      // the resting tone gives way to green while an event shows (fully green from DESK_TONE.ev of its strength on)
+      const red = d.tone === 'down' ? 1 - Math.min(1, Math.max(buy, deal) / DESK_TONE.ev) : 0
+      if (dp && di < dp.length) dp[di++].set(d.g.position.x, d.g.position.z, red)
+      if (d.kit) { // baked desk: its own desk green (kit, floor decal) and underglow strip; subtle at rest, tinted by its tone
+        const K = this.kit!
+        d.kit.rest.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit + DESK_TONE.rest[d.tone]
         d.kit.k.value = d.kit.rest.value + KIT_GLOW.buy * buy + KIT_GLOW.deal * deal
-        if (d.kit.decal && this.kit!.u.uGlowOnly.value) d.kit.decal.visible = d.kit.k.value > d.kit.rest.value + 0.02 // 10 desks: only while it pulses
-        d.kit.under.color.copy(this.kit!.under).multiplyScalar(KIT_GLOW.under + 0.15 * d.lit + 0.6 * buy + 0.8 * deal).lerp(this.ledDealLin, Math.min(1, deal) * 0.5)
+        if (d.kit.decal && K.u.uGlowOnly.value) d.kit.decal.visible = d.kit.k.value > d.kit.rest.value + 0.02 // 10 desks: only while it pulses
+        d.kit.col.value.copy(K.u.uDesk.value as THREE.Color).lerp(this.toneDesk, red)
+        this.toneUnder ??= this.tc.copy(this.toneLed).convertSRGBToLinear().multiplyScalar(Math.max(K.under.r, K.under.g, K.under.b)).clone()
+        d.kit.under.color.copy(K.under).lerp(this.toneUnder, red).multiplyScalar(KIT_GLOW.under + DESK_TONE.under[d.tone] + 0.15 * d.lit + 0.6 * buy + 0.8 * deal).lerp(this.ledDealLin, Math.min(1, deal) * 0.5)
       }
       if (d.glow && d.led) {
         const gm = d.glow.material as THREE.MeshBasicMaterial
         gm.opacity = Math.min(1, 0.07 + 0.11 * d.lit + 0.7 * buy + 0.95 * deal)
         d.glow.scale.setScalar(1 + 0.18 * buy + 0.4 * deal)
-        d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + 0.65 * buy + deal)
-        d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
+        d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + (d.tone === 'flat' ? 0 : 0.06) + 0.65 * buy + deal)
+        d.led.color.copy(this.ledBase).lerp(this.toneLed, red).lerp(this.ledDeal, Math.min(1, deal))
       }
       buyMax = Math.max(buyMax, buy); dealMax = Math.max(dealMax, deal)
     }
+    if (dp) for (; di < dp.length; di++) dp[di].set(0, 1e3, 0)
     // the baked room's green light swells a little with the events (static under reduced motion)
     // the ticker scrolls slowly (both faces right to left); under reduced motion it stays still
     if (this.ticker && !this.reduced) for (const f of this.ticker.faces) f.mat.uniforms.uOff.value = (f.mat.uniforms.uOff.value + TICKER.speed * dt) % 1
