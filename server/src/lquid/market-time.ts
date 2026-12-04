@@ -42,3 +42,23 @@ export function isAfterCloseWindow(now = new Date()): boolean {
   const p = etParts(now);
   return p.weekday !== 'Sat' && p.weekday !== 'Sun' && p.hour >= 17;
 }
+
+/** Nightly job due time (ET, minutes after midnight) and how long the health check waits past it. */
+export const NIGHTLY_DUE_MIN = 17 * 60;
+export const NIGHTLY_GRACE_MIN = 60;
+
+/**
+ * Session the health check expects to be fully processed. Same as
+ * lastCompletedSessionDate, except that after the close the expectation only
+ * rolls to today once the nightly is due plus a grace period (display/health only).
+ */
+export function healthExpectedSession(now = new Date(), graceMin = NIGHTLY_GRACE_MIN): string {
+  const p = etParts(now);
+  const weekend = p.weekday === 'Sat' || p.weekday === 'Sun';
+  const today = lastCompletedSessionDate(now);
+  if (weekend || today !== p.date) return today;
+  if (p.hour * 60 + p.minute >= NIGHTLY_DUE_MIN + graceMin) return today;
+  let d = prevDay(p.date);
+  while (isWeekend(d)) d = prevDay(d);
+  return d;
+}
