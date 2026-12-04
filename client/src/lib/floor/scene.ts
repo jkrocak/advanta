@@ -65,10 +65,18 @@ const BAKED_LIFT = { pow: 0.85, gain: 1.1 }
  * soft pool and streaks that, screen-blended at full strength, wash the whole front floor green (the haze).
  */
 const FLOOR_GLOW = { r: 0.45, g: 0.6 }
-const BAKED_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv;
+/**
+ * The green inlay lines along the aisles (z = -4.1 and -0.9) stop at this |x| (both modes): at full length (±11) they ran
+ * out past the desks and under the side rails as stray green lines. ±7.6 ends them just past the outer desks.
+ */
+const AISLE = { half: 7.6, z: [-4.1, -0.9] }
+const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
+const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
   void main(){
     vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb;
+    #ifdef FLOOR
+    m.r *= 1.0 - smoothstep(${AISLE.half.toFixed(2)}, ${(AISLE.half + 0.4).toFixed(2)}, abs(vW.x)) * (1.0 - smoothstep(0.08, 0.2, min(abs(vW.z - (${AISLE.z[0].toFixed(2)})), abs(vW.z - (${AISLE.z[1].toFixed(2)}))))); // the aisle lines end with the EMIS lines
+    #endif
     base = min(vec3(1.0), pow(base, vec3(mix(1.0, ${BAKED_LIFT.pow.toFixed(2)}, uDay))) * mix(1.0, ${BAKED_LIFT.gain.toFixed(2)}, uDay));
     vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * uDesk * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
@@ -315,7 +323,7 @@ export class FloorScene {
     this.floorMat = new THREE.MeshStandardMaterial({ color: '#010201', roughness: 0.16, metalness: 0.9, envMapIntensity: 0.35, transparent: true, opacity: 0.8 })
     const floor = add(new THREE.PlaneGeometry(70, 70), this.floorMat); floor.rotation.x = -Math.PI / 2
     // fine green inlay lines running along the aisles between the rows (as in the reference)
-    for (const z of [-4.1, -0.9]) { const l = add(new THREE.PlaneGeometry(22, 0.05), new THREE.MeshBasicMaterial({ color: '#5cff98', transparent: true, opacity: 0.7, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
+    for (const z of AISLE.z) { const l = add(new THREE.PlaneGeometry(2 * AISLE.half, 0.05), new THREE.MeshBasicMaterial({ color: '#5cff98', transparent: true, opacity: 0.7, toneMapped: false }), 0, 0.004, z); l.rotation.x = -Math.PI / 2 }
     // back wall, ceiling
     add(new THREE.PlaneGeometry(2 * RX + 4, 13), this.std('#030504', 0.85, 0.1, 0.1), 0, 6, WALL.z - 1.3)
     // small warm downlights in the ceiling over the wall (as in the reference)
@@ -403,7 +411,7 @@ export class FloorScene {
         vertexShader: BAKED_VS, fragmentShader: BAKED_FS,
       })
       // the floor: the same sheets and controls, less of the glow mask (no green wash over the front floor)
-      const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g } }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
+      const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g } }, defines: { FLOOR: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       gltf.scene.traverse((o) => {
@@ -417,6 +425,7 @@ export class FloorScene {
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
+        if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
       })
       if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
       if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
