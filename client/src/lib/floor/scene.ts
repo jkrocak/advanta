@@ -15,7 +15,7 @@ import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey } from './skyline'
 import type { DeskTone } from './deskTone'
 
 /**
- * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
+ * The baked room (a Blender-baked shell: walls, a plain ceiling, windows and a polished floor, lit by three lighting
  * sheets mixed in one unlit shader) instead of the procedural one. Off by default until it is approved: flip this to
  * true to make it the default. `?room=baked` turns it on, `?room=procedural` forces it off, `?roomDay=0..1` sets its
  * brightness (1 = bright, about 0.15 = dark). The same flag brings the baked desk set (one baked kit per desk instead
@@ -28,7 +28,7 @@ export function roomOptions(search = typeof location === 'undefined' ? '' : loca
   return { baked: room === 'baked' ? true : room === 'procedural' ? false : BAKED_ROOM_DEFAULT, day: Number.isFinite(day) ? Math.max(0, Math.min(1, day)) : 1 }
 }
 /**
- * Baked mode only: a wider view, so the room reads around the wall (the ring whole, the corner pillars and their green
+ * Baked mode only: a wider view, so the room reads around the wall (the ceiling ticker whole, the corner pillars and their green
  * lines beside it) instead of the 21.6-wide wall filling the space between the rails. `h` is the least half-width of
  * the view as a tangent from the camera (the desks and wall need about 0.6; the windows start near 0.73 and only clear
  * the rails at about 0.82, where the wall type gets too small); `floor` is the share of the spare height shown below
@@ -68,7 +68,7 @@ const DESK_TONE = {
   down: '#ff6262', rest: { up: 0.1, down: 0.1, flat: 0 }, under: { up: 0.08, down: 0.12, flat: 0 }, ev: 0.3,
 } as const
 /**
- * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: ring, ceiling, aisle and
+ * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: the side ceiling strips, aisle and
  * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
  * straight out (no tone mapping, no colour space conversion): what the bake shows is what ships.
  */
@@ -78,7 +78,7 @@ const DESK_TONE = {
  */
 const BAKED_LIFT = { pow: 0.85, gain: 1.1 }
 /**
- * The floor's share of the glow mask (R: ring and pillar light, G: the wall's green): the floor bake carries a broad
+ * The floor's share of the glow mask (R: strip, aisle and pillar light, G: the wall's green): the floor bake carries a broad
  * soft pool and streaks that, screen-blended at full strength, wash the whole front floor green (the haze).
  */
 const FLOOR_GLOW = { r: 0.45, g: 0.6 }
@@ -92,13 +92,12 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  * under the ring's place on two thin rods. Outside face = items that are up (green), inside face (seen on the far side
  * through the open bottom) = items that are down (red). `r`, `y0`..`y1` = radius and height; `track` = canvas pixels
  * once round the cylinder (so the type keeps its shape: `cond` squeezes it to the face's pixel ratio); `speed` = turns
- * per second (slow; none under reduced motion); `patch` = the radius of the ceiling patch that darkens the baked ring
- * (centred on the ring; the outer coffer reaches r 5.85). `z`: the drum sits 1.1 in front of the ring's centre so its far
- * side stays in front of the back wall (z -9.66). `y1` sits just under the coffer soffit (y 10.6 at this radius) so the
- * drum's far bottom edge clears the wall's green frame at the TV fit. `inside`: the inside face's type (seen about twice
+ * per second (slow; none under reduced motion). The round-3.1 bake has a plain flat ceiling there (y 10.8; no ring,
+ * coffer or cove), so nothing is patched at runtime. `z`: the drum sits 1.1 in front of the old ring's centre so its far
+ * side stays in front of the back wall (z -9.66). `y1` sits just under the ceiling so the drum's far bottom edge clears the wall's green frame at the TV fit. `inside`: the inside face's type (seen about twice
  * as far, on the far side): font size (share of `h`), letter spacing, glow blur and a sharper mip (bias).
  */
-const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
+const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
 /**
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
  * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
@@ -156,13 +155,6 @@ const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, u
     m.r *= 1.0 - smoothstep(${AISLE.half.toFixed(2)}, ${(AISLE.half + 0.4).toFixed(2)}, abs(vW.x)) * (1.0 - smoothstep(0.08, 0.2, min(abs(vW.z - (${AISLE.z[0].toFixed(2)})), abs(vW.z - (${AISLE.z[1].toFixed(2)}))))); // the aisle lines end with the EMIS lines
     #endif
     base = min(vec3(1.0), pow(base, vec3(mix(1.0, ${BAKED_LIFT.pow.toFixed(2)}, uDay))) * mix(1.0, ${BAKED_LIFT.gain.toFixed(2)}, uDay));
-    #ifdef SHELL
-    // the ceiling ticker replaces the baked rings: the ceiling over it goes dark (no ring light, no ring glow), with a
-    // faint green halo around the cylinder's top
-    float rp = length(vW.xz - vec2(0.0, -6.2)), cov = (1.0 - smoothstep(${TICKER.patch[0].toFixed(2)}, ${TICKER.patch[1].toFixed(2)}, rp)) * smoothstep(10.0, 10.3, vW.y);
-    base = mix(base, min(base, vec3(0.045, 0.055, 0.05)), cov); m.r *= 1.0 - cov;
-    base += uRing * 0.1 * exp(-pow((length(vW.xz - vec2(0.0, ${TICKER.z.toFixed(2)})) - ${TICKER.r.toFixed(2)}) / 0.7, 2.0)) * cov;
-    #endif
     vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * dc * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
   }`
@@ -523,7 +515,7 @@ export class FloorScene {
   /** Drop a texture that never needs to reach the GPU again (and free its decoded image). */
   private dropTex(t: THREE.Texture | null | undefined) { if (!t) return; t.dispose(); (t.image as ImageBitmap | undefined)?.close?.() }
   /**
-   * Load the baked shell (only when the flag is on: nothing is fetched otherwise). SHELL and FLOOR get the mixing
+   * Load the baked shell (only when the flag is on: nothing is fetched otherwise). SHELL and FLOOR (and any other BAKED_room mesh) get the mixing
    * shader; the EMIS_* glows stay their own unlit meshes; the live wall overlay lines up with WALL_SLOT (tilted with
    * wallG in aim()). Lite mode uses the 1k sheets. If anything fails, the procedural room is built instead.
    * The desk kit loads alongside and dresses the desks once the room is up; if only the kit fails, the desks are
@@ -550,8 +542,6 @@ export class FloorScene {
       })
       // the floor: the same sheets and controls, less of the glow mask (no green wash over the front floor)
       const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g }, uDeskP: { value: Array.from({ length: D10_COUNT }, () => new THREE.Vector3(0, 1e3, 0)) }, uTone: { value: this.toneDesk } }, defines: { FLOOR: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
-      // the shell: the same sheets and controls, with the ceiling over the ticker darkened (the baked rings hidden)
-      const shellMat = new THREE.ShaderMaterial({ uniforms: mat.uniforms, defines: { SHELL: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       const beaconSrc = new Set<THREE.Material>()
@@ -562,7 +552,7 @@ export class FloorScene {
         const om = m.material as THREE.MeshBasicMaterial
         if (om.name === 'BAKED_room') {
           if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
-          om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : m.name === 'SHELL' ? shellMat : mat; return
+          om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (the glass, the city panorama and buildings too)
         if (m.name.startsWith(SKY.win) && !this.sky.mats.includes(om)) this.sky.mats.push(om)
@@ -573,7 +563,6 @@ export class FloorScene {
         }
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
         if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
-        if (m.name === 'EMIS_ring_core' || m.name === 'EMIS_ring_cove' || m.name === 'EMIS_coffer_lines') m.visible = false // the ticker replaces the rings
       })
       beaconSrc.forEach((x) => x.dispose()) // the shared original: no mesh uses it any more
       if (this.sky.items.length) this.writeSky(false) // data that arrived before the city did
