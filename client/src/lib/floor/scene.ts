@@ -46,7 +46,7 @@ const D10_COUNT = 10
  * opportunities, a short pulse for a new potential buy, a stronger one for a trade entry. `under` = the underglow
  * strip's resting brightness (of its baked colour).
  */
-const KIT_GLOW = { rest: 0.8, lit: 0.25, buy: 1.6, deal: 2.6, under: 0.45 }
+const KIT_GLOW = { rest: 0.8, lit: 0.25, buy: 3, deal: 5.5, under: 0.45 }
 /**
  * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: ring, ceiling, aisle and
  * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
@@ -60,13 +60,15 @@ const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, u
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
   }`
 /**
- * The desk's floor decal (desk counts other than 10): R = shadow multiplier, G = the desk's green (pulses with uDeskK),
- * B = the lamp's warm pool. Blended as floor * alpha + rgb (alpha = the shadow), fading out toward the decal's edges.
+ * The desk's floor decal: R = shadow multiplier, G = the desk's green (pulses with uDeskK), B = the lamp's warm pool.
+ * Blended as floor * alpha + rgb (alpha = the shadow), fading out toward the decal's edges. Desk counts other than 10
+ * show it whole; on the 10-desk floor (which already holds the shadows and pools) it shows only during an event, as
+ * glow only: the green above the desk's resting level (uGlowOnly = 1, uRestK = that level).
  */
-const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uShadow, uGlowOnly; uniform vec3 uDesk, uWarm; varying vec2 vUv;
+const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShadow, uGlowOnly; uniform vec3 uDesk, uWarm; varying vec2 vUv;
   void main(){
-    vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.1, vUv) * smoothstep(0.0, 0.1, 1.0 - vUv); float k = e.x * e.y;
-    gl_FragColor = vec4((d.g * uDesk * (uDeskK - uGlowOnly) + d.b * uWarm * (1.0 - uGlowOnly)) * k, mix(1.0, d.r, uShadow * k * (1.0 - uGlowOnly)));
+    vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.1, vUv) * smoothstep(0.0, 0.1, 1.0 - vUv); float k = e.x * e.y, base = 1.0 - uGlowOnly;
+    gl_FragColor = vec4((d.g * uDesk * max(0.0, uDeskK - uGlowOnly * uRestK) + d.b * uWarm * base) * k, mix(1.0, d.r, uShadow * k * base));
   }`
 
 export interface Rect { left: number; top: number; width: number; height: number }
@@ -185,7 +187,7 @@ function cityTex(seed: number) {
 }
 
 /** A baked desk: its kit clone and the per-desk parts that pulse (the kit's desk green, the underglow strip, the decal). */
-interface DeskKit { root: THREE.Object3D; k: { value: number }; under: THREE.MeshBasicMaterial; decal: THREE.Mesh | null; slots: THREE.Object3D[]; mats: THREE.Material[] }
+interface DeskKit { root: THREE.Object3D; k: { value: number }; rest: { value: number }; under: THREE.MeshBasicMaterial; decal: THREE.Mesh | null; slots: THREE.Object3D[]; mats: THREE.Material[] }
 interface Desk {
   id: string; g: THREE.Group; glow: THREE.Mesh | null; led: THREE.MeshBasicMaterial | null; kit: DeskKit | null; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
   anchor: THREE.Vector3; lit: number; flash: number; deal: number; target: THREE.Vector3
@@ -223,6 +225,9 @@ export class FloorScene {
   /** The baked desk kit once loaded; kitFailed: the desks are procedural (the kit or the room could not load). */
   private kit: Kit | null = null
   private kitFailed = false
+  /** Resolves once the first non-empty desk list arrives (the desk count picks the first room sheets). */
+  private desksSeen: () => void = () => {}
+  private desksKnown = new Promise<void>((r) => (this.desksSeen = r))
   private disposed = false
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
@@ -373,7 +378,7 @@ export class FloorScene {
       .then(async ([{ GLTFLoader }, buf, dark, glow]) => ({ gltf: await new GLTFLoader().parseAsync(buf, BAKED_DIR), dark, glow }))
     kitP.catch(() => {}) // handled once the room is up
     ;(async () => {
-      await null // setDesks runs right after the constructor: the desk count picks the first room sheets
+      await Promise.race([this.desksKnown, roomGlb]) // the desk count picks the first room sheets (10 desks: the d10 set)
       const set = this.roomSet(true), f = this.roomFiles(set)
       const [{ GLTFLoader }, buf, dark, glow, bright] = await Promise.all([loader, roomGlb, this.sheet(f.dark), this.sheet(f.glow), f.bright ? this.sheet(f.bright) : Promise.resolve(null)])
       const gltf = await new GLTFLoader().parseAsync(buf, BAKED_DIR)
@@ -440,9 +445,13 @@ export class FloorScene {
     })
     if (!bright || !under) throw new Error('desk kit: missing DESK_KIT or EMIS_desk_underglow')
     // the kit shares the room's day, ring, wall and desk-green uniforms: one control for both
-    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB() }, uShadow: { value: 0.85 } }
+    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB() }, uShadow: { value: 0.85 }, uGlowOnly: { value: 0 } }
     this.kit = { scene: gltf.scene, u, decal, under, tex: [bright, dark, glow, ...(decal ? [decal] : [])] }
     for (const d of this.desks.values()) this.dressKit(d)
+    // compile the decal's program now (with 10 desks it first shows on an event: no hitch then)
+    for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = true
+    this.renderer.compile(this.scene, this.cam)
+    this.syncDecals()
   }
   /** Which room sheets go with the desks now: the 10-desk floor only when exactly 10 baked desks stand on it. */
   private roomSet(loading = false): RoomSet {
@@ -476,8 +485,10 @@ export class FloorScene {
   }
   /** The kit's floor decal shows only on the round-1 floor (the 10-desk sheets already carry the desks' shadows and pools). */
   private syncDecals() {
-    const on = this.baked?.set !== 'd10'
-    for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = on
+    if (!this.kit) return
+    const d10 = this.baked?.set === 'd10'
+    this.kit.u.uGlowOnly.value = d10 ? 1 : 0
+    for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = !d10 || d.kit.k.value > d.kit.rest.value + 0.02
   }
   /** Lite mode (a slow device): the round-1 room switches to its 1k sheets (the d10 and desk sheets have no 1k versions). */
   private bakedLite() { this.syncRoom() }
@@ -566,6 +577,7 @@ export class FloorScene {
     return out
   }
   setDesks(ids: string[]) {
+    if (ids.length) this.desksSeen()
     if (ids.join('|') === this.deskOrder.join('|')) return
     if ([...ids].sort().join('|') === [...this.deskOrder].sort().join('|')) { // same desks, new ranking: move them
       this.deskOrder = [...ids]
@@ -636,7 +648,7 @@ export class FloorScene {
    * monitor and readout canvases go onto the two SLOT planes.
    */
   private dressKit(d: Desk) {
-    const K = this.kit!, root = K.scene.clone(), k = { value: 1 }, mats: THREE.Material[] = [], slots: THREE.Object3D[] = []
+    const K = this.kit!, root = K.scene.clone(), k = { value: KIT_GLOW.rest }, rest = { value: KIT_GLOW.rest }, mats: THREE.Material[] = [], slots: THREE.Object3D[] = []
     let under: THREE.MeshBasicMaterial | null = null, decal: THREE.Mesh | null = null
     root.traverse((o) => {
       const m = o as THREE.Mesh
@@ -645,7 +657,7 @@ export class FloorScene {
       else if (m.name === 'EMIS_desk_underglow') m.material = under = (m.material as THREE.MeshBasicMaterial).clone()
       else if (m.name === 'DECAL_floor' && K.decal) {
         m.material = new THREE.ShaderMaterial({
-          uniforms: { tDecal: { value: K.decal }, uDeskK: k, uDesk: K.u.uDesk, uWarm: K.u.uWarm, uShadow: K.u.uShadow, uGlowOnly: { value: 0 } }, vertexShader: BAKED_VS, fragmentShader: DECAL_FS,
+          uniforms: { tDecal: { value: K.decal }, uDeskK: k, uRestK: rest, uDesk: K.u.uDesk, uWarm: K.u.uWarm, uShadow: K.u.uShadow, uGlowOnly: K.u.uGlowOnly }, vertexShader: BAKED_VS, fragmentShader: DECAL_FS,
           transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
           polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
         })
@@ -659,9 +671,9 @@ export class FloorScene {
       mats.push(m.material as THREE.Material)
     })
     d.g.add(root)
-    d.kit = { root, k, under: under!, decal, slots, mats }
+    d.kit = { root, k, rest, under: under!, decal, slots, mats }
     this.mirrorKit(d)
-    if (this.baked) d.kit.decal && (d.kit.decal.visible = this.baked.set !== 'd10')
+    this.syncDecals()
   }
   /** The lamp sits on the inner side: kits right of centre are mirrored; their screens are flipped back (text never mirrors). */
   private mirrorKit(d: Desk) {
@@ -786,7 +798,9 @@ export class FloorScene {
         deal = d.deal > 0 ? (0.55 + 0.45 * Math.cos((1 - d.deal) * Math.PI * 4)) * Math.min(1, d.deal * 2.5) : 0 // two strong beats, then out
       }
       if (d.kit) { // baked desk: its own desk green (kit, floor decal) and underglow strip; subtle at rest
-        d.kit.k.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit + KIT_GLOW.buy * buy + KIT_GLOW.deal * deal
+        d.kit.rest.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit
+        d.kit.k.value = d.kit.rest.value + KIT_GLOW.buy * buy + KIT_GLOW.deal * deal
+        if (d.kit.decal && this.kit!.u.uGlowOnly.value) d.kit.decal.visible = d.kit.k.value > d.kit.rest.value + 0.02 // 10 desks: only while it pulses
         d.kit.under.color.copy(this.kit!.under).multiplyScalar(KIT_GLOW.under + 0.15 * d.lit + 0.6 * buy + 0.8 * deal).lerp(this.ledDealLin, Math.min(1, deal) * 0.5)
       }
       if (d.glow && d.led) {
