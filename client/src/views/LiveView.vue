@@ -195,7 +195,7 @@ import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
-import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, type Alert } from '../lib/live/model'
+import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, type Alert } from '../lib/live/model'
 import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -236,7 +236,7 @@ const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.val
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
-const tradeCards = computed(() => sortTradeCards(bySymbol(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
+const tradeCards = computed(() => sortTradeCards(mergeTrades(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
 /** Signed whole-dollar P&L for the In-trades cards (cents under $10). */
 const pnlUsd = (raw: number) => { const v = Math.abs(raw) < 10 ? Math.round(raw * 100) / 100 : Math.round(raw); return `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}` }
 /** In trades: the % is the only colour on the card; sign from the $ P&L when known (rounded, so no red on -$0.00), else the %. */
@@ -681,8 +681,8 @@ const wallNews = computed(() => {
   const on = new Set([...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)])
   return [...newsRows.value.filter((r) => on.has(r.symbol)), ...marketRows.value].find((r) => (r.label === 'bullish' || r.label === 'bearish') && typeof r.score === 'number' && r.score !== 0 && r.headline) ?? null
 })
-const newsId = (r: Headline | null) => (r ? `${r.symbol}|${r.publishedAt}|${r.headline.slice(0, 40)}` : null)
-const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: newsId(wallNews.value) })
+// round 7 (Jeremy): no headlines on the main screen (news is kept for the drum's news mode later); charts and indices only
+const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null })
 /** Round 7: after a full pass through both lists the panels clear for QUIET_MS so the skyline shows (not on a phone, not with reduced motion). */
 const gate = new RotationGate()
 const quiet = ref(false)
@@ -821,9 +821,10 @@ onBeforeUnmount(() => {
   background: radial-gradient(ellipse 120% 80% at 50% 110%, rgba(0,0,0,0.4), transparent 55%), #07110A; }
 .lf.idleUi { cursor: none; }
 /* phone: the whole page scrolls (no inner scrolling lists); header and footer stay put; overlays are fixed to the screen */
-.lf.phone { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; padding-bottom: 76px; }
+.lf.phone { overflow-x: hidden; overflow-y: auto; -webkit-overflow-scrolling: touch; }
 .phone .lf-top { position: sticky; z-index: 10; }
-.phone .lf-foot { position: fixed; top: auto !important; bottom: 0; height: 62px; background: linear-gradient(180deg, rgba(7,17,10,0), rgba(7,17,10,.96) 35%); }
+/* phone: the footer pill sits in the page flow after In trades (not fixed over the list: it covered the bottom row until you scrolled to the end) */
+.phone .lf-foot { position: relative; top: auto !important; bottom: auto; height: auto !important; margin: 14px 0 18px; }
 .phone .lf-ex, .phone .lf-join, .phone .lf-pops, .phone .lf-dash, .phone .lf-ghost { position: fixed; }
 .lf-grp { display: contents; }
 .lf-cards.swipe { flex-direction: row; gap: 0; overflow-x: auto; overflow-y: hidden; scroll-snap-type: x mandatory; overscroll-behavior-x: contain; scrollbar-width: none; }
@@ -851,7 +852,6 @@ onBeforeUnmount(() => {
 .lf-dir { flex: none; width: 9px; height: 9px; margin-top: 4px; } .lf-dir.bullish { fill: #3ED67A; } .lf-dir.bearish { fill: #E8A0A8; }
 .lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; transition: opacity .8s ease; }
 .lf-lane.quiet { opacity: 0; pointer-events: none; }
-.phone [data-testid=live-trades] { padding-bottom: 76px; } /* the fixed footer pill must not cover the last In-trades rows */
 .lf-lane h2 { height: 18px; line-height: 18px; white-space: nowrap; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
