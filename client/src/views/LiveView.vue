@@ -76,7 +76,7 @@
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
           <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><span v-else class="ml-auto tabular-nums" :class="t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted'">{{ pct(t.pnlPct, 1, true) }}</span></div>
+            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><template v-else><span v-if="t.markAtTs" class="ml-auto muted text-[10px] tabular-nums lf-upd" data-testid="trade-updated" :title="`price as of ${new Date(t.markAtTs).toLocaleString()}`">updated {{ hhmm(t.markAtTs) }}</span><span class="tabular-nums" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted', t.markAtTs ? '' : 'ml-auto']">{{ pct(t.pnlPct, 1, true) }}</span></template></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
           </article>
@@ -319,8 +319,9 @@ const attentionList = computed(() => {
 const attention = computed(() => (attentionList.value.length ? `${attentionList.value[0]}${attentionList.value.length > 1 ? ` (+${attentionList.value.length - 1} more)` : ''} · tap for details` : ''))
 const statusText = computed(() => {
   const c = prov.value?.counts
-  const n = trades.value.filter((t) => !t.pending).length, p = trades.value.length - n
-  const tail = `${n} open${p ? ` · ${p} pending for the open` : ''}`
+  const n = trades.value.filter((t) => !t.pending && !t.control).length, p = trades.value.filter((t) => t.pending).length
+  const sh = trades.value.filter((t) => t.control).length
+  const tail = `${n} open${sh ? ` · ${sh} shadow` : ''}${p ? ` · ${p} pending for the open` : ''}`
   return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${tail}` : tail
 })
 const sec = shallowRef<{ asOf: string; sectors: { sector: string; n: number; day: number; week: number }[]; bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> } | null>(null)
@@ -345,6 +346,8 @@ const reservedPct = computed(() => Math.min(1 - investedPct.value, (pf.value?.re
 const capPct = computed(() => pf.value?.alloc?.maxDeployedPct ?? 0.8)
 const ticks = computed(() => { const step = (pf.value?.alloc?.maxPositionPct ?? 0.05) * 100; const out: number[] = []; for (let k = step; k < 100; k += step) out.push(k); return out })
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
+/** mark time of an In trades card, in the viewer's own time zone */
+const hhmm = (x: string) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const stamp = (x: string) => { const d = new Date(x); return d.toDateString() === new Date(now.value).toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
 const lineIx = ref(0)
 const lastSay = ref<string | null>(null)
@@ -574,7 +577,8 @@ async function load() {
     announce(nowWait.map((w) => w.key).filter((k) => !prevWait.has(k)))
     for (const k of added(prevOpen, nowOpen)) {
       const b = before.get(k)
-      lastSay.value = nowOpen.find((t) => t.key === k)?.pending ? `${k.split('|')[1]} order placed · fills at the open` : `${k.split('|')[1]} moved into a trade`
+      const it = nowOpen.find((t) => t.key === k)
+      lastSay.value = it?.pending ? `${k.split('|')[1]} order placed · fills at the open` : it?.control ? `${k.split('|')[1]} shadow benchmark entry (${it.short})` : `${k.split('|')[1]} moved into a trade`
       if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
     }
   }
