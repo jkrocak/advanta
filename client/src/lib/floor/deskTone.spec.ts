@@ -63,7 +63,7 @@ describe('healthGlow', () => {
     expect(healthGlow(undefined)).toEqual({ tone: 'flat', k: DESK_HEALTH.none })
     expect(healthGlow(0.0001).tone).toBe('flat')
     const a = healthGlow(0.005), b = healthGlow(0.02), c = healthGlow(0.2)
-    expect(a.tone).toBe('up'); expect(b.k).toBeGreaterThan(a.k); expect(c.k).toBe(DESK_HEALTH.high)
+    expect(a.tone).toBe('up'); expect(b.k).toBeGreaterThan(a.k); expect(c.k).toBeCloseTo(DESK_HEALTH.high)
     expect(healthGlow(-0.01).tone).toBe('down')
   })
 })

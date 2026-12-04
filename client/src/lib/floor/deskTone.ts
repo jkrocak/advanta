@@ -60,7 +60,7 @@ export function deskHealth(open: OpenPos[] | null | undefined): Record<string, n
  * brightness, from `low` at a tiny move to `high` at `full` (3% of what it has in) or more; `none` with nothing open.
  * Steady: it changes only when the open P&L does.
  */
-export const DESK_HEALTH = { eps: 0.0005, full: 0.03, low: 0.45, high: 1.3, none: 0.3 }
+export const DESK_HEALTH = { eps: 0.0005, full: 0.03, low: 0.65, high: 1.7, none: 0.3 }
 export function healthGlow(h: number | null | undefined): { tone: DeskTone; k: number } {
   if (h == null || !Number.isFinite(h)) return { tone: 'flat', k: DESK_HEALTH.none }
   if (Math.abs(h) < DESK_HEALTH.eps) return { tone: 'flat', k: DESK_HEALTH.low }
