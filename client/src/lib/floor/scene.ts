@@ -53,18 +53,24 @@ const KIT_FILES = { glb: 'lquid-desk-r3.glb', full: { dark: 'desk-dark.jpg', glo
 const D10_FILES = { full: { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }, lite: { bright: 'room-d10-bright-1k.jpg', dark: 'room-d10-dark-1k.jpg', glow: 'room-d10-glow-1k.jpg' } }
 const D10_COUNT = 10
 /**
- * v5 (the default; ?room=v5): the round-6 floor (final6 bake, manifest-r6.json beside it; the const names keep R5_ from round 5): ONE GLB at the origin with the room, the
+ * v5 (the default; ?room=v5): the round-7 floor (final7 bake, manifest-r7b.json beside it, the realistic-skyline bake; round 7 = round 6 with wider desks and 3.5 x 0.9 m monitors; the const names keep R5_ from round 5): ONE GLB at the origin with the room, the
  * ten desks already standing in their slots (no desk plants, chairs facing the desks) and every live mesh (MON_i, UG_i, towers, drum, glass walls, city). Parts are found by name. Its two
  * bright sheets (room, desks) are in the GLB; the glow sheets load beside it. ONE look (no dark sheet, no d10 set, no
  * kit, no cloning, mirroring or decal). Lite mode swaps in the 1k copies of all four and frees the 2048 ones.
  */
-const R5_FILES = { glb: 'lquid-floor-r6.glb', glow: { room: 'room6-glow.jpg', desk: 'desks6-glow.jpg' }, lite: { room: 'room6-bright-1k.jpg', roomGlow: 'room6-glow-1k.jpg', desk: 'desks6-bright-1k.jpg', deskGlow: 'desks6-glow-1k.jpg' } }
+const R5_FILES = { glb: 'lquid-floor-r7b.glb', glow: { room: 'room7-glow.jpg', desk: 'desks7-glow.jpg' }, lite: { room: 'room7-bright-1k.jpg', roomGlow: 'room7-glow-1k.jpg', desk: 'desks7-bright-1k.jpg', deskGlow: 'desks7-glow-1k.jpg' } }
 /**
  * The round-5 desk slots (x, z), busiest first: front centre, left, right; middle centre, left, right; back inner left,
  * inner right, outer left, outer right. Ranked desk i stands at slot i (DESK_i, MON_i, UG_i); unused slots are hidden,
  * desks past ten have no slot (no furniture, no tag). Tag anchor (x, 1.83, z - 0.38) = ANCHOR() at the slot.
  */
-const R5_SLOTS: readonly (readonly [number, number])[] = [[0, 0.9], [-4.05, 0.9], [4.05, 0.9], [0, -2.7], [-4.05, -2.7], [4.05, -2.7], [-2.025, -6.3], [2.025, -6.3], [-6.075, -6.3], [6.075, -6.3]]
+const R5_SLOTS: readonly (readonly [number, number])[] = [[0, 0.9], [-5.0, 0.9], [5.0, 0.9], [0, -2.7], [-5.4, -2.7], [5.4, -2.7], [-2.75, -6.3], [2.75, -6.3], [-8.25, -6.3], [8.25, -6.3]] // round 7 (wider desks)
+/**
+ * Round 7 monitor MON_i: 3.5 x 0.9 m (3.889:1, UVs unchanged), centre (desk x, 1.42, desk z - 0.385). Measured from the GLB
+ * when it loads (r5.mon), these are the fallback. `canvas` = the desk canvas width (1280 x 329: the same pixels per metre
+ * as 1024 on round 6's 2.8 m screens). The desk tag sits `tag` m above the screen's top edge.
+ */
+const R5_MON = { w: 3.5, h: 0.9, cy: 1.42, z: -0.385, canvas: 1280, tag: 0.05 }
 /** The far plane with the round-6 floor: its city backdrops' corners are about 1990 m out (the bake asks for at least 2100). */
 const R5_FAR = 2100
 /**
@@ -543,6 +549,8 @@ export class FloorScene {
     spots: ([number, number] | null)[]
     /** the drum's top front rim for the fit, from TICKER_outer's box (+0.4 m headroom); V5_FIT.drum when missing */
     drum: THREE.Vector3 | null
+    /** MON_i's measured size (world m) and top edge height, from the first monitor in the GLB; R5_MON when missing */
+    mon: { w: number; h: number; top: number } | null
   } | null = null
   /** v5: the round-5 drum's two live strips (TICKER_outer: up, TICKER_inner: down) and the items last drawn. */
   private r5Tick: { key: string; items: TickerItems; faces: { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; inside: boolean; dims: FaceDims }[] } = { key: '', items: { up: [], down: [] }, faces: [] }
@@ -844,7 +852,9 @@ export class FloorScene {
       const spots = mons.map((m) => { if (!m) return null; const c = center(m); return [c.x, c.z + 0.385] as [number, number] })
       const tick = gltf.scene.getObjectByName('TICKER_outer'), tb = tick ? new THREE.Box3().setFromObject(tick) : null
       const drum = tb && !tb.isEmpty() ? new THREE.Vector3((tb.min.x + tb.max.x) / 2, tb.max.y + 0.4, tb.max.z) : null
-      this.r5 = { root: gltf.scene, room, desk, slot, desks, mons, ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)), spots, drum }
+      const m0 = mons.find(Boolean), mb = m0 ? new THREE.Box3().setFromObject(m0) : null
+      const mon = mb && !mb.isEmpty() ? { w: mb.max.x - mb.min.x, h: mb.max.y - mb.min.y, top: mb.max.y } : null
+      this.r5 = { root: gltf.scene, room, desk, slot, desks, mons, ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)), spots, drum, mon }
       for (const d of this.desks.values()) if (d.slot >= 0) this.slotDesk(d, d.slot) // the GLB's own slot positions
       this.scene.add(gltf.scene)
       this.cloneRoofs(gltf.scene); this.buildTowerLabels(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
@@ -1274,6 +1284,8 @@ export class FloorScene {
     this.syncRoom() // baked: 10 desks use the 10-desk room sheets, other counts the floor decals
     this.measureNeed(); if (this.w > 1) this.setSize(this.w, this.h)
   }
+  /** v5 slotted floor: the desk tag's anchor (desk-local), just above the GLB monitor's top edge (round 7: 3.5 x 0.9 m). */
+  private monAnchor() { const top = this.r5?.mon?.top ?? R5_MON.cy + R5_MON.h / 2; return new THREE.Vector3(0, top + R5_MON.tag, R5_MON.z) }
   /** v5 with the round-5 floor (loading or loaded; not after it failed): desks stand in its fixed slots, not layout(). */
   private slotted() { return this.room.v5 && this.room.baked }
   /** v5: ranked desk i at round-5 slot i (anchors and tags follow); past ten: no slot, hidden, no tag. */
@@ -1333,7 +1345,8 @@ export class FloorScene {
   private buildDesk(id: string, x: number, z: number, sc: number): Desk {
     const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(sc)
     this.scene.add(g)
-    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (MON.H / MON.W))
+    const c = document.createElement('canvas'), cw = this.room.v5 ? R5_MON.canvas : 1024 // v5: 1280 x 329 for the round-7 3.5 x 0.9 m screens
+    c.width = cw; c.height = Math.round(cw * (this.room.v5 ? R5_MON.h / R5_MON.w : MON.H / MON.W))
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
     // the LED readout along the bottom of the monitor (the strategy's name and count: digital, changes rarely)
     const rc = document.createElement('canvas'); rc.width = 1024; rc.height = Math.round(1024 * ((MON.strip - 0.02) / MON.W))
@@ -1463,7 +1476,7 @@ export class FloorScene {
   }
   private placeDesk(d: Desk, x: number, z: number, sc: number) {
     d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); this.mirrorKit(d); d.g.updateMatrixWorld(true)
-    d.anchor.copy(d.g.localToWorld(ANCHOR()))
+    d.anchor.copy(d.g.localToWorld(this.slotted() ? this.monAnchor() : ANCHOR()))
     d.target.copy(d.g.localToWorld(TARGET()))
   }
   deskCanvases(id: string) { return this.desks.get(id)?.canv ?? [] }
@@ -1583,7 +1596,8 @@ export class FloorScene {
     const desks: Projected['desks'] = {}
     for (const d of this.desks.values()) {
       if (!d.g.visible) continue // v5: no slot, no tag
-      const p = P(d.anchor), a = ANCHOR(), l = P(d.g.localToWorld(a.clone().setX(-MON.W / 2))), r = P(d.g.localToWorld(a.setX(MON.W / 2)))
+      const sl = this.slotted(), mw = sl ? this.r5?.mon?.w ?? R5_MON.w : MON.W
+      const p = P(d.anchor), a = sl ? this.monAnchor() : ANCHOR(), l = P(d.g.localToWorld(a.clone().setX(-mw / 2))), r = P(d.g.localToWorld(a.setX(mw / 2)))
       desks[d.id] = { ...p, s: 10 / this.cam.position.distanceTo(d.anchor), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
     const ring = P(new THREE.Vector3(BASIN.x, RING_Y, BASIN.z))

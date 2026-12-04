@@ -80,7 +80,7 @@ describe('towerKey and hooks', () => {
     expect(towerKey(a)).toBe(towerKey(b))
     expect(towerKey(towerWindows({ bySymbol: { ...by, AAPL: { sector: 'Technology', day: -0.011 } } }))).not.toBe(towerKey(a))
   })
-  it('names the round-5/6 meshes it hooks (manifest-r6.json)', () => {
+  it('names the round-5/6/7 meshes it hooks (manifest-r7b.json)', () => {
     expect(TOWER_MESHES).toEqual({ win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, roof: { L: 'TOWER_ROOF_L', R: 'TOWER_ROOF_R' } })
   })
 })

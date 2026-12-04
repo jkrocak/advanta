@@ -20,7 +20,7 @@ export const TOWER_SECTORS = {
  */
 export const TOWER_CODES = { L: ['TC', 'DS', 'IN', 'HL', 'FN', 'EN'], R: ['UT', 'TL', 'ST', 'RE', 'MT'] } as const
 /**
- * Where the code plates stand (three.js units, from manifest-r7.json towers): each tower's face centre (x, z), its unit
+ * Where the code plates stand (three.js units, from manifest-r7b.json towers): each tower's face centre (x, z), its unit
  * normal (x, z) and width, in `cols` equal columns left to right (tangent = (n.z, -n.x)); a plate is `w` x `h` m, its
  * bottom at y `y0` (just above the crown line, 14.17), `lift` m in front of the face.
  */
@@ -48,7 +48,7 @@ export function towerLabelQuads(): TowerLabelQuad[] {
 /** Windows per column: the round-5 towers have 48 floors (one window per floor in every column). */
 export const TOWER_ROWS = 48
 /**
- * The round-5 meshes (manifest-r6.json). TOWER_WIN_<side>: one quad per window, every vertex of a quad on the centre
+ * The round-5 meshes (manifest-r7b.json). TOWER_WIN_<side>: one quad per window, every vertex of a quad on the centre
  * of its texel in ONE shared texture (towerTextureGrid: the left tower's sectors are columns 0-5, the right's 6-10).
  * TOWER_ROOF_<side>: the tower's roof light (beaconTone's colour).
  */
