@@ -10,6 +10,8 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { TickerItem, TickerItems, TickerTone } from './ticker'
 import { tickerKey } from './ticker'
+import type { SkyBuilding } from './skyline'
+import { SKY_BUILDINGS, SKY_WINDOWS, skylineKey } from './skyline'
 
 /**
  * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
@@ -82,6 +84,28 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  * side stays in front of the back wall (z -9.66).
  */
 const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
+/**
+ * The skyline's data windows (market-state item 2), all in one place. The baked skyline (SKYLINE_L/R: unlit quads at
+ * x ±54.6 sharing one 1024×512 image, u 0..3 = the image tiled 3× along z) has no window ids, so each data building
+ * is a rect of that image: `tile` = which of the 3 repeats, `px` = x0, y0, x1, y1 in image pixels. Buildings are listed
+ * in rank order (skylineBuildings: #1 first) and alternate left/right; the first pair is building D, the only one seen
+ * through the back pane at the TV fit, so the two biggest sectors are the ones that show. The rest are the buildings
+ * best centred in the other panes (C: pane 1/2, J: pane 4, I: pane 5). In a building, a lit texel (luminance over
+ * `lum`) is a window; its window cell (`cell` = the window pitch in pixels) picks one of the sector's stocks (hashed, so
+ * colours scatter like the reference). `gain` lifts the data windows a little over the baked ones (they sit behind the
+ * dark side glass); flat/unknown windows are dim neutral. A re-bake that keeps the mesh names and the image only needs
+ * new rects here.
+ */
+const SKY = {
+  meshes: ['SKYLINE_L', 'SKYLINE_R'], img: [1024, 512], cell: [4.5, 3.4], lum: [0.1, 0.3], gain: 1.7,
+  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b' },
+  buildings: [
+    { mesh: 'SKYLINE_L', tile: 2, px: [196, 225, 290, 390] }, { mesh: 'SKYLINE_R', tile: 2, px: [196, 225, 290, 390] }, // D (back pane: seen at TV)
+    { mesh: 'SKYLINE_L', tile: 2, px: [82, 145, 156, 440] }, { mesh: 'SKYLINE_R', tile: 2, px: [82, 145, 156, 440] }, // C
+    { mesh: 'SKYLINE_L', tile: 1, px: [740, 140, 828, 435] }, { mesh: 'SKYLINE_R', tile: 1, px: [740, 140, 828, 435] }, // J
+    { mesh: 'SKYLINE_L', tile: 1, px: [630, 40, 738, 405] }, { mesh: 'SKYLINE_R', tile: 1, px: [630, 40, 738, 405] }, // I (tall)
+  ],
+} as const
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
   void main(){
@@ -120,6 +144,26 @@ const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShado
 const TICKER_VS = 'varying vec2 vUv; varying float vShade; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal); vShade = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }'
 const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir; varying vec2 vUv; varying float vShade;
   void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y)).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
+/**
+ * The skyline with data windows (replaces its unlit material; same single draw call). The image is read as display
+ * values (as the bake shows it). Per data building (`NB` per mesh): rect in absolute image px (x includes the tile),
+ * its row in tData (one texel per window colour, SKY_WINDOWS wide) and its window count (0 = left as baked).
+ */
+const SKY_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
+const SKY_FS = `uniform sampler2D tMap, tData; uniform vec4 uRect[NB]; uniform float uRow[NB], uN[NB]; varying vec2 vUv;
+  void main(){
+    vec3 c = texture2D(tMap, vUv).rgb; vec2 px = vUv * vec2(${SKY.img[0].toFixed(1)}, ${SKY.img[1].toFixed(1)});
+    float l = dot(c, vec3(0.3, 0.59, 0.11)), w = smoothstep(${SKY.lum[0].toFixed(3)}, ${SKY.lum[1].toFixed(3)}, l);
+    for (int i = 0; i < NB; i++) {
+      vec4 r = uRect[i];
+      if (uN[i] < 0.5 || px.x < r.x || px.x >= r.z || px.y < r.y || px.y >= r.w) continue;
+      vec2 cell = floor((px - r.xy) / vec2(${SKY.cell[0].toFixed(2)}, ${SKY.cell[1].toFixed(2)}));
+      float k = floor(fract(sin(dot(cell + uRow[i] * 17.0, vec2(12.9898, 78.233))) * 43758.5453) * uN[i]);
+      vec4 t = texture2D(tData, vec2((k + 0.5) / ${SKY_WINDOWS.toFixed(1)}, (uRow[i] + 0.5) / ${SKY_BUILDINGS.toFixed(1)}));
+      c = mix(c, t.rgb * min(1.0, l * ${SKY.gain.toFixed(2)}), w);
+    }
+    gl_FragColor = vec4(c, 1.0);
+  }`
 /**
  * Draw one ticker face (only when its items change): dark band, green rims (both faces; the rough-state red rim is a
  * later item), the items in their colours with a soft glow of their own, dots between them. The strip repeats to fill
@@ -314,6 +358,12 @@ export class FloorScene {
   private disposed = false
   /** The ceiling ticker: its two faces (outside up, inside down), their canvases, and the items last drawn. */
   private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }[]; key: string; items: TickerItems } | null = null
+  /** The skyline's data windows: the window colours (one row per building), the skyline materials, the items last written. */
+  private sky: { data: THREE.DataTexture; mats: { mat: THREE.ShaderMaterial; slots: number[] }[]; maps: THREE.Texture[]; key: string; items: SkyBuilding[] } = (() => {
+    const data = new THREE.DataTexture(new Uint8Array(SKY_WINDOWS * SKY_BUILDINGS * 4), SKY_WINDOWS, SKY_BUILDINGS, THREE.RGBAFormat)
+    data.colorSpace = THREE.NoColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.needsUpdate = true
+    return { data, mats: [], maps: [], key: '', items: [] }
+  })()
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
   private deskGlowTex = deskGlowTex()
@@ -485,6 +535,7 @@ export class FloorScene {
           if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
           om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : m.name === 'SHELL' ? shellMat : mat; return
         }
+        if ((SKY.meshes as readonly string[]).includes(m.name) && om.map) { m.material = this.skyMat(m.name, om.map); om.dispose(); return }
         om.fog = false; om.toneMapped = false // the bake's colours as they are
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
         if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
@@ -653,6 +704,43 @@ export class FloorScene {
     if (!t || key === t.key) return
     t.key = key; t.items = items
     this.drawTicker()
+  }
+
+  /* ---------------- skyline data windows ---------------- */
+  /** A skyline mesh's material: its baked image (display values) plus the data buildings SKY puts on this mesh. */
+  private skyMat(mesh: string, map: THREE.Texture) {
+    map.colorSpace = THREE.NoColorSpace; map.needsUpdate = true
+    if (!this.sky.maps.includes(map)) this.sky.maps.push(map)
+    const slots = SKY.buildings.map((b, i) => (b.mesh === mesh ? i : -1)).filter((i) => i >= 0 && i < SKY_BUILDINGS)
+    const n = Math.max(1, slots.length)
+    const rect = Array.from({ length: n }, (_, j) => { const b = SKY.buildings[slots[j]]; return b ? new THREE.Vector4(b.tile * SKY.img[0] + b.px[0], b.px[1], b.tile * SKY.img[0] + b.px[2], b.px[3]) : new THREE.Vector4() })
+    const mat = new THREE.ShaderMaterial({
+      uniforms: { tMap: { value: map }, tData: { value: this.sky.data }, uRect: { value: rect }, uRow: { value: Array.from({ length: n }, (_, j) => slots[j] ?? 0) }, uN: { value: new Array(n).fill(0) } },
+      defines: { NB: n }, vertexShader: SKY_VS, fragmentShader: SKY_FS, fog: false,
+    })
+    this.sky.mats.push({ mat, slots })
+    this.writeSky(false)
+    return mat
+  }
+  /** Write the window colours (only when they change): one texel per window, a count per building. No canvas work. */
+  private writeSky(render = true) {
+    const { data, mats, items } = this.sky, px = data.image.data as Uint8Array
+    const col = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => [k, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))])) as Record<string, number[]> // display values
+    px.fill(0)
+    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => {
+      const c = col[t], o = (row * SKY_WINDOWS + k) * 4
+      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255
+    }))
+    data.needsUpdate = true
+    for (const { mat, slots } of mats) mat.uniforms.uN.value = mat.uniforms.uN.value.map((_: number, j: number) => Math.min(SKY_WINDOWS, items[slots[j]]?.windows.length ?? 0))
+    if (render && !this.running) this.renderOnce()
+  }
+  /** The skyline's data buildings (rank order, see skylineBuildings). Colours are rewritten only when they change. */
+  setSkyline(items: SkyBuilding[]) {
+    const key = skylineKey(items)
+    if (key === this.sky.key) return
+    this.sky.key = key; this.sky.items = items
+    this.writeSky()
   }
 
   /* ---------------- desks ---------------- */
@@ -975,6 +1063,7 @@ export class FloorScene {
     }
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
+    this.sky.data.dispose(); this.sky.maps.forEach((t) => t.dispose()); this.sky.maps = []; this.sky.mats = []
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
