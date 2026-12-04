@@ -296,7 +296,7 @@ export class FloorScene {
 
   /* ---------------- desks ---------------- */
   // glossy black lacquer for the desk top and body (the room's environment gives the highlights)
-  private deskMats = { top: this.std('#0b0c0d', 0.14, 0.55, 1.15), body: this.std('#090a0b', 0.22, 0.5, 0.9), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
+  private deskMats = { top: this.std('#0c0e0e', 0.07, 0.6, 1.5), body: this.std('#090a0b', 0.22, 0.5, 0.9), bezel: this.std('#08090a', 0.3, 0.6), chair: this.std('#0f1011', 0.55, 0.2), metal: this.std('#3a3f3c', 0.25, 0.9) }
   /**
    * Tidy, compact rows facing the wall (as in the reference). Ids arrive busiest first: the front row (nearest the
    * viewer) fills first, left to right, then the rows behind it toward the wall. Rows hold n/3 desks (extra ones go
@@ -371,12 +371,26 @@ export class FloorScene {
     // along each front-facing edge (the chamfers and the front): a subtle green LED line at the foot and a faint
     // amber light just under the top's lip (kept quiet so the event glows stand out)
     const led = new THREE.MeshBasicMaterial({ color: '#5cff98', toneMapped: false, transparent: true, opacity: 0.25 })
-    const amber = new THREE.MeshBasicMaterial({ color: '#7a5a36', toneMapped: false })
-    const lip = new THREE.MeshBasicMaterial({ map: this.lipTex, transparent: true, opacity: 0.22, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
+    const amber = new THREE.MeshBasicMaterial({ color: '#d39a55', toneMapped: false })
+    const lip = new THREE.MeshBasicMaterial({ map: this.lipTex, transparent: true, opacity: 0.3, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false })
     const edges = (o: [number, number][], from: number, to: number, fn: (mx: number, mz: number, len: number, ang: number) => void) => {
       for (let i = from; i < to; i++) { const a = o[i], b = o[(i + 1) % o.length]; fn((a[0] + b[0]) / 2, (a[1] + b[1]) / 2, Math.hypot(b[0] - a[0], b[1] - a[1]), Math.atan2(-(b[1] - a[1]), b[0] - a[0])) }
     }
+    // sleek finish (all in the desk's existing materials, so it merges into the same draw calls): a thin brushed-metal
+    // band along the top's edge, glossy side panels on the ends, and a drawer pedestal at each end of the front with
+    // fine seams and metal pulls
+    const bd = DESK.D / 2 - 0.1, bw = DESK.W / 2 - 0.1
+    edges(deskOutline(), 1, 6, (mx, mz, len, ang) => { const m = this.add(new THREE.BoxGeometry(len, 0.022, 0.012), M.metal, mx, H - 0.014, mz, g); m.rotation.y = ang })
+    for (const sx of [-1, 1]) {
+      this.add(new THREE.BoxGeometry(0.014, H - T - PL - 0.04, DESK.D - 0.2 - DESK.C - 0.04), M.top, sx * (bw + 0.007), PL + (H - T - PL) / 2, -DESK.C / 2, g)
+      const px = sx * (bw - DESK.C - 0.3), ph = H - T - PL - 0.03, py = PL + 0.01 + ph / 2, pz = bd + 0.012
+      this.add(new THREE.BoxGeometry(0.56, ph, 0.024), M.body, px, py, pz - 0.012, g)
+      for (let k = 1; k < 3; k++) this.add(new THREE.BoxGeometry(0.54, 0.008, 0.006), M.bezel, px, PL + 0.01 + (ph * k) / 3, pz + 0.001, g)
+      for (let k = 0; k < 3; k++) this.add(new THREE.BoxGeometry(0.2, 0.012, 0.016), M.metal, px, PL + 0.01 + (ph * (k + 0.78)) / 3, pz + 0.008, g)
+    }
     const body = deskOutline(0.1), foot = deskOutline(0.13)
+    // the lit lip seen from the room: a thin warm line along the bottom of the top's front faces
+    edges(deskOutline(), 2, 5, (mx, mz, len, ang) => { const m = this.add(new THREE.BoxGeometry(len, 0.016, 0.006), amber, mx, H - T + 0.01, mz, g); m.rotation.y = ang })
     edges(foot, 1, 6, (mx, mz, len, ang) => { const m = this.add(new THREE.BoxGeometry(len, 0.04, 0.03), led, mx, 0.035, mz, g); m.rotation.y = ang })
     edges(body, 2, 5, (mx, mz, len, ang) => {
       const n = [-Math.sin(ang), -Math.cos(ang)] // the edge's outward normal (x, z): the outline runs clockwise seen from above
