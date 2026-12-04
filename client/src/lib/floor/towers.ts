@@ -1,5 +1,5 @@
 /**
- * The two towers' data windows (v5 floor visuals, ?room=v5; data only, the tower geometry comes with the final5 bake).
+ * The two towers' data windows (v5 floor visuals, ?room=v5; the towers are in the round-5 bake, TOWER_L / TOWER_R).
  * Each tower is one building with one column per sector (left to right in TOWER_SECTORS) and one window per stock:
  * rows top-down from the sector's largest move (largest |day| first, ties by symbol, flat and unknown last: the same
  * rule as the skyline), N rows in every column (TOWER_ROWS; columns with fewer stocks are padded with 'unused').
@@ -14,14 +14,16 @@ export const TOWER_SECTORS = {
   L: ['Technology', 'Consumer Discretionary', 'Industrials', 'Health Care', 'Finance', 'Energy'],
   R: ['Utilities', 'Telecommunications', 'Consumer Staples', 'Real Estate', 'Basic Materials'],
 } as const
-/** Windows per column (the same for every column; a parameter until the bake's window count is known). */
-export const TOWER_ROWS = 46
+/** Windows per column: the round-5 towers have 48 floors (one window per floor in every column). */
+export const TOWER_ROWS = 48
 /**
- * Mesh names the scene looks for (material hooks). Provisional: the final5 bake's manifest names win; remap them here
- * when it lands. TOWER_WIN_<side>: the tower's window mesh, its UVs pointing at texel (col, row) of a cols x rows
- * texture (row 0 = top, see towerTexture). TOWER_BEACON_<side>: its roof light. Missing meshes: nothing happens.
+ * The round-5 meshes (manifest-r5.json). TOWER_WIN_<side>: one quad per window, every vertex of a quad on the centre
+ * of its texel in ONE shared texture (towerTextureGrid: the left tower's sectors are columns 0-5, the right's 6-10).
+ * TOWER_ROOF_<side>: the tower's roof light (beaconTone's colour).
  */
-export const TOWER_HOOKS = { win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, beacon: { L: 'TOWER_BEACON_L', R: 'TOWER_BEACON_R' } } as const
+export const TOWER_MESHES = { win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, roof: { L: 'TOWER_ROOF_L', R: 'TOWER_ROOF_R' } } as const
+/** The shared texture: one column per sector of both towers (left then right), TOWER_ROWS rows. */
+export const TOWER_GRID = { width: TOWER_SECTORS.L.length + TOWER_SECTORS.R.length, height: TOWER_ROWS } as const
 
 export type TowerSide = 'L' | 'R'
 export type TowerCell = SkyTone | 'unused'
@@ -62,14 +64,15 @@ export function towerWindows(x: TowerInput, rows: number = TOWER_ROWS): Towers {
 export const TOWER_RGB: Record<SkyTone, readonly [number, number, number]> = { up: [92, 255, 152], down: [255, 107, 107], flat: [58, 68, 64] }
 
 /**
- * One tower's data texture: width = its columns (sectors), height = rows; texel (col, row) at (row * width + col) * 4,
- * row 0 = the top window (the sector's largest move). Upload it with flipY off and NearestFilter: v = (row + 0.5) / rows
- * then counts from the top, as the bake's window UVs are to (remap here if the manifest says otherwise).
+ * Both towers' shared data texture (TOWER_GRID: 11 x TOWER_ROWS): the left tower's sectors in columns 0-5, the right's
+ * in 6-10, texel (col, row) at (row * width + col) * 4, row 0 = the top window (the sector's largest move). Upload it
+ * with flipY off and NearestFilter: the bake's window UVs are ((col + 0.5) / 11, (row + 0.5) / 48), row 0 = top floor.
+ * Rows past a tower's own (towers built with fewer rows) stay unused (alpha 0, black).
  */
-export function towerTexture(t: Tower, rgb: Record<SkyTone, readonly number[]> = TOWER_RGB): { width: number; height: number; data: Uint8Array } {
-  const width = t.columns.length, height = t.rows, data = new Uint8Array(width * height * 4)
-  t.columns.forEach((c, col) => c.cells.forEach((cell, row) => {
-    if (cell === 'unused') return
+export function towerTextureGrid(t: Towers, rgb: Record<SkyTone, readonly number[]> = TOWER_RGB): { width: number; height: number; data: Uint8Array } {
+  const { width, height } = TOWER_GRID, data = new Uint8Array(width * height * 4)
+  t.left.columns.concat(t.right.columns).forEach((c, col) => c.cells.slice(0, height).forEach((cell, row) => {
+    if (cell === 'unused' || col >= width) return
     const o = (row * width + col) * 4; data.set(rgb[cell].slice(0, 3), o); data[o + 3] = 255
   }))
   return { width, height, data }

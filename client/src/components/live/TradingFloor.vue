@@ -292,7 +292,7 @@ watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
 watch(() => skylineKey(skyline.value), () => scene.value?.setSkyline(skyline.value))
-/* ---- v5: the two towers' data windows (one column per sector, one window per stock), same per-symbol data, read only; held for the bake's tower meshes ---- */
+/* ---- v5: the two towers' data windows (one column per sector, one window per stock), same per-symbol data, read only; shown on the round-5 towers ---- */
 const towers = computed(() => (V5 ? towerWindows({ bySymbol: props.bySymbol }) : null))
 watch(() => (towers.value ? towerKey(towers.value) : ''), () => { if (towers.value) scene.value?.setTowers(towers.value) })
 /* ---- per-desk tone: each desk's resting red/green from its strategy's open P&L (no position = flat) ---- */

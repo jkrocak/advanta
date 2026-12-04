@@ -7,9 +7,9 @@
  * brightness (1 = bright, about 0.15 = dark). The same flag brings the baked desk set (one baked kit per desk instead
  * of the procedural desks, chairs, lamps and keyboards).
  *
- * `?room=v5` turns on the v5 floor visuals (desks show one stock at a time and take its colour, the taller solid drum,
- * the two towers' data, the slightly smaller wall overlay) and brings the baked room with it. Every other value
- * (baked, procedural, none) leaves v5 off, exactly as before.
+ * `?room=v5` turns on the v5 floor visuals (desks show one stock at a time and take its colour, the two towers' data,
+ * the slightly smaller wall overlay) on the round-5 floor (one baked GLB: room, ten placed desks, drum, towers; `baked`
+ * is on with it). Every other value (baked, procedural, none) leaves v5 off, exactly as before.
  */
 export const BAKED_ROOM_DEFAULT = false
 export interface RoomOptions { baked: boolean; day: number; v5: boolean }

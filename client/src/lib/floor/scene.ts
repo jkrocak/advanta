@@ -13,8 +13,8 @@ import { tickerKey } from './ticker'
 import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey, windowOrder } from './skyline'
 import type { DeskTone } from './deskTone'
-import type { Tower, Towers } from './towers'
-import { TOWER_HOOKS, towerKey, towerTexture } from './towers'
+import type { Towers } from './towers'
+import { TOWER_MESHES, towerKey, towerTextureGrid } from './towers'
 import { roomOptions, type RoomOptions } from './room'
 /** The room switches (?room=baked|procedural|v5, ?roomDay) live in room.ts (no Three.js there); re-exported here. */
 export { BAKED_ROOM_DEFAULT, roomOptions, type RoomOptions } from './room'
@@ -56,6 +56,29 @@ const R5_FILES = { glb: 'lquid-floor-r5.glb', glow: { room: 'room5-glow.jpg', de
 const R5_SLOTS: readonly (readonly [number, number])[] = [[0, 0.9], [-4.05, 0.9], [4.05, 0.9], [0, -2.7], [-4.05, -2.7], [4.05, -2.7], [-2.025, -6.3], [2.025, -6.3], [-6.075, -6.3], [6.075, -6.3]]
 /** The far plane with the round-5 floor: its night backdrops stand about 620 m out (the bake asks for at least 1300). */
 const R5_FAR = 1400
+/**
+ * The round-5 towers: the window grid's light haze (its material colour; the facade is already hazed) and the roof
+ * light per beaconTone (green #5cff98 when most of the tower's stocks are up, red #ff4d4d otherwise, dim: no data).
+ */
+const R5_TOWER = { haze: 0.75, roof: { green: '#5cff98', red: '#ff4d4d', dim: '#55625b' } as Record<BeaconTone, string> }
+/**
+ * The round-5 drum (baked: rims, top cap and rods in SHELL, TICKER_rimled's LED lines as they are): the live strips go
+ * on TICKER_outer (up items over the whole wall, r 3.0, 1.3 high) and TICKER_inner (down items, r 2.95, on an LED band
+ * over its lower `band` share only, seen on the far side through the open bottom). Each strip is drawn by drawTickerFace
+ * at the canvas height that keeps the type's shape on the drum (band height x TICKER.track / (2 pi r) px: no squeeze)
+ * and wrapped with texture.repeat.x = (2 pi r / band height) / (canvas w / h), so the dots stay round; it scrolls with
+ * offset.x at TICKER.speed (none under reduced motion). Above the inner band the texture clamps to the strip's top
+ * row: `cap` px of it are painted dark metal.
+ */
+const R5_TICKER = { r: { outer: 3.0, inner: 2.95 }, ht: 1.3, band: 0.46, metal: '#0a120e', cap: 4 }
+/**
+ * The round-5 desk colour (UG_i, additive on the floor), from the stock its monitor shows (deskShow's tone via
+ * setDeskTones): up #5cff98, down #ff4d4d, flat the same green, quieter. It eases to a new tone over about the
+ * monitor's cross-fade (`ease` s; at once under reduced motion). `k` = brightness at rest per tone, `lit` added while
+ * the desk has opportunities; an event (potential buy, trade entry) adds `buy` / `deal` and blends the colour to green,
+ * fully green from DESK_TONE.ev of its strength on (as the r3 desks), so the pulse always reads green.
+ */
+const R5_UG = { up: '#5cff98', down: '#ff4d4d', k: { up: 1, down: 1, flat: 0.55 } as Record<DeskTone, number>, lit: 0.1, buy: 0.9, deal: 1.4, ease: 0.1 }
 /** The round-5 window glass (GLASS_window_L/R): a faint green tint, not in the bake. */
 const R5_GLASS = { color: '#a9c4b6', opacity: 0.14, roughness: 0.04 }
 /** The decal's warm pool strength (its B channel is normalised; at full strength it washes the whole floor in front). */
@@ -494,6 +517,13 @@ export class FloorScene {
     root: THREE.Object3D; room: THREE.ShaderMaterial; desk: THREE.ShaderMaterial; slot: THREE.Object3D | null
     desks: (THREE.Object3D | undefined)[]; mons: (THREE.Mesh | undefined)[]; ugs: (THREE.Mesh | undefined)[]; tex: THREE.Texture[]; lite: boolean
   } | null = null
+  /** v5: the round-5 drum's two live strips (TICKER_outer: up, TICKER_inner: down) and the items last drawn. */
+  private r5Tick: { key: string; items: TickerItems; faces: { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; inside: boolean; dims: FaceDims }[] } = { key: '', items: { up: [], down: [] }, faces: [] }
+  /** v5: each slot's underglow colour and brightness as they ease (linear), and the two tone colours. */
+  private ugCol = R5_SLOTS.map(() => new THREE.Color(R5_UG.up))
+  private ugK = R5_SLOTS.map(() => R5_UG.k.flat)
+  private ugUp = new THREE.Color(R5_UG.up)
+  private ugDown = new THREE.Color(R5_UG.down)
   /** The baked desk kit once loaded; kitFailed: the desks are procedural (the kit or the room could not load). */
   private kit: Kit | null = null
   private kitFailed = false
@@ -712,7 +742,6 @@ export class FloorScene {
       this.baked = { root: gltf.scene, mat, floor: floorMat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
       this.scene.add(gltf.scene)
       this.setRoomDay(this.room.day)
-      if (this.room.v5) this.bindTowers() // v5: the towers' data, if this bake has their meshes
       this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
       this.renderOnce()
       // then the desks: the kit, or (if it fails) the procedural desks in the baked room
@@ -780,6 +809,8 @@ export class FloorScene {
       const tex = [room.uniforms.tBright.value, roomGlow, desk.uniforms.tBright.value, deskGlow].filter(Boolean) as THREE.Texture[]
       this.r5 = { root: gltf.scene, room, desk, slot, desks: by('DESK_'), mons: by<THREE.Mesh>('MON_'), ugs: by<THREE.Mesh>('UG_'), tex, lite }
       this.scene.add(gltf.scene)
+      this.cloneRoofs(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
+      this.bindTicker(gltf.scene)
       this.syncR5()
       this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
       if (this.lite && !lite) this.syncR5Lite() // lite mode came on while it loaded
@@ -790,7 +821,7 @@ export class FloorScene {
       sheets.then((t) => t.forEach((x) => this.dropTex(x)), () => {})
       this.r5 = null; this.room.baked = false // the procedural room, with its own fit and layout
       const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
-      this.buildTickerV5(this.scene)
+      this.buildTickerV5(this.scene); this.setTicker(this.r5Tick.items)
       const pos = this.layout(this.deskOrder.length)
       this.deskOrder.forEach((id, i) => { const d = this.desks.get(id)!; d.slot = -1; d.g.visible = true; this.placeDesk(d, pos[i].x, pos[i].z, pos[i].s); this.dressProcedural(d) })
       this.measureNeed(); this.setSize(this.w, this.h)
@@ -801,7 +832,17 @@ export class FloorScene {
     const r = this.r5
     if (!r) return
     const n = Math.min(this.deskOrder.length, R5_SLOTS.length)
-    R5_SLOTS.forEach((_, i) => { for (const o of [r.desks[i], r.mons[i], r.ugs[i]]) if (o) o.visible = i < n })
+    R5_SLOTS.forEach((_, i) => {
+      for (const o of [r.desks[i], r.mons[i], r.ugs[i]]) if (o) o.visible = i < n
+      // MON_i shows its desk's monitor canvas (drawDeskV5); glTF UVs: canvas row 0 = the top of the screen (flipY off)
+      const mon = r.mons[i], d = i < n ? this.desks.get(this.deskOrder[i]) : undefined
+      if (!mon || !d) return
+      const map = d.tex[0], mm = mon.material as THREE.MeshBasicMaterial
+      if (map.flipY) { map.flipY = false; map.needsUpdate = true }
+      if (mm.map === map) return
+      if (mm.map) { mm.map = map; mm.needsUpdate = true }
+      else { mm.dispose(); mon.material = new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }) } // its own (the GLB's MONITOR is shared)
+    })
     if (!this.running) this.renderOnce()
   }
   /** v5 lite mode (once on; it never switches back): the four 1k sheets swapped in, the 2048 ones freed. */
@@ -993,6 +1034,32 @@ export class FloorScene {
     this.drawTicker()
     document.fonts?.ready.then(() => { if (!this.disposed && this.ticker) this.drawTicker() })
   }
+  /** v5: the live strips onto the round-5 drum's TICKER_outer (up) and TICKER_inner (down); see R5_TICKER. */
+  private bindTicker(root: THREE.Object3D) {
+    this.r5Tick.faces = (['outer', 'inner'] as const).flatMap((k) => {
+      const m = root.getObjectByName(`TICKER_${k}`) as THREE.Mesh | undefined
+      if (!m?.isMesh) return []
+      const inside = k === 'inner', r = R5_TICKER.r[k], ht = R5_TICKER.ht * (inside ? R5_TICKER.band : 1), h = Math.round((ht * TICKER.track) / (2 * Math.PI * r))
+      const canvas = document.createElement('canvas'); canvas.width = TICKER.track / 2; canvas.height = h
+      const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.flipY = false; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+      if (inside) { tex.wrapT = THREE.ClampToEdgeWrapping; tex.repeat.y = 1 / R5_TICKER.band; tex.offset.y = 1 - 1 / R5_TICKER.band } // the lower band only
+      ;(m.material as THREE.Material).dispose()
+      m.material = new THREE.MeshBasicMaterial({ map: tex, side: THREE.FrontSide, toneMapped: false, fog: false })
+      return [{ tex, canvas, inside, dims: { r, ht, h } }]
+    })
+    this.drawR5Ticker()
+    document.fonts?.ready.then(() => { if (!this.disposed && this.r5) this.drawR5Ticker() }) // once the web font is in
+  }
+  private drawR5Ticker() {
+    const { faces, items } = this.r5Tick
+    for (const f of faces) {
+      drawTickerFace(f.canvas, f.inside ? items.down : items.up, f.inside, f.dims)
+      if (f.inside) { const x = f.canvas.getContext('2d')!; x.fillStyle = R5_TICKER.metal; x.fillRect(0, 0, f.canvas.width, R5_TICKER.cap) } // what the clamp repeats above the band
+      f.tex.repeat.x = (2 * Math.PI * f.dims.r) / f.dims.ht / (f.canvas.width / f.canvas.height)
+      f.tex.dispose(); f.tex.needsUpdate = true
+    }
+    if (faces.length && !this.running) this.renderOnce()
+  }
   private drawTicker() {
     const t = this.ticker
     if (!t) return
@@ -1001,6 +1068,13 @@ export class FloorScene {
   }
   /** The ticker's items (outside: up, inside: down). The canvases are redrawn only when the items change. */
   setTicker(items: TickerItems) {
+    if (this.room.v5 && !this.ticker) { // v5: the round-5 drum's strips (held until it loads; the runtime drum only if it fails)
+      const key = tickerKey(items)
+      if (key === this.r5Tick.key) return
+      this.r5Tick.key = key; this.r5Tick.items = items
+      this.drawR5Ticker()
+      return
+    }
     const t = this.ticker, key = tickerKey(items)
     if (!t || key === t.key) return
     t.key = key; t.items = items
@@ -1049,46 +1123,54 @@ export class FloorScene {
     this.writeSky()
   }
 
-  /* ---------------- v5: the two towers' data (hooks only; the tower meshes come with the final5 bake) ---------------- */
-  /** The towers' data (towerWindows), one cols x rows DataTexture per tower once data arrives, and the last key. */
-  private towers: { items: Towers | null; key: string; tex: Partial<Record<'L' | 'R', THREE.DataTexture>> } = { items: null, key: '', tex: {} }
-  /** v5 only: hold the towers' data and show it on their meshes, if the bake has them (TOWER_HOOKS). Off: nothing. */
+  /* ---------------- v5: the two towers' data (the round-5 bake's TOWER_WIN_* / TOWER_ROOF_*) ---------------- */
+  /**
+   * The towers' data (towerWindows), ONE shared DataTexture (TOWER_GRID, 11 x 48: texel (col, row) = sector col of both
+   * towers, stock rank row, row 0 = top; NearestFilter, sRGB, flipY off) once data arrives, and the last key; roofs =
+   * each tower's own roof material (cloned from the shared TOWER_ROOF on load).
+   */
+  private towers: { items: Towers | null; key: string; tex: THREE.DataTexture | null; roofs: Partial<Record<'L' | 'R', THREE.MeshBasicMaterial>> } = { items: null, key: '', tex: null, roofs: {} }
+  /** v5 only: hold the towers' data and show it on the round-5 towers (once loaded). Off: nothing. */
   setTowers(t: Towers) {
     if (!this.room.v5) return
     const key = towerKey(t)
     if (key === this.towers.key) return
     this.towers.key = key; this.towers.items = t
-    for (const tw of [t.left, t.right]) this.towerTex(tw)
-    this.bindTowers()
-  }
-  /** Write one tower's texels (towerTexture: texel (col, row) = sector col, stock rank row, row 0 = top). */
-  private towerTex(tw: Tower) {
-    const p = towerTexture(tw)
-    let tex = this.towers.tex[tw.side]
-    if (!tex || tex.image.width !== p.width || tex.image.height !== p.height) {
-      tex?.dispose()
+    const p = towerTextureGrid(t)
+    let tex = this.towers.tex
+    if (!tex) {
       tex = new THREE.DataTexture(p.data, p.width, p.height, THREE.RGBAFormat)
-      tex.name = `tower-data-${tw.side}`; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false
-      this.towers.tex[tw.side] = tex
+      tex.name = 'tower-data'; tex.colorSpace = THREE.SRGBColorSpace; tex.magFilter = tex.minFilter = THREE.NearestFilter; tex.generateMipmaps = false; tex.flipY = false
+      this.towers.tex = tex
     } else (tex.image.data as Uint8Array).set(p.data)
     tex.needsUpdate = true
+    this.bindTowers()
   }
   /**
-   * Hook the data onto the baked meshes named in TOWER_HOOKS: the window mesh's material shows the tower texture as
-   * its map, the roof light takes the beacon's colour (green / red / dim). Meshes or materials missing (the current
-   * r3.1 bake has no towers): a no-op. Provisional until the final5 manifest says how its tower materials want the data.
+   * Show the data on the round-5 towers: both TOWER_WIN_* show the shared texture as their map (a light haze:
+   * R5_TOWER.haze), each roof light its tower's beaconTone (green: most of its stocks up; red; dim: no data yet).
+   * Called on load and on each data change; a no-op until both are there.
    */
   private bindTowers() {
-    const root = this.baked?.root, t = this.towers.items
-    if (!root || !t) return
+    const root = this.r5?.root, t = this.towers.items, tex = this.towers.tex
+    if (!root || !t || !tex) return
     for (const tw of [t.left, t.right]) {
-      const win = root.getObjectByName(TOWER_HOOKS.win[tw.side]) as THREE.Mesh | undefined, tex = this.towers.tex[tw.side]
-      const wm = win?.material as THREE.MeshBasicMaterial | undefined
-      if (wm && 'map' in wm && tex && wm.map !== tex) { wm.map = tex; wm.needsUpdate = true }
-      const bm = (root.getObjectByName(TOWER_HOOKS.beacon[tw.side]) as THREE.Mesh | undefined)?.material as THREE.MeshBasicMaterial | undefined
-      if (bm?.color) bm.color.set(tw.beacon === 'green' ? SKY.colors.up : tw.beacon === 'red' ? SKY.colors.down : SKY.colors.flat)
+      const wm = (root.getObjectByName(TOWER_MESHES.win[tw.side]) as THREE.Mesh | undefined)?.material as THREE.MeshBasicMaterial | undefined
+      if (wm && wm.map !== tex) { if (wm.map) this.dropTex(wm.map); wm.map = tex; wm.color.setScalar(R5_TOWER.haze); wm.needsUpdate = true }
+      this.towers.roofs[tw.side]?.color.set(R5_TOWER.roof[tw.beacon]).multiplyScalar(tw.beacon === 'dim' ? BEACON.dimK : 1)
     }
     if (!this.running) this.renderOnce()
+  }
+  /** On load: each tower's own roof material (the GLB shares one TOWER_ROOF), dim until the data arrives. */
+  private cloneRoofs(root: THREE.Object3D) {
+    const src = new Set<THREE.Material>()
+    for (const side of ['L', 'R'] as const) {
+      const m = root.getObjectByName(TOWER_MESHES.roof[side]) as THREE.Mesh | undefined
+      if (!m?.isMesh) continue
+      src.add(m.material as THREE.Material)
+      const c = (m.material as THREE.MeshBasicMaterial).clone(); c.name = m.name; c.color.set(R5_TOWER.roof.dim).multiplyScalar(BEACON.dimK); m.material = c; this.towers.roofs[side] = c
+    }
+    src.forEach((x) => x.dispose())
   }
 
   /* ---------------- desks ---------------- */
@@ -1357,6 +1439,7 @@ export class FloorScene {
       // the resting tone gives way to green while an event shows (fully green from DESK_TONE.ev of its strength on)
       const red = d.tone === 'down' ? 1 - Math.min(1, Math.max(buy, deal) / DESK_TONE.ev) : 0
       if (dp && di < dp.length) dp[di++].set(d.g.position.x, d.g.position.z, red)
+      if (this.r5 && d.slot >= 0) this.stepUnderglow(d, buy, deal, dt)
       if (d.kit) { // baked desk: its own desk green (kit, floor decal) and underglow strip; subtle at rest, tinted by its tone
         const K = this.kit!
         d.kit.rest.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit + DESK_TONE.rest[d.tone]
@@ -1379,10 +1462,22 @@ export class FloorScene {
     // the baked room's green light swells a little with the events (static under reduced motion)
     // the ticker scrolls slowly (both faces right to left); under reduced motion it stays still
     if (this.ticker && !this.reduced) for (const f of this.ticker.faces) f.mat.uniforms.uOff.value = (f.mat.uniforms.uOff.value + TICKER.speed * dt) % 1
+    if (!this.reduced) for (const f of this.r5Tick.faces) f.tex.offset.x = (f.tex.offset.x + TICKER.speed * dt * f.tex.repeat.x) % 1 // v5: one turn = repeat.x strips
     // the rooftop beacons blink slowly (one colour scale each); steady under reduced motion and when dim
     if (!this.reduced) for (const x of this.beacons) if (x.tone !== 'dim') x.mat.color.copy(x.base).multiplyScalar(this.beaconK(x.b))
     const u = this.baked?.mat.uniforms ?? this.r5?.room.uniforms // v5: shared by the room and the desks
     if (u && !this.reduced) { u.uRingK.value = 1 + 0.3 * buyMax + 0.55 * dealMax; u.uWallK.value = 1 + 0.15 * buyMax + 0.4 * dealMax }
+  }
+
+  /** v5: a round-5 desk's underglow (UG_i): its shown stock's colour, eased, and green while an event pulses (R5_UG). */
+  private stepUnderglow(d: Desk, buy: number, deal: number, dt: number) {
+    const m = this.r5?.ugs[d.slot]?.material as THREE.MeshBasicMaterial | undefined
+    if (!m) return
+    const e = this.reduced ? 1 : 1 - Math.exp(-dt / R5_UG.ease), col = this.ugCol[d.slot]
+    col.lerp(d.tone === 'down' ? this.ugDown : this.ugUp, e)
+    this.ugK[d.slot] += (R5_UG.k[d.tone] - this.ugK[d.slot]) * e
+    const ev = Math.min(1, Math.max(buy, deal) / DESK_TONE.ev)
+    m.color.copy(col).lerp(this.ugUp, ev).multiplyScalar(this.ugK[d.slot] + R5_UG.lit * d.lit + R5_UG.buy * buy + R5_UG.deal * deal)
   }
 
   /* ---------------- frame ---------------- */
@@ -1450,12 +1545,12 @@ export class FloorScene {
     if (this.r5) {
       this.r5.tex.forEach((t) => this.dropTex(t))
       this.r5.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; m?.map?.dispose() })
-      this.r5 = null
+      this.r5 = null; this.r5Tick.faces = []
     }
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
     this.sky.data.dispose(); this.sky.mats = []; this.beacons = []
-    Object.values(this.towers.tex).forEach((x) => x?.dispose()); this.towers = { items: null, key: '', tex: {} }
+    this.towers.tex?.dispose(); this.towers = { items: null, key: '', tex: null, roofs: {} }
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }

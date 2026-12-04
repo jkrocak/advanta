@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOWER_HOOKS, TOWER_RGB, TOWER_ROWS, TOWER_SECTORS, towerKey, towerTexture, towerWindows } from './towers'
+import { TOWER_GRID, TOWER_MESHES, TOWER_RGB, TOWER_ROWS, TOWER_SECTORS, towerKey, towerTextureGrid, towerWindows } from './towers'
 
 const by = {
   AAPL: { sector: 'Technology', day: 0.01 },
@@ -30,6 +30,7 @@ describe('towerWindows', () => {
     for (const c of [...t.left.columns, ...t.right.columns]) expect(c.cells).toHaveLength(6)
     expect(t.left.columns[1].cells).toEqual(new Array(6).fill('unused'))
     expect(towerWindows({ bySymbol: by }).left.columns[0].cells).toHaveLength(TOWER_ROWS)
+    expect(TOWER_ROWS).toBe(48) // the round-5 towers' floors
   })
   it('cuts a long sector at N rows (the largest moves kept)', () => {
     const t = towerWindows({ bySymbol: by }, 2)
@@ -47,17 +48,29 @@ describe('towerWindows', () => {
   })
 })
 
-describe('towerTexture', () => {
-  it('texel (col, row) = sector col, stock rank row; row 0 = top; unused alpha 0', () => {
-    const t = towerWindows({ bySymbol: by }, 4), tex = towerTexture(t.left)
-    expect([tex.width, tex.height]).toEqual([6, 4])
-    const px = (col: number, row: number) => Array.from(tex.data.slice((row * tex.width + col) * 4, (row * tex.width + col) * 4 + 4))
-    expect(px(0, 0)).toEqual([...TOWER_RGB.down, 255]) // Technology's largest move: MSFT down
-    expect(px(0, 1)).toEqual([...TOWER_RGB.up, 255])
-    expect(px(0, 2)).toEqual([...TOWER_RGB.flat, 255])
-    expect(px(5, 0)).toEqual([...TOWER_RGB.up, 255]) // Energy: XOM
-    expect(px(1, 0)).toEqual([0, 0, 0, 0])
-    expect(px(5, 1)).toEqual([0, 0, 0, 0])
+describe('towerTextureGrid', () => {
+  const px = (tex: { width: number; data: Uint8Array }, col: number, row: number) => Array.from(tex.data.slice((row * tex.width + col) * 4, (row * tex.width + col) * 4 + 4))
+  it('one shared 11 x 48 texture: left sectors cols 0-5, right 6-10; index = row * 11 + col; row 0 = top; unused alpha 0', () => {
+    const tex = towerTextureGrid(towerWindows({ bySymbol: by }))
+    expect(TOWER_GRID).toEqual({ width: 11, height: 48 })
+    expect([tex.width, tex.height, tex.data.length]).toEqual([11, 48, 11 * 48 * 4])
+    expect(px(tex, 0, 0)).toEqual([...TOWER_RGB.down, 255]) // Technology's largest move: MSFT down
+    expect(px(tex, 0, 1)).toEqual([...TOWER_RGB.up, 255])
+    expect(px(tex, 0, 2)).toEqual([...TOWER_RGB.flat, 255])
+    expect(px(tex, 0, 4)).toEqual([0, 0, 0, 0])
+    expect(px(tex, 5, 0)).toEqual([...TOWER_RGB.up, 255]) // Energy: XOM
+    expect(px(tex, 1, 0)).toEqual([0, 0, 0, 0])
+    expect(px(tex, 6, 0)).toEqual([...TOWER_RGB.down, 255]) // Utilities (right tower, col 6): NEE -1% first
+    expect(px(tex, 6, 1)).toEqual([...TOWER_RGB.down, 255]) // DUK
+    expect(px(tex, 7, 0)).toEqual([...TOWER_RGB.up, 255]) // Telecommunications: T
+    expect(px(tex, 10, 0)).toEqual([0, 0, 0, 0]) // Basic Materials: none
+    expect(tex.data.slice(47 * 11 * 4).every((v) => v === 0)).toBe(true) // the bottom floor: nothing that deep
+  })
+  it('a full column fills all 48 floors, the 49th stock left out', () => {
+    const many = Object.fromEntries(Array.from({ length: 49 }, (_, i) => [`F${i}`, { sector: 'Finance', day: 0.01 + i / 1000 }]))
+    const tex = towerTextureGrid(towerWindows({ bySymbol: many }))
+    for (let row = 0; row < 48; row++) expect(px(tex, 4, row)).toEqual([...TOWER_RGB.up, 255])
+    expect(px(tex, 3, 0)).toEqual([0, 0, 0, 0])
   })
 })
 
@@ -67,7 +80,7 @@ describe('towerKey and hooks', () => {
     expect(towerKey(a)).toBe(towerKey(b))
     expect(towerKey(towerWindows({ bySymbol: { ...by, AAPL: { sector: 'Technology', day: -0.011 } } }))).not.toBe(towerKey(a))
   })
-  it('names the meshes it hooks (provisional, until the bake manifest)', () => {
-    expect(TOWER_HOOKS).toEqual({ win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, beacon: { L: 'TOWER_BEACON_L', R: 'TOWER_BEACON_R' } })
+  it('names the round-5 meshes it hooks (manifest-r5.json)', () => {
+    expect(TOWER_MESHES).toEqual({ win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, roof: { L: 'TOWER_ROOF_L', R: 'TOWER_ROOF_R' } })
   })
 })
