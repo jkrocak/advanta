@@ -33,16 +33,40 @@ const BAKED_FIT = { h: 0.75, floor: 0.3 }
 const BAKED_DIR = `${import.meta.env.BASE_URL ?? '/'}floor/`
 const BAKED_FILES = { glb: 'lquid-room-r1.glb', full: { dark: 'room-dark.jpg', glow: 'room-glow.jpg' }, lite: { bright: 'room-bright-1k.jpg', dark: 'room-dark-1k.jpg', glow: 'room-glow-1k.jpg' } }
 /**
+ * The baked desk set: one kit (desk, drawers, monitor stand, keyboard, mouse, lamp, chair; its 2048 bright sheet is in
+ * the GLB) cloned per desk, and room sheets re-rendered with exactly 10 desks on the floor (their contact shadows,
+ * pools and reflections). Other desk counts keep the round-1 room sheets and put the kit's floor decal under each desk.
+ * There are no 1k versions of these: lite mode uses them as they are.
+ */
+const KIT_FILES = { glb: 'lquid-desk-r2.glb', dark: 'desk-dark.jpg', glow: 'desk-glow.jpg' }
+const D10_FILES = { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }
+const D10_COUNT = 10
+/**
+ * A baked desk's green (uDeskK on its kit and floor decal; 1 = as baked): subtle at rest, a little more while it has
+ * opportunities, a short pulse for a new potential buy, a stronger one for a trade entry. `under` = the underglow
+ * strip's resting brightness (of its baked colour).
+ */
+const KIT_GLOW = { rest: 0.8, lit: 0.25, buy: 1.6, deal: 2.6, under: 0.45 }
+/**
  * The baked shell's mixing shader: base = mix(dark, bright, uDay); the green glow mask (R: ring, ceiling, aisle and
  * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
  * straight out (no tone mapping, no colour space conversion): what the bake shows is what ships.
  */
 const BAKED_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK; uniform vec3 uRing, uWall; varying vec2 vUv;
+const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv;
   void main(){
     vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb;
-    vec3 g = clamp(m.r * uRing * uRingK + m.g * uWall * uWallK, 0.0, 1.0);
+    vec3 g = clamp(m.r * uRing * uRingK + m.g * uWall * uWallK + m.b * uDesk * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
+  }`
+/**
+ * The desk's floor decal (desk counts other than 10): R = shadow multiplier, G = the desk's green (pulses with uDeskK),
+ * B = the lamp's warm pool. Blended as floor * alpha + rgb (alpha = the shadow), fading out toward the decal's edges.
+ */
+const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uShadow, uGlowOnly; uniform vec3 uDesk, uWarm; varying vec2 vUv;
+  void main(){
+    vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.1, vUv) * smoothstep(0.0, 0.1, 1.0 - vUv); float k = e.x * e.y;
+    gl_FragColor = vec4((d.g * uDesk * (uDeskK - uGlowOnly) + d.b * uWarm * (1.0 - uGlowOnly)) * k, mix(1.0, d.r, uShadow * k * (1.0 - uGlowOnly)));
   }`
 
 export interface Rect { left: number; top: number; width: number; height: number }
@@ -160,10 +184,15 @@ function cityTex(seed: number) {
   const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; return t
 }
 
+/** A baked desk: its kit clone and the per-desk parts that pulse (the kit's desk green, the underglow strip, the decal). */
+interface DeskKit { root: THREE.Object3D; k: { value: number }; under: THREE.MeshBasicMaterial; decal: THREE.Mesh | null; slots: THREE.Object3D[]; mats: THREE.Material[] }
 interface Desk {
-  id: string; g: THREE.Group; glow: THREE.Mesh; led: THREE.MeshBasicMaterial; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
+  id: string; g: THREE.Group; glow: THREE.Mesh | null; led: THREE.MeshBasicMaterial | null; kit: DeskKit | null; screens: THREE.Mesh[]; canv: HTMLCanvasElement[]; tex: THREE.CanvasTexture[]
   anchor: THREE.Vector3; lit: number; flash: number; deal: number; target: THREE.Vector3
 }
+/** The loaded desk kit, shared by every desk: the GLB scene and the uniforms all desk materials share with the room. */
+interface Kit { scene: THREE.Object3D; u: Record<string, THREE.IUniform>; decal: THREE.Texture | null; under: THREE.Color; tex: THREE.Texture[] }
+type RoomSet = 'r1' | 'r1-lite' | 'd10'
 
 export class FloorScene {
   static supported() {
@@ -186,7 +215,14 @@ export class FloorScene {
   private ringMat: THREE.ShaderMaterial | null = null
   private haloMat: THREE.ShaderMaterial | null = null
   /** The baked room, once loaded (null: loading, off, or failed and replaced by the procedural room). */
-  private baked: { root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; lite: boolean; tex: THREE.Texture[] } | null = null
+  private baked: {
+    root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; tex: THREE.Texture[]
+    /** the room sheets shown (set) and asked for (want); r1Bright = the round-1 bright sheet from the GLB, kept for switching back */
+    set: RoomSet; want: RoomSet; r1Bright: THREE.Texture | null
+  } | null = null
+  /** The baked desk kit once loaded; kitFailed: the desks are procedural (the kit or the room could not load). */
+  private kit: Kit | null = null
+  private kitFailed = false
   private disposed = false
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
@@ -325,24 +361,29 @@ export class FloorScene {
    * Load the baked shell (only when the flag is on: nothing is fetched otherwise). SHELL and FLOOR get the mixing
    * shader; the EMIS_* glows stay their own unlit meshes; the live wall overlay lines up with WALL_SLOT (tilted with
    * wallG in aim()). Lite mode uses the 1k sheets. If anything fails, the procedural room is built instead.
+   * The desk kit loads alongside and dresses the desks once the room is up; if only the kit fails, the desks are
+   * procedural inside the baked room.
    */
   private loadBaked() {
-    const lite = this.lite
+    // the loader chunk, both GLBs and the sheets all download at once
+    const bin = (f: string) => fetch(BAKED_DIR + f).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer() })
+    const loader = import('three/examples/jsm/loaders/GLTFLoader.js')
+    const roomGlb = bin(BAKED_FILES.glb), kitGlb = bin(KIT_FILES.glb)
+    const kitP = Promise.all([loader, kitGlb, this.sheet(KIT_FILES.dark), this.sheet(KIT_FILES.glow)])
+      .then(async ([{ GLTFLoader }, buf, dark, glow]) => ({ gltf: await new GLTFLoader().parseAsync(buf, BAKED_DIR), dark, glow }))
+    kitP.catch(() => {}) // handled once the room is up
     ;(async () => {
-      // the loader chunk, the GLB and the sheets all download at once
-      const set = lite ? BAKED_FILES.lite : BAKED_FILES.full
-      const glb = fetch(BAKED_DIR + BAKED_FILES.glb).then((r) => { if (!r.ok) throw new Error(`${BAKED_FILES.glb}: ${r.status}`); return r.arrayBuffer() })
-      const [{ GLTFLoader }, buf, dark, glow, bright1k] = await Promise.all([
-        import('three/examples/jsm/loaders/GLTFLoader.js'), glb, this.sheet(set.dark), this.sheet(set.glow), lite ? this.sheet(BAKED_FILES.lite.bright) : Promise.resolve(null),
-      ])
+      await null // setDesks runs right after the constructor: the desk count picks the first room sheets
+      const set = this.roomSet(true), f = this.roomFiles(set)
+      const [{ GLTFLoader }, buf, dark, glow, bright] = await Promise.all([loader, roomGlb, this.sheet(f.dark), this.sheet(f.glow), f.bright ? this.sheet(f.bright) : Promise.resolve(null)])
       const gltf = await new GLTFLoader().parseAsync(buf, BAKED_DIR)
-      if (this.disposed) { [dark, glow, bright1k].forEach((t) => this.dropTex(t)); return }
+      if (this.disposed) { [dark, glow, bright].forEach((t) => this.dropTex(t)); return }
       const color = (hex: string) => new THREE.Color(hex).convertLinearToSRGB() // display values, as baked
       const mat = new THREE.ShaderMaterial({
-        uniforms: { tBright: { value: bright1k }, tDark: { value: dark }, tGlow: { value: glow }, uDay: { value: this.room.day }, uRing: { value: color('#5cff98') }, uRingK: { value: 1 }, uWall: { value: color('#3ED67A') }, uWallK: { value: 1 } },
+        uniforms: { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: { value: this.room.day }, uRing: { value: color('#5cff98') }, uRingK: { value: 1 }, uWall: { value: color('#3ED67A') }, uWallK: { value: 1 }, uDesk: { value: color('#5cff98') }, uDeskK: { value: 1 } },
         vertexShader: BAKED_VS, fragmentShader: BAKED_FS,
       })
-      let slot: THREE.Object3D | null = null
+      let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       gltf.scene.traverse((o) => {
         if (o.name === 'WALL_SLOT') slot = o
@@ -350,39 +391,96 @@ export class FloorScene {
         if (!m.isMesh) return
         const om = m.material as THREE.MeshBasicMaterial
         if (om.name === 'BAKED_room') {
-          if (om.map && om.map !== mat.uniforms.tBright.value) { if (mat.uniforms.tBright.value) this.dropTex(om.map); else mat.uniforms.tBright.value = this.asSheet(om.map) }
+          if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
           om.dispose(); m.material = mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
       })
-      this.baked = { root: gltf.scene, mat, slot, panels, lite, tex: [mat.uniforms.tBright.value, dark, glow] }
+      if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
+      if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
+      this.baked = { root: gltf.scene, mat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
       this.scene.add(gltf.scene)
       this.setRoomDay(this.room.day)
       this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
-      if (this.lite) this.bakedLite()
+      this.renderOnce()
+      // then the desks: the kit, or (if it fails) the procedural desks in the baked room
+      try { this.useKit(await kitP) } catch (e) {
+        if (this.disposed) return
+        console.warn('[floor] baked desks unavailable, using the procedural desks', e)
+        this.kitFailed = true
+        for (const d of this.desks.values()) this.dressProcedural(d)
+      }
+      this.syncRoom()
       this.renderOnce()
     })().catch((e) => {
       if (this.disposed) return
       console.warn('[floor] baked room unavailable, using the procedural room', e)
       this.baked = null; this.room.baked = false // the procedural room, with its own fit
+      kitP.then((k) => [k.dark, k.glow].forEach((t) => this.dropTex(t)), () => {})
+      this.kitFailed = true
       const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
+      for (const d of this.desks.values()) this.dressProcedural(d)
       this.measureNeed(); this.setSize(this.w, this.h)
     })
   }
-  /** Lite mode (a slow device): swap the 2048 sheets for the 1k ones and free the big ones. */
-  private bakedLite() {
-    const b = this.baked
-    if (!b || b.lite || this.disposed) return
-    b.lite = true
-    const L = BAKED_FILES.lite
-    Promise.all([this.sheet(L.bright), this.sheet(L.dark), this.sheet(L.glow)]).then((ts) => {
-      if (this.disposed || this.baked !== b) { ts.forEach((t) => this.dropTex(t)); return }
-      const u = b.mat.uniforms
-      b.tex.forEach((t) => this.dropTex(t))
-      ;[u.tBright.value, u.tDark.value, u.tGlow.value] = ts; b.tex = ts
-    }).catch(() => { b.lite = false }) // keep the full sheets
+  /** Set the loaded kit up (materials sharing the room's uniforms) and dress every desk with it. */
+  private useKit({ gltf, dark, glow }: { gltf: { scene: THREE.Object3D }; dark: THREE.Texture; glow: THREE.Texture }) {
+    if (this.disposed || !this.baked) { [dark, glow].forEach((t) => this.dropTex(t)); return }
+    const ru = this.baked.mat.uniforms
+    let bright: THREE.Texture | null = null, decal: THREE.Texture | null = null, under: THREE.Color | null = null
+    gltf.scene.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      const om = m.material as THREE.MeshBasicMaterial
+      if (m.name === 'DESK_KIT' && om.map) bright = this.asSheet(om.map)
+      else if (m.name === 'DECAL_floor' && om.map) decal = this.asSheet(om.map)
+      else if (m.name === 'EMIS_desk_underglow') under = om.color.clone()
+      om.fog = false; om.toneMapped = false
+    })
+    if (!bright || !under) throw new Error('desk kit: missing DESK_KIT or EMIS_desk_underglow')
+    // the kit shares the room's day, ring, wall and desk-green uniforms: one control for both
+    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB() }, uShadow: { value: 0.85 } }
+    this.kit = { scene: gltf.scene, u, decal, under, tex: [bright, dark, glow, ...(decal ? [decal] : [])] }
+    for (const d of this.desks.values()) this.dressKit(d)
   }
+  /** Which room sheets go with the desks now: the 10-desk floor only when exactly 10 baked desks stand on it. */
+  private roomSet(loading = false): RoomSet {
+    return (loading || this.kit) && !this.kitFailed && this.desks.size === D10_COUNT ? 'd10' : this.lite ? 'r1-lite' : 'r1'
+  }
+  private roomFiles(set: RoomSet): { bright: string | null; dark: string; glow: string } {
+    return set === 'd10' ? D10_FILES : set === 'r1-lite' ? BAKED_FILES.lite : { bright: null, ...BAKED_FILES.full } // r1: the bright sheet is in the GLB
+  }
+  /**
+   * Keep the room sheets and the floor decals in step with the desks (the count can change at runtime, lite mode can
+   * switch on): load the other sheets, swap them in, free the old ones. No reload, no runtime canvas work.
+   */
+  private syncRoom() {
+    const b = this.baked
+    if (!b || this.disposed) return
+    const want = this.roomSet()
+    if (want !== b.want) {
+      b.want = want
+      const f = this.roomFiles(want)
+      Promise.all([f.bright ? this.sheet(f.bright) : Promise.resolve(b.r1Bright), this.sheet(f.dark), this.sheet(f.glow)]).then(([br, dk, gl]) => {
+        const mine = [f.bright ? br : null, dk, gl]
+        if (this.disposed || this.baked !== b || b.want !== want || !br) { mine.forEach((t) => this.dropTex(t)); if (!br && b.want === want) b.want = b.set; return }
+        for (const t of b.tex) { if (t === b.r1Bright) t.dispose(); else this.dropTex(t) } // the GLB's bright sheet is parked (GPU copy freed), not dropped
+        const u = b.mat.uniforms
+        ;[u.tBright.value, u.tDark.value, u.tGlow.value] = [br, dk, gl]; b.tex = [br, dk, gl]; b.set = want
+        if (this.lite && b.r1Bright && b.r1Bright !== br) { this.dropTex(b.r1Bright); b.r1Bright = null } // lite never needs it again
+        this.syncDecals(); if (!this.running) this.renderOnce()
+      }).catch((e) => { if (b.want === want) b.want = b.set; console.warn('[floor] room sheets unavailable, keeping the current ones', e) })
+    }
+    this.syncDecals()
+  }
+  /** The kit's floor decal shows only on the round-1 floor (the 10-desk sheets already carry the desks' shadows and pools). */
+  private syncDecals() {
+    const on = this.baked?.set !== 'd10'
+    for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = on
+  }
+  /** Lite mode (a slow device): the round-1 room switches to its 1k sheets (the d10 and desk sheets have no 1k versions). */
+  private bakedLite() { this.syncRoom() }
   /** The baked room's brightness: 1 = bright (default), about 0.15 = dark. No effect on the procedural room. */
   setRoomDay(v: number) {
     this.room.day = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1))
@@ -476,10 +574,11 @@ export class FloorScene {
       this.measureNeed(); if (this.w > 1) this.setSize(this.w, this.h)
       return
     }
-    for (const d of this.desks.values()) { this.scene.remove(d.g); d.tex.forEach((t) => t.dispose()) }
+    for (const d of this.desks.values()) { this.scene.remove(d.g); d.tex.forEach((t) => t.dispose()); d.kit?.mats.forEach((m) => m.dispose()) }
     this.desks.clear(); this.deskOrder = [...ids]
     const pos = this.layout(ids.length)
     ids.forEach((id, i) => this.desks.set(id, this.buildDesk(id, pos[i].x, pos[i].z, pos[i].s)))
+    this.syncRoom() // baked: 10 desks use the 10-desk room sheets, other counts the floor decals
     this.measureNeed(); if (this.w > 1) this.setSize(this.w, this.h)
   }
   /** How wide/tall (as view tangents from the camera) the room content is: desks with chairs, the wall, the ring. */
@@ -513,9 +612,66 @@ export class FloorScene {
   }
   /** The share of the canvas width the room is actually seen through (the side panels cover the rest). */
   setInset(frac: number) { const f = Math.max(0.3, Math.min(1, frac)); if (Math.abs(f - this.inset) > 0.005) { this.inset = f; this.setSize(this.w, this.h) } }
+  /**
+   * A desk: its group (position and row scale; anchors and tags follow it), the monitor and readout canvases, and its
+   * dressing: the procedural desk, or (baked mode) a clone of the baked kit once it has loaded.
+   */
   private buildDesk(id: string, x: number, z: number, sc: number): Desk {
-    const M = this.deskMats, g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(sc)
+    const g = new THREE.Group(); g.position.set(x, 0, z); g.scale.setScalar(sc)
     this.scene.add(g)
+    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (MON.H / MON.W))
+    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
+    // the LED readout along the bottom of the monitor (the strategy's name and count: digital, changes rarely)
+    const rc = document.createElement('canvas'); rc.width = 1024; rc.height = Math.round(1024 * ((MON.strip - 0.02) / MON.W))
+    const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = t.anisotropy; rt.minFilter = THREE.LinearMipmapLinearFilter
+    g.updateMatrixWorld(true)
+    const d: Desk = { id, g, glow: null, led: null, kit: null, screens: [], canv: [c, rc], tex: [t, rt], anchor: g.localToWorld(ANCHOR()), lit: 0, flash: 0, deal: 0, target: g.localToWorld(TARGET()) }
+    if (this.kit) this.dressKit(d)
+    else if (!this.room.baked || this.kitFailed) this.dressProcedural(d) // baked mode: bare until the kit arrives
+    return d
+  }
+  /**
+   * Baked mode: a clone of the kit (geometry shared). Its desk material shares the room's uniforms but has its own desk
+   * green level (uDeskK), so one desk can pulse; the underglow strip and the floor decal are per desk too. The live
+   * monitor and readout canvases go onto the two SLOT planes.
+   */
+  private dressKit(d: Desk) {
+    const K = this.kit!, root = K.scene.clone(), k = { value: 1 }, mats: THREE.Material[] = [], slots: THREE.Object3D[] = []
+    let under: THREE.MeshBasicMaterial | null = null, decal: THREE.Mesh | null = null
+    root.traverse((o) => {
+      const m = o as THREE.Mesh
+      if (!m.isMesh) return
+      if (m.name === 'DESK_KIT') m.material = new THREE.ShaderMaterial({ uniforms: { ...K.u, uDeskK: k }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
+      else if (m.name === 'EMIS_desk_underglow') m.material = under = (m.material as THREE.MeshBasicMaterial).clone()
+      else if (m.name === 'DECAL_floor' && K.decal) {
+        m.material = new THREE.ShaderMaterial({
+          uniforms: { tDecal: { value: K.decal }, uDeskK: k, uDesk: K.u.uDesk, uWarm: K.u.uWarm, uShadow: K.u.uShadow, uGlowOnly: { value: 0 } }, vertexShader: BAKED_VS, fragmentShader: DECAL_FS,
+          transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendEquation: THREE.AddEquation, blendSrc: THREE.OneFactor, blendDst: THREE.SrcAlphaFactor,
+          polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -4,
+        })
+        m.renderOrder = -1; decal = m
+      } else if (m.name === 'DECAL_floor') m.visible = false
+      else if (m.name === 'SLOT_monitor_screen' || m.name === 'SLOT_monitor_readout') {
+        const map = d.tex[m.name === 'SLOT_monitor_screen' ? 0 : 1]
+        map.flipY = false; map.needsUpdate = true // glTF UVs (v down)
+        m.material = new THREE.MeshBasicMaterial({ map, toneMapped: false, fog: false }); slots.push(m); d.screens.push(m)
+      } else return
+      mats.push(m.material as THREE.Material)
+    })
+    d.g.add(root)
+    d.kit = { root, k, under: under!, decal, slots, mats }
+    this.mirrorKit(d)
+    if (this.baked) d.kit.decal && (d.kit.decal.visible = this.baked.set !== 'd10')
+  }
+  /** The lamp sits on the inner side: kits right of centre are mirrored; their screens are flipped back (text never mirrors). */
+  private mirrorKit(d: Desk) {
+    if (!d.kit) return
+    const sx = d.g.position.x >= 0 ? -1 : 1
+    d.kit.root.scale.x = sx; for (const s of d.kit.slots) s.scale.x = sx
+  }
+  /** The procedural desk (flag off, or when the baked kit could not load). */
+  private dressProcedural(d: Desk) {
+    const M = this.deskMats, g = d.g, x = g.position.x
     const { W, H, T } = DESK, PL = 0.07 // plinth height
     // a chunky console: thick chamfered top, a solid body set back under the lip, a recessed plinth at the floor
     const slab = (pts: [number, number][], y0: number, y1: number, mat: THREE.Material) => {
@@ -558,22 +714,18 @@ export class FloorScene {
     const glow = new THREE.Mesh(new THREE.PlaneGeometry(W + 1.8, DESK.D + 1.8), new THREE.MeshBasicMaterial({ map: this.deskGlowTex, transparent: true, opacity: 0.1, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false }))
     glow.rotation.x = -Math.PI / 2; glow.position.set(0, 0.008, 0); g.add(glow)
     // one large flat monitor on a centre stand
-    const screens: THREE.Mesh[] = [], canv: HTMLCanvasElement[] = [], tex: THREE.CanvasTexture[] = []
+    const [t, rt] = d.tex
     const MW = MON.W, MH = MON.H
     const SH = MON.strip, mg = new THREE.Group(); mg.position.set(0, H + MON.lift + SH + MH / 2, MON.z); g.add(mg)
     const bez = this.add(new THREE.BoxGeometry(MW + 0.06, MH + SH + 0.07, 0.05), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.35, metalness: 0.6 }), 0, -SH / 2, -0.03, mg); bez.renderOrder = 0
-    const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (MH / MW))
-    const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
     const scr = this.add(new THREE.PlaneGeometry(MW, MH), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), 0, 0, 0, mg)
-    // the LED readout along the bottom of the monitor (the strategy's name and count: digital, changes rarely)
-    const rc = document.createElement('canvas'); rc.width = 1024; rc.height = Math.round(1024 * ((SH - 0.02) / MW))
-    const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = t.anisotropy; rt.minFilter = THREE.LinearMipmapLinearFilter
+    // the LED readout along the bottom of the monitor
     const rd = this.add(new THREE.PlaneGeometry(MW, SH - 0.02), new THREE.MeshBasicMaterial({ map: rt, toneMapped: false }), 0, -MH / 2 - SH / 2, 0, mg)
     // a short, low stand: the monitor sits on the desk rather than floating above it
     this.add(new THREE.BoxGeometry(0.05, MON.lift + 0.12, 0.035), M.metal, 0, -MH / 2 - SH - MON.lift / 2 + 0.06, -0.07, mg)
     this.add(new THREE.BoxGeometry(0.46, 0.01, 0.2), M.metal, 0, -MH / 2 - SH - MON.lift + 0.007, -0.04, mg)
     const sglow = this.glowQuad(this.glowTex, MW * 1.15, 0.8, 0.22); sglow.position.set(0, H + 0.004, MON.z + 0.25); g.add(sglow)
-    screens.push(scr, rd); canv.push(c, rc); tex.push(t, rt)
+    d.screens.push(scr, rd)
     // a slim keyboard and a mouse in front of the monitor (tiny boxes in existing materials: merged, no extra draw calls)
     this.add(new THREE.BoxGeometry(0.95, 0.018, 0.26), M.bezel, 0, H + 0.009, 0.22, g)
     this.add(new THREE.BoxGeometry(0.9, 0.004, 0.21), M.metal, 0, H + 0.02, 0.22, g)
@@ -591,14 +743,12 @@ export class FloorScene {
     this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, lx, H + 0.17, lz, g)
     this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), lx, H + 0.35, lz, g)
     const lg = this.glowQuad(this.warmTex, 1.9, 1.6, 0.85); lg.position.set(lx, H + 0.004, lz); g.add(lg)
-    g.updateMatrixWorld(true)
-    const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
     glow.userData.keep = scr.userData.keep = rd.userData.keep = true
     this.mergeStatic(g)
-    return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, deal: 0, target }
+    d.glow = glow; d.led = led
   }
   private placeDesk(d: Desk, x: number, z: number, sc: number) {
-    d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); d.g.updateMatrixWorld(true)
+    d.g.position.set(x, 0, z); d.g.scale.setScalar(sc); this.mirrorKit(d); d.g.updateMatrixWorld(true)
     d.anchor.copy(d.g.localToWorld(ANCHOR()))
     d.target.copy(d.g.localToWorld(TARGET()))
   }
@@ -617,6 +767,7 @@ export class FloorScene {
   }
   private ledBase = new THREE.Color('#5cff98')
   private ledDeal = new THREE.Color('#d2ffe4')
+  private ledDealLin = new THREE.Color('#d2ffe4').convertSRGBToLinear()
   /**
    * Desk glow, green only, on a quiet baseline (faint pool and LED line): a little brighter and steady while the desk
    * has opportunities, barely there when it has none; a short pulse
@@ -634,11 +785,17 @@ export class FloorScene {
         buy = Math.sin(Math.min(1, (1 - d.flash) * 4) * Math.PI / 2) * d.flash // a quick rise, then fades out
         deal = d.deal > 0 ? (0.55 + 0.45 * Math.cos((1 - d.deal) * Math.PI * 4)) * Math.min(1, d.deal * 2.5) : 0 // two strong beats, then out
       }
-      const gm = d.glow.material as THREE.MeshBasicMaterial
-      gm.opacity = Math.min(1, 0.07 + 0.11 * d.lit + 0.7 * buy + 0.95 * deal)
-      d.glow.scale.setScalar(1 + 0.18 * buy + 0.4 * deal)
-      d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + 0.65 * buy + deal)
-      d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
+      if (d.kit) { // baked desk: its own desk green (kit, floor decal) and underglow strip; subtle at rest
+        d.kit.k.value = KIT_GLOW.rest + KIT_GLOW.lit * d.lit + KIT_GLOW.buy * buy + KIT_GLOW.deal * deal
+        d.kit.under.color.copy(this.kit!.under).multiplyScalar(KIT_GLOW.under + 0.15 * d.lit + 0.6 * buy + 0.8 * deal).lerp(this.ledDealLin, Math.min(1, deal) * 0.5)
+      }
+      if (d.glow && d.led) {
+        const gm = d.glow.material as THREE.MeshBasicMaterial
+        gm.opacity = Math.min(1, 0.07 + 0.11 * d.lit + 0.7 * buy + 0.95 * deal)
+        d.glow.scale.setScalar(1 + 0.18 * buy + 0.4 * deal)
+        d.led.opacity = Math.min(1, 0.2 + 0.12 * d.lit + 0.65 * buy + deal)
+        d.led.color.copy(this.ledBase).lerp(this.ledDeal, Math.min(1, deal))
+      }
       buyMax = Math.max(buyMax, buy); dealMax = Math.max(dealMax, deal)
     }
     // the baked room's green light swells a little with the events (static under reduced motion)
@@ -703,10 +860,11 @@ export class FloorScene {
   dispose() {
     this.stop(); this.disposed = true
     if (this.baked) {
-      this.baked.tex.forEach((t) => this.dropTex(t))
+      this.baked.tex.forEach((t) => this.dropTex(t)); this.dropTex(this.baked.r1Bright)
       this.baked.root.traverse((o) => { const m = (o as THREE.Mesh).material as THREE.MeshBasicMaterial | undefined; m?.map?.dispose() })
       this.baked = null
     }
+    this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
