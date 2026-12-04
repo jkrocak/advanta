@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
-import { sortTradeCards, sortWaitCards, tradeCards, pnlUsd, tradeTone, type TradeItem } from './model'
+import { sortTradeCards, sortWaitCards, tradeCards, type TradeItem } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -245,13 +245,5 @@ describe('in-trades cards (round 7)', () => {
     const cards = tradeCards(items, s)
     const x = cards.find((c) => c.symbol === 'X')!; expect(x.pnl).toBeNull(); expect(x.pnlPct).toBeCloseTo(0.03)
     const y = cards.find((c) => c.symbol === 'Y')!; expect(y.pnl).toBe(3); expect(y.pnlPct).toBe(0.01)
-  })
-  it('pnlUsd rounds before it signs (no −$0.00)', () => {
-    expect(pnlUsd(-0.004)).toBe('$0.00'); expect(pnlUsd(0.004)).toBe('$0.00')
-    expect(pnlUsd(-0.006)).toBe('\u2212$0.01'); expect(pnlUsd(45.4)).toBe('+$45'); expect(pnlUsd(-1234.6)).toBe('\u2212$1,235'); expect(pnlUsd(9.996)).toBe('+$10')
-  })
-  it('tradeTone follows the $ when it is known', () => {
-    expect(tradeTone({ pnl: 45, pnlPct: 0.0004 })).toBe('up'); expect(tradeTone({ pnl: -0.001, pnlPct: 0.01 })).toBe('')
-    expect(tradeTone({ pnl: null, pnlPct: -0.002 })).toBe('down'); expect(tradeTone({ pending: true, pnl: 5, pnlPct: 0.1 })).toBe('')
   })
 })

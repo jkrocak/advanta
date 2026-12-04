@@ -127,20 +127,6 @@ export function tradeCards<T extends TradeItem>(items: T[], strat: (x: T) => Str
   })
 }
 
-/** $ P&L as shown on a card: rounded first (cents under $10, whole dollars above), then signed, so never "−$0.00". */
-export function pnlUsd(v: number): string {
-  const small = Math.abs(v) < 9.995, r = small ? Math.round(v * 100) / 100 : Math.round(v)
-  const m = small ? Math.abs(r).toFixed(2) : Math.abs(r).toLocaleString('en-US')
-  return `${r > 0 ? '+' : r < 0 ? '\u2212' : ''}$${m}`
-}
-
-/** A trade card's colour: from its $ P&L when known (so +$45 is never shown neutral next to a rounded +0.0%), else its %. */
-export function tradeTone(t: { pending?: boolean; pnl?: number | null; pnlPct: number }): '' | 'up' | 'down' {
-  if (t.pending) return ''
-  const v = typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? Math.round(t.pnl * 100) : Math.round(t.pnlPct * 10000)
-  return v > 0 ? 'up' : v < 0 ? 'down' : ''
-}
-
 /**
  * Open positions (largest move first), then the random-control shadow positions (pf.controlOpen: benchmarks, not
  * capital; flagged `control`), then the daily orders that fill at the next open, flagged pending (muted, no
