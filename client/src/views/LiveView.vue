@@ -76,7 +76,7 @@
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
           <article v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
-            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><template v-else><span v-if="t.markAtTs" class="ml-auto muted text-[10px] tabular-nums lf-upd" data-testid="trade-updated" :title="`price as of ${new Date(t.markAtTs).toLocaleString()}`">updated {{ hhmm(t.markAtTs) }}</span><span class="tabular-nums" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted', t.markAtTs ? '' : 'ml-auto']">{{ pct(t.pnlPct, 1, true) }}</span></template></div>
+            <div class="flex items-baseline gap-2"><b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="muted text-xs lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span><span class="tabular-nums text-xs" :title="t.pending ? 'signal close' : undefined">{{ t.price.toFixed(2) }}</span><span v-if="t.pending" class="ml-auto text-xs muted lf-pend" data-testid="trade-pending">{{ t.label }}</span><template v-else><span v-if="t.markAtTs" class="ml-auto muted text-[10px] tabular-nums lf-upd" data-testid="trade-updated" :title="`price as of ${new Date(t.markAtTs).toLocaleString()}`">{{ updatedLabel(t.markAtTs) }}</span><span class="tabular-nums" :class="[t.pnlPct > 0 ? 'up' : t.pnlPct < 0 ? 'down' : 'muted', t.markAtTs ? '' : 'ml-auto']">{{ pct(t.pnlPct, 1, true) }}</span></template></div>
             <svg viewBox="0 0 120 24" preserveAspectRatio="none" class="lf-spark"><path :d="sparkD([...(sparks[t.symbol] || []), t.price], 120, 24)" /></svg>
             <div v-if="t.stop != null" class="lf-hp" title="stop → target"><i :style="{ width: `${hp(t) * 100}%` }" /></div>
           </article>
@@ -199,7 +199,7 @@ import { deriveDesks, scanInfo } from '../lib/floor/desks'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, type Alert } from '../lib/live/model'
-import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
+import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, updatedLabel, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
@@ -347,7 +347,6 @@ const capPct = computed(() => pf.value?.alloc?.maxDeployedPct ?? 0.8)
 const ticks = computed(() => { const step = (pf.value?.alloc?.maxPositionPct ?? 0.05) * 100; const out: number[] = []; for (let k = step; k < 100; k += step) out.push(k); return out })
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 /** mark time of an In trades card, in the viewer's own time zone */
-const hhmm = (x: string) => new Date(x).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
 const stamp = (x: string) => { const d = new Date(x); return d.toDateString() === new Date(now.value).toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
 const lineIx = ref(0)
 const lastSay = ref<string | null>(null)

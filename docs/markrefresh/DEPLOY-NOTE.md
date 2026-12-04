@@ -9,8 +9,16 @@ the ladder, cash, the ledger, drawdown/hwm/pause or job runs. Holidays write not
 accounts (`CONTROL_IDS`, e.g. `random_4h` ADP). About 15 symbols.
 
 **Client.** Live → In trades now also lists control shadow positions (`pf.controlOpen`, separate from `pf.open`,
-outside all portfolio totals; their sleeve short "Random 4h" is the cue) and shows a muted "updated HH:MM"
-(viewer's local time) from `markAtTs`.
+outside all portfolio totals; their sleeve short "Random 4h" is the cue) and shows a muted stamp from `markAtTs`
+in ET with an ET suffix (`updated 12:25 ET`). If the mark is not from today (ET), the date is included
+(`updated Dec 4, 4:00 ET`) so a Friday close cannot look current on Monday morning.
+
+**Sizing (Qucy).** Open-fill sizing now sees live marks between 09:35 and 10:29 ET, so it is no longer identical
+to a nightly-only run. The morning job's `startEquity` values open positions at the latest 5-minute mark rather
+than the previous session's close.
+
+**Outlier guard.** A quote more than 25% away from the current `mark` (else `lastClose`) is rejected, so a bad
+Yahoo print cannot lift the high-water mark.
 
 **Schema.** One optional field: `PaperPosition.markAtTs: Date`. No migration needed.
 

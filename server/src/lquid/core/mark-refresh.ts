@@ -8,6 +8,8 @@ import { etInstant, isWeekdayDate } from './open-fill';
 import { Quote, quoteIsToday } from './provisional';
 
 export const MARK_REFRESH = Object.freeze({ stepMs: 5 * 60e3, fromHm: 930, toHm: 1600, retryGapMs: 5000, lateMs: 4 * 60e3 });
+/** Reject a quote more than this fraction away from the current mark (else lastClose). A bad Yahoo print must not raise the high-water mark. */
+export const MARK_OUTLIER = 0.25;
 
 const hmOf = (t: number) => { const p = etParts(new Date(t)); return { p, hm: p.hour * 100 + p.minute }; };
 function nextWeekday(d: string): string {
@@ -63,7 +65,8 @@ export type MarkDecision = { ok: true; set: MarkSet } | { ok: false; reason: str
  * Whether a quote may become a position's mark, and the only three fields written. Never regresses a newer price:
  * a newer markAtTs, an hourly mark ('YYYY-MM-DD HH:MM' ET bar start) whose 1h bar ends after the quote, or a daily mark
  * from a later date all win. Quotes must be from today's session (holidays / stale feeds write nothing) and at or
- * after 09:30 ET; non-finite or non-positive prices are ignored.
+ * after 09:30 ET; non-finite or non-positive prices are ignored. A quote more than MARK_OUTLIER (25%) away from the
+ * current mark (else lastClose) is rejected so a bad print cannot lift the high-water mark.
  */
 export function markDecision(p: any, q: Quote | undefined, now: number): MarkDecision {
   if (!q) return { ok: false, reason: 'no quote' };
@@ -85,5 +88,7 @@ export function markDecision(p: any, q: Quote | undefined, now: number): MarkDec
     const eAt = labelInstant(e);
     if (e.slice(0, 10) > date || (eAt != null && eAt > q.time)) return { ok: false, reason: 'entered after quote' };
   }
+  const ref = [p.mark, p.lastClose].find((x) => Number.isFinite(x) && x > 0);
+  if (ref != null && Math.abs(q.price / ref - 1) > MARK_OUTLIER) return { ok: false, reason: 'outlier quote' };
   return { ok: true, set: { mark: q.price, markAt: date, markAtTs: new Date(q.time) } };
 }

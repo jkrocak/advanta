@@ -107,4 +107,16 @@ describe('markDecision', () => {
     expect(markDecision({ entryDate: '2026-12-04 12:30' }, fresh, now)).toEqual({ ok: false, reason: 'entered after quote' });
     expect(markDecision({ entryDate: '2026-12-05' }, fresh, now).ok).toBe(false);
   });
+  it('rejects a quote more than 25% away from the current mark (else lastClose); 25% exact is allowed', () => {
+    expect(markDecision({ mark: 100 }, q(126, fresh.time), now)).toEqual({ ok: false, reason: 'outlier quote' });
+    expect(markDecision({ mark: 100 }, q(74, fresh.time), now)).toEqual({ ok: false, reason: 'outlier quote' });
+    expect(markDecision({ mark: 100 }, q(125, fresh.time), now).ok).toBe(true);
+    expect(markDecision({ mark: 100 }, q(75, fresh.time), now).ok).toBe(true);
+    // lastClose when mark is missing; mark wins over a stale lastClose
+    expect(markDecision({ lastClose: 100 }, q(140, fresh.time), now)).toEqual({ ok: false, reason: 'outlier quote' });
+    expect(markDecision({ mark: 100, lastClose: 200 }, q(110, fresh.time), now).ok).toBe(true);
+    expect(markDecision({ mark: 0, lastClose: 100 }, q(140, fresh.time), now).ok).toBe(false);
+    // no reference: cannot detect a bad print, so the quote is allowed
+    expect(markDecision({}, q(1000, fresh.time), now).ok).toBe(true);
+  });
 });

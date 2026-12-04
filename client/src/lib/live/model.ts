@@ -23,6 +23,25 @@ export function etParts(t: number) {
   return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour, minute: +p.minute, weekday: p.weekday as string }
 }
 
+const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+
+/**
+ * In Trades "updated …" stamp. Always an ET clock with an ET suffix, so a stale mark cannot look current
+ * in the viewer's local zone. Includes the date when the mark is not from today (ET).
+ */
+export function updatedLabel(markAtTs: string | number | Date, now = Date.now()): string {
+  const t = typeof markAtTs === 'number' ? markAtTs : new Date(markAtTs).getTime()
+  if (!Number.isFinite(t)) return ''
+  const p = etParts(t)
+  const n = etParts(now)
+  const hm = `${p.hour % 12 || 12}:${String(p.minute).padStart(2, '0')} ET`
+  if (p.date === n.date) return `updated ${hm}`
+  const mon = MONTH[+p.date.slice(5, 7) - 1]
+  const day = +p.date.slice(8, 10)
+  const year = p.date.slice(0, 4) !== n.date.slice(0, 4) ? `, ${p.date.slice(0, 4)}` : ''
+  return `updated ${mon} ${day}${year}, ${hm}`
+}
+
 /** Instant for an ET wall-clock time ('YYYY-MM-DD', hour, minute). */
 export function etToMs(ymd: string, hour = 0, minute = 0): number {
   const [y, m, d] = ymd.split('-').map(Number)

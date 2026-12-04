@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
+import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -156,5 +156,23 @@ describe('deriveTrades: random-control shadow positions (pf.controlOpen)', () =>
   it('no controlOpen (older server): same as before', () => {
     const { controlOpen: _c, ...old } = pf
     expect(deriveTrades(old).map((x) => x.symbol)).toEqual(['AAA', 'ZZZ'])
+  })
+})
+
+describe('updatedLabel: ET clock with suffix; date when the mark is not today', () => {
+  it('same ET day: "updated 12:25 ET" (no date, even if the viewer is in another zone)', () => {
+    const ts = '2026-12-04T17:25:00.000Z' // 12:25 ET
+    const now = etToMs('2026-12-04', 15, 0)
+    expect(updatedLabel(ts, now)).toBe('updated 12:25 ET')
+    expect(updatedLabel(etToMs('2026-12-04', 9, 30), now)).toBe('updated 9:30 ET')
+    expect(updatedLabel(etToMs('2026-12-04', 16, 0), now)).toBe('updated 4:00 ET')
+  })
+  it('a Friday close must not look current on Monday morning: the date is included', () => {
+    const mon = etToMs('2026-12-07', 9, 30)
+    expect(updatedLabel('2026-12-04T21:00:00.000Z', mon)).toBe('updated Dec 4, 4:00 ET')
+    expect(updatedLabel('2026-12-04T17:25:00.000Z', mon)).toBe('updated Dec 4, 12:25 ET')
+  })
+  it('includes the year when the mark is from another year', () => {
+    expect(updatedLabel(etToMs('2025-12-31', 16, 0), etToMs('2026-01-02', 9, 30))).toBe('updated Dec 31, 2025, 4:00 ET')
   })
 })
