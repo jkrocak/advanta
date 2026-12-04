@@ -87,6 +87,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch 
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
 import { drawDesk, type DeskChart } from '../../lib/floor/monitors'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
+import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 
 export interface WallData {
   pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null } | null
@@ -95,7 +96,7 @@ export interface WallData {
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
   status: string | null
 }
-const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number } }>()
+const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { day: number | null }> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
@@ -227,10 +228,14 @@ async function boot() {
     scene.value = s
     s.setDesks(rankedIds())
     s.setInset(props.inset ?? 1)
+    s.setTicker(ticker.value)
     measure(); paint()
     if (!document.hidden) s.start()
   } catch { failed.value = true }
 }
+/* ---- the ceiling ticker: indices (header), breadth and sectors, all from data already here; redrawn only on change ---- */
+const ticker = computed(() => tickerItems({ indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol }))
+watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
 watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)

@@ -8,6 +8,8 @@
 import * as THREE from 'three'
 import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
+import type { TickerItem, TickerItems, TickerTone } from './ticker'
+import { tickerKey } from './ticker'
 
 /**
  * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
@@ -70,6 +72,16 @@ const FLOOR_GLOW = { r: 0.45, g: 0.6 }
  * out past the desks and under the side rails as stray green lines. ±6.4 ends them behind the outer front desks (both fits).
  */
 const AISLE = { half: 6.4, z: [-4.1, -0.9] }
+/**
+ * The ceiling ticker (market-state item 1; it replaces the concentric ceiling rings): an open cylinder hanging level
+ * under the ring's place on two thin rods. Outside face = items that are up (green), inside face (seen on the far side
+ * through the open bottom) = items that are down (red). `r`, `y0`..`y1` = radius and height; `track` = canvas pixels
+ * once round the cylinder (so the type keeps its shape: `cond` squeezes it to the face's pixel ratio); `speed` = turns
+ * per second (slow; none under reduced motion); `patch` = the radius of the ceiling patch that darkens the baked ring
+ * (centred on the ring; the outer coffer reaches r 5.85). `z`: the drum sits 1.1 in front of the ring's centre so its far
+ * side stays in front of the back wall (z -9.66).
+ */
+const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
   void main(){
@@ -78,6 +90,13 @@ const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, u
     m.r *= 1.0 - smoothstep(${AISLE.half.toFixed(2)}, ${(AISLE.half + 0.4).toFixed(2)}, abs(vW.x)) * (1.0 - smoothstep(0.08, 0.2, min(abs(vW.z - (${AISLE.z[0].toFixed(2)})), abs(vW.z - (${AISLE.z[1].toFixed(2)}))))); // the aisle lines end with the EMIS lines
     #endif
     base = min(vec3(1.0), pow(base, vec3(mix(1.0, ${BAKED_LIFT.pow.toFixed(2)}, uDay))) * mix(1.0, ${BAKED_LIFT.gain.toFixed(2)}, uDay));
+    #ifdef SHELL
+    // the ceiling ticker replaces the baked rings: the ceiling over it goes dark (no ring light, no ring glow), with a
+    // faint green halo around the cylinder's top
+    float rp = length(vW.xz - vec2(0.0, -6.2)), cov = (1.0 - smoothstep(${TICKER.patch[0].toFixed(2)}, ${TICKER.patch[1].toFixed(2)}, rp)) * smoothstep(10.0, 10.3, vW.y);
+    base = mix(base, min(base, vec3(0.045, 0.055, 0.05)), cov); m.r *= 1.0 - cov;
+    base += uRing * 0.1 * exp(-pow((length(vW.xz - vec2(0.0, ${TICKER.z.toFixed(2)})) - ${TICKER.r.toFixed(2)}) / 0.7, 2.0)) * cov;
+    #endif
     vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * uDesk * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
   }`
@@ -92,6 +111,50 @@ const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShado
     vec3 d = texture2D(tDecal, vUv).rgb; vec2 e = smoothstep(0.0, 0.2, vUv) * smoothstep(0.0, 0.2, 1.0 - vUv); float k = e.x * e.y, base = 1.0 - uGlowOnly;
     gl_FragColor = vec4((d.g * uDesk * max(0.0, uDeskK - uGlowOnly * uRestK) + d.b * uWarm * base) * k, mix(1.0, d.r, uShadow * k * base));
   }`
+
+/**
+ * A ticker face: its canvas strip wrapped round the cylinder `uRep` times, scrolled by `uOff` (turns; no canvas redraw
+ * per frame), mirrored on the inside face (read from within), shaded toward the silhouette so it reads as a drum.
+ * Display values straight out, like the baked room (no tone mapping, no fog).
+ */
+const TICKER_VS = 'varying vec2 vUv; varying float vShade; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal); vShade = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }'
+const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir; varying vec2 vUv; varying float vShade;
+  void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y)).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
+/**
+ * Draw one ticker face (only when its items change): dark band, green rims (both faces; the rough-state red rim is a
+ * later item), the items in their colours with a soft glow of their own, dots between them. The strip repeats to fill
+ * the canvas; the canvas is 2048 wide (twice round) unless the items need 4096 (once round). Returns the repeat count.
+ */
+function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean): number {
+  const H = TICKER.h, cond = (H / (TICKER.y1 - TICKER.y0)) / (TICKER.track / (2 * Math.PI * TICKER.r)) // keep the type's shape on the drum
+  const font = `700 ${Math.round(H * 0.52)}px Inter, system-ui, sans-serif`, gap = H * 1.0
+  const probe = (c.getContext('2d')!); probe.font = font
+  let list = items.slice(), k = cond, widths = list.map((i) => probe.measureText(i.text).width)
+  const len = () => widths.reduce((a, w) => a + w + gap, 0) * k
+  if (len() > TICKER.track) k = Math.max(cond * 0.7, (cond * TICKER.track) / len()) // squeeze a long list a little
+  while (list.length > 1 && len() > TICKER.track) { list = list.slice(0, -1); widths = widths.slice(0, -1) } // then drop the last items
+  const L = len(), W = L > TICKER.track / 2 ? TICKER.track : TICKER.track / 2
+  if (c.width !== W || c.height !== H) { c.width = W; c.height = H }
+  const x = c.getContext('2d')!
+  const bg = x.createLinearGradient(0, 0, 0, H); bg.addColorStop(0, '#06100b'); bg.addColorStop(0.5, '#0a1610'); bg.addColorStop(1, '#06100b')
+  x.fillStyle = bg; x.fillRect(0, 0, W, H)
+  x.fillStyle = '#5cff98'; x.shadowColor = 'rgba(92,255,152,0.8)'; x.shadowBlur = 6; x.fillRect(0, 0, W, 4); x.fillRect(0, H - 4, W, 4) // rims
+  x.shadowBlur = 0
+  if (list.length) {
+    const n = Math.max(1, Math.floor(W / L)), extra = (W - n * L) / (n * list.length) // spread the spare room into the gaps (seamless wrap)
+    const col: Record<TickerTone, [string, string]> = { up: ['#8dffb8', 'rgba(92,255,152,0.55)'], down: ['#ff7f7f', 'rgba(255,90,90,0.5)'], flat: ['#a3b5aa', 'rgba(0,0,0,0)'] }
+    x.font = font; x.textBaseline = 'middle'; x.textAlign = 'left'
+    let px = 0
+    for (let r = 0; r < n; r++) list.forEach((it, i) => {
+      x.save(); x.translate(px, H / 2 + 2); x.scale(k, 1)
+      const [ink, glow] = col[it.tone]
+      x.fillStyle = ink; x.shadowColor = glow; x.shadowBlur = 10; x.fillText(it.text, gap / 2, 0)
+      x.shadowBlur = 0; x.fillStyle = inside ? 'rgba(255,127,127,0.45)' : 'rgba(141,255,184,0.45)'; x.beginPath(); x.arc(widths[i] + gap + extra / (2 * k), 0, H * 0.045, 0, Math.PI * 2); x.fill()
+      x.restore(); px += (widths[i] + gap) * k + extra
+    })
+  }
+  return TICKER.track / W
+}
 
 export interface Rect { left: number; top: number; width: number; height: number }
 export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number } }
@@ -251,6 +314,8 @@ export class FloorScene {
   private desksSeen: () => void = () => {}
   private desksKnown = new Promise<void>((r) => (this.desksSeen = r))
   private disposed = false
+  /** The ceiling ticker: its two faces (outside up, inside down), their canvases, and the items last drawn. */
+  private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }[]; key: string; items: TickerItems } | null = null
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
   private deskGlowTex = deskGlowTex()
@@ -293,6 +358,7 @@ export class FloorScene {
 
     if (this.room.baked) { // the baked shell loads lazily; the procedural room is never built unless that fails
       this.wallG.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(this.wallG)
+      this.buildTicker(this.scene)
       this.loadBaked()
     } else this.buildProcedural(this.scene)
   }
@@ -412,6 +478,8 @@ export class FloorScene {
       })
       // the floor: the same sheets and controls, less of the glow mask (no green wash over the front floor)
       const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g } }, defines: { FLOOR: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
+      // the shell: the same sheets and controls, with the ceiling over the ticker darkened (the baked rings hidden)
+      const shellMat = new THREE.ShaderMaterial({ uniforms: mat.uniforms, defines: { SHELL: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       gltf.scene.traverse((o) => {
@@ -421,11 +489,12 @@ export class FloorScene {
         const om = m.material as THREE.MeshBasicMaterial
         if (om.name === 'BAKED_room') {
           if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
-          om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : mat; return
+          om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : m.name === 'SHELL' ? shellMat : mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
         if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
+        if (m.name === 'EMIS_ring_core' || m.name === 'EMIS_ring_cove' || m.name === 'EMIS_coffer_lines') m.visible = false // the ticker replaces the rings
       })
       if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
       if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
@@ -447,6 +516,7 @@ export class FloorScene {
       if (this.disposed) return
       console.warn('[floor] baked room unavailable, using the procedural room', e)
       this.baked = null; this.room.baked = false // the procedural room, with its own fit
+      if (this.ticker) this.ticker.root.visible = false // the procedural room keeps its ring
       kitP.then((k) => [k.dark, k.glow].forEach((t) => this.dropTex(t)), () => {})
       this.kitFailed = true
       const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
@@ -582,6 +652,42 @@ export class FloorScene {
     this.add(new THREE.RingGeometry(RING_R - 0.16, RING_R + 0.16, 220), core, 0, 0, 0, g)
     this.add(new THREE.RingGeometry(RING_R - 0.55, RING_R + 0.6, 160), halo, 0, 0, -0.02, g)
     return { core, halo }
+  }
+
+  /* ---------------- ceiling ticker ---------------- */
+  /**
+   * The ceiling ticker: one open cylinder geometry drawn twice (outside face FrontSide, inside face BackSide: only its far
+   * half shows, through the open bottom), each with one CanvasTexture, plus two thin rods (one merged mesh): 3 draw calls.
+   */
+  private buildTicker(root: THREE.Object3D) {
+    const { r, y0, y1 } = TICKER, g = new THREE.Group(); g.position.set(BASIN.x, (y0 + y1) / 2, TICKER.z); root.add(g)
+    const geo = new THREE.CylinderGeometry(r, r, y1 - y0, 128, 1, true)
+    const faces = [false, true].map((inside) => {
+      const canvas = document.createElement('canvas'); canvas.width = TICKER.track / 2; canvas.height = TICKER.h
+      const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+      // the inside starts with its first item on the far side, a little left of centre; the outside likewise in front
+      const mat = new THREE.ShaderMaterial({ uniforms: { tMap: { value: tex }, uRep: { value: 2 }, uOff: { value: inside ? 0.7 : 0.2 }, uDir: { value: inside ? -1 : 1 } }, vertexShader: TICKER_VS, fragmentShader: TICKER_FS, side: inside ? THREE.BackSide : THREE.FrontSide })
+      const m = new THREE.Mesh(geo, mat); m.renderOrder = inside ? 0 : 1; g.add(m)
+      return { mat, tex, canvas }
+    })
+    const rodLen = TICKER.rodTop - y1, rods = mergeGeometries([-1, 1].map((sx) => new THREE.CylinderGeometry(0.04, 0.04, rodLen, 6, 1, true).translate(sx * (r - 0.15), (y1 - y0) / 2 + rodLen / 2, 0)))
+    g.add(new THREE.Mesh(rods, new THREE.MeshBasicMaterial({ color: '#5f8a74', toneMapped: false, fog: false })))
+    this.ticker = { root: g, faces, key: '', items: { up: [], down: [] } }
+    this.drawTicker()
+    document.fonts?.ready.then(() => { if (!this.disposed && this.ticker) this.drawTicker() }) // once the web font is in
+  }
+  private drawTicker() {
+    const t = this.ticker
+    if (!t) return
+    t.faces.forEach((f, i) => { f.mat.uniforms.uRep.value = drawTickerFace(f.canvas, i ? t.items.down : t.items.up, i === 1); f.tex.dispose(); f.tex.needsUpdate = true })
+    if (!this.running) this.renderOnce()
+  }
+  /** The ticker's items (outside: up, inside: down). The canvases are redrawn only when the items change. */
+  setTicker(items: TickerItems) {
+    const t = this.ticker, key = tickerKey(items)
+    if (!t || key === t.key) return
+    t.key = key; t.items = items
+    this.drawTicker()
   }
 
   /* ---------------- desks ---------------- */
@@ -839,6 +945,8 @@ export class FloorScene {
       buyMax = Math.max(buyMax, buy); dealMax = Math.max(dealMax, deal)
     }
     // the baked room's green light swells a little with the events (static under reduced motion)
+    // the ticker scrolls slowly (both faces right to left); under reduced motion it stays still
+    if (this.ticker && !this.reduced) for (const f of this.ticker.faces) f.mat.uniforms.uOff.value = (f.mat.uniforms.uOff.value + TICKER.speed * dt) % 1
     const u = this.baked?.mat.uniforms
     if (u && !this.reduced) { u.uRingK.value = 1 + 0.3 * buyMax + 0.55 * dealMax; u.uWallK.value = 1 + 0.15 * buyMax + 0.4 * dealMax }
   }
