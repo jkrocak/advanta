@@ -635,7 +635,7 @@ export class FloorScene {
       const m = new THREE.Mesh(geo, mat); m.renderOrder = inside ? 0 : 1; g.add(m)
       return { mat, tex, canvas }
     })
-    const rodLen = TICKER.rodTop - y1, rods = mergeGeometries([-1, 1].map((sx) => new THREE.CylinderGeometry(0.04, 0.04, rodLen, 6, 1, true).translate(sx * (r - 0.15), (y1 - y0) / 2 + rodLen / 2, 0)))
+    const rodLen = TICKER.rodTop - y1, rods = mergeGeometries([-1, 1].map((sx) => new THREE.CylinderGeometry(0.04, 0.04, rodLen, 6, 1, true).translate(sx * (r + 0.02), (y1 - y0) / 2 + rodLen / 2, 0))) // on the silhouette: seen from below, rods further in hide behind the front face
     g.add(new THREE.Mesh(rods, new THREE.MeshBasicMaterial({ color: '#5f8a74', toneMapped: false, fog: false })))
     this.ticker = { root: g, faces, key: '', items: { up: [], down: [] } }
     this.drawTicker()
@@ -974,6 +974,7 @@ export class FloorScene {
       this.baked = null
     }
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
+    this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
