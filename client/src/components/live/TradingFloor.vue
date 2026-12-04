@@ -142,8 +142,15 @@ function rankedIds() {
 const gridDesks = computed(() => rankedIds().map((id) => props.desks.find((d) => d.strategyId === id)!).filter(Boolean))
 
 /* ---- layout ---- */
+/** v5 (?room=v5), 3D only: the wall overlay's scale round its centre. The flat (tablet/phone, 2D) wall is unchanged. */
+const WALL_V5_SCALE = 0.9
 const wallStyle = computed(() => {
-  if (mode.value === '3d' && proj.value) { const r = proj.value.wall; return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', fontSize: Math.max(9, r.height / 15.5) + 'px' } }
+  if (mode.value === '3d' && proj.value) {
+    // v5: the 3D overlay about 10% smaller, centred on the projected screen (box and type scale together; same text)
+    const p = proj.value.wall, k = V5 ? WALL_V5_SCALE : 1
+    const r = k === 1 ? p : { left: p.left + (p.width * (1 - k)) / 2, top: p.top + (p.height * (1 - k)) / 2, width: p.width * k, height: p.height * k }
+    return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', fontSize: Math.max(9, r.height / 15.5) + 'px' }
+  }
   const w = size.value.w, h = flatWallH.value
   return { left: '0px', top: '0px', width: w + 'px', height: h + 'px', fontSize: Math.max(9, Math.min(13, w / 34)) + 'px' }
 })
