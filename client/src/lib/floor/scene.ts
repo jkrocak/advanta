@@ -88,6 +88,19 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  */
 const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
 /**
+ * v5 (?room=v5): a taller, solid drum at the same place (r, z, rods, scroll speed as TICKER). Outside: an opaque
+ * cylinder with the up items, never see-through. Inside: a separate cylinder `gap` inside it (inward normals, u
+ * flipped) with the down items on a red LED band over its lower `band` share only (the floor camera sees only the
+ * lower far inner wall, through the open bottom), plain dark metal above; a dark cap closes the top, a green ring
+ * closes the bottom gap between the two, and green rim rings run round the outside top and bottom edge.
+ * Height: the approved ~1.9x (2.09) does not fit: the far bottom edge (z = -9.5, seen through the open bottom) must
+ * stay above the wall frame's top (y 8.58 at z -8.4) as seen from the camera (0, 6.9, 10.8): along that line the far
+ * edge may come down to y 8.68, so y0 = 8.8 keeps a small margin (2.09 under y1 would put it at 8.65 -> 8.555 on the
+ * wall plane, over the frame). y1 = 10.74 sits just under the flat ceiling (10.8). Height 1.94, about 1.76x.
+ * `h` = the outside canvas height (taller drum, taller strip, same type shape).
+ */
+const TICKER_V5 = { y0: 8.8, y1: 10.74, h: 192, gap: 0.06, band: 0.46, inH: 128, rim: { w: 0.05, out: 0.012, color: '#5cff98' }, metal: '#0a120e' }
+/**
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
  * SKY_WIN_<id> of window quads ("slots") whose UVs all point at the centre of one texel of a 32x8 grid: slot i
  * (row-major from the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7).
@@ -260,13 +273,18 @@ const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShado
 const TICKER_VS = 'varying vec2 vUv; varying float vShade; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal); vShade = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }'
 const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir, uBias; varying vec2 vUv; varying float vShade;
   void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y), uBias).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
+/** v5 inner face: the strip over the lower uBand of the wall only, plain dark metal (uMetal) above. */
+const TICKER_BAND_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir, uBias, uBand; uniform vec3 uMetal; varying vec2 vUv; varying float vShade;
+  void main(){ float v = vUv.y / uBand; vec3 t = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, clamp(v, 0.0, 1.0)), uBias).rgb;
+    gl_FragColor = vec4(mix(t, uMetal, step(1.0, v)) * (0.45 + 0.55 * vShade), 1.0); }`
 /**
  * Draw one ticker face (only when its items change): dark band, green rims (both faces; the rough-state red rim is a
  * later item), the items in their colours with a soft glow of their own, dots between them. The strip repeats to fill
  * the canvas; the canvas is 2048 wide (twice round) unless the items need 4096 (once round). Returns the repeat count.
  */
-function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean): number {
-  const H = TICKER.h, cond = (H / (TICKER.y1 - TICKER.y0)) / (TICKER.track / (2 * Math.PI * TICKER.r)) // keep the type's shape on the drum
+interface FaceDims { r: number; ht: number; h: number }
+function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean, dims: FaceDims = { r: TICKER.r, ht: TICKER.y1 - TICKER.y0, h: TICKER.h }): number {
+  const H = dims.h, cond = (H / dims.ht) / (TICKER.track / (2 * Math.PI * dims.r)) // keep the type's shape on the drum (v5: its own size)
   // the inside face is seen on the far side (about twice as far): bigger, slightly tighter type with less glow keeps it crisp
   const font = `700 ${Math.round(H * (inside ? TICKER.inside.size : 0.52))}px Inter, system-ui, sans-serif`, gap = H * 1.0, spacing = inside ? TICKER.inside.spacing : '0px'
   const probe = (c.getContext('2d')!); probe.font = font; probe.letterSpacing = spacing
@@ -454,7 +472,7 @@ export class FloorScene {
   private desksKnown = new Promise<void>((r) => (this.desksSeen = r))
   private disposed = false
   /** The ceiling ticker: its two faces (outside up, inside down), their canvases, and the items last drawn. */
-  private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }[]; key: string; items: TickerItems } | null = null
+  private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; dims?: FaceDims }[]; key: string; items: TickerItems } | null = null
   /**
    * The city's data windows: one shared (32 x 8 offices) x 8 texture of office colours (texel (i * 8 + c, b) = office c
    * of slot i of building b; alpha 0 = unlit), the SKY_WIN_* materials that show it, the items last written.
@@ -511,7 +529,8 @@ export class FloorScene {
       this.wallG.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(this.wallG)
       this.loadBaked()
     } else this.buildProcedural(this.scene)
-    this.buildTicker(this.scene) // both rooms: the ticker replaces the ceiling rings
+    if (this.room.v5) this.buildTickerV5(this.scene) // v5: the taller solid drum
+    else this.buildTicker(this.scene) // both rooms: the ticker replaces the ceiling rings
   }
   /** The procedural room: floor mirror, walls, ceiling, wall frame and side glass (the ceiling ticker replaces the ring). */
   private buildProcedural(root: THREE.Object3D) {
@@ -822,10 +841,45 @@ export class FloorScene {
     this.drawTicker()
     document.fonts?.ready.then(() => { if (!this.disposed && this.ticker) this.drawTicker() }) // once the web font is in
   }
+  /**
+   * v5: the taller solid drum (TICKER_V5): the outside cylinder (FrontSide, opaque), a separate inside cylinder (inward
+   * normals, u flipped, FrontSide: only its far half shows, through the open bottom; band shader), one green rim mesh
+   * (outside top and bottom rings plus the bottom ring between the walls), a dark top cap and the two rods: 5 draw calls.
+   * Same scroll (uOff) and reduced-motion stillness as buildTicker.
+   */
+  private buildTickerV5(root: THREE.Object3D) {
+    const V = TICKER_V5, r = TICKER.r, ri = r - V.gap, ht = V.y1 - V.y0, g = new THREE.Group(); g.position.set(BASIN.x, (V.y0 + V.y1) / 2, TICKER.z); root.add(g)
+    const outer = new THREE.CylinderGeometry(r, r, ht, 128, 1, true)
+    const inner = new THREE.CylinderGeometry(ri, ri, ht, 128, 1, true)
+    { // face inward: flip the normals and the winding; flip u so the type reads from inside (no uDir = -1 needed)
+      const n = inner.getAttribute('normal'), uv = inner.getAttribute('uv'), ix = inner.getIndex()!
+      for (let i = 0; i < n.count; i++) { n.setXYZ(i, -n.getX(i), -n.getY(i), -n.getZ(i)); uv.setX(i, 1 - uv.getX(i)) }
+      for (let i = 0; i < ix.count; i += 3) { const a = ix.getX(i + 1); ix.setX(i + 1, ix.getX(i + 2)); ix.setX(i + 2, a) }
+    }
+    const dims: FaceDims[] = [{ r, ht, h: V.h }, { r: ri, ht: ht * V.band, h: V.inH }]
+    const faces = [false, true].map((inside) => {
+      const canvas = document.createElement('canvas'); canvas.width = TICKER.track / 2; canvas.height = dims[+inside].h
+      const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+      const uniforms: Record<string, THREE.IUniform> = { tMap: { value: tex }, uRep: { value: 2 }, uOff: { value: inside ? 0.7 : 0.2 }, uDir: { value: 1 }, uBias: { value: inside ? TICKER.inside.bias : 0 } }
+      if (inside) { uniforms.uBand = { value: V.band }; uniforms.uMetal = { value: new THREE.Color(V.metal) } }
+      const mat = new THREE.ShaderMaterial({ uniforms, vertexShader: TICKER_VS, fragmentShader: inside ? TICKER_BAND_FS : TICKER_FS, side: THREE.FrontSide })
+      const m = new THREE.Mesh(inside ? inner : outer, mat); m.renderOrder = inside ? 0 : 1; g.add(m)
+      return { mat, tex, canvas, dims: dims[+inside] }
+    })
+    const ro = r + V.rim.out, band = (y: number) => new THREE.CylinderGeometry(ro, ro, V.rim.w, 128, 1, true).translate(0, y, 0)
+    const gapRing = new THREE.RingGeometry(ri, ro, 128, 1).rotateX(Math.PI / 2).translate(0, -ht / 2, 0) // faces down
+    g.add(new THREE.Mesh(mergeGeometries([band(ht / 2 - V.rim.w / 2), band(-ht / 2 + V.rim.w / 2), gapRing]), new THREE.MeshBasicMaterial({ color: V.rim.color, toneMapped: false, fog: false })))
+    g.add(new THREE.Mesh(new THREE.CircleGeometry(ri, 64).rotateX(Math.PI / 2).translate(0, ht / 2 - 0.01, 0), new THREE.MeshBasicMaterial({ color: V.metal, toneMapped: false, fog: false }))) // the top, seen from inside
+    const rodLen = TICKER.rodTop - V.y1, rods = mergeGeometries([-1, 1].map((sx) => new THREE.CylinderGeometry(0.04, 0.04, rodLen, 6, 1, true).translate(sx * (ro + 0.02), ht / 2 + rodLen / 2, 0)))
+    g.add(new THREE.Mesh(rods, new THREE.MeshBasicMaterial({ color: '#5f8a74', toneMapped: false, fog: false })))
+    this.ticker = { root: g, faces, key: '', items: { up: [], down: [] } }
+    this.drawTicker()
+    document.fonts?.ready.then(() => { if (!this.disposed && this.ticker) this.drawTicker() })
+  }
   private drawTicker() {
     const t = this.ticker
     if (!t) return
-    t.faces.forEach((f, i) => { f.mat.uniforms.uRep.value = drawTickerFace(f.canvas, i ? t.items.down : t.items.up, i === 1); f.tex.dispose(); f.tex.needsUpdate = true })
+    t.faces.forEach((f, i) => { f.mat.uniforms.uRep.value = drawTickerFace(f.canvas, i ? t.items.down : t.items.up, i === 1, f.dims); f.tex.dispose(); f.tex.needsUpdate = true })
     if (!this.running) this.renderOnce()
   }
   /** The ticker's items (outside: up, inside: down). The canvases are redrawn only when the items change. */
