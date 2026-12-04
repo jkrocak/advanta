@@ -21,6 +21,14 @@ export function roomOptions(search = typeof location === 'undefined' ? '' : loca
   const q = new URLSearchParams(search), room = q.get('room'), day = parseFloat(q.get('roomDay') ?? '')
   return { baked: room === 'baked' ? true : room === 'procedural' ? false : BAKED_ROOM_DEFAULT, day: Number.isFinite(day) ? Math.max(0, Math.min(1, day)) : 1 }
 }
+/**
+ * Baked mode only: a wider view, so the room reads around the wall (the ring whole, the corner pillars and their green
+ * lines beside it) instead of the 21.6-wide wall filling the space between the rails. `h` is the least half-width of
+ * the view as a tangent from the camera (the desks and wall need about 0.6; the windows start near 0.73 and only clear
+ * the rails at about 0.82, where the wall type gets too small); `floor` is the share of the spare height shown below
+ * the front row (the lit floor) instead of above the wall. The camera position never moves (the floor bake needs it).
+ */
+const BAKED_FIT = { h: 0.75, floor: 0.3 }
 /** The baked room's files (client/public/floor): the GLB carries the 2048 bright sheet; lite mode swaps in the 1k sheets. */
 const BAKED_DIR = `${import.meta.env.BASE_URL ?? '/'}floor/`
 const BAKED_FILES = { glb: 'lquid-room-r1.glb', full: { dark: 'room-dark.jpg', glow: 'room-glow.jpg' }, lite: { bright: 'room-bright-1k.jpg', dark: 'room-dark-1k.jpg', glow: 'room-glow-1k.jpg' } }
@@ -355,9 +363,9 @@ export class FloorScene {
     })().catch((e) => {
       if (this.disposed) return
       console.warn('[floor] baked room unavailable, using the procedural room', e)
-      this.baked = null
+      this.baked = null; this.room.baked = false // the procedural room, with its own fit
       const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
-      this.setSize(this.w, this.h)
+      this.measureNeed(); this.setSize(this.w, this.h)
     })
   }
   /** Lite mode (a slow device): swap the 2048 sheets for the 1k ones and free the big ones. */
@@ -484,6 +492,7 @@ export class FloorScene {
     }
     for (const p of pts) { const c = p.clone().applyMatrix4(inv); const dz = -c.z; if (dz <= 0.1) continue; nh = Math.max(nh, Math.abs(c.x) / dz); const a = Math.atan2(c.y, dz); top = Math.max(top, a); bot = Math.min(bot, a) }
     this.top = top; this.bot = bot
+    if (this.room.baked) nh = Math.max(nh, BAKED_FIT.h)
     this.needH = nh; this.needV = Math.tan((top - bot) / 2)
     this.aim(Math.atan(this.needV))
   }
@@ -493,7 +502,8 @@ export class FloorScene {
    */
   private aim(half: number) {
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
-    this.cam.rotateX(this.bot + half * 0.985); this.cam.updateMatrixWorld()
+    const floor = this.room.baked ? BAKED_FIT.floor * Math.max(0, 2 * half - (this.top - this.bot)) : 0 // baked: some spare height shows the lit floor in front
+    this.cam.rotateX(this.bot - floor + half * 0.985); this.cam.updateMatrixWorld()
     // the wall screen faces the camera square-on, so it projects to an exact rectangle and the HTML overlay fits it
     const f = this.cam.getWorldDirection(new THREE.Vector3())
     this.wallG.lookAt(this.wallG.position.clone().sub(f)); this.wallG.updateMatrixWorld(true)
