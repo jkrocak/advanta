@@ -93,14 +93,24 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 409
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
  * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
  * the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7). The scene swaps their map for one shared
- * DataTexture of window colours (display values): green up, red down, dim neutral flat/unknown, darker unused.
+ * DataTexture of window colours (display values): green up, red down (both a step dimmer and less saturated than the
+ * wall, so the wall stays the focus), dim neutral flat/unknown, darker unused.
  * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each window. The facades, beacons
  * and the panorama stay as exported.
  */
 const SKY = {
   win: 'SKY_WIN_',
   colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b', unused: '#463c30' },
+  /** The lit (up/down) tiles sit a step below the wall panel: display value x gain, pulled toward grey by 1 - sat. */
+  lit: { gain: 0.72, sat: 0.85 },
 } as const
+/** The window texel colours (display values, 0..255) per tone: SKY.colors, with up/down dimmed/desaturated by SKY.lit. */
+const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => {
+  const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))
+  if (k !== 'up' && k !== 'down') return [k, c]
+  const y = 0.2126 * c[0] + 0.7152 * c[1] + 0.0722 * c[2]
+  return [k, c.map((v) => Math.round(SKY.lit.gain * (y + SKY.lit.sat * (v - y))))]
+})) as Record<keyof typeof SKY.colors, number[]>
 /**
  * The rooftop beacons (market-state item 3): one SKY_BEACON_<id> light per data building (exported unlit material
  * SKY_BEACON, shared). Each mesh gets its own clone, coloured by skylineBuildings' beacon (green: more than half of
@@ -731,7 +741,7 @@ export class FloorScene {
    */
   private writeSky(render = true) {
     const { data, mats, items } = this.sky, px = data.image.data as Uint8Array
-    const col = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => [k, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))])) as Record<string, number[]> // display values (sRGB)
+    const col = SKY_RGB // display values (sRGB)
     for (let o = 0; o < px.length; o += 4) { px.set(col.unused, o); px[o + 3] = 255 }
     items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => px.set(col[t], (row * SKY_WINDOWS + k) * 4)))
     data.needsUpdate = true
