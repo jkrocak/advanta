@@ -34,17 +34,20 @@ export function roomOptions(search = typeof location === 'undefined' ? '' : loca
  * the front row (the lit floor) instead of above the wall. The camera position never moves (the floor bake needs it).
  */
 const BAKED_FIT = { h: 0.75, floor: 0.3 }
-/** The baked room's files (client/public/floor): the GLB carries the 2048 bright sheet; lite mode swaps in the 1k sheets. */
-const BAKED_DIR = `${import.meta.env.BASE_URL ?? '/'}floor/`
-const BAKED_FILES = { glb: 'lquid-room-r1.glb', full: { dark: 'room-dark.jpg', glow: 'room-glow.jpg' }, lite: { bright: 'room-bright-1k.jpg', dark: 'room-dark-1k.jpg', glow: 'room-glow-1k.jpg' } }
 /**
- * The baked desk set: one kit (desk, drawers, monitor stand, keyboard, mouse, lamp, chair; its 2048 bright sheet is in
- * the GLB) cloned per desk, and room sheets re-rendered with exactly 10 desks on the floor (their contact shadows,
- * pools and reflections). Other desk counts keep the round-1 room sheets and put the kit's floor decal under each desk.
- * There are no 1k versions of these: lite mode uses them as they are.
+ * The baked room's files (client/public/floor, round 3): the GLB carries the 2048 bright sheet and the city (skyline
+ * panorama, data buildings); lite mode swaps in the 1k sheets.
  */
-const KIT_FILES = { glb: 'lquid-desk-r2.glb', dark: 'desk-dark.jpg', glow: 'desk-glow.jpg' }
-const D10_FILES = { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }
+const BAKED_DIR = `${import.meta.env.BASE_URL ?? '/'}floor/`
+const BAKED_FILES = { glb: 'lquid-room-r3.glb', full: { dark: 'room-dark.jpg', glow: 'room-glow.jpg' }, lite: { bright: 'room-bright-1k.jpg', dark: 'room-dark-1k.jpg', glow: 'room-glow-1k.jpg' } }
+/**
+ * The baked desk set: one kit (desk, drawer pedestal, monitor, keyboard, mouse, lamp, chair; its 2048 bright sheet is in
+ * the GLB) cloned per desk, and room sheets re-rendered with exactly 10 desks on the floor (their contact shadows,
+ * pools and reflections). Other desk counts keep the plain room sheets and put the kit's floor decal under each desk.
+ * Lite mode uses the 1k copies of all of them.
+ */
+const KIT_FILES = { glb: 'lquid-desk-r3.glb', full: { dark: 'desk-dark.jpg', glow: 'desk-glow.jpg' }, lite: { bright: 'desk-bright-1k.jpg', dark: 'desk-dark-1k.jpg', glow: 'desk-glow-1k.jpg' } }
+const D10_FILES = { full: { bright: 'room-d10-bright.jpg', dark: 'room-d10-dark.jpg', glow: 'room-d10-glow.jpg' }, lite: { bright: 'room-d10-bright-1k.jpg', dark: 'room-d10-dark-1k.jpg', glow: 'room-d10-glow-1k.jpg' } }
 const D10_COUNT = 10
 /** The decal's warm pool strength (its B channel is normalised; at full strength it washes the whole floor in front). */
 const DECAL_WARM = 0.2
@@ -85,27 +88,15 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  */
 const TICKER = { r: 4.4, z: -5.1, y0: 9.2, y1: 10.3, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
 /**
- * The skyline's data windows (market-state item 2), all in one place. The baked skyline (SKYLINE_L/R: unlit quads at
- * x ±54.6 sharing one 1024×512 image, u 0..3 = the image tiled 3× along z) has no window ids, so each data building
- * is a rect of that image: `tile` = which of the 3 repeats, `px` = x0, y0, x1, y1 in image pixels. Buildings are listed
- * in rank order (skylineBuildings: #1 first) and alternate left/right; the first pair is building D, the only one seen
- * through the back pane at the TV fit, so the two biggest sectors are the ones that show. The rest are the buildings
- * best centred in the other panes (C: pane 1/2, J: pane 4, I: pane 5). In a building, a lit texel (luminance over
- * `lum`) is a window; its window cell (`cell` = the window pitch in pixels) picks one of the sector's stocks (hashed, so
- * colours scatter like the reference). `gain` lifts the data windows a little over the baked ones (they sit behind the
- * dark side glass) and `bias` reads them from a sharper mip (a 2–3 px window seen from afar otherwise blurs to a fraction
- * of its brightness); flat/unknown windows are dim neutral. Nothing outside the data windows changes. A re-bake that keeps the mesh names and the image only needs
- * new rects here.
+ * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
+ * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
+ * the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7). The scene swaps their map for one shared
+ * DataTexture of window colours (display values): green up, red down, dim neutral flat/unknown, darker unused.
+ * Building b shows the sector ranked b (skylineBuildings). The facades, beacons and the panorama stay as exported.
  */
 const SKY = {
-  meshes: ['SKYLINE_L', 'SKYLINE_R'], img: [1024, 512], cell: [4.5, 3.4], lum: [0.1, 0.3], gain: 2.2, bias: -1,
-  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b' },
-  buildings: [
-    { mesh: 'SKYLINE_L', tile: 2, px: [196, 225, 290, 390] }, { mesh: 'SKYLINE_R', tile: 2, px: [196, 225, 290, 390] }, // D (back pane: seen at TV)
-    { mesh: 'SKYLINE_L', tile: 2, px: [82, 145, 156, 440] }, { mesh: 'SKYLINE_R', tile: 2, px: [82, 145, 156, 440] }, // C
-    { mesh: 'SKYLINE_L', tile: 1, px: [740, 140, 828, 435] }, { mesh: 'SKYLINE_R', tile: 1, px: [740, 140, 828, 435] }, // J
-    { mesh: 'SKYLINE_L', tile: 1, px: [630, 40, 738, 405] }, { mesh: 'SKYLINE_R', tile: 1, px: [630, 40, 738, 405] }, // I (tall)
-  ],
+  win: 'SKY_WIN_', ids: ['L1', 'L2', 'L3', 'L4', 'R1', 'R2', 'R3', 'R4'],
+  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b', unused: '#463c30' },
 } as const
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
@@ -145,27 +136,6 @@ const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShado
 const TICKER_VS = 'varying vec2 vUv; varying float vShade; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal); vShade = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }'
 const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir; varying vec2 vUv; varying float vShade;
   void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y)).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
-/**
- * The skyline with data windows (replaces its unlit material; same single draw call). The image is read as display
- * values (as the bake shows it). Per data building (`NB` per mesh): rect in absolute image px (x includes the tile),
- * its row in tData (one texel per window colour, SKY_WINDOWS wide) and its window count (0 = left as baked).
- */
-const SKY_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-const SKY_FS = `uniform sampler2D tMap, tData; uniform vec4 uRect[NB]; uniform float uRow[NB], uN[NB]; varying vec2 vUv;
-  void main(){
-    vec3 c = texture2D(tMap, vUv).rgb; vec2 px = vUv * vec2(${SKY.img[0].toFixed(1)}, ${SKY.img[1].toFixed(1)});
-    float l = dot(c, vec3(0.3, 0.59, 0.11)), w = smoothstep(${SKY.lum[0].toFixed(3)}, ${SKY.lum[1].toFixed(3)}, l);
-    for (int i = 0; i < NB; i++) {
-      vec4 r = uRect[i];
-      if (uN[i] < 0.5 || px.x < r.x || px.x >= r.z || px.y < r.y || px.y >= r.w) continue;
-      vec2 cell = floor((px - r.xy) / vec2(${SKY.cell[0].toFixed(2)}, ${SKY.cell[1].toFixed(2)}));
-      float k = floor(fract(sin(dot(cell + uRow[i] * 17.0, vec2(12.9898, 78.233))) * 43758.5453) * uN[i]);
-      vec4 t = texture2D(tData, vec2((k + 0.5) / ${SKY_WINDOWS.toFixed(1)}, (uRow[i] + 0.5) / ${SKY_BUILDINGS.toFixed(1)}));
-      float ls = dot(texture2D(tMap, vUv, ${SKY.bias.toFixed(1)}).rgb, vec3(0.3, 0.59, 0.11)); // sharper: the small windows keep their brightness at a distance
-      c = mix(c, t.rgb * min(1.0, ls * ${SKY.gain.toFixed(2)}), max(w, smoothstep(${SKY.lum[0].toFixed(3)}, ${SKY.lum[1].toFixed(3)}, ls)));
-    }
-    gl_FragColor = vec4(c, 1.0);
-  }`
 /**
  * Draw one ticker face (only when its items change): dark band, green rims (both faces; the rough-state red rim is a
  * later item), the items in their colours with a soft glow of their own, dots between them. The strip repeats to fill
@@ -325,7 +295,7 @@ interface Desk {
 }
 /** The loaded desk kit, shared by every desk: the GLB scene and the uniforms all desk materials share with the room. */
 interface Kit { scene: THREE.Object3D; u: Record<string, THREE.IUniform>; decal: THREE.Texture | null; under: THREE.Color; tex: THREE.Texture[] }
-type RoomSet = 'r1' | 'r1-lite' | 'd10'
+type RoomSet = 'room' | 'room-lite' | 'd10' | 'd10-lite'
 
 export class FloorScene {
   static supported() {
@@ -348,7 +318,7 @@ export class FloorScene {
   /** The baked room, once loaded (null: loading, off, or failed and replaced by the procedural room). */
   private baked: {
     root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; tex: THREE.Texture[]
-    /** the room sheets shown (set) and asked for (want); r1Bright = the round-1 bright sheet from the GLB, kept for switching back */
+    /** the room sheets shown (set) and asked for (want); r1Bright = the plain room's bright sheet from the GLB, kept for switching back */
     set: RoomSet; want: RoomSet; r1Bright: THREE.Texture | null
   } | null = null
   /** The baked desk kit once loaded; kitFailed: the desks are procedural (the kit or the room could not load). */
@@ -360,11 +330,14 @@ export class FloorScene {
   private disposed = false
   /** The ceiling ticker: its two faces (outside up, inside down), their canvases, and the items last drawn. */
   private ticker: { root: THREE.Group; faces: { mat: THREE.ShaderMaterial; tex: THREE.CanvasTexture; canvas: HTMLCanvasElement }[]; key: string; items: TickerItems } | null = null
-  /** The skyline's data windows: the window colours (one row per building), the skyline materials, the items last written. */
-  private sky: { data: THREE.DataTexture; mats: { mat: THREE.ShaderMaterial; slots: number[] }[]; maps: THREE.Texture[]; key: string; items: SkyBuilding[] } = (() => {
+  /**
+   * The city's data windows: one shared 32x8 texture of window colours (texel (i, b) = window i of building b), the
+   * SKY_WIN_* materials that show it (their exported default map stays until data arrives), the items last written.
+   */
+  private sky: { data: THREE.DataTexture; mats: THREE.MeshBasicMaterial[]; key: string; items: SkyBuilding[] } = (() => {
     const data = new THREE.DataTexture(new Uint8Array(SKY_WINDOWS * SKY_BUILDINGS * 4), SKY_WINDOWS, SKY_BUILDINGS, THREE.RGBAFormat)
-    data.colorSpace = THREE.NoColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.needsUpdate = true
-    return { data, mats: [], maps: [], key: '', items: [] }
+    data.name = 'sky-data-windows'; data.colorSpace = THREE.SRGBColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.generateMipmaps = false; data.flipY = false
+    return { data, mats: [], key: '', items: [] }
   })()
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
@@ -390,7 +363,7 @@ export class FloorScene {
     this.renderer.setClearColor('#050906')
     this.renderer.domElement.className = 'tf-canvas'
     host.appendChild(this.renderer.domElement)
-    this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 120)
+    this.cam = new THREE.PerspectiveCamera(40, 1, 0.1, 240) // far: the baked city panorama is a 170 m cylinder round the camera
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
     const pm = new THREE.PMREMGenerator(this.renderer)
     this.scene.environment = pm.fromScene(darkEnv(), 0.03).texture
@@ -508,7 +481,7 @@ export class FloorScene {
     const bin = (f: string) => fetch(BAKED_DIR + f).then((r) => { if (!r.ok) throw new Error(`${f}: ${r.status}`); return r.arrayBuffer() })
     const loader = import('three/examples/jsm/loaders/GLTFLoader.js')
     const roomGlb = bin(BAKED_FILES.glb), kitGlb = bin(KIT_FILES.glb)
-    const kitP = Promise.all([loader, kitGlb, this.sheet(KIT_FILES.dark), this.sheet(KIT_FILES.glow)])
+    const kitP = Promise.all([loader, kitGlb, this.sheet(KIT_FILES.full.dark), this.sheet(KIT_FILES.full.glow)])
       .then(async ([{ GLTFLoader }, buf, dark, glow]) => ({ gltf: await new GLTFLoader().parseAsync(buf, BAKED_DIR), dark, glow }))
     kitP.catch(() => {}) // handled once the room is up
     ;(async () => {
@@ -537,12 +510,13 @@ export class FloorScene {
           if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
           om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : m.name === 'SHELL' ? shellMat : mat; return
         }
-        if ((SKY.meshes as readonly string[]).includes(m.name) && om.map) { m.material = this.skyMat(m.name, om.map); om.dispose(); return }
-        om.fog = false; om.toneMapped = false // the bake's colours as they are
+        om.fog = false; om.toneMapped = false // the bake's colours as they are (the glass, the city panorama and buildings too)
+        if (m.name.startsWith(SKY.win) && !this.sky.mats.includes(om)) this.sky.mats.push(om)
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
         if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
         if (m.name === 'EMIS_ring_core' || m.name === 'EMIS_ring_cove' || m.name === 'EMIS_coffer_lines') m.visible = false // the ticker replaces the rings
       })
+      if (this.sky.items.length) this.writeSky(false) // data that arrived before the city did
       if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
       if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
       this.baked = { root: gltf.scene, mat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
@@ -593,13 +567,15 @@ export class FloorScene {
     for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = true
     this.renderer.compile(this.scene, this.cam)
     this.syncDecals()
+    this.syncKitLite() // lite mode came on while the kit loaded
   }
   /** Which room sheets go with the desks now: the 10-desk floor only when exactly 10 baked desks stand on it. */
   private roomSet(loading = false): RoomSet {
-    return (loading || this.kit) && !this.kitFailed && this.desks.size === D10_COUNT ? 'd10' : this.lite ? 'r1-lite' : 'r1'
+    const d10 = (loading || this.kit) && !this.kitFailed && this.desks.size === D10_COUNT
+    return d10 ? (this.lite ? 'd10-lite' : 'd10') : this.lite ? 'room-lite' : 'room'
   }
   private roomFiles(set: RoomSet): { bright: string | null; dark: string; glow: string } {
-    return set === 'd10' ? D10_FILES : set === 'r1-lite' ? BAKED_FILES.lite : { bright: null, ...BAKED_FILES.full } // r1: the bright sheet is in the GLB
+    return set === 'd10' ? D10_FILES.full : set === 'd10-lite' ? D10_FILES.lite : set === 'room-lite' ? BAKED_FILES.lite : { bright: null, ...BAKED_FILES.full } // room: the bright sheet is in the GLB
   }
   /**
    * Keep the room sheets and the floor decals in step with the desks (the count can change at runtime, lite mode can
@@ -625,15 +601,30 @@ export class FloorScene {
     }
     this.syncDecals()
   }
-  /** The kit's floor decal shows only on the round-1 floor (the 10-desk sheets already carry the desks' shadows and pools). */
+  /** The kit's floor decal shows only on the plain room floor (the 10-desk sheets already carry the desks' shadows and pools). */
   private syncDecals() {
     if (!this.kit) return
-    const d10 = this.baked?.set === 'd10'
+    const d10 = this.baked?.set === 'd10' || this.baked?.set === 'd10-lite'
     this.kit.u.uGlowOnly.value = d10 ? 1 : 0
     for (const d of this.desks.values()) if (d.kit?.decal) d.kit.decal.visible = !d10 || d.kit.k.value > d.kit.rest.value + 0.02
   }
-  /** Lite mode (a slow device): the round-1 room switches to its 1k sheets (the d10 and desk sheets have no 1k versions). */
-  private bakedLite() { this.syncRoom() }
+  /** Lite mode (a slow device): the room (plain or 10-desk) and the desk kit switch to their 1k sheets. */
+  private bakedLite() { this.syncRoom(); this.syncKitLite() }
+  /** The desk kit's 1k sheets (once lite mode is on; it never switches back): swapped in, the 2048 ones freed. */
+  private kitLite = false
+  private syncKitLite() {
+    const k = this.kit
+    if (!k || this.kitLite || !this.lite || this.disposed) return
+    this.kitLite = true
+    const f = KIT_FILES.lite
+    Promise.all([this.sheet(f.bright), this.sheet(f.dark), this.sheet(f.glow)]).then((t) => {
+      if (this.disposed || this.kit !== k) { t.forEach((x) => this.dropTex(x)); return }
+      const old = [k.u.tBright.value, k.u.tDark.value, k.u.tGlow.value] as THREE.Texture[]
+      ;[k.u.tBright.value, k.u.tDark.value, k.u.tGlow.value] = t
+      k.tex = [...t, ...k.tex.filter((x) => !old.includes(x))]; old.forEach((x) => this.dropTex(x))
+      if (!this.running) this.renderOnce()
+    }).catch((e) => { this.kitLite = false; console.warn('[floor] desk 1k sheets unavailable, keeping the current ones', e) })
+  }
   /** The baked room's brightness: 1 = bright (default), about 0.15 = dark. No effect on the procedural room. */
   setRoomDay(v: number) {
     this.room.day = Math.max(0, Math.min(1, Number.isFinite(v) ? v : 1))
@@ -708,36 +699,21 @@ export class FloorScene {
     this.drawTicker()
   }
 
-  /* ---------------- skyline data windows ---------------- */
-  /** A skyline mesh's material: its baked image (display values) plus the data buildings SKY puts on this mesh. */
-  private skyMat(mesh: string, map: THREE.Texture) {
-    map.colorSpace = THREE.NoColorSpace; map.needsUpdate = true
-    if (!this.sky.maps.includes(map)) this.sky.maps.push(map)
-    const slots = SKY.buildings.map((b, i) => (b.mesh === mesh ? i : -1)).filter((i) => i >= 0 && i < SKY_BUILDINGS)
-    const n = Math.max(1, slots.length)
-    const rect = Array.from({ length: n }, (_, j) => { const b = SKY.buildings[slots[j]]; return b ? new THREE.Vector4(b.tile * SKY.img[0] + b.px[0], b.px[1], b.tile * SKY.img[0] + b.px[2], b.px[3]) : new THREE.Vector4() })
-    const mat = new THREE.ShaderMaterial({
-      uniforms: { tMap: { value: map }, tData: { value: this.sky.data }, uRect: { value: rect }, uRow: { value: Array.from({ length: n }, (_, j) => slots[j] ?? 0) }, uN: { value: new Array(n).fill(0) } },
-      defines: { NB: n }, vertexShader: SKY_VS, fragmentShader: SKY_FS, fog: false,
-    })
-    this.sky.mats.push({ mat, slots })
-    this.writeSky(false)
-    return mat
-  }
-  /** Write the window colours (only when they change): one texel per window, a count per building. No canvas work. */
+  /* ---------------- city data windows ---------------- */
+  /**
+   * Write the window colours (only when they change) into the shared texture and show it on the SKY_WIN_* meshes:
+   * row b = building b (SKY.ids), texel i = its window i. No canvas work, nothing per frame.
+   */
   private writeSky(render = true) {
     const { data, mats, items } = this.sky, px = data.image.data as Uint8Array
-    const col = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => [k, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))])) as Record<string, number[]> // display values
-    px.fill(0)
-    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => {
-      const c = col[t], o = (row * SKY_WINDOWS + k) * 4
-      px[o] = c[0]; px[o + 1] = c[1]; px[o + 2] = c[2]; px[o + 3] = 255
-    }))
+    const col = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => [k, [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16))])) as Record<string, number[]> // display values (sRGB)
+    for (let o = 0; o < px.length; o += 4) { px.set(col.unused, o); px[o + 3] = 255 }
+    items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => px.set(col[t], (row * SKY_WINDOWS + k) * 4)))
     data.needsUpdate = true
-    for (const { mat, slots } of mats) mat.uniforms.uN.value = mat.uniforms.uN.value.map((_: number, j: number) => Math.min(SKY_WINDOWS, items[slots[j]]?.windows.length ?? 0))
+    if (items.length) for (const m of mats) if (m.map !== data) { this.dropTex(m.map); m.map = data; m.needsUpdate = true }
     if (render && !this.running) this.renderOnce()
   }
-  /** The skyline's data buildings (rank order, see skylineBuildings). Colours are rewritten only when they change. */
+  /** The city's data buildings (rank order = building order, see skylineBuildings). Colours are rewritten only when they change. */
   setSkyline(items: SkyBuilding[]) {
     const key = skylineKey(items)
     if (key === this.sky.key) return
@@ -1065,7 +1041,7 @@ export class FloorScene {
     }
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
-    this.sky.data.dispose(); this.sky.maps.forEach((t) => t.dispose()); this.sky.maps = []; this.sky.mats = []
+    this.sky.data.dispose(); this.sky.mats = []
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
