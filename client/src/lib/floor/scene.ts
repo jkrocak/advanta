@@ -95,14 +95,20 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 409
  * the top-left) of building b (L1..L4 = rows 0..3, R1..R4 = rows 4..7). The scene swaps their map for one shared
  * DataTexture of window colours (display values): green up, red down (both a step dimmer and less saturated than the
  * wall, so the wall stays the focus), dim neutral flat/unknown, darker unused.
- * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each window. The facades, beacons
- * and the panorama stay as exported.
+ * skylineBuildings (SKY_CITY) says which sector each building shows and which stock each window. The facades are
+ * dimmed (SKY.facade); beacons are item 3; the panorama stays as exported.
  */
 const SKY = {
   win: 'SKY_WIN_',
   colors: { up: '#5cff98', down: '#ff6b6b', flat: '#2b3430', unused: '#121614' }, // unused ~ the facade's unlit tiles: lit rows read deliberate
   /** The lit (up/down) tiles sit a step below the wall panel: display value x gain, pulled toward grey by 1 - sat. */
   lit: { gain: 0.72, sat: 0.85 },
+  /**
+   * The data buildings' shared facade (exported SKY_FACADE, sky-facade.jpg: a dark grid with random warm/cool lit
+   * tiles) below and beside the data windows: its colour factor (linear; 0.21 ~ half the display value) keeps that
+   * speckle from competing with the data rows. Panorama, glass and wall untouched.
+   */
+  facadeMat: 'SKY_FACADE', facade: 0.21,
 } as const
 /** The window texel colours (display values, 0..255) per tone: SKY.colors, with up/down dimmed/desaturated by SKY.lit. */
 const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => {
@@ -541,6 +547,7 @@ export class FloorScene {
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (the glass, the city panorama and buildings too)
         if (m.name.startsWith(SKY.win) && !this.sky.mats.includes(om)) this.sky.mats.push(om)
+        if (om.name === SKY.facadeMat) om.color.setScalar(SKY.facade) // shared by all SKY_BLDG_*: set, not multiplied
         if (m.name.startsWith(BEACON.prefix)) { // its own clone of the shared exported material (fog/tone mapping off as set above)
           const b = SKY_CITY.ids.indexOf(m.name.slice(BEACON.prefix.length))
           if (b >= 0) { beaconSrc.add(om); const c = om.clone(); c.name = m.name; m.material = c; this.beacons.push({ mat: c, b, base: c.color.clone(), tone: 'dim' }) }
