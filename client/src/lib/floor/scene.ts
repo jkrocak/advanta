@@ -205,7 +205,7 @@ export class FloorScene {
     const wg = this.wallG; wg.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(wg)
     const frame = this.std('#111614', 0.35, 0.7)
     this.add(new THREE.BoxGeometry(WALL.w + 0.36, WALL.h + 0.36, 0.16), frame, 0, 0, -0.1, wg)
-    this.add(new THREE.PlaneGeometry(WALL.w, WALL.h), new THREE.MeshBasicMaterial({ color: '#031009', toneMapped: false }), 0, 0, 0, wg)
+    this.add(new THREE.PlaneGeometry(WALL.w, WALL.h), new THREE.MeshBasicMaterial({ color: '#06170e', toneMapped: false }), 0, 0, 0, wg)
     // a strong green neon frame line with a soft glow around it
     const edge = new THREE.MeshBasicMaterial({ color: '#3ED67A', toneMapped: false }), eT = 0.07
     for (const s of [-1, 1]) {

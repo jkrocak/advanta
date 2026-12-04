@@ -188,6 +188,7 @@ function drawChart() {
   const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1)
   c.width = Math.max(10, Math.round(r.width * dpr)); c.height = Math.max(10, Math.round(r.height * dpr))
   const x = c.getContext('2d')!, w = c.width, h = c.height, k = ch.candles.slice(-64)
+  const glowy = mode.value === '3d' // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
   x.clearRect(0, 0, w, h)
   if (k.length < 2) { x.fillStyle = '#8FA396'; x.font = `${Math.round(h * 0.08)}px Inter, sans-serif`; x.fillText('Chart unavailable', 10, h / 2); return }
   const ph = h * 0.78, lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h)), sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
@@ -197,8 +198,10 @@ function drawChart() {
   k.forEach((b, i) => {
     const up = b.c >= b.o, cx = i * bw + bw / 2, col = up ? '#3ED67A' : '#E8858F'
     x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1, bw * 0.12)
+    if (glowy) { x.shadowColor = up ? 'rgba(92,255,152,0.75)' : 'rgba(232,133,143,0.5)'; x.shadowBlur = 5 * dpr }
     x.beginPath(); x.moveTo(cx, y(b.h)); x.lineTo(cx, y(b.l)); x.stroke()
     const top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c)); x.fillRect(cx - bw * 0.32, top, bw * 0.64, Math.max(1, bot - top))
+    x.shadowBlur = 0
     if (b.v) { x.globalAlpha = 0.35; x.fillRect(cx - bw * 0.32, h - (b.v / vmax) * h * 0.18, bw * 0.64, (b.v / vmax) * h * 0.18); x.globalAlpha = 1 }
   })
 }
@@ -281,6 +284,23 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-pf, .tw-sec { background: rgba(3,12,7,.55); }
 .tw-pf { border-right: 1px solid rgba(62,214,122,.22); cursor: pointer; }
 .tw-sec { border-left: 1px solid rgba(62,214,122,.22); }
+/* 3D: the wall reads as a bright glass display: three glass panels with fine glowing edges and crisp, glowing type
+   (the overlay box itself is unchanged, so it stays exactly inside the 3D frame; tablets/phones use .flat and are untouched) */
+.tf:not(.flat) .tf-wall { gap: .55em; padding: .55em; background: linear-gradient(180deg, rgba(20,60,36,.32), rgba(3,14,8,.18) 60%, rgba(10,40,22,.28)); box-shadow: inset 0 0 3em rgba(62,214,122,.14); }
+.tf:not(.flat) .tf-wall::before { content: ''; position: absolute; inset: 0; pointer-events: none; z-index: 1; background: linear-gradient(115deg, rgba(220,255,235,.07) 0%, rgba(220,255,235,.025) 28%, transparent 42%); }
+.tf:not(.flat) .tf-wall > div { padding: .6em .85em; border-radius: .45em; border: 1px solid rgba(92,255,152,.32); background: linear-gradient(180deg, rgba(10,36,20,.62), rgba(3,15,8,.58)); box-shadow: inset 0 1px 0 rgba(200,255,220,.10), inset 0 0 1.6em rgba(62,214,122,.10), 0 0 .9em rgba(62,214,122,.12); }
+.tf:not(.flat) .tw-lbl { color: #9DFFC4; opacity: .85; font-weight: 600; letter-spacing: .1em; gap: .8em; }
+.tf:not(.flat) .tw-big { color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.55), 0 0 .9em rgba(62,214,122,.3); }
+.tf:not(.flat) .tw-rows span, .tf:not(.flat) .tw-sub, .tf:not(.flat) .tw-foot { color: #A9C7B4; }
+.tf:not(.flat) .tw-rows b { color: #EDFFF3; }
+.tf:not(.flat) .up { color: #5cff98; text-shadow: 0 0 .45em rgba(62,214,122,.65); }
+.tf:not(.flat) .tw-ch b { font-size: 1.9em; color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.5); }
+.tf:not(.flat) .tw-chg { font-size: 1.35em; font-weight: 700; } .tf:not(.flat) .tw-px { color: #EDFFF3; }
+.tf:not(.flat) .tw-tf { color: #9DFFC4; border-color: rgba(92,255,152,.4); }
+.tf:not(.flat) .tw-sn { color: #DDEFE3; }
+.tf:not(.flat) .tw-srow { line-height: 1.3; }
+.tf:not(.flat) .tw-bar { background: rgba(157,255,196,.08); } .tf:not(.flat) .tw-bar i.up { background: linear-gradient(90deg, #3ED67A, #9DFFC4); box-shadow: 0 0 .5em rgba(92,255,152,.7); }
+.tf:not(.flat) .tw-pf { border-right: 1px solid rgba(92,255,152,.32); } .tf:not(.flat) .tw-sec { border-left: 1px solid rgba(92,255,152,.32); }
 .tw-lbl { font-size: .72em; letter-spacing: .12em; text-transform: uppercase; color: #8FA396; }
 .tw-big { font-size: 2.1em; font-weight: 700; letter-spacing: -.02em; line-height: 1.15; margin: .1em 0 .25em; }
 .tw-rows { display: grid; grid-template-columns: 1fr; gap: .18em; font-size: .9em; }
