@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
-import { sortTradeCards, sortWaitCards } from './model'
+import { sortTradeCards, sortWaitCards, tradeCards, pnlUsd, tradeTone, type TradeItem } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -226,5 +226,32 @@ describe('deriveTrades $ P&L', () => {
     expect(t.find((x) => x.symbol === 'A')!.pnl).toBe(9.5)
     expect(t.find((x) => x.symbol === 'B')!.pnl).toBe(-4)
     expect(t.find((x) => x.symbol === 'C')!.pnl ?? null).toBeNull()
+  })
+})
+
+describe('in-trades cards (round 7)', () => {
+  const s = (x: TradeItem) => ({ id: x.strategyId, short: x.short, kind: 'open', met: 1, of: 1, tf: '' })
+  const t = (symbol: string, strategyId: string, pnl: number | null, pnlPct: number, cost: number | null, extra: Partial<TradeItem> = {}): TradeItem =>
+    ({ key: `${strategyId}|${symbol}`, symbol, strategyId, short: strategyId, pnlPct, pnl, cost, entry: 10, price: 10, stop: null, target: null, ...extra })
+  it('sums the $ and % of a stock held under several strategies, and sorts by that total', () => {
+    const items = [t('AAPL', 'a', 10, 0.01, 1000), t('MSFT', 'a', 25, 0.05, 500), t('AAPL', 'b', 30, 0.03, 1000)]
+    const cards = sortTradeCards(tradeCards(items, s))
+    expect(cards.map((c) => c.symbol)).toEqual(['AAPL', 'MSFT'])
+    expect(cards[0].pnl).toBe(40); expect(cards[0].pnlPct).toBeCloseTo(0.02); expect(cards[0].strats).toHaveLength(2)
+    expect(cards[1].pnl).toBe(25)
+  })
+  it('averages the % without costs, leaves $ unknown when one part is unknown, and does not mix shadow rows', () => {
+    const items = [t('X', 'a', 5, 0.02, null), t('X', 'b', null, 0.04, null), t('Y', 'a', 3, 0.01, 300), t('Y', 'c', 99, 0.5, 300, { control: true })]
+    const cards = tradeCards(items, s)
+    const x = cards.find((c) => c.symbol === 'X')!; expect(x.pnl).toBeNull(); expect(x.pnlPct).toBeCloseTo(0.03)
+    const y = cards.find((c) => c.symbol === 'Y')!; expect(y.pnl).toBe(3); expect(y.pnlPct).toBe(0.01)
+  })
+  it('pnlUsd rounds before it signs (no −$0.00)', () => {
+    expect(pnlUsd(-0.004)).toBe('$0.00'); expect(pnlUsd(0.004)).toBe('$0.00')
+    expect(pnlUsd(-0.006)).toBe('\u2212$0.01'); expect(pnlUsd(45.4)).toBe('+$45'); expect(pnlUsd(-1234.6)).toBe('\u2212$1,235'); expect(pnlUsd(9.996)).toBe('+$10')
+  })
+  it('tradeTone follows the $ when it is known', () => {
+    expect(tradeTone({ pnl: 45, pnlPct: 0.0004 })).toBe('up'); expect(tradeTone({ pnl: -0.001, pnlPct: 0.01 })).toBe('')
+    expect(tradeTone({ pnl: null, pnlPct: -0.002 })).toBe('down'); expect(tradeTone({ pending: true, pnl: 5, pnlPct: 0.1 })).toBe('')
   })
 })
