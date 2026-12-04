@@ -83,8 +83,9 @@ const R5_TOWER = { haze: 0.75, roof: { green: '#5cff98', red: '#ff4d4d', dim: '#
  */
 const R5_TICKER = { r: { outer: 3.0, inner: 2.95 }, ht: 1.3, band: 0.46, metal: '#0a120e', cap: 4 }
 /**
- * The round-5 desk colour (UG_i, additive on the floor), from the stock its monitor shows (deskShow's tone via
- * setDeskTones): up #5cff98, down #ff4d4d, flat the same green, quieter. It eases to a new tone over about the
+ * The round-5 desk colour (UG_i, additive on the floor): the strategy's health on its current open trades (net open
+ * P&L / cost, via setDeskTones + setDeskGlow; Jeremy, Dec 4, replaces 'follows the shown stock' for the glow only):
+ * up #5cff98, down #ff4d4d, flat (nothing open) the same green, quieter; the brightness comes from setDeskGlow. It eases to a new tone over about the
  * monitor's cross-fade (`ease` s; at once under reduced motion). `k` = brightness at rest per tone, `lit` added while
  * the desk has opportunities; an event (potential buy, trade entry) adds `buy` / `deal` and blends the colour to green,
  * fully green from DESK_TONE.ev of its strength on (as the r3 desks), so the pulse always reads green.
@@ -1429,6 +1430,9 @@ export class FloorScene {
   /** This desk's strategy entered a trade: a stronger, longer mint double pulse with a wider pool of light. */
   tradeDesk(id: string) { const d = this.desks.get(id); if (d) d.deal = 1 }
   /** Each desk's resting tone (its strategy's open P&L: up / down / flat); desks not in the map are flat. */
+  /** v5: each desk's underglow brightness at rest (healthGlow's k: scaled by how much its open trades are up or down). */
+  setDeskGlow(k: Record<string, number>) { this.glowK = new Map(Object.entries(k)) }
+  private glowK = new Map<string, number>()
   setDeskTones(tones: Record<string, DeskTone>) {
     this.tones = new Map(Object.entries(tones))
     for (const d of this.desks.values()) d.tone = this.tones.get(d.id) ?? 'flat'
@@ -1495,13 +1499,13 @@ export class FloorScene {
     if (u && !this.reduced) { u.uRingK.value = 1 + 0.3 * buyMax + 0.55 * dealMax; u.uWallK.value = 1 + 0.15 * buyMax + 0.4 * dealMax }
   }
 
-  /** v5: a round-5 desk's underglow (UG_i): its shown stock's colour, eased, and green while an event pulses (R5_UG). */
+  /** v5: a round-5 desk's underglow (UG_i): its strategy's open-trade health, eased, and green while an event pulses (R5_UG). */
   private stepUnderglow(d: Desk, buy: number, deal: number, dt: number) {
     const m = this.r5?.ugs[d.slot]?.material as THREE.MeshBasicMaterial | undefined
     if (!m) return
     const e = this.reduced ? 1 : 1 - Math.exp(-dt / R5_UG.ease), col = this.ugCol[d.slot]
     col.lerp(d.tone === 'down' ? this.ugDown : this.ugUp, e)
-    this.ugK[d.slot] += (R5_UG.k[d.tone] - this.ugK[d.slot]) * e
+    this.ugK[d.slot] += ((this.glowK.get(d.id) ?? R5_UG.k[d.tone]) - this.ugK[d.slot]) * e
     const ev = Math.min(1, Math.max(buy, deal) / DESK_TONE.ev)
     m.color.copy(col).lerp(this.ugUp, ev).multiplyScalar(this.ugK[d.slot] + R5_UG.lit * d.lit + R5_UG.buy * buy + R5_UG.deal * deal)
   }

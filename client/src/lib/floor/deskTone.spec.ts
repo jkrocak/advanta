@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { deskPnl, deskTone } from './deskTone'
+import { deskPnl, deskTone, deskHealth, healthGlow, DESK_HEALTH } from './deskTone'
 
 describe('deskTone', () => {
   it('positive is up, negative is down', () => {
@@ -36,5 +36,34 @@ describe('deskPnl', () => {
   it('handles an empty or missing list', () => {
     expect(deskPnl(undefined)).toEqual({})
     expect(deskPnl([])).toEqual({})
+  })
+})
+
+describe('deskHealth (v5 underglow)', () => {
+  it('net open P&L over what the strategy has in its open trades', () => {
+    const h = deskHealth([
+      { strategyId: 'a', unrealized: 50, entry: 100, shares: 10 }, // +5% on 1000
+      { strategyId: 'a', unrealized: -10, entry: 50, shares: 20 }, // -1% on 1000
+      { strategyId: 'b', unrealized: -30, entry: 100, shares: 10 },
+    ])
+    expect(h.a).toBeCloseTo(40 / 2000); expect(h.b).toBeCloseTo(-0.03); expect(h.c).toBeUndefined()
+  })
+  it('five small winners and one big loser read by the net amount', () => {
+    const open = [...Array(5)].map(() => ({ strategyId: 's', unrealized: 5, entry: 100, shares: 1 })).concat({ strategyId: 's', unrealized: -60, entry: 100, shares: 1 })
+    expect(deskHealth(open).s).toBeLessThan(0)
+  })
+  it('falls back to the mean unrealizedPct without cost; empty -> {}', () => {
+    expect(deskHealth([{ strategyId: 'x', unrealizedPct: -0.02 }, { strategyId: 'x', unrealizedPct: 0.01 }]).x).toBeCloseTo(-0.005)
+    expect(deskHealth(undefined)).toEqual({})
+  })
+})
+
+describe('healthGlow', () => {
+  it('nothing open is a dim flat; tiny is flat at low; brightness grows with the amount and caps', () => {
+    expect(healthGlow(undefined)).toEqual({ tone: 'flat', k: DESK_HEALTH.none })
+    expect(healthGlow(0.0001).tone).toBe('flat')
+    const a = healthGlow(0.005), b = healthGlow(0.02), c = healthGlow(0.2)
+    expect(a.tone).toBe('up'); expect(b.k).toBeGreaterThan(a.k); expect(c.k).toBe(DESK_HEALTH.high)
+    expect(healthGlow(-0.01).tone).toBe('down')
   })
 })
