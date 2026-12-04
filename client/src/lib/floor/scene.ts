@@ -100,7 +100,7 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 409
  */
 const SKY = {
   win: 'SKY_WIN_',
-  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b', unused: '#463c30' },
+  colors: { up: '#5cff98', down: '#ff6b6b', flat: '#2b3430', unused: '#121614' }, // unused ~ the facade's unlit tiles: lit rows read deliberate
   /** The lit (up/down) tiles sit a step below the wall panel: display value x gain, pulled toward grey by 1 - sat. */
   lit: { gain: 0.72, sat: 0.85 },
 } as const
