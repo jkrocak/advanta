@@ -1,5 +1,8 @@
 # Open-fill: deploy, one-time run, rollback (PHASE 2 runbook)
 
+> **Status, 11:10 AM CT Dec 4, 2026.** The one-time paper fill for 2026-12-04 already ran from the `lquid-openfill` worktree (see `docs/openfill/FILL-2026-12-04.md` and `DRYRUN-2026-12-04.md`). Do not run it again. What remains is the server+client deploy of this branch onto `lquid-mvp` **before the 4:00 PM CT nightly**, so tonight’s nightly uses `isEntryBar` for today’s new positions and only fills leftover `pending` orders (there are none). Production checkout is still `f6348ec`; live client build id is `2026-12-03T22:38:22.562Z` (`985a8ed`).
+
+
 Written 2026-12-04 in phase 1 (branch `lquid-openfill`). **Phase 1 ran none of this.** Nothing was deployed, pushed,
 merged, restarted or run against the live database. Every command below is for phase 2, after the Qucy gate, and
 only when Jeremy / Captian say go. Paper only throughout: `TRADING_MODE` stays `paper`, no broker calls exist.

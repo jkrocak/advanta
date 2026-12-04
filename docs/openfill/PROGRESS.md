@@ -24,3 +24,6 @@ none
 
 ## 2026-12-04 11:08 CT
 Jeremy: run the one-time fill now, before deploy. Open-fill 7: open-live ledger `at` is 09:30 ET (not Date.now()); one-off worktree runner `server/scripts/openfill-run.ts` (schedulers forced off; no pm2 restart). Server tests 224 passed, build ok.
+
+## 2026-12-04 11:10 AM CT
+One-time fill completed (paper). Backup /home/dev/lquid-backups/openfill-2026-12-04T17-08-44-015Z. 12 fills, 8 skips, cash 9515.11 -> 4808.08, lastProcessedDate still 2026-12-03, second run already-run. See DRYRUN-2026-12-04.md and FILL-2026-12-04.md. Deploy of this branch still required before 4 PM CT nightly. Nothing pushed. Production API not restarted.
