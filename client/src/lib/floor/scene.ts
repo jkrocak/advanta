@@ -55,11 +55,22 @@ const KIT_GLOW = { rest: 0.8, lit: 0.25, buy: 3, deal: 5.5, under: 0.45 }
  * pillar lines; G: the wall display) is tinted and screen-blended on top. Everything is in display values and written
  * straight out (no tone mapping, no colour space conversion): what the bake shows is what ships.
  */
+/**
+ * Display-space brightness for the baked sheets at day = 1 (identity at day = 0, so the dark look and ?roomDay stay as
+ * baked): a gentle lift of the mid and dark values (pow) and a small gain. Not tone mapping: the sheets stay display values.
+ */
+const BAKED_LIFT = { pow: 0.85, gain: 1.1 }
+/**
+ * The floor's share of the glow mask (R: ring and pillar light, G: the wall's green): the floor bake carries a broad
+ * soft pool and streaks that, screen-blended at full strength, wash the whole front floor green (the haze).
+ */
+const FLOOR_GLOW = { r: 0.45, g: 0.6 }
 const BAKED_VS = 'varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }'
-const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv;
+const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv;
   void main(){
     vec3 base = mix(texture2D(tDark, vUv).rgb, texture2D(tBright, vUv).rgb, uDay), m = texture2D(tGlow, vUv).rgb;
-    vec3 g = clamp(m.r * uRing * uRingK + m.g * uWall * uWallK + m.b * uDesk * uDeskK, 0.0, 1.0);
+    base = min(vec3(1.0), pow(base, vec3(mix(1.0, ${BAKED_LIFT.pow.toFixed(2)}, uDay))) * mix(1.0, ${BAKED_LIFT.gain.toFixed(2)}, uDay));
+    vec3 g = clamp(m.r * uRing * uRingK * uGlowR + m.g * uWall * uWallK * uGlowG + m.b * uDesk * uDeskK, 0.0, 1.0);
     gl_FragColor = vec4(1.0 - (1.0 - base) * (1.0 - g), 1.0);
   }`
 /**
@@ -388,9 +399,11 @@ export class FloorScene {
       if (this.disposed) { [dark, glow, bright].forEach((t) => this.dropTex(t)); return }
       const color = (hex: string) => new THREE.Color(hex).convertLinearToSRGB() // display values, as baked
       const mat = new THREE.ShaderMaterial({
-        uniforms: { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: { value: this.room.day }, uRing: { value: color('#5cff98') }, uRingK: { value: 1 }, uWall: { value: color('#3ED67A') }, uWallK: { value: 1 }, uDesk: { value: color('#5cff98') }, uDeskK: { value: 1 } },
+        uniforms: { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: { value: this.room.day }, uRing: { value: color('#5cff98') }, uRingK: { value: 1 }, uWall: { value: color('#3ED67A') }, uWallK: { value: 1 }, uDesk: { value: color('#5cff98') }, uDeskK: { value: 1 }, uGlowR: { value: 1 }, uGlowG: { value: 1 } },
         vertexShader: BAKED_VS, fragmentShader: BAKED_FS,
       })
+      // the floor: the same sheets and controls, less of the glow mask (no green wash over the front floor)
+      const floorMat = new THREE.ShaderMaterial({ uniforms: { ...mat.uniforms, uGlowR: { value: FLOOR_GLOW.r }, uGlowG: { value: FLOOR_GLOW.g } }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       gltf.scene.traverse((o) => {
@@ -400,7 +413,7 @@ export class FloorScene {
         const om = m.material as THREE.MeshBasicMaterial
         if (om.name === 'BAKED_room') {
           if (om.map && om.map !== r1Bright) { if (r1Bright) this.dropTex(om.map); else r1Bright = this.asSheet(om.map) }
-          om.dispose(); m.material = mat; return
+          om.dispose(); m.material = m.name === 'FLOOR' ? floorMat : mat; return
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
@@ -448,7 +461,7 @@ export class FloorScene {
     })
     if (!bright || !under) throw new Error('desk kit: missing DESK_KIT or EMIS_desk_underglow')
     // the kit shares the room's day, ring, wall and desk-green uniforms: one control for both
-    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB().multiplyScalar(DECAL_WARM) }, uShadow: { value: 0.85 }, uGlowOnly: { value: 0 } }
+    const u: Record<string, THREE.IUniform> = { tBright: { value: bright }, tDark: { value: dark }, tGlow: { value: glow }, uDay: ru.uDay, uRing: ru.uRing, uRingK: ru.uRingK, uWall: ru.uWall, uWallK: ru.uWallK, uDesk: ru.uDesk, uGlowR: ru.uGlowR, uGlowG: ru.uGlowG, uWarm: { value: new THREE.Color('#ffc07a').convertLinearToSRGB().multiplyScalar(DECAL_WARM) }, uShadow: { value: 0.85 }, uGlowOnly: { value: 0 } }
     this.kit = { scene: gltf.scene, u, decal, under, tex: [bright, dark, glow, ...(decal ? [decal] : [])] }
     for (const d of this.desks.values()) this.dressKit(d)
     // compile the decal's program now (with 10 desks it first shows on an event: no hitch then)
