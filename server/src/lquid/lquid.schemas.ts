@@ -16,7 +16,7 @@ export const JobRunSchema = new Schema(
   {
     name: String,
     key: String,
-    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial'] },
+    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial', 'skipped'] }, // skipped: nothing to do (e.g. openfill with no eligible orders)
     startedAt: Date,
     finishedAt: Date,
     summary: Schema.Types.Mixed,
@@ -76,6 +76,7 @@ export const PaperPositionSchema = new Schema(
     mark: Number, // latest known price (1h close during the session, the daily close at night)
     markAt: String,
     sizing: Schema.Types.Mixed, // { equity, binding, limits } at entry
+    fillSource: String, // daily fills: 'open-live' (morning job, first 1m bar at/after 09:30 ET) or 'nightly-bar' (daily bar open)
     partials: Schema.Types.Mixed, // managed: [{ date, shares, price, reason }]
     finalExit: Number, // managed: price of the last fill (exit = average over all exit fills)
     status: { type: String, enum: ['open', 'closed'] },
@@ -118,6 +119,7 @@ export const PaperOrderSchema = new Schema(
     statusReason: String,
     fillDate: String,
     fillPrice: Number,
+    fillSource: String, // daily orders: 'open-live' (morning job) or 'nightly-bar' (nightly, daily bar open)
     shares: Number,
   },
   { collection: 'lq_paper_orders', timestamps: true },
