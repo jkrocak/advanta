@@ -85,9 +85,10 @@ const AISLE = { half: 6.4, z: [-4.1, -0.9] }
  * per second (slow; none under reduced motion); `patch` = the radius of the ceiling patch that darkens the baked ring
  * (centred on the ring; the outer coffer reaches r 5.85). `z`: the drum sits 1.1 in front of the ring's centre so its far
  * side stays in front of the back wall (z -9.66). `y1` sits just under the coffer soffit (y 10.6 at this radius) so the
- * drum's far bottom edge clears the wall's green frame at the TV fit.
+ * drum's far bottom edge clears the wall's green frame at the TV fit. `inside`: the inside face's type (seen about twice
+ * as far, on the far side): font size (share of `h`), letter spacing, glow blur and a sharper mip (bias).
  */
-const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const }
+const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 4096, h: 128, speed: 0.007, patch: [6.0, 7.0] as const, inside: { size: 0.64, spacing: '-2px', blur: 5, bias: -0.6 } }
 /**
  * The city's data windows (market-state item 2, round-3 bake): 8 data buildings (L1..L4, R1..R4) each carry a mesh
  * SKY_WIN_<id> of window quads whose UVs point at one texel of a 32x8 texture: texel (i, b) = window i (row-major from
@@ -136,8 +137,8 @@ const DECAL_FS = `uniform sampler2D tDecal; uniform float uDeskK, uRestK, uShado
  * Display values straight out, like the baked room (no tone mapping, no fog).
  */
 const TICKER_VS = 'varying vec2 vUv; varying float vShade; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vec3 n = normalize(mat3(modelMatrix) * normal); vShade = abs(dot(n, normalize(cameraPosition - w.xyz))); gl_Position = projectionMatrix * viewMatrix * w; }'
-const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir; varying vec2 vUv; varying float vShade;
-  void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y)).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
+const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir, uBias; varying vec2 vUv; varying float vShade;
+  void main(){ vec3 c = texture2D(tMap, vec2((uDir * vUv.x + uOff) * uRep, vUv.y), uBias).rgb; gl_FragColor = vec4(c * (0.45 + 0.55 * vShade), 1.0); }`
 /**
  * Draw one ticker face (only when its items change): dark band, green rims (both faces; the rough-state red rim is a
  * later item), the items in their colours with a soft glow of their own, dots between them. The strip repeats to fill
@@ -145,8 +146,9 @@ const TICKER_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir; varyi
  */
 function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean): number {
   const H = TICKER.h, cond = (H / (TICKER.y1 - TICKER.y0)) / (TICKER.track / (2 * Math.PI * TICKER.r)) // keep the type's shape on the drum
-  const font = `700 ${Math.round(H * 0.52)}px Inter, system-ui, sans-serif`, gap = H * 1.0
-  const probe = (c.getContext('2d')!); probe.font = font
+  // the inside face is seen on the far side (about twice as far): bigger, slightly tighter type with less glow keeps it crisp
+  const font = `700 ${Math.round(H * (inside ? TICKER.inside.size : 0.52))}px Inter, system-ui, sans-serif`, gap = H * 1.0, spacing = inside ? TICKER.inside.spacing : '0px'
+  const probe = (c.getContext('2d')!); probe.font = font; probe.letterSpacing = spacing
   let list = items.slice(), k = cond, widths = list.map((i) => probe.measureText(i.text).width)
   const len = () => widths.reduce((a, w) => a + w + gap, 0) * k
   if (len() > TICKER.track) k = Math.max(cond * 0.7, (cond * TICKER.track) / len()) // squeeze a long list a little
@@ -161,12 +163,12 @@ function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boole
   if (list.length) {
     const n = Math.max(1, Math.floor(W / L)), extra = (W - n * L) / (n * list.length) // spread the spare room into the gaps (seamless wrap)
     const col: Record<TickerTone, [string, string]> = { up: ['#8dffb8', 'rgba(92,255,152,0.55)'], down: ['#ff7f7f', 'rgba(255,90,90,0.5)'], flat: ['#a3b5aa', 'rgba(0,0,0,0)'] }
-    x.font = font; x.textBaseline = 'middle'; x.textAlign = 'left'
+    x.font = font; x.letterSpacing = spacing; x.textBaseline = 'middle'; x.textAlign = 'left'
     let px = 0
     for (let r = 0; r < n; r++) list.forEach((it, i) => {
       x.save(); x.translate(px, H / 2 + 2); x.scale(k, 1)
       const [ink, glow] = col[it.tone]
-      x.fillStyle = ink; x.shadowColor = glow; x.shadowBlur = 10; x.fillText(it.text, gap / 2, 0)
+      x.fillStyle = ink; x.shadowColor = glow; x.shadowBlur = inside ? TICKER.inside.blur : 10; x.fillText(it.text, gap / 2, 0)
       x.shadowBlur = 0; x.fillStyle = inside ? 'rgba(255,127,127,0.45)' : 'rgba(141,255,184,0.45)'; x.beginPath(); x.arc(widths[i] + gap + extra / (2 * k), 0, H * 0.045, 0, Math.PI * 2); x.fill()
       x.restore(); px += (widths[i] + gap) * k + extra
     })
@@ -677,7 +679,7 @@ export class FloorScene {
       const canvas = document.createElement('canvas'); canvas.width = TICKER.track / 2; canvas.height = TICKER.h
       const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.NoColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
       // the inside starts with its first item on the far side, a little left of centre; the outside likewise in front
-      const mat = new THREE.ShaderMaterial({ uniforms: { tMap: { value: tex }, uRep: { value: 2 }, uOff: { value: inside ? 0.7 : 0.2 }, uDir: { value: inside ? -1 : 1 } }, vertexShader: TICKER_VS, fragmentShader: TICKER_FS, side: inside ? THREE.BackSide : THREE.FrontSide })
+      const mat = new THREE.ShaderMaterial({ uniforms: { tMap: { value: tex }, uRep: { value: 2 }, uOff: { value: inside ? 0.7 : 0.2 }, uDir: { value: inside ? -1 : 1 }, uBias: { value: inside ? TICKER.inside.bias : 0 } }, vertexShader: TICKER_VS, fragmentShader: TICKER_FS, side: inside ? THREE.BackSide : THREE.FrontSide })
       const m = new THREE.Mesh(geo, mat); m.renderOrder = inside ? 0 : 1; g.add(m)
       return { mat, tex, canvas }
     })
