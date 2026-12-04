@@ -235,8 +235,8 @@ async function boot() {
     if (!document.hidden) s.start()
   } catch { failed.value = true }
 }
-/* ---- the ceiling ticker: indices (header), breadth and sectors, all from data already here; redrawn only on change ---- */
-const ticker = computed(() => tickerItems({ indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol }))
+/* ---- the ceiling ticker: indices (header), breadth and sectors, all from data already here (closed market: a LAST CLOSE tag, from scan.marketOpen, the same state as the 'Market closed' line); redrawn only on change ---- */
+const ticker = computed(() => tickerItems({ indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol, closed: !props.scan.marketOpen }))
 watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))

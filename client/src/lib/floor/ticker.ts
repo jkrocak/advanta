@@ -3,7 +3,8 @@
  * direction. Outside face = up (green), inside face = down (red). Read only: indices from the header's daily changes,
  * sectors from the sector summary, advancers/decliners counted from the per-symbol day changes. All changes are
  * fractions (0.01 = 1%). Unknown or missing values are skipped. Flat values (0.00% once rounded) go on the outside face
- * in a neutral colour. Presentation only.
+ * in a neutral colour. While the market is closed (the values are the last close), each face starts with a neutral
+ * LAST CLOSE tag, so the drum never looks live. Presentation only.
  */
 export type TickerTone = 'up' | 'down' | 'flat'
 export interface TickerItem { text: string; tone: TickerTone }
@@ -12,7 +13,11 @@ export interface TickerInput {
   indices: { label: string; change: number | null | undefined }[]
   sectors: { short: string; day: number | null | undefined }[]
   bySymbol?: Record<string, { day: number | null | undefined } | null | undefined> | null
+  /** the market is closed (the client's existing open/closed state): the values are the last close */
+  closed?: boolean
 }
+/** The closed-market tag (neutral, first on each face). */
+export const TICKER_CLOSED: TickerItem = { text: 'LAST CLOSE', tone: 'flat' }
 
 /** The header's indices, as the ticker names them. */
 export const TICKER_INDICES = [{ symbol: 'SPY', label: 'S&P 500' }, { symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: '^DJI', label: 'Dow' }]
@@ -36,7 +41,8 @@ export function tickerItems(x: TickerInput): TickerItems {
   if (dec) down.push({ text: `DECLINERS ${dec}`, tone: 'down' })
   const secs = x.sectors.filter((s) => ok(s.day) && s.short).sort((a, b) => Math.abs(b.day!) - Math.abs(a.day!))
   for (const s of secs) put(s.short, s.day!)
-  return { up: [...up, ...flat], down }
+  const tag = x.closed && (up.length || flat.length || down.length) ? [TICKER_CLOSED] : []
+  return { up: [...tag, ...up, ...flat], down: down.length ? [...tag, ...down] : down }
 }
 
 /** A stable key: the scene redraws its ticker canvases only when this changes. */

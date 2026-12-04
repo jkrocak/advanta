@@ -18,6 +18,15 @@ describe('ceiling ticker items', () => {
     expect(t.up).toEqual([{ text: 'ENERGY +1.20%', tone: 'up' }, { text: 'NASDAQ-100 0.00%', tone: 'flat' }, { text: 'UTILITIES 0.00%', tone: 'flat' }])
     expect(t.down).toEqual([])
   })
+  it('starts each face with a neutral LAST CLOSE tag while the market is closed (only when there is something to show)', () => {
+    const x = { indices: [{ label: 'Dow', change: 0.01 }, { label: 'S&P 500', change: -0.01 }], sectors: [] }
+    const t = tickerItems({ ...x, closed: true })
+    expect(t.up).toEqual([{ text: 'LAST CLOSE', tone: 'flat' }, { text: 'DOW +1.00%', tone: 'up' }])
+    expect(t.down).toEqual([{ text: 'LAST CLOSE', tone: 'flat' }, { text: 'S&P 500 −1.00%', tone: 'down' }])
+    expect(tickerItems({ ...x, closed: false }).up[0].text).toBe('DOW +1.00%')
+    expect(tickerItems({ indices: [], sectors: [], closed: true })).toEqual({ up: [], down: [] })
+    expect(tickerKey(t)).not.toBe(tickerKey(tickerItems(x)))
+  })
   it('is empty with no data, and its key changes only when the items do', () => {
     const e = tickerItems({ indices: [], sectors: [], bySymbol: null })
     expect(e).toEqual({ up: [], down: [] })
