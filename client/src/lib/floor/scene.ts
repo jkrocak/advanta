@@ -1,8 +1,8 @@
 /**
  * The 3D trading floor (Three.js, loaded lazily): a fixed, slightly elevated camera on an executive trading room.
  * Desks (one per strategy) in tidy rows facing a market wall (its live content is crisp HTML laid over the projected
- * screen, which is tilted to face the camera so the overlay lines up exactly), glass side walls and a static lit
- * ring in the ceiling. Desks with new opportunities flash their lights.
+ * screen, which is tilted to face the camera so the overlay lines up exactly), glass side walls and a ticker drum
+ * hanging from the ceiling (market items: up outside, down inside). Desks with new opportunities flash their lights.
  * Presentation only: nothing here touches trading.
  */
 import * as THREE from 'three'
@@ -299,8 +299,6 @@ export class FloorScene {
   private top = 0
   private bot = 0
   frames = 0
-  private ringMat: THREE.ShaderMaterial | null = null
-  private haloMat: THREE.ShaderMaterial | null = null
   /** The baked room, once loaded (null: loading, off, or failed and replaced by the procedural room). */
   private baked: {
     root: THREE.Object3D; mat: THREE.ShaderMaterial; slot: THREE.Object3D | null; panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[]; tex: THREE.Texture[]
@@ -358,17 +356,15 @@ export class FloorScene {
 
     if (this.room.baked) { // the baked shell loads lazily; the procedural room is never built unless that fails
       this.wallG.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(this.wallG)
-      this.buildTicker(this.scene)
       this.loadBaked()
     } else this.buildProcedural(this.scene)
+    this.buildTicker(this.scene) // both rooms: the ticker replaces the ceiling rings
   }
-  /** The procedural room: floor mirror, walls, ceiling, coffers, wall frame, side glass and the static ring. */
+  /** The procedural room: floor mirror, walls, ceiling, wall frame and side glass (the ceiling ticker replaces the ring). */
   private buildProcedural(root: THREE.Object3D) {
     this.buildRoom(root)
-    const ring = this.buildRing(root); this.ringMat = ring.core; this.haloMat = ring.halo
     root.traverse((o) => { const m = o as THREE.Mesh; if (m.isMesh && ((m.material as THREE.Material).type === 'ShaderMaterial' || m === (this.mirror as unknown))) m.userData.keep = true })
     this.mergeStatic(root) // the room is static: fewer draw calls
-    this.setRing(1, 1) // a static lit ring
   }
 
   /* ---------------- room ---------------- */
@@ -397,9 +393,7 @@ export class FloorScene {
     for (let i = 0; i < 8; i++) { add(new THREE.BoxGeometry(0.5, 0.02, 0.2), dl, (i - 3.5) * (WALL.w / 7.6), CEIL - 0.02, WALL.z + 1.6) }
     for (let i = 0; i < 8; i++) { const q = this.glowQuad(this.warmTex, 1.6, 1.0, 0.35); q.rotation.x = Math.PI / 2; q.position.set((i - 3.5) * (WALL.w / 7.6), CEIL - 0.04, WALL.z + 1.6); root.add(q) }
     const ceil = add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#080c0a', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
-    // ceiling coffers: concentric dark rings with a faint light gap
-    for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
-    for (const [r, o] of [[RING_R + 1.6, 0.9], [RING_R + 2.45, 0.6]] as [number, number][]) { const c = add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
+    // (the concentric ceiling coffers and the lit ring are gone: the ceiling ticker replaces them)
     // market wall frame (the live content is HTML on top of the screen)
     // (built in its own group at the screen centre; measureNeed tilts it to face the camera)
     const wg = this.wallG; wg.position.set(WALL.cx, WALL.cy, WALL.z); root.add(wg)
@@ -516,7 +510,6 @@ export class FloorScene {
       if (this.disposed) return
       console.warn('[floor] baked room unavailable, using the procedural room', e)
       this.baked = null; this.room.baked = false // the procedural room, with its own fit
-      if (this.ticker) this.ticker.root.visible = false // the procedural room keeps its ring
       kitP.then((k) => [k.dark, k.glow].forEach((t) => this.dropTex(t)), () => {})
       this.kitFailed = true
       const g = new THREE.Group(); this.scene.add(g); this.buildProcedural(g)
@@ -626,34 +619,6 @@ export class FloorScene {
       root.add(new THREE.Mesh(merged, b.mat))
     }
   }
-  private buildRing(root: THREE.Object3D) {
-    const vs = 'varying vec3 vP; void main(){ vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }'
-    const fs = (halo: boolean) => `
-      uniform float uProg; uniform float uFade; uniform float uTime; varying vec3 vP;
-      void main(){
-        vec2 q = normalize(vP.xy);
-        float d = acos(clamp(dot(q, vec2(0.0, 1.0)), -1.0, 1.0)); // 0 at the back, PI at the front, both sides
-        float reach = uProg * 3.14159;
-        float lit = 1.0 - smoothstep(reach - 0.01, reach + 0.06, d);
-        float head = exp(-pow((reach - d) * 7.0, 2.0)) * step(0.001, uProg) * (1.0 - step(0.999, uProg));
-        float b = lit * uFade;
-        vec3 off = vec3(0.035, 0.12, 0.065), on = vec3(0.62, 1.0, 0.55);
-        vec3 col = mix(off, on * (0.85 + 0.15 * sin(uTime * 2.0 + d * 6.0)), b) + vec3(0.8, 1.0, 0.8) * head * 0.9;
-        ${halo ? 'float e = 1.0 - abs(length(vP.xy) - ' + RING_R.toFixed(2) + ') / 0.6; gl_FragColor = vec4(on * 0.75, max(0.0, e) * max(0.0, e) * (b * 0.8 + head * 0.6 + 0.05));' : 'gl_FragColor = vec4(col, 1.0);'}
-        #include <colorspace_fragment>
-      }`
-    const u = () => ({ uProg: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } })
-    const core = new THREE.ShaderMaterial({ uniforms: u(), vertexShader: vs, fragmentShader: fs(false), toneMapped: false, side: THREE.DoubleSide })
-    const halo = new THREE.ShaderMaterial({ uniforms: u(), vertexShader: vs, fragmentShader: fs(true), transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide })
-    const g = new THREE.Group(); g.position.set(BASIN.x, RING_Y, BASIN.z); g.rotation.x = -Math.PI / 2; root.add(g)
-    // housing (dark metal), lit core, soft halo
-    // a slim lit band set into a dark ceiling coffer (the coffer disc sits just above it)
-    this.add(new THREE.CircleGeometry(RING_R + 0.9, 96), this.std('#060807', 0.7, 0.3, 0.2), 0, 0, 0.3, g).rotation.x = Math.PI
-    this.add(new THREE.RingGeometry(RING_R - 0.16, RING_R + 0.16, 220), core, 0, 0, 0, g)
-    this.add(new THREE.RingGeometry(RING_R - 0.55, RING_R + 0.6, 160), halo, 0, 0, -0.02, g)
-    return { core, halo }
-  }
-
   /* ---------------- ceiling ticker ---------------- */
   /**
    * The ceiling ticker: one open cylinder geometry drawn twice (outside face FrontSide, inside face BackSide: only its far
@@ -904,11 +869,7 @@ export class FloorScene {
   /** This desk's strategy entered a trade: a stronger, longer mint double pulse with a wider pool of light. */
   tradeDesk(id: string) { const d = this.desks.get(id); if (d) d.deal = 1 }
 
-  /* ---------------- timer ring, drop, splash ---------------- */
-  /** prog 0..1 = how far the light has swept round from the back; fade 0..1 = overall brightness. */
-  setRing(prog: number, fade: number) {
-    for (const m of [this.ringMat, this.haloMat]) if (m) { m.uniforms.uProg.value = prog; m.uniforms.uFade.value = fade }
-  }
+  /* ---------------- desk glow ---------------- */
   private ledBase = new THREE.Color('#5cff98')
   private ledDeal = new THREE.Color('#d2ffe4')
   private ledDealLin = new THREE.Color('#d2ffe4').convertSRGBToLinear()
