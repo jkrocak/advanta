@@ -6,7 +6,7 @@ Branch `lquid-markrefresh` off deployed tip 35a0cff. Local commits only. Resume 
 - [x] 2. `markAtTs` on PaperPositionSchema; `MarkRefreshService` (wall-clock setTimeout, no overlap, busy skips, one batched spark call, one 429 retry) registered in lquid.module.ts; service spec with in-memory fakes.
 - [x] 3. `PaperService.portfolio()` returns `controlOpen` (not in totals); server spec.
 - [x] 4. Client: deriveTrades concatenates pf.open + pf.controlOpen; TradeItem.markAtTs; muted 'updated HH:MM' on In Trades cards; client tests.
-- [ ] 5. DEPLOY-NOTE.md, RESULT.md, final report.
+- [x] 5. DEPLOY-NOTE.md, RESULT.md, final report.
 
 ## Notes
 - Hourly `markAt` labels are 1h bar starts ('YYYY-MM-DD HH:MM' ET); treated as ending 1h later (capped at 16:00 ET).
