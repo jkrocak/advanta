@@ -14,6 +14,37 @@ export const TOWER_SECTORS = {
   L: ['Technology', 'Consumer Discretionary', 'Industrials', 'Health Care', 'Finance', 'Energy'],
   R: ['Utilities', 'Telecommunications', 'Consumer Staples', 'Real Estate', 'Basic Materials'],
 } as const
+/**
+ * Round 7: one 2-letter code per sector column (Jeremy's option B), drawn above the column like a building name. Same order
+ * as TOWER_SECTORS: Tech, Discretionary, Industrials, Health, Financials, Energy | Utilities, Telecom, Staples, Real estate, Materials.
+ */
+export const TOWER_CODES = { L: ['TC', 'DS', 'IN', 'HL', 'FN', 'EN'], R: ['UT', 'TL', 'ST', 'RE', 'MT'] } as const
+/**
+ * Where the code plates stand (three.js units, from manifest-r7.json towers): each tower's face centre (x, z), its unit
+ * normal (x, z) and width, in `cols` equal columns left to right (tangent = (n.z, -n.x)); a plate is `w` x `h` m, its
+ * bottom at y `y0` (just above the crown line, 14.17), `lift` m in front of the face.
+ */
+export const TOWER_LABEL = {
+  L: { centre: [-88.17, -110.55], normal: [0.218, 0.976], width: 19, cols: 6 },
+  R: { centre: [88.17, -110.55], normal: [-0.218, 0.976], width: 16.5, cols: 5 },
+  w: 3.0, h: 2.25, y0: 14.4, lift: 0.5,
+} as const
+export interface TowerLabelQuad { side: TowerSide; col: number; code: string; corners: [number, number, number][] }
+/** The plates' corners (bottom-left, bottom-right, top-right, top-left seen from the room), col = the column of the shared 11-wide grid. */
+export function towerLabelQuads(): TowerLabelQuad[] {
+  const out: TowerLabelQuad[] = []
+  for (const side of ['L', 'R'] as const) {
+    const f = TOWER_LABEL[side], tx = f.normal[1], tz = -f.normal[0], pitch = f.width / f.cols
+    for (let c = 0; c < f.cols; c++) {
+      const u = (c + 0.5 - f.cols / 2) * pitch
+      const cx = f.centre[0] + tx * u + f.normal[0] * TOWER_LABEL.lift, cz = f.centre[1] + tz * u + f.normal[1] * TOWER_LABEL.lift
+      const hx = tx * TOWER_LABEL.w / 2, hz = tz * TOWER_LABEL.w / 2, y0 = TOWER_LABEL.y0, y1 = y0 + TOWER_LABEL.h
+      out.push({ side, col: (side === 'L' ? 0 : TOWER_SECTORS.L.length) + c, code: TOWER_CODES[side][c], corners: [[cx - hx, y0, cz - hz], [cx + hx, y0, cz + hz], [cx + hx, y1, cz + hz], [cx - hx, y1, cz - hz]] })
+    }
+  }
+  return out
+}
+
 /** Windows per column: the round-5 towers have 48 floors (one window per floor in every column). */
 export const TOWER_ROWS = 48
 /**

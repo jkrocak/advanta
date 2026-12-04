@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { TOWER_GRID, TOWER_MESHES, TOWER_RGB, TOWER_ROWS, TOWER_SECTORS, towerKey, towerTextureGrid, towerWindows } from './towers'
+import { TOWER_GRID, TOWER_MESHES, TOWER_RGB, TOWER_ROWS, TOWER_SECTORS, towerKey, towerTextureGrid, towerWindows, TOWER_CODES, towerLabelQuads } from './towers'
 
 const by = {
   AAPL: { sector: 'Technology', day: 0.01 },
@@ -82,5 +82,25 @@ describe('towerKey and hooks', () => {
   })
   it('names the round-5/6 meshes it hooks (manifest-r6.json)', () => {
     expect(TOWER_MESHES).toEqual({ win: { L: 'TOWER_WIN_L', R: 'TOWER_WIN_R' }, roof: { L: 'TOWER_ROOF_L', R: 'TOWER_ROOF_R' } })
+  })
+})
+
+describe('sector code plates (round 7)', () => {
+  it('one 2-letter code per sector column, in the towers\' column order', () => {
+    expect(TOWER_CODES.L).toHaveLength(TOWER_SECTORS.L.length)
+    expect(TOWER_CODES.R).toHaveLength(TOWER_SECTORS.R.length)
+    expect([...TOWER_CODES.L, ...TOWER_CODES.R].join(' ')).toBe('TC DS IN HL FN EN UT TL ST RE MT')
+    expect(new Set([...TOWER_CODES.L, ...TOWER_CODES.R]).size).toBe(11)
+  })
+  it('puts a plate above each column of the shared grid, left to right, on the tower face', () => {
+    const q = towerLabelQuads()
+    expect(q.map((x) => x.col)).toEqual([0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10])
+    expect(q.map((x) => x.code).join(' ')).toBe('TC DS IN HL FN EN UT TL ST RE MT')
+    const cx = (x: (typeof q)[number]) => (x.corners[0][0] + x.corners[1][0]) / 2
+    for (let i = 1; i < 6; i++) expect(cx(q[i])).toBeGreaterThan(cx(q[i - 1]))
+    for (let i = 7; i < 11; i++) expect(cx(q[i])).toBeGreaterThan(cx(q[i - 1]))
+    expect(cx(q[0])).toBeCloseTo(-95.9 + 0.5 * 0.218, 0) // the left tower's first column (windows centre x -95.875)
+    expect(cx(q[6])).toBeCloseTo(81.7 - 0.5 * 0.218, 0) // the right tower's first column (windows centre x 81.71)
+    for (const x of q) { expect(x.corners[0][1]).toBeGreaterThan(14.17); expect(x.corners[2][1]).toBeGreaterThan(x.corners[0][1]) }
   })
 })

@@ -14,7 +14,7 @@ import type { BeaconTone, SkyBuilding, SkyTone } from './skyline'
 import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey, windowOrder } from './skyline'
 import type { DeskTone } from './deskTone'
 import type { Towers } from './towers'
-import { TOWER_MESHES, towerKey, towerTextureGrid } from './towers'
+import { TOWER_GRID, TOWER_MESHES, towerKey, towerLabelQuads, towerTextureGrid } from './towers'
 import { roomOptions, type RoomOptions } from './room'
 /** The room switches (?room=baked|procedural|v5, ?roomDay) live in room.ts (no Three.js there); re-exported here. */
 export { BAKED_ROOM_DEFAULT, roomOptions, type RoomOptions } from './room'
@@ -71,6 +71,8 @@ const R5_FAR = 2100
  * The round-5 towers: the window grid's light haze (its material colour; the facade is already hazed) and the roof
  * light per beaconTone (green #5cff98 when most of the tower's stocks are up, red #ff4d4d otherwise, dim: no data).
  */
+/** Round 7: the sector code plates above the towers' columns (one mesh, one canvas, both towers): a soft green-white, readable but quiet. */
+const R5_TLABEL = { cell: [256, 192] as const, color: '#c8f5d8', glow: '#5cff98', opacity: 0.8, fill: 0.9, order: 3 }
 const R5_TOWER = { haze: 0.75, roof: { green: '#5cff98', red: '#ff4d4d', dim: '#55625b' } as Record<BeaconTone, string> }
 /**
  * The round-5 drum (baked: rims, top cap and rods in SHELL, TICKER_rimled's LED lines as they are): the live strips go
@@ -845,7 +847,7 @@ export class FloorScene {
       this.r5 = { root: gltf.scene, room, desk, slot, desks, mons, ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)), spots, drum }
       for (const d of this.desks.values()) if (d.slot >= 0) this.slotDesk(d, d.slot) // the GLB's own slot positions
       this.scene.add(gltf.scene)
-      this.cloneRoofs(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
+      this.cloneRoofs(gltf.scene); this.buildTowerLabels(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
       this.bindTicker(gltf.scene)
       this.syncR5()
       this.measureNeed(); this.setSize(this.w, this.h) // fit to the real desks (V5_FIT), re-square the wall (and its slot)
@@ -1196,6 +1198,28 @@ export class FloorScene {
       this.towers.roofs[tw.side]?.color.set(R5_TOWER.roof[tw.beacon]).multiplyScalar(tw.beacon === 'dim' ? BEACON.dimK : 1)
     }
     if (!this.running) this.renderOnce()
+  }
+  /** Round 7 (v5): one plate per sector column above both towers: ONE mesh (11 quads) with ONE canvas texture, no per-frame cost. */
+  private buildTowerLabels(root: THREE.Object3D) {
+    const quads = towerLabelQuads(), n = TOWER_GRID.width, [cw, ch] = R5_TLABEL.cell
+    const cv = document.createElement('canvas'); cv.width = cw * n; cv.height = ch
+    const x = cv.getContext('2d'); if (!x) return
+    const F = `700 100px Inter, 'Segoe UI', Roboto, Arial, sans-serif`
+    x.font = F; x.textAlign = 'center'; x.textBaseline = 'middle'
+    const px = Math.floor(Math.min(100 * R5_TLABEL.fill * cw / Math.max(...quads.map((q) => x.measureText(q.code).width)), 0.9 * ch)) // as wide as fits one plate
+    x.font = F.replace('100px', `${px}px`); x.fillStyle = R5_TLABEL.color; x.shadowColor = R5_TLABEL.glow; x.shadowBlur = px * 0.12
+    for (const q of quads) x.fillText(q.code, q.col * cw + cw / 2, ch / 2 + px * 0.04)
+    const tex = new THREE.CanvasTexture(cv); tex.colorSpace = THREE.SRGBColorSpace; tex.anisotropy = 4
+    const pos = new Float32Array(quads.length * 12), uv = new Float32Array(quads.length * 8), idx: number[] = []
+    quads.forEach((q, i) => {
+      q.corners.forEach((c, k) => { pos.set(c, i * 12 + k * 3) })
+      const u0 = q.col / n, u1 = (q.col + 1) / n
+      uv.set([u0, 0, u1, 0, u1, 1, u0, 1], i * 8) // flipY on: v 0 = the canvas bottom
+      idx.push(i * 4, i * 4 + 1, i * 4 + 2, i * 4, i * 4 + 2, i * 4 + 3)
+    })
+    const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx)
+    const m = new THREE.Mesh(g, new THREE.MeshBasicMaterial({ map: tex, transparent: true, opacity: R5_TLABEL.opacity, depthWrite: false, side: THREE.DoubleSide, fog: false, toneMapped: false }))
+    m.name = 'TOWER_CODES'; m.renderOrder = R5_TLABEL.order; m.frustumCulled = false; root.add(m)
   }
   /** On load: each tower's own roof material (the GLB shares one TOWER_ROOF), dim until the data arrives. */
   private cloneRoofs(root: THREE.Object3D) {
