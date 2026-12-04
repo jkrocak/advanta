@@ -16,7 +16,7 @@ export const JobRunSchema = new Schema(
   {
     name: String,
     key: String,
-    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial'] },
+    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial', 'skipped'] }, // skipped: nothing to do (e.g. openfill with no eligible orders)
     startedAt: Date,
     finishedAt: Date,
     summary: Schema.Types.Mixed,
@@ -39,7 +39,11 @@ export const PaperAccountSchema = new Schema(
     paused: { type: Boolean, default: false },
     pauseReason: String,
     startedOn: String,
-    lastProcessedDate: String, // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET
+    // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET.
+    // Archived accounts (archived: true, e.g. range_reversion_1h/4h) are frozen at the bar they were archived on and never
+    // advance; their strategy now runs as a sleeve of the portfolio doc, whose sleeveD[id] / sleeveT[id] hold the live
+    // last-processed bar (what the API's sleeve view reports). Only the random_* controls still advance this field per bar.
+    lastProcessedDate: String,
     rung: String, // ladder accounts only ('1h' | '4h')
     lastT: Number, // ladder accounts: start time (epoch ms) of the last processed bar
     kind: String, // 'portfolio' for the shared portfolio (portfolio_alloc); unset for per-strategy and control accounts
@@ -71,7 +75,9 @@ export const PaperPositionSchema = new Schema(
     lastClose: Number,
     mark: Number, // latest known price (1h close during the session, the daily close at night)
     markAt: String,
+    markAtTs: Date, // quote time of the 5-minute mark refresh (absent until it first marks the position)
     sizing: Schema.Types.Mixed, // { equity, binding, limits } at entry
+    fillSource: String, // daily fills: 'open-live' (morning job, first 1m bar at/after 09:30 ET) or 'nightly-bar' (daily bar open)
     partials: Schema.Types.Mixed, // managed: [{ date, shares, price, reason }]
     finalExit: Number, // managed: price of the last fill (exit = average over all exit fills)
     status: { type: String, enum: ['open', 'closed'] },
@@ -114,6 +120,7 @@ export const PaperOrderSchema = new Schema(
     statusReason: String,
     fillDate: String,
     fillPrice: Number,
+    fillSource: String, // daily orders: 'open-live' (morning job) or 'nightly-bar' (nightly, daily bar open)
     shares: Number,
   },
   { collection: 'lq_paper_orders', timestamps: true },

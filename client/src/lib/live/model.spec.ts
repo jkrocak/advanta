@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, added, newsDrops, pageOf , tradeAlerts, heldLabel } from './model'
+import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -90,5 +90,89 @@ describe('bySymbol', () => {
     expect(cards[0].strats.map((s) => s.id)).toEqual(['a', 'b', 'c'])
     expect(cards[0].keys).toEqual(['a|AAPL', 'b|AAPL', 'c|AAPL'])
     expect(cards[0].key).toBe('sym|AAPL')
+  })
+})
+
+describe('deriveTrades: pending daily orders (fill at the open)', () => {
+  const pf = {
+    sleeves: [{ id: 'd7', short: 'Double 7s', rung: 'daily' }, { id: 'pb', short: 'Pullback', rung: 'daily' }, { id: 'r1h', short: 'Range 1h', rung: '1h' }],
+    open: [
+      { strategyId: 'pb', symbol: 'SMALL', entry: 100, price: 101, unrealizedPct: 0.01, stop: 92, target: null },
+      { strategyId: 'pb', symbol: 'BIG', entry: 100, price: 90, unrealizedPct: -0.1, stop: 92, target: null },
+    ],
+    pending: [
+      { strategyId: 'd7', symbol: 'ZZZ', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 55.5 },
+      { strategyId: 'd7', symbol: 'AAA', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 12 },
+      { strategyId: 'r1h', symbol: 'HRLY', side: 'buy', status: 'pending', signalDate: '2026-12-04 10:30', refPrice: 30 },
+      { strategyId: 'pb', symbol: 'SMALL', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 101 },
+    ],
+  }
+  it('positions first (largest move first), then daily pending orders flagged pending, muted label, no P&L', () => {
+    const t = deriveTrades(pf)
+    expect(t.map((x) => [x.symbol, !!x.pending])).toEqual([['BIG', false], ['SMALL', false], ['AAA', true], ['ZZZ', true]])
+    const z = t.find((x) => x.symbol === 'ZZZ')!
+    expect(z).toMatchObject({ pending: true, label: PENDING_LABEL, pnlPct: 0, price: 55.5, stop: null, target: null, short: 'Double 7s' })
+    expect(PENDING_LABEL).toBe('Pending - fills at the open')
+  })
+  it('intraday (1h / 4h) orders and orders already held as a position are not listed as pending', () => {
+    const t = deriveTrades(pf)
+    expect(t.some((x) => x.symbol === 'HRLY')).toBe(false)
+    expect(t.filter((x) => x.symbol === 'SMALL')).toHaveLength(1)
+  })
+  it('once filled the pending item becomes the position (same key, P&L shown)', () => {
+    const filled = { ...pf, pending: pf.pending.filter((o) => o.symbol !== 'ZZZ'), open: [...pf.open, { strategyId: 'd7', symbol: 'ZZZ', entry: 55.6, price: 56, unrealizedPct: 0.007, stop: 51, target: null }] }
+    const z = deriveTrades(filled).find((x) => x.symbol === 'ZZZ')!
+    expect(z.pending).toBeUndefined()
+    expect(z.key).toBe('d7|ZZZ')
+    expect(z.pnlPct).toBeCloseTo(0.007)
+  })
+  it('Potential buys leave out the daily orders now shown as pending trades (one stock, one place)', () => {
+    const w = deriveWaiting({ board: [{ strategyId: 'pb', symbol: 'LIKE', status: 'likely', firstSeen: '2026-12-04T15:00:00Z' }] }, pf)
+    const shown = withoutPending(w, deriveTrades(pf))
+    // ZZZ / AAA moved to In trades; the 1h order stays; SMALL (already held, not a pending trade) stays an order card
+    expect(shown.map((x) => x.symbol)).toEqual(['HRLY', 'SMALL', 'LIKE'])
+  })
+})
+
+describe('deriveTrades: random-control shadow positions (pf.controlOpen)', () => {
+  const pf = {
+    sleeves: [{ id: 'pb', short: 'Pullback', rung: 'daily' }],
+    open: [{ strategyId: 'pb', symbol: 'AAA', entry: 100, price: 101, unrealizedPct: 0.01, stop: 92, target: null, markAtTs: '2026-12-04T17:25:00.000Z' }],
+    controlOpen: [{ strategyId: 'random_4h', account: 'random_4h', symbol: 'ADP', entry: 300, price: 310, unrealizedPct: 0.0333, stop: 276, target: 330, sleeveName: 'Random 4h', control: true, markAtTs: '2026-12-04T17:25:00.000Z' }],
+    pending: [{ strategyId: 'pb', symbol: 'ZZZ', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 5 }],
+  }
+  it('lists the control row after the portfolio opens and before pending, with the sleeve short as its cue', () => {
+    const t = deriveTrades(pf)
+    expect(t.map((x) => x.symbol)).toEqual(['AAA', 'ADP', 'ZZZ'])
+    expect(t[1]).toMatchObject({ key: 'random_4h|ADP', short: 'Random 4h', control: true, pnlPct: 0.0333, price: 310, stop: 276, target: 330 })
+    expect(t[0].control).toBeUndefined()
+  })
+  it('pnlPct comes from unrealizedPct (0 when absent); markAtTs passes through and is absent when missing', () => {
+    const t = deriveTrades({ ...pf, open: [{ ...pf.open[0], unrealizedPct: undefined, markAtTs: undefined }] })
+    expect(t[0].pnlPct).toBe(0)
+    expect('markAtTs' in t[0]).toBe(false)
+    expect(t[1].markAtTs).toBe('2026-12-04T17:25:00.000Z')
+  })
+  it('no controlOpen (older server): same as before', () => {
+    const { controlOpen: _c, ...old } = pf
+    expect(deriveTrades(old).map((x) => x.symbol)).toEqual(['AAA', 'ZZZ'])
+  })
+})
+
+describe('updatedLabel: ET clock with suffix; date when the mark is not today', () => {
+  it('same ET day: "updated 12:25 ET" (no date, even if the viewer is in another zone)', () => {
+    const ts = '2026-12-04T17:25:00.000Z' // 12:25 ET
+    const now = etToMs('2026-12-04', 15, 0)
+    expect(updatedLabel(ts, now)).toBe('updated 12:25 ET')
+    expect(updatedLabel(etToMs('2026-12-04', 9, 30), now)).toBe('updated 9:30 ET')
+    expect(updatedLabel(etToMs('2026-12-04', 16, 0), now)).toBe('updated 4:00 ET')
+  })
+  it('a Friday close must not look current on Monday morning: the date is included', () => {
+    const mon = etToMs('2026-12-07', 9, 30)
+    expect(updatedLabel('2026-12-04T21:00:00.000Z', mon)).toBe('updated Dec 4, 4:00 ET')
+    expect(updatedLabel('2026-12-04T17:25:00.000Z', mon)).toBe('updated Dec 4, 12:25 ET')
+  })
+  it('includes the year when the mark is from another year', () => {
+    expect(updatedLabel(etToMs('2025-12-31', 16, 0), etToMs('2026-01-02', 9, 30))).toBe('updated Dec 31, 2025, 4:00 ET')
   })
 })

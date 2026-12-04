@@ -16,6 +16,8 @@ import { SentimentService } from './sentiment.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
 import { ProvisionalService } from './provisional.service';
+import { OpenFillService } from './openfill.service';
+import { MarkRefreshService } from './markrefresh.service';
 
 @Module({
   imports: [
@@ -42,7 +44,7 @@ import { ProvisionalService } from './provisional.service';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, LabService],
+  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService],
   controllers: [LquidController, HealthController, LabController],
 })
 export class LquidModule {}

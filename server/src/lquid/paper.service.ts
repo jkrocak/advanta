@@ -13,6 +13,7 @@ import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './co
 import { phaseModel } from './core/phase-model';
 import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
@@ -22,6 +23,36 @@ const DAILY_CFG = new Map(STRATEGIES.map((c) => [c.id, c]));
 export const CONTROL_IDS = LADDER.filter((c) => c.kind === 'random_control').map((c) => c.id);
 
 type Ctxs = Map<string, SignalContext>;
+
+/** Inputs of one fill pass (nightly step 2 or the morning open-fill job). */
+export interface FillOpts {
+  orders: any[];
+  /** the pass's cash (a live accessor at night, so exits and fills share one number) */
+  wallet: { cash: number };
+  startEquity: number;
+  /** open daily positions (for "already holding in this sleeve") and all open positions (for the caps) */
+  open: any[];
+  allOpen: any[];
+  log: string[];
+  source: FillSource;
+  /** no open for a stock: cancel it (nightly, stale bar) or leave it pending (morning; the nightly is the fallback) */
+  missing: 'cancel' | 'wait';
+  dryRun?: boolean;
+  /** the new position's first mark (nightly: the bar close; default: the open) */
+  markOf?: (symbol: string, open: number) => number;
+  fillContext?: (o: any, cfg: StrategyConfig) => Promise<any>;
+  /** nightly: step the new position through its entry bar */
+  afterFill?: (pos: any, cfg: StrategyConfig, fillContext: any) => Promise<void>;
+}
+export interface FillReport {
+  strategyId: string; sleeve: string; symbol: string; signalDate: string; open: number | null; reserved: number;
+  action: 'fill' | 'skipped' | 'cancelled' | 'wait'; reason?: string; binding?: string;
+  shares?: number; price?: number; stop?: number; cost?: number; cashAfter?: number;
+}
+export interface OpenFillResult {
+  d: string; dryRun: boolean; ok: boolean; reason?: string; signalDate?: string; startEquity?: number;
+  cashBefore: number | null; cashAfter: number | null; fills: FillReport[]; log: string[];
+}
 
 /**
  * Internal paper broker (forward test): ONE shared portfolio (portfolio_alloc@1.0.0); every strategy is a sleeve
@@ -265,12 +296,41 @@ export class PaperService implements OnModuleInit {
       return exit;
     };
 
+    /**
+     * A position filled at this session's open, stepped through this session's bar with isEntryBar = true (exactly what
+     * the nightly has always done right after a fill). Used by step 2 (nightly fills) and by step 1 for positions the
+     * morning open-fill job already opened today (entryDate === d), so both paths give the same result.
+     */
+    const stepEntryBar = async (pos: any, x: NonNullable<ReturnType<typeof barOf>>, cfg: StrategyConfig, fillContext: any) => {
+      const st: PositionState = pos.state;
+      if ((st as ManagedState).managed) {
+        const ex = await stepManagedPos(pos, x, true, cfg);
+        if (ex) pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+      } else {
+        const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
+        pos.state = st;
+        pos.markModified?.('state');
+        if (ex) {
+          await closePos(pos, ex.price, ex.reason, cfg);
+          pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
+        }
+      }
+    };
+
     // 1) open daily positions vs this session's bar (each sleeve's own exit rules, unchanged)
     for (const pos of open) {
       const cfg = DAILY_CFG.get(pos.strategyId)!;
       const x = barOf(pos.symbol, cfg);
       if (!x) {
         log.push(`${cfg.id} ${d} ${pos.symbol}: no bar for this session; not evaluated`);
+        continue;
+      }
+      if (pos.entryDate === d) {
+        // opened this morning at the live open (fillSource 'open-live'): this bar is its entry bar
+        if (!pos.fillContext) pos.fillContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'fill' });
+        Object.assign(pos, { lastClose: x.bar.c, mark: x.bar.c, markAt: d });
+        await stepEntryBar(pos, x, cfg, pos.fillContext);
+        await pos.save();
         continue;
       }
       if (pos.state?.managed) {
@@ -294,59 +354,20 @@ export class PaperService implements OnModuleInit {
       await pos.save();
     }
 
-    // 2) pending daily entries fill at this session's open, in the fixed ranking order, sized by the portfolio
+    // 2) pending daily entries fill at this session's open, in the fixed ranking order, sized by the portfolio.
+    //    Pending only: orders the morning open-fill job already filled (status 'filled') are never filled again.
+    const wallet = { get cash() { return cash; }, set cash(v: number) { cash = v; } };
     const pendingDocs = await this.orders.find({ account: P, status: 'pending', side: 'buy', strategyId: { $in: DAILY_IDS } });
-    const ranked = rankSignals(pendingDocs.map((o: any) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol }))).map((x) => x.o);
-    for (const o of ranked) {
-      const cfg = DAILY_CFG.get(o.strategyId)!;
-      const x = barOf(o.symbol, cfg);
-      const cancel = async (why: string, status: 'cancelled' | 'skipped' = 'cancelled') => {
-        Object.assign(o, { status, statusReason: why });
-        await o.save();
-        log.push(`${cfg.id} ${d} ${status === 'skipped' ? 'SKIP' : 'skip'} ${o.symbol}: ${why}`);
-      };
-      if (!x) { await cancel('no bar for this session (stale data)'); continue; }
-      if (acct.paused) { await cancel(skipText('portfolio paused'), 'skipped'); continue; }
-      if (open.some((q) => isOpen(q) && q.symbol === o.symbol && q.strategyId === cfg.id)) { await cancel('already holding in this sleeve'); continue; }
-      if (o.maxEntry != null && x.bar.o > o.maxEntry) { await cancel(`opened ${x.bar.o.toFixed(2)}, above buy zone ${o.maxEntry.toFixed(2)}`); continue; }
-      const entry = x.bar.o * (1 + COST_PER_SIDE);
-      const managed = cfg.exit.managed;
-      if (managed && !(o.plan?.stop > 0)) { await cancel('signal has no stop plan'); continue; }
-      // cipher v1.1: the support stop is capped by the 8% rail measured from the actual fill
-      const planStop = managed ? (cfg.exit.waveExitLevel != null ? Math.max(o.plan.stop, entry * (1 - cfg.exit.stopLossPct)) : o.plan.stop) : NaN;
-      if (managed && x.bar.o <= planStop) { await cancel(`opened ${x.bar.o.toFixed(2)}, at or below the stop ${planStop.toFixed(2)}`); continue; }
-      const st: PositionState = managed ? openManaged(entry, 0, { stop: planStop, target: o.plan.target ?? null, atr: o.plan.atr, ...managed }) : openPosition(entry, cfg.exit);
-      const book: Book = { equity: startEquity, cash, holdings: allOpen.filter(isOpen).map(PaperService.holdingOf), paused: false };
-      const sz = sizeEntry(book, { sleeve: cfg.id, symbol: o.symbol, entry, stop: st.stop, riskPerTrade: cfg.risk.riskPerTrade, intraday: false }, A);
-      let shares = sz.shares;
-      let binding: string = sz.binding;
-      if (o.reserved?.shares > 0 && o.reserved.shares < shares) { shares = o.reserved.shares; binding = 'reserved size'; }
-      const sizing = { equity: startEquity, binding, limits: sz.limits, reserved: o.reserved?.shares ?? 0 };
-      if (shares < 1) { o.sizing = sizing; await cancel(sz.skip ?? 'no room', 'skipped'); continue; }
-      if ((st as ManagedState).managed) Object.assign(st, { sharesInitial: shares, sharesOpen: shares });
-      cash -= shares * entry;
-      await this.ledger.create({ account: P, sleeve: cfg.id, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: cash, memo: `${strategyKey(cfg)} entry; size set by ${binding}` });
-      log.push(`${cfg.id} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}${managed ? ' (partial)' : ''}` : ''} (size: ${binding})`);
-      Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares, sizing });
-      await o.save();
-      const fillContext = await this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'fill' });
-      const pos = new this.positions({ account: P, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: x.bar.c, mark: x.bar.c, markAt: d, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext, sizing });
-      if ((st as ManagedState).managed) {
-        const ex = await stepManagedPos(pos, x, true, cfg);
-        if (ex) pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
-      } else {
-        const ex = stepPosition(st, x.bar, x.sig, cfg.exit, true);
-        pos.state = st;
-        if (ex) {
-          await closePos(pos, ex.price, ex.reason, cfg);
-          pos.exitContext = { ...fillContext, event: 'exit', reason: ex.reason };
-        }
-      }
-      await pos.save();
-      open.push(pos);
-      allOpen.push(pos);
-    }
-
+    await this.fillPendingDaily(d, (s) => { const x = ctxs.get(s); const i = x?.idx.get(d); return x && i != null ? x.bars[i].o : null; }, ctxs, acct, {
+      orders: pendingDocs, wallet, startEquity, open, allOpen, log, source: 'nightly-bar', missing: 'cancel',
+      markOf: (s) => { const x = ctxs.get(s)!; return x.bars[x.idx.get(d)!].c; },
+      fillContext: (o, cfg) => { const x = barOf(o.symbol, cfg)!; return this.ctxSnap(x.ctx, x.i, d, ctxs, { event: 'fill' }); },
+      // the fill session's own bar: same-day stop / target / partial (isEntryBar)
+      afterFill: async (pos, cfg, fillContext) => {
+        const x = barOf(pos.symbol, cfg)!;
+        await stepEntryBar(pos, x, cfg, fillContext);
+      },
+    });
     // 3) mark to market + portfolio drawdown pause
     const equity = cash + markValue();
     const hwm = Math.max(acct.hwm, equity);
@@ -378,6 +399,107 @@ export class PaperService implements OnModuleInit {
       log.push(`${cfg.id} ${d} RESERVE ${o.symbol}: ${reserved.shares} shares (${reserved.binding})`);
     }
     return log;
+  }
+
+  /**
+   * Step 2 of the nightly, shared with the morning open-fill job: pending daily buys fill at the session open in the
+   * fixed ranking order, each sized by core/portfolio.ts (5% per trade, >= 20% cash, 80% deployed, sleeve and stock
+   * caps, <= 4% open risk, then min(reserved, allowed)). Writes the order, the ledger row and the position and moves
+   * cash through `wallet`. `openOf` gives the open per symbol (the daily bar's open at night; the first 1-minute bar
+   * at the morning job). With `dryRun` nothing is written: the same decisions are returned as a preview.
+   */
+  async fillPendingDaily(d: string, openOf: (symbol: string) => number | null, ctxs: Ctxs | null, acct: any, f: FillOpts): Promise<FillReport[]> {
+    const P = PORTFOLIO_ACCOUNT;
+    const A = PORTFOLIO_ALLOC_V1;
+    const isOpen = (x: any) => x.status === 'open';
+    const out: FillReport[] = [];
+    const ranked = rankSignals(f.orders.map((o: any) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol }))).map((x) => x.o);
+    for (const o of ranked) {
+      const cfg = DAILY_CFG.get(o.strategyId)!;
+      const open = openOf(o.symbol);
+      const dec = decideDailyFill(o, cfg, open, {
+        equity: f.startEquity, cash: f.wallet.cash, holdings: f.allOpen.filter(isOpen).map(PaperService.holdingOf), paused: !!acct.paused,
+        held: (sym, sleeve) => f.open.some((q) => isOpen(q) && q.symbol === sym && q.strategyId === sleeve),
+      }, A, COST_PER_SIDE, f.missing);
+      const base = { strategyId: cfg.id, sleeve: cfg.short, symbol: o.symbol, signalDate: o.signalDate, open, reserved: o.reserved?.shares ?? 0 };
+      if (dec.kind === 'wait') {
+        out.push({ ...base, action: 'wait', reason: dec.reason });
+        f.log.push(`${cfg.id} ${d} WAIT ${o.symbol}: ${dec.reason}`);
+        continue;
+      }
+      if (dec.kind === 'drop') {
+        out.push({ ...base, action: dec.status, reason: dec.reason, binding: dec.sizing?.binding });
+        f.log.push(`${cfg.id} ${d} ${dec.status === 'skipped' ? 'SKIP' : 'skip'} ${o.symbol}: ${dec.reason}`);
+        if (f.dryRun) continue;
+        if (dec.sizing) o.sizing = dec.sizing;
+        Object.assign(o, { status: dec.status, statusReason: dec.reason, fillSource: f.source });
+        await o.save();
+        continue;
+      }
+      const { entry, shares, binding, sizing, st } = dec;
+      const managed = cfg.exit.managed;
+      f.wallet.cash -= shares * entry;
+      out.push({ ...base, action: 'fill', shares, price: entry, binding, stop: st.stop, cost: shares * entry, cashAfter: f.wallet.cash });
+      f.log.push(`${cfg.id} ${d} BUY ${shares} ${o.symbol} @ ${entry.toFixed(2)} stop ${st.stop.toFixed(2)}${st.target ? ` target ${st.target.toFixed(2)}${managed ? ' (partial)' : ''}` : ''} (size: ${binding}${f.source === 'open-live' ? '; live open' : ''})`);
+      const mark = f.markOf ? f.markOf(o.symbol, dec.open) : dec.open;
+      if (f.dryRun) {
+        // the preview still has to see this fill when it sizes the next order
+        const pos = { symbol: o.symbol, strategyId: cfg.id, shares, entry, state: st, lastClose: mark, mark, status: 'open' };
+        f.open.push(pos);
+        f.allOpen.push(pos);
+        continue;
+      }
+      await this.ledger.create({ account: P, sleeve: cfg.id, date: d, kind: 'buy', symbol: o.symbol, shares, price: entry, amount: -shares * entry, cashAfter: f.wallet.cash, memo: `${strategyKey(cfg)} entry; size set by ${binding}${f.source === 'open-live' ? '; filled at the live 09:30 ET open' : ''}`, ...(f.source === 'open-live' ? { at: new Date(etInstant(d, 9, 30)) } : {}) });
+      Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares, sizing, fillSource: f.source });
+      await o.save();
+      const fillContext = f.fillContext ? await f.fillContext(o, cfg) : null;
+      const pos = new this.positions({ account: P, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: mark, mark, markAt: d, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext, sizing, fillSource: f.source });
+      if (f.afterFill) await f.afterFill(pos, cfg, fillContext);
+      await pos.save();
+      f.open.push(pos);
+      f.allOpen.push(pos);
+    }
+    return out;
+  }
+
+  /** What the morning job would fill for session d (no writes, no lock): the plan and the symbols to fetch. */
+  async openFillPlan(d: string) {
+    const acct = await this.accounts.findOne({ name: PORTFOLIO_ACCOUNT }).lean<any>();
+    const pending = acct ? await this.orders.find({ account: PORTFOLIO_ACCOUNT, status: 'pending', side: 'buy', strategyId: { $in: DAILY_IDS } }).lean<any[]>() : [];
+    return openFillPlan(d, acct, pending, DAILY_IDS, TRADING_MODE);
+  }
+
+  /**
+   * Morning open-fill (paper only): fill last night's pending daily orders for session d at the live opens given
+   * (first 1-minute bar at/after 09:30 ET). Same decisions as the nightly step 2. A stock without an open stays
+   * pending (the nightly fills it from the daily bar). Never touches lastProcessedDate, signals or reservations.
+   * With dryRun nothing is written (preview).
+   */
+  fillOpenOrders(d: string, opens: Map<string, number>, opt: { dryRun?: boolean } = {}): Promise<OpenFillResult> {
+    return withPortfolioLock(() => this.fillOpenOrdersLocked(d, opens, opt));
+  }
+
+  private async fillOpenOrdersLocked(d: string, opens: Map<string, number>, opt: { dryRun?: boolean }): Promise<OpenFillResult> {
+    const P = PORTFOLIO_ACCOUNT;
+    const dryRun = !!opt.dryRun;
+    const acct = dryRun ? await this.accounts.findOne({ name: P }).lean<any>() : await this.accounts.findOne({ name: P });
+    const pendingQ = { account: P, status: 'pending', side: 'buy', strategyId: { $in: DAILY_IDS } };
+    const pending: any[] = dryRun ? await this.orders.find(pendingQ).lean<any[]>() : await this.orders.find(pendingQ);
+    const plan = openFillPlan(d, acct, pending, DAILY_IDS, TRADING_MODE);
+    if (!('orders' in plan)) return { d, dryRun, ok: false, reason: (plan as { reason: string }).reason, fills: [], cashBefore: acct?.cash ?? null, cashAfter: acct?.cash ?? null, log: [] };
+    const allOpen: any[] = dryRun ? await this.positions.find({ account: P, status: 'open' }).lean<any[]>() : await this.positions.find({ account: P, status: 'open' });
+    const open = allOpen.filter((p) => DAILY_IDS.includes(p.strategyId));
+    let cash: number = acct.cash;
+    const cashBefore = cash;
+    const startEquity = cash + allOpen.reduce((a, x) => a + x.shares * (x.mark ?? x.lastClose), 0);
+    const wallet = { get cash() { return cash; }, set cash(v: number) { cash = v; } };
+    const log: string[] = [];
+    const fills = await this.fillPendingDaily(d, (s) => opens.get(s) ?? null, null, acct, { orders: plan.orders, wallet, startEquity, open, allOpen, log, source: 'open-live', missing: 'wait', dryRun });
+    if (!dryRun && fills.some((x) => x.action !== 'wait')) {
+      // cash only (lastProcessedDate, hwm, signals and reservations are the nightly's)
+      await this.accounts.updateOne({ name: P }, { $set: { cash } });
+    }
+    return { d, dryRun, ok: true, signalDate: plan.signalDate, startEquity, cashBefore, cashAfter: cash, fills, log };
   }
 
   /** One sleeve's signals for the next open (rules unchanged). Returns the new pending orders. */
@@ -636,6 +758,10 @@ export class PaperService implements OnModuleInit {
       this.ledger.find({ account: P, kind: { $in: ['buy', 'sell'] } }).sort({ at: -1 }).limit(40).lean<any[]>(),
       this.accounts.find({ archived: true }, { name: 1, strategyId: 1, strategyVersion: 1, startedOn: 1, archivedAt: 1, archiveNote: 1 }).lean<any[]>(),
     ]);
+    // open positions of the random-control shadow accounts: shown beside the portfolio's (In Trades), never in its totals
+    const controlPos = await this.positions.find({ account: { $in: CONTROL_IDS }, status: 'open' }).lean<any[]>();
+    const ctlOf = (id: string) => LADDER.find((c) => c.id === id) as any;
+    const controlOpen = controlPos.map((p) => ({ ...PaperService.openRow(p, ctlOf(p.account)), sleeveName: ctlOf(p.account)?.short ?? p.account, control: true }));
     const cfgOf = (id: string) => SLEEVES.find((c) => c.id === id) as any;
     const open = openPos.map((p) => ({ ...PaperService.openRow(p, cfgOf(p.strategyId)), sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId }));
     const hs = openPos.map(PaperService.holdingOf);
@@ -705,7 +831,7 @@ export class PaperService implements OnModuleInit {
       openRisk, openRiskPct: equity ? openRisk / equity : 0,
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
-      sleeves, open, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
+      sleeves, open, controlOpen, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
       events, openCounts,
       activity: ledgerRecent.map((l) => ({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo })), equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
       controls, archived, migration: pf.migration ?? null,
