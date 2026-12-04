@@ -10,8 +10,8 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 import type { TickerItem, TickerItems, TickerTone } from './ticker'
 import { tickerKey } from './ticker'
-import type { SkyBuilding } from './skyline'
-import { SKY_BUILDINGS, SKY_WINDOWS, skylineKey } from './skyline'
+import type { BeaconTone, SkyBuilding } from './skyline'
+import { SKY_BUILDINGS, SKY_CITY, SKY_WINDOWS, skylineKey } from './skyline'
 
 /**
  * The baked room (a Blender-baked shell: walls, ceiling, ring, windows and a polished floor, lit by three lighting
@@ -100,6 +100,18 @@ const TICKER = { r: 4.4, z: -5.1, y0: 9.45, y1: 10.55, rodTop: 11.45, track: 409
 const SKY = {
   win: 'SKY_WIN_',
   colors: { up: '#5cff98', down: '#ff6b6b', flat: '#55625b', unused: '#463c30' },
+} as const
+/**
+ * The rooftop beacons (market-state item 3): one SKY_BEACON_<id> light per data building (exported unlit material
+ * SKY_BEACON, shared). Each mesh gets its own clone, coloured by skylineBuildings' beacon (green: more than half of
+ * the sector's tracked stocks up; red otherwise; dim: no data) and blinked aircraft-style by scaling that colour
+ * once a frame: a slow 2.4 s cycle, a short bright flash then a long low glow, each building a little offset. Dim
+ * beacons stay steady. Under reduced motion every beacon holds a steady mid intensity. No lights, no textures.
+ */
+const BEACON = {
+  prefix: 'SKY_BEACON_',
+  colors: { green: '#5cff98', red: '#ff6b6b', dim: '#55625b' } as Record<BeaconTone, string>,
+  period: 2.4, offset: 0.13, low: 0.14, still: 0.7, dimK: 0.8,
 } as const
 const BAKED_VS = 'varying vec2 vUv; varying vec3 vW; void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }'
 const BAKED_FS = `uniform sampler2D tBright, tDark, tGlow; uniform float uDay, uRingK, uWallK, uDeskK, uGlowR, uGlowG; uniform vec3 uRing, uWall, uDesk; varying vec2 vUv; varying vec3 vW;
@@ -343,6 +355,8 @@ export class FloorScene {
     data.name = 'sky-data-windows'; data.colorSpace = THREE.SRGBColorSpace; data.magFilter = data.minFilter = THREE.NearestFilter; data.generateMipmaps = false; data.flipY = false
     return { data, mats: [], key: '', items: [] }
   })()
+  /** The rooftop beacons: per building its own material clone, building index b (SKY_CITY.ids), tone colour (linear). */
+  private beacons: { mat: THREE.MeshBasicMaterial; b: number; base: THREE.Color; tone: BeaconTone }[] = []
   private wallG = new THREE.Group()
   private glowTex = radialTex([[0, 'rgba(62,214,122,0.9)'], [0.35, 'rgba(46,190,100,0.35)'], [1, 'rgba(20,90,45,0)']])
   private deskGlowTex = deskGlowTex()
@@ -505,6 +519,7 @@ export class FloorScene {
       const shellMat = new THREE.ShaderMaterial({ uniforms: mat.uniforms, defines: { SHELL: '' }, vertexShader: BAKED_VS, fragmentShader: BAKED_FS })
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
+      const beaconSrc = new Set<THREE.Material>()
       gltf.scene.traverse((o) => {
         if (o.name === 'WALL_SLOT') slot = o
         const m = o as THREE.Mesh
@@ -516,11 +531,17 @@ export class FloorScene {
         }
         om.fog = false; om.toneMapped = false // the bake's colours as they are (the glass, the city panorama and buildings too)
         if (m.name.startsWith(SKY.win) && !this.sky.mats.includes(om)) this.sky.mats.push(om)
+        if (m.name.startsWith(BEACON.prefix)) { // its own clone of the shared exported material (fog/tone mapping off as set above)
+          const b = SKY_CITY.ids.indexOf(m.name.slice(BEACON.prefix.length))
+          if (b >= 0) { beaconSrc.add(om); const c = om.clone(); c.name = m.name; m.material = c; this.beacons.push({ mat: c, b, base: c.color.clone(), tone: 'dim' }) }
+        }
         if (m.name === 'EMIS_ceiling_panels') panels.push({ m: om, base: om.color.clone() })
         if (m.name === 'EMIS_aisle_lines') m.scale.x = AISLE.half / 11 // the GLB's lines are ±11 wide
         if (m.name === 'EMIS_ring_core' || m.name === 'EMIS_ring_cove' || m.name === 'EMIS_coffer_lines') m.visible = false // the ticker replaces the rings
       })
+      beaconSrc.forEach((x) => x.dispose()) // the shared original: no mesh uses it any more
       if (this.sky.items.length) this.writeSky(false) // data that arrived before the city did
+      else this.writeBeacons()
       if (!mat.uniforms.tBright.value) mat.uniforms.tBright.value = r1Bright
       if (r1Bright && this.lite && mat.uniforms.tBright.value !== r1Bright) { this.dropTex(r1Bright); r1Bright = null } // lite never needs the 2048 sheet
       this.baked = { root: gltf.scene, mat, slot, panels, tex: [mat.uniforms.tBright.value, dark, glow], set, want: set, r1Bright }
@@ -715,7 +736,22 @@ export class FloorScene {
     items.slice(0, SKY_BUILDINGS).forEach((b, row) => b.windows.slice(0, SKY_WINDOWS).forEach((t, k) => px.set(col[t], (row * SKY_WINDOWS + k) * 4)))
     data.needsUpdate = true
     if (items.length) for (const m of mats) if (m.map !== data) { this.dropTex(m.map); m.map = data; m.needsUpdate = true }
+    this.writeBeacons()
     if (render && !this.running) this.renderOnce()
+  }
+  /** The beacons' tone colours (only on a data change); dim until the data arrives. The blink only scales them (stepFx). */
+  private writeBeacons() {
+    for (const x of this.beacons) {
+      x.tone = this.sky.items[x.b]?.beacon ?? 'dim'
+      x.base.set(BEACON.colors[x.tone])
+      x.mat.color.copy(x.base).multiplyScalar(x.tone === 'dim' ? BEACON.dimK : this.reduced ? BEACON.still : this.beaconK(x.b))
+    }
+  }
+  /** Aircraft-style blink: a quick rise, a short bright flash, a fade, then a long low glow (never fully off). */
+  private beaconK(b: number) {
+    const p = (this.t / BEACON.period + b * BEACON.offset) % 1
+    const flash = THREE.MathUtils.smoothstep(p, 0, 0.06) * (1 - THREE.MathUtils.smoothstep(p, 0.22, 0.42))
+    return BEACON.low + (1 - BEACON.low) * flash
   }
   /** The city's data buildings (rank order = building order, see skylineBuildings). Colours are rewritten only when they change. */
   setSkyline(items: SkyBuilding[]) {
@@ -978,6 +1014,8 @@ export class FloorScene {
     // the baked room's green light swells a little with the events (static under reduced motion)
     // the ticker scrolls slowly (both faces right to left); under reduced motion it stays still
     if (this.ticker && !this.reduced) for (const f of this.ticker.faces) f.mat.uniforms.uOff.value = (f.mat.uniforms.uOff.value + TICKER.speed * dt) % 1
+    // the rooftop beacons blink slowly (one colour scale each); steady under reduced motion and when dim
+    if (!this.reduced) for (const x of this.beacons) if (x.tone !== 'dim') x.mat.color.copy(x.base).multiplyScalar(this.beaconK(x.b))
     const u = this.baked?.mat.uniforms
     if (u && !this.reduced) { u.uRingK.value = 1 + 0.3 * buyMax + 0.55 * dealMax; u.uWallK.value = 1 + 0.15 * buyMax + 0.4 * dealMax }
   }
@@ -1045,7 +1083,7 @@ export class FloorScene {
     }
     this.kit?.tex.forEach((t) => this.dropTex(t)); this.kit = null
     this.ticker?.faces.forEach((f) => f.tex.dispose()); this.ticker = null
-    this.sky.data.dispose(); this.sky.mats = []
+    this.sky.data.dispose(); this.sky.mats = []; this.beacons = []
     this.scene.traverse((o) => { const m = o as THREE.Mesh; m.geometry?.dispose?.(); const mat = m.material as any; if (Array.isArray(mat)) mat.forEach((x) => x.dispose()); else mat?.dispose?.() })
     this.renderer.dispose(); this.renderer.domElement.remove()
   }
