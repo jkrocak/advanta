@@ -6,12 +6,21 @@
  */
 export type Cue = 'newsBull' | 'newsBear' | 'buy' | 'win' | 'loss' | 'confirm'
 const KEY = 'lq.live.sound'
+/**
+ * Bursts (round 7, Jeremy): when several buy / win / loss events arrive together, ONE cue plays, BURST_MS after the
+ * last event of the burst (each cue kind on its own timer, so a buy burst and a win burst are separate). A trickle
+ * that never goes quiet still plays after MAX_WAIT_MS from its first event. Other cues play at once, as before.
+ */
+export const BURST_MS = 1800
+export const MAX_WAIT_MS = 6000
+const BURSTY: ReadonlySet<Cue> = new Set<Cue>(['buy', 'win', 'loss'])
 
 export class Drips {
   on = false
   vol = 0.5
   chosen = false
   private ctx: AudioContext | null = null
+  private pending = new Map<Cue, { timer: ReturnType<typeof setTimeout>; first: number }>()
   constructor(private reduced = false) {
     try { const s = JSON.parse(localStorage.getItem(KEY) || 'null'); if (s) { this.on = !!s.on; this.vol = Math.min(1, Math.max(0, +s.vol || 0.5)); this.chosen = true } } catch { /* ignore */ }
   }
@@ -23,7 +32,9 @@ export class Drips {
     if (this.ctx.state === 'suspended') this.ctx.resume().catch(() => {})
   }
   get ready() { return !!this.ctx && this.ctx.state === 'running' }
-  set(on: boolean, vol = this.vol) { this.on = on; this.vol = vol; this.save(); if (on) this.unlock() }
+  set(on: boolean, vol = this.vol) { this.on = on; this.vol = vol; this.save(); if (on) this.unlock(); else this.cancel() }
+  /** Drop cues still waiting for their burst to end (muted, or the page is going away). */
+  cancel() { for (const p of this.pending.values()) clearTimeout(p.timer); this.pending.clear() }
   private drip(at: number, f0: number, gain: number, len = 0.16) {
     const c = this.ctx!, t = c.currentTime + at, g = c.createGain(), o = c.createOscillator()
     o.type = 'sine'
@@ -46,7 +57,14 @@ export class Drips {
   play(cue: Cue) {
     if (!this.on) return
     this.unlock()
-    if (!this.ctx || this.ctx.state !== 'running') return
+    if (!BURSTY.has(cue)) { this.fire(cue); return }
+    const now = Date.now(), prev = this.pending.get(cue), first = prev?.first ?? now
+    if (prev) clearTimeout(prev.timer)
+    const wait = Math.max(0, Math.min(BURST_MS, first + MAX_WAIT_MS - now))
+    this.pending.set(cue, { first, timer: setTimeout(() => { this.pending.delete(cue); this.fire(cue) }, wait) })
+  }
+  private fire(cue: Cue) {
+    if (!this.on || !this.ctx || this.ctx.state !== 'running') return
     const two = !this.reduced // reduced motion: single, softer cues
     switch (cue) {
       case 'newsBear': this.drip(0, 300, 0.8, 0.22); break // lower, heavier
