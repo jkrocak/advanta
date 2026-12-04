@@ -758,6 +758,10 @@ export class PaperService implements OnModuleInit {
       this.ledger.find({ account: P, kind: { $in: ['buy', 'sell'] } }).sort({ at: -1 }).limit(40).lean<any[]>(),
       this.accounts.find({ archived: true }, { name: 1, strategyId: 1, strategyVersion: 1, startedOn: 1, archivedAt: 1, archiveNote: 1 }).lean<any[]>(),
     ]);
+    // open positions of the random-control shadow accounts: shown beside the portfolio's (In Trades), never in its totals
+    const controlPos = await this.positions.find({ account: { $in: CONTROL_IDS }, status: 'open' }).lean<any[]>();
+    const ctlOf = (id: string) => LADDER.find((c) => c.id === id) as any;
+    const controlOpen = controlPos.map((p) => ({ ...PaperService.openRow(p, ctlOf(p.account)), sleeveName: ctlOf(p.account)?.short ?? p.account, control: true }));
     const cfgOf = (id: string) => SLEEVES.find((c) => c.id === id) as any;
     const open = openPos.map((p) => ({ ...PaperService.openRow(p, cfgOf(p.strategyId)), sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId }));
     const hs = openPos.map(PaperService.holdingOf);
@@ -827,7 +831,7 @@ export class PaperService implements OnModuleInit {
       openRisk, openRiskPct: equity ? openRisk / equity : 0,
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
-      sleeves, open, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
+      sleeves, open, controlOpen, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
       events, openCounts,
       activity: ledgerRecent.map((l) => ({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo })), equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
       controls, archived, migration: pf.migration ?? null,
