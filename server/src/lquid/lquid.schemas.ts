@@ -39,7 +39,11 @@ export const PaperAccountSchema = new Schema(
     paused: { type: Boolean, default: false },
     pauseReason: String,
     startedOn: String,
-    lastProcessedDate: String, // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET
+    // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET.
+    // Archived accounts (archived: true, e.g. range_reversion_1h/4h) are frozen at the bar they were archived on and never
+    // advance; their strategy now runs as a sleeve of the portfolio doc, whose sleeveD[id] / sleeveT[id] hold the live
+    // last-processed bar (what the API's sleeve view reports). Only the random_* controls still advance this field per bar.
+    lastProcessedDate: String,
     rung: String, // ladder accounts only ('1h' | '4h')
     lastT: Number, // ladder accounts: start time (epoch ms) of the last processed bar
     kind: String, // 'portfolio' for the shared portfolio (portfolio_alloc); unset for per-strategy and control accounts

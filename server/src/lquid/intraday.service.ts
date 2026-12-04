@@ -305,7 +305,11 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     return { equity, cash: pf.cash, open: open.length };
   }
 
-  /** An intraday sleeve of the shared portfolio as an engine account (cash is the portfolio's, synced per bar). */
+  /**
+   * An intraday sleeve of the shared portfolio as an engine account (cash is the portfolio's, synced per bar).
+   * Progress is saved on the portfolio doc (sleeveT / sleeveD), not on the archived per-strategy account of the same name,
+   * so that account's lastProcessedDate stays at its archive bar by design.
+   */
   private async loadSleeve(cfg: LadderConfig, pf: any, cutoff: number, series: Map<string, IBar[]>): Promise<LAccount> {
     const P = PORTFOLIO_ACCOUNT;
     let lastT: number | undefined = pf.sleeveT?.[cfg.id];
