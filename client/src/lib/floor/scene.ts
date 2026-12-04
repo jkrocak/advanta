@@ -199,7 +199,7 @@ export class FloorScene {
     const ceil = this.add(new THREE.PlaneGeometry(2 * RX + 4, 40), this.std('#121815', 0.8, 0.1, 0.25), 0, CEIL, 0); ceil.rotation.x = Math.PI / 2
     // ceiling coffers: concentric dark rings with a faint light gap
     for (const [r, t] of [[RING_R + 0.95, 0.12], [RING_R + 2.6, 0.16]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, t, 10, 128), this.std('#0a0d0b', 0.6, 0.2, 0.1), BASIN.x, CEIL - 0.08, BASIN.z); c.rotation.x = Math.PI / 2 }
-    for (const [r, o] of [[RING_R + 1.6, 0.65], [RING_R + 2.45, 0.38]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
+    for (const [r, o] of [[RING_R + 1.6, 0.9], [RING_R + 2.45, 0.6]] as [number, number][]) { const c = this.add(new THREE.TorusGeometry(r, 0.03, 6, 160), new THREE.MeshBasicMaterial({ color: '#7dffb0', transparent: true, opacity: o, toneMapped: false }), BASIN.x, CEIL - 0.04, BASIN.z); c.rotation.x = Math.PI / 2 }
     // market wall frame (the live content is HTML on top of the screen)
     // (built in its own group at the screen centre; measureNeed tilts it to face the camera)
     const wg = this.wallG; wg.position.set(WALL.cx, WALL.cy, WALL.z); this.scene.add(wg)
@@ -217,7 +217,7 @@ export class FloorScene {
     fg.position.set(0, 0, 0.03); wg.add(fg)
     const halo = this.glowQuad(this.glowTex, WALL.w * 1.4, WALL.h * 2.0, 0.2); halo.rotation.x = 0; halo.position.set(0, 0, -0.2); wg.add(halo)
     this.mergeStatic(wg); wg.traverse((o) => (o.userData.keep = true))
-    const refl = this.glowQuad(floorReflTex(), WALL.w + 0.6, 7.5, 0.5); refl.position.set(0, 0.005, WALL.z + 3.75); this.scene.add(refl)
+    const refl = this.glowQuad(floorReflTex(), WALL.w + 0.6, 7.5, 0.62); refl.position.set(0, 0.005, WALL.z + 3.75); this.scene.add(refl)
     // glass walls with city windows at the sides, between dark pillars with warm up-lights
     for (const s of [-1, 1]) {
       const city = cityTex(s > 0 ? 7 : 3)
@@ -279,7 +279,7 @@ export class FloorScene {
         float b = lit * uFade;
         vec3 off = vec3(0.035, 0.12, 0.065), on = vec3(0.62, 1.0, 0.55);
         vec3 col = mix(off, on * (0.85 + 0.15 * sin(uTime * 2.0 + d * 6.0)), b) + vec3(0.8, 1.0, 0.8) * head * 0.9;
-        ${halo ? 'float e = 1.0 - abs(length(vP.xy) - ' + RING_R.toFixed(2) + ') / 0.6; gl_FragColor = vec4(on * 0.6, max(0.0, e) * max(0.0, e) * (b * 0.5 + head * 0.6 + 0.05));' : 'gl_FragColor = vec4(col, 1.0);'}
+        ${halo ? 'float e = 1.0 - abs(length(vP.xy) - ' + RING_R.toFixed(2) + ') / 0.6; gl_FragColor = vec4(on * 0.75, max(0.0, e) * max(0.0, e) * (b * 0.8 + head * 0.6 + 0.05));' : 'gl_FragColor = vec4(col, 1.0);'}
         #include <colorspace_fragment>
       }`
     const u = () => ({ uProg: { value: 0 }, uFade: { value: 1 }, uTime: { value: 0 } })
@@ -412,10 +412,14 @@ export class FloorScene {
     const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = t.anisotropy; rt.minFilter = THREE.LinearMipmapLinearFilter
     const rd = this.add(new THREE.PlaneGeometry(MW, SH - 0.02), new THREE.MeshBasicMaterial({ map: rt, toneMapped: false }), 0, -MH / 2 - SH / 2, 0, mg)
     // a short, low stand: the monitor sits on the desk rather than floating above it
-    this.add(new THREE.BoxGeometry(0.1, MON.lift + 0.12, 0.05), M.metal, 0, -MH / 2 - SH - MON.lift / 2 + 0.06, -0.07, mg)
-    this.add(new THREE.BoxGeometry(0.6, 0.014, 0.24), M.metal, 0, -MH / 2 - SH - MON.lift + 0.007, -0.04, mg)
+    this.add(new THREE.BoxGeometry(0.05, MON.lift + 0.12, 0.035), M.metal, 0, -MH / 2 - SH - MON.lift / 2 + 0.06, -0.07, mg)
+    this.add(new THREE.BoxGeometry(0.46, 0.01, 0.2), M.metal, 0, -MH / 2 - SH - MON.lift + 0.007, -0.04, mg)
     const sglow = this.glowQuad(this.glowTex, MW * 1.15, 0.8, 0.22); sglow.position.set(0, H + 0.004, MON.z + 0.25); g.add(sglow)
     screens.push(scr, rd); canv.push(c, rc); tex.push(t, rt)
+    // a slim keyboard and a mouse in front of the monitor (tiny boxes in existing materials: merged, no extra draw calls)
+    this.add(new THREE.BoxGeometry(0.95, 0.018, 0.26), M.bezel, 0, H + 0.009, 0.22, g)
+    this.add(new THREE.BoxGeometry(0.9, 0.004, 0.21), M.metal, 0, H + 0.02, 0.22, g)
+    this.add(new THREE.BoxGeometry(0.07, 0.022, 0.11), M.bezel, 0.68, H + 0.011, 0.24, g)
     // chair (on the room side of the desk)
     const ch = new THREE.Group(); ch.position.set(0, 0, DESK.D / 2 + 0.42); g.add(ch)
     for (let i = 0; i < 5; i++) { const leg = this.add(new THREE.BoxGeometry(0.34, 0.03, 0.05), M.metal, 0, 0.06, 0, ch); leg.rotation.y = (i / 5) * Math.PI * 2; leg.translateX(0.16) }
@@ -428,7 +432,7 @@ export class FloorScene {
     this.add(new THREE.CylinderGeometry(0.07, 0.09, 0.03, 16), M.metal, lx, H + 0.015, lz, g)
     this.add(new THREE.CylinderGeometry(0.012, 0.012, 0.32, 8), M.metal, lx, H + 0.17, lz, g)
     this.add(new THREE.CylinderGeometry(0.06, 0.11, 0.12, 16, 1, true), new THREE.MeshBasicMaterial({ color: '#ffd59a', toneMapped: false, side: THREE.DoubleSide }), lx, H + 0.35, lz, g)
-    const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(lx, H + 0.004, lz); g.add(lg)
+    const lg = this.glowQuad(this.warmTex, 1.25, 1.25, 0.55); lg.position.set(lx, H + 0.004, lz); g.add(lg)
     g.updateMatrixWorld(true)
     const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
     glow.userData.keep = scr.userData.keep = rd.userData.keep = true
