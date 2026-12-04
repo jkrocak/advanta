@@ -51,6 +51,7 @@ function candles(x: CanvasRenderingContext2D, k: Bar[], X: number, Y: number, w:
  */
 export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan: ScanInfo, chart: DeskChart | null) {
   const P = cv[0]; if (!P) return
+  if (cv[1]) drawReadout(cv[1], d)
   const x = P.getContext('2d')!, w = P.width, h = P.height
   const c = d.candidates.length ? d.candidates[ix % d.candidates.length] : null
   bg(x, w, h, c ? 1 : 0)
@@ -77,4 +78,30 @@ export function drawDesk(cv: HTMLCanvasElement[], d: DeskState, ix: number, scan
   if (ch != null) { x.fillStyle = ch >= 0 ? UP : DOWN; x.font = `700 ${Math.round(h * 0.1)}px ${F}`; const t = `${ch >= 0 ? '▲' : '▼'} ${ch >= 0 ? '+' : '−'}${Math.abs(ch * 100).toFixed(2)}%`; x.fillText(t, rx, base); rx -= x.measureText(t).width + w * 0.022 }
   if (price != null) { x.fillStyle = INK; x.font = `700 ${Math.round(h * 0.12)}px ${F}`; x.fillText(price.toFixed(2), rx, base) }
   x.textAlign = 'left'
+}
+
+const LED = '#5cff98', LED_HI = '#9DFFC4', LCD_F = 'ui-monospace, "DejaVu Sans Mono", Menlo, Consolas, monospace'
+/**
+ * The slim LED/LCD readout along the bottom of a desk monitor: the strategy's name (left) and its count of potential
+ * buys (right), in glowing green segments on near-black glass. Dim when the desk has nothing.
+ */
+export function drawReadout(R: HTMLCanvasElement, d: DeskState) {
+  const x = R.getContext('2d')!, w = R.width, h = R.height
+  x.fillStyle = '#010603'; x.fillRect(0, 0, w, h)
+  x.fillStyle = 'rgba(62,214,122,0.05)'; for (let i = 0; i < w; i += 6) x.fillRect(i, 0, 3, h) // the LCD's dot grid
+  const on = d.opportunityCount > 0 && d.status !== 'disabled', col = on ? LED : 'rgba(92,255,152,0.42)'
+  const name = d.name.toUpperCase(), n = String(d.opportunityCount), fs = Math.round(h * 0.7)
+  x.font = `700 ${fs}px ${LCD_F}`; x.textBaseline = 'middle'
+  // the count sits in a lit box at the right
+  const nw = Math.max(x.measureText('00').width, x.measureText(n).width) + h * 0.7, bx = w - nw - h * 0.2
+  x.fillStyle = on ? 'rgba(62,214,122,0.18)' : 'rgba(62,214,122,0.06)'; x.fillRect(bx, h * 0.12, nw, h * 0.76)
+  x.shadowColor = on ? LED : 'transparent'; x.shadowBlur = h * 0.35
+  x.fillStyle = on ? LED_HI : col; x.textAlign = 'center'; x.fillText(n, bx + nw / 2, h * 0.54)
+  // the name (fitted to the room left of the count; letter-spaced like a segment display)
+  x.fillStyle = col; x.textAlign = 'left'
+  const room = bx - h * 0.6, tw = x.measureText(name).width + name.length * h * 0.06
+  const k = Math.min(1, room / tw)
+  x.save(); x.translate(h * 0.35, h * 0.54); x.scale(k, 1)
+  let px = 0; for (const ch of name) { x.fillText(ch, px, 0); px += x.measureText(ch).width + h * 0.06 }
+  x.restore(); x.shadowBlur = 0
 }

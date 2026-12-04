@@ -45,12 +45,14 @@
       </div>
     </section>
 
-    <!-- desk labels (3D) or a compact strategy grid (small screens, no WebGL) -->
+    <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
+         on now (the strategy's name and count are on the LED readout under the monitor); or a compact strategy grid
+         (small screens, no WebGL) -->
     <template v-if="mode === '3d'">
-      <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
-        :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" @click.stop="openDesk(d.strategyId)">
-        <span class="tf-strat"><svg viewBox="0 0 16 16" class="ic"><path d="M2 12l4-4 3 3 5-6" /></svg><span class="nm">{{ d.name }}</span><span class="ct tabular-nums">{{ d.opportunityCount }}</span></span>
+      <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId), deal: dealSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
+        :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" :aria-label="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}${cur(d) ? `, now showing ${cur(d)!.symbol}` : ''}`" @click.stop="openDesk(d.strategyId)">
         <span v-if="cur(d)" class="tf-stock"><i class="lg">{{ cur(d)!.symbol[0] }}</i><b>{{ cur(d)!.symbol }}</b><em v-if="meta(cur(d)!.symbol).sector">{{ meta(cur(d)!.symbol).sector }}</em><span class="ct tabular-nums" :title="`${meta(cur(d)!.symbol).n} ${meta(cur(d)!.symbol).n === 1 ? 'strategy is' : 'strategies are'} watching ${cur(d)!.symbol}`">{{ meta(cur(d)!.symbol).n }}</span></span>
+        <span v-else class="tf-stock none"><i class="lg">–</i><b>No stocks</b></span>
       </button>
     </template>
     <div v-else class="tf-grid" data-testid="desk-grid" :style="swipe ? {} : { top: flatWallH + 8 + 'px' }">
@@ -104,6 +106,7 @@ watch(failed, (v) => emit('fallback', v), { immediate: true })
 const proj = shallowRef<Projected | null>(null)
 const size = ref({ w: 1, h: 1 })
 const hitSet = ref(new Set<string>())
+const dealSet = ref(new Set<string>())
 const deskId = ref<string | null>(null)
 const deskOpen = computed(() => props.desks.find((d) => d.strategyId === deskId.value) ?? null)
 function openDesk(id: string) { deskId.value = id; emit('desk', id) }
@@ -140,11 +143,12 @@ const wallStyle = computed(() => {
 })
 const rowsFit = computed(() => 11)
 const flatWallH = computed(() => (props.swipe ? 200 : Math.min(220, Math.max(150, size.value.h * 0.34))))
+/** Each pill is as wide as its monitor (projected), with type sized to that width. */
 function tagStyle(id: string) {
   const p = proj.value?.desks[id]
   if (!p) return { display: 'none' }
-  const s = Math.max(0.78, Math.min(1.25, p.s * 0.9 * Math.min(1.25, size.value.h / 900)))
-  return { left: p.x + 'px', top: p.y + 'px', transform: `translate(-50%, -100%) scale(${s.toFixed(3)})` }
+  const fs = Math.max(10, Math.min(17, p.w / 17))
+  return { left: p.x + 'px', top: p.y + 'px', width: Math.max(120, p.w) + 'px', fontSize: fs.toFixed(1) + 'px' }
 }
 
 /* ---- desk monitors: each desk rotates through its own list (independent of the wall and of scans) ---- */
@@ -293,16 +297,17 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 /* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
 .tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
-.tf-tag { position: absolute; z-index: 3; display: inline-flex; flex-direction: column; align-items: center; gap: 3px; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform-origin: 50% 100%; }
-.tf-strat, .tf-stock { display: inline-flex; align-items: center; gap: 7px; padding: 3px 4px 3px 9px; border-radius: 9px; background: rgba(6,18,11,.86); border: 1px solid rgba(62,214,122,.45); box-shadow: 0 0 14px rgba(31,166,78,.22); transition: box-shadow .4s, border-color .4s; }
-.tf-strat .ic { width: 14px; height: 14px; fill: none; stroke: #3ED67A; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
-.tf-stock { font-size: 12px; padding-left: 4px; }
-.tf-stock .lg { width: 18px; height: 18px; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: 10px; font-weight: 800; color: #04120A; background: linear-gradient(180deg, #8dffb8, #2fbf68); }
-.tf-stock em { font-style: normal; font-size: 10px; font-weight: 600; padding: 1px 6px; border-radius: 5px; background: rgba(62,214,122,.12); color: #9fe9bd; }
-.tf-tag .ct { min-width: 22px; padding: 0 6px; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 700; }
-.tf-tag.idle .tf-strat, .tf-tag.disabled .tf-strat { color: #9fb2a6; border-color: rgba(143,163,150,.3); box-shadow: none; } .tf-tag.idle .ct, .tf-tag.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; }
-.tf-tag.error .tf-strat { border-color: rgba(232,133,143,.5); }
-.tf-tag.hit .tf-strat, .tf-tag.hit .tf-stock, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
+.tf-tag { position: absolute; z-index: 3; display: flex; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform: translate(-50%, -100%); }
+/* the ticker pill: rounded, monitor-wide; logo circle, ticker, sector chip, and how many strategies watch it */
+.tf-stock { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5em; height: 2.05em; padding: 0 .3em 0 .3em; border-radius: 999px; background: linear-gradient(180deg, rgba(10,30,18,.92), rgba(4,14,8,.92)); border: 1px solid rgba(62,214,122,.6); box-shadow: 0 0 0 1px rgba(62,214,122,.12), 0 0 16px rgba(31,166,78,.3); transition: box-shadow .4s, border-color .4s; }
+.tf-stock b { font-size: 1.12em; font-weight: 800; letter-spacing: .01em; }
+.tf-stock .lg { flex: none; width: 1.5em; height: 1.5em; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: .9em; font-weight: 800; color: #04120A; background: linear-gradient(180deg, #8dffb8, #2fbf68); }
+.tf-stock em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: .78em; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: rgba(62,214,122,.14); color: #9fe9bd; }
+.tf-tag .ct { flex: none; margin-left: auto; min-width: 1.6em; height: 1.5em; line-height: 1.5em; padding: 0 .45em; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 800; }
+.tf-stock.none { border-color: rgba(143,163,150,.28); box-shadow: none; color: #8FA396; } .tf-stock.none b { font-size: .95em; font-weight: 600; } .tf-stock.none .lg { background: rgba(143,163,150,.22); color: #C9D6CD; }
+.tf-tag.error .tf-stock { border-color: rgba(232,133,143,.5); }
+.tf-tag.hit .tf-stock, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
+.tf-tag.deal .tf-stock { border-color: #9DFFC4; box-shadow: 0 0 0 3px rgba(157,255,196,.6), 0 0 34px rgba(92,255,152,.75); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .flat .tw-big { font-size: 1.75em; }
 .tf-cell { text-align: left; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border: 1px solid rgba(62,214,122,.2); font-size: 13px; color: #EDF5EF; display: flex; flex-direction: column; gap: 2px; }

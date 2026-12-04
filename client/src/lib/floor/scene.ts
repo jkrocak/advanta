@@ -11,7 +11,7 @@ import { Reflector } from 'three/examples/jsm/objects/Reflector.js'
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js'
 
 export interface Rect { left: number; top: number; width: number; height: number }
-export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number }>; ring: { x: number; y: number } }
+export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number } }
 
 /** The ceiling ring's centre (above the back row, in front of the wall). */
 const BASIN = new THREE.Vector3(0, 0, -6.2)
@@ -20,14 +20,17 @@ const WALL = { cx: 0, cy: 5.7, z: -8.4, w: 21.6, h: 5.4 }
 /** Half the room's width (the side glass walls). */
 const RX = 14.6
 /** A low camera near the floor, looking across the desks toward the wall (as in the reference). */
-const CAM = new THREE.Vector3(0, 6.0, 10.6), LOOK = new THREE.Vector3(0, 1.8, -4)
+const CAM = new THREE.Vector3(0, 6.9, 10.8), LOOK = new THREE.Vector3(0, 1.8, -4)
 const GREEN = new THREE.Color('#3ED67A')
 /** One desk (local units, before the row scale): front-edge width, depth, top height, top thickness, front chamfer. */
 const DESK = { W: 3.7, D: 1.4, H: 0.8, T: 0.12, C: 0.42 }
-/** The desk monitor: width, height, gap above the desk top, distance behind the desk centre (toward the wall). */
-const MON = { W: 2.8, H: 0.84, lift: 0.07, z: -0.38 }
+/**
+ * The desk monitor: width, height, gap above the desk top, distance behind the desk centre (toward the wall), and the
+ * slim LED readout strip along its bottom (the strategy's name and count).
+ */
+const MON = { W: 2.8, H: 0.72, lift: 0.05, z: -0.38, strip: 0.21 }
 /** Where a desk's ticker pill sits (just above the monitor) and its event glow aims (local units). */
-const ANCHOR = () => new THREE.Vector3(0, DESK.H + MON.lift + MON.H + 0.06, MON.z)
+const ANCHOR = () => new THREE.Vector3(0, DESK.H + MON.lift + MON.strip + MON.H + 0.05, MON.z)
 const TARGET = () => new THREE.Vector3(0, DESK.H + 0.05, 0.2)
 /** The desk top's outline seen from above (x, z; the room side is +z), chamfered at the front corners. */
 function deskOutline(inset = 0): [number, number][] {
@@ -267,7 +270,7 @@ export class FloorScene {
    */
   layout(n: number) {
     const rows = n <= 3 ? 1 : n <= 6 ? 2 : n <= 15 ? 3 : 4
-    const base = Math.floor(n / rows), extra = n % rows, step = rows >= 4 ? 2.9 : 3.35
+    const base = Math.floor(n / rows), extra = n % rows, step = rows >= 4 ? 3.1 : 3.6
     const out: { x: number; z: number; s: number }[] = []
     for (let r = rows - 1; r >= 0; r--) {
       const k = base + (r < extra ? 1 : 0), s = k >= 5 ? 0.8 : 1, gap = k >= 5 ? 3.3 : 4.05
@@ -351,16 +354,20 @@ export class FloorScene {
     // one large flat monitor on a centre stand
     const screens: THREE.Mesh[] = [], canv: HTMLCanvasElement[] = [], tex: THREE.CanvasTexture[] = []
     const MW = MON.W, MH = MON.H
-    const mg = new THREE.Group(); mg.position.set(0, H + MON.lift + MH / 2, MON.z); g.add(mg)
-    const bez = this.add(new THREE.BoxGeometry(MW + 0.06, MH + 0.06, 0.05), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.35, metalness: 0.6 }), 0, 0, -0.03, mg); bez.renderOrder = 0
+    const SH = MON.strip, mg = new THREE.Group(); mg.position.set(0, H + MON.lift + SH + MH / 2, MON.z); g.add(mg)
+    const bez = this.add(new THREE.BoxGeometry(MW + 0.06, MH + SH + 0.07, 0.05), new THREE.MeshStandardMaterial({ color: '#07080a', roughness: 0.35, metalness: 0.6 }), 0, -SH / 2, -0.03, mg); bez.renderOrder = 0
     const c = document.createElement('canvas'); c.width = 1024; c.height = Math.round(1024 * (MH / MW))
     const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = this.renderer.capabilities.getMaxAnisotropy(); t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter
     const scr = this.add(new THREE.PlaneGeometry(MW, MH), new THREE.MeshBasicMaterial({ map: t, toneMapped: false }), 0, 0, 0, mg)
+    // the LED readout along the bottom of the monitor (the strategy's name and count: digital, changes rarely)
+    const rc = document.createElement('canvas'); rc.width = 1024; rc.height = Math.round(1024 * ((SH - 0.02) / MW))
+    const rt = new THREE.CanvasTexture(rc); rt.colorSpace = THREE.SRGBColorSpace; rt.anisotropy = t.anisotropy; rt.minFilter = THREE.LinearMipmapLinearFilter
+    const rd = this.add(new THREE.PlaneGeometry(MW, SH - 0.02), new THREE.MeshBasicMaterial({ map: rt, toneMapped: false }), 0, -MH / 2 - SH / 2, 0, mg)
     // a short, low stand: the monitor sits on the desk rather than floating above it
-    this.add(new THREE.BoxGeometry(0.1, MON.lift + 0.12, 0.05), M.metal, 0, -MH / 2 - MON.lift / 2 + 0.06, -0.07, mg)
-    this.add(new THREE.BoxGeometry(0.6, 0.014, 0.24), M.metal, 0, -MH / 2 - MON.lift + 0.007, -0.04, mg)
+    this.add(new THREE.BoxGeometry(0.1, MON.lift + 0.12, 0.05), M.metal, 0, -MH / 2 - SH - MON.lift / 2 + 0.06, -0.07, mg)
+    this.add(new THREE.BoxGeometry(0.6, 0.014, 0.24), M.metal, 0, -MH / 2 - SH - MON.lift + 0.007, -0.04, mg)
     const sglow = this.glowQuad(this.glowTex, MW * 1.15, 0.8, 0.22); sglow.position.set(0, H + 0.004, MON.z + 0.25); g.add(sglow)
-    screens.push(scr); canv.push(c); tex.push(t)
+    screens.push(scr, rd); canv.push(c, rc); tex.push(t, rt)
     // chair (on the room side of the desk)
     const ch = new THREE.Group(); ch.position.set(0, 0, DESK.D / 2 + 0.42); g.add(ch)
     for (let i = 0; i < 5; i++) { const leg = this.add(new THREE.BoxGeometry(0.34, 0.03, 0.05), M.metal, 0, 0.06, 0, ch); leg.rotation.y = (i / 5) * Math.PI * 2; leg.translateX(0.16) }
@@ -376,7 +383,7 @@ export class FloorScene {
     const lg = this.glowQuad(this.warmTex, 0.9, 0.9, 0.45); lg.position.set(lx, H + 0.004, lz); g.add(lg)
     g.updateMatrixWorld(true)
     const anchor = g.localToWorld(ANCHOR()), target = g.localToWorld(TARGET())
-    glow.userData.keep = scr.userData.keep = true
+    glow.userData.keep = scr.userData.keep = rd.userData.keep = true
     this.mergeStatic(g)
     return { id, g, glow, led, screens, canv, tex, anchor, lit: 0, flash: 0, target }
   }
@@ -429,7 +436,10 @@ export class FloorScene {
     this.wallG.updateMatrixWorld(true)
     const a = P(this.wallG.localToWorld(new THREE.Vector3(-WALL.w / 2, WALL.h / 2, 0.01))), b = P(this.wallG.localToWorld(new THREE.Vector3(WALL.w / 2, -WALL.h / 2, 0.01)))
     const desks: Projected['desks'] = {}
-    for (const d of this.desks.values()) { const p = P(d.anchor); desks[d.id] = { ...p, s: 10 / this.cam.position.distanceTo(d.anchor) } }
+    for (const d of this.desks.values()) {
+      const p = P(d.anchor), a = ANCHOR(), l = P(d.g.localToWorld(a.clone().setX(-MON.W / 2))), r = P(d.g.localToWorld(a.setX(MON.W / 2)))
+      desks[d.id] = { ...p, s: 10 / this.cam.position.distanceTo(d.anchor), w: Math.hypot(r.x - l.x, r.y - l.y) }
+    }
     const ring = P(new THREE.Vector3(BASIN.x, RING_Y, BASIN.z))
     return { wall: { left: a.x, top: a.y, width: b.x - a.x, height: b.y - a.y }, desks, ring }
   }
