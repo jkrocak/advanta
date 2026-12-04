@@ -27,6 +27,17 @@ export { BAKED_ROOM_DEFAULT, roomOptions, type RoomOptions } from './room'
  */
 const BAKED_FIT = { h: 0.75, floor: 0.3 }
 /**
+ * v5 with the round-5 floor: its own fit (BAKED_FIT stays for ?room=baked). The bake's preview at BAKED_FIT (fov ~71,
+ * pitch -0.14 on a TV) shows a lot of ceiling and small desks; the approved picture has the desks large, the drum just
+ * under the top and the wall between the rails. So the view is sized to what is really there: the ten DESK_i boxes
+ * (chairs and plants included) and their tags, the wall with its frame, and the drum's top front rim (`drum`: x, y, z),
+ * with `h` only as a floor on the half-width (the wall frame needs about 0.58), `foot` (radians) kept below the front
+ * chairs for the bottom pill, and `floor` of any spare height shown in front of the front row instead of all of it
+ * above the drum. The camera position never moves (the floor bake needs
+ * it): only the lens and the tilt change, and aim() still squares the wall slot to the camera for the HTML overlay.
+ */
+const V5_FIT = { h: 0.5, floor: 0.5, foot: 0.04, drum: [0, 10.75, -3.2] as const }
+/**
  * The baked room's files (client/public/floor, round 3): the GLB carries the 2048 bright sheet and the city (skyline
  * panorama, data buildings); lite mode swaps in the 1k sheets.
  */
@@ -516,6 +527,8 @@ export class FloorScene {
   private r5: {
     root: THREE.Object3D; room: THREE.ShaderMaterial; desk: THREE.ShaderMaterial; slot: THREE.Object3D | null
     desks: (THREE.Object3D | undefined)[]; mons: (THREE.Mesh | undefined)[]; ugs: (THREE.Mesh | undefined)[]; tex: THREE.Texture[]; lite: boolean
+    /** each DESK_i's world box (the fit measures the real furniture) */
+    boxes: (THREE.Box3 | null)[]
   } | null = null
   /** v5: the round-5 drum's two live strips (TICKER_outer: up, TICKER_inner: down) and the items last drawn. */
   private r5Tick: { key: string; items: TickerItems; faces: { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; inside: boolean; dims: FaceDims }[] } = { key: '', items: { up: [], down: [] }, faces: [] }
@@ -807,12 +820,14 @@ export class FloorScene {
       ugSrc.forEach((x) => x.dispose())
       const by = <T extends THREE.Object3D>(p: string) => R5_SLOTS.map((_, i) => gltf.scene.getObjectByName(p + i) as T | undefined)
       const tex = [room.uniforms.tBright.value, roomGlow, desk.uniforms.tBright.value, deskGlow].filter(Boolean) as THREE.Texture[]
-      this.r5 = { root: gltf.scene, room, desk, slot, desks: by('DESK_'), mons: by<THREE.Mesh>('MON_'), ugs: by<THREE.Mesh>('UG_'), tex, lite }
+      const desks = by('DESK_')
+      gltf.scene.updateMatrixWorld(true)
+      this.r5 = { root: gltf.scene, room, desk, slot, desks, mons: by<THREE.Mesh>('MON_'), ugs: by<THREE.Mesh>('UG_'), tex, lite, boxes: desks.map((o) => (o ? new THREE.Box3().setFromObject(o) : null)) }
       this.scene.add(gltf.scene)
       this.cloneRoofs(gltf.scene); this.bindTowers() // the towers' data that arrived before the floor did
       this.bindTicker(gltf.scene)
       this.syncR5()
-      this.aim(THREE.MathUtils.degToRad(this.cam.fov / 2)) // re-square the wall (and its slot)
+      this.measureNeed(); this.setSize(this.w, this.h) // fit to the real desks (V5_FIT), re-square the wall (and its slot)
       if (this.lite && !lite) this.syncR5Lite() // lite mode came on while it loaded
       this.renderOnce()
     })().catch((e) => {
@@ -1227,15 +1242,26 @@ export class FloorScene {
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK); this.cam.updateMatrixWorld(); const inv = this.cam.matrixWorldInverse
     let nh = Math.abs(WALL.w / 2 + 0.3) / Math.abs(WALL.z - CAM.z), top = -9, bot = 9
     // the wall (with its frame) and every desk must be in view; the ceiling ring may run off the top edge
-    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
+    // (v5: the round-5 drum's top front rim instead, and each desk's real box once the floor is in)
+    const v5 = this.slotted(), boxes = this.r5?.boxes
+    const pts: THREE.Vector3[] = [new THREE.Vector3(0, WALL.cy + WALL.h / 2 + 0.3, WALL.z), v5 ? new THREE.Vector3(...V5_FIT.drum) : new THREE.Vector3(0, RING_Y, BASIN.z + RING_R)]
     for (const d of this.desks.values()) {
       if (!d.g.visible) continue // v5: a desk past the ten slots
+      const box = v5 ? boxes?.[d.slot] : null
+      if (box) { // v5: a cross through its DESK_i box (the pod is rounded: its ends at mid-depth, the chair at mid-width) and the top of its tag
+        const c = box.getCenter(new THREE.Vector3())
+        for (const y of [box.min.y, box.max.y]) for (const [x, z] of [[box.min.x, c.z], [box.max.x, c.z], [c.x, box.min.z], [c.x, box.max.z]]) pts.push(new THREE.Vector3(x, y, z))
+        pts.push(d.anchor.clone().setY(d.anchor.y + 0.45))
+        continue
+      }
       for (const x of [-DESK.W / 2, DESK.W / 2]) for (const z of [-DESK.D / 2, DESK.D / 2]) for (const y of [0, ANCHOR().y + 0.45]) pts.push(d.g.localToWorld(new THREE.Vector3(x, y, z)))
       for (const x of [-0.4, 0.4]) pts.push(d.g.localToWorld(new THREE.Vector3(x, 0, 1.4))) // the chair's base
     }
     for (const p of pts) { const c = p.clone().applyMatrix4(inv); const dz = -c.z; if (dz <= 0.1) continue; nh = Math.max(nh, Math.abs(c.x) / dz); const a = Math.atan2(c.y, dz); top = Math.max(top, a); bot = Math.min(bot, a) }
+    if (v5) bot -= V5_FIT.foot // room for the bottom pill under the front row
     this.top = top; this.bot = bot
-    if (this.room.baked) nh = Math.max(nh, BAKED_FIT.h)
+    if (v5) nh = Math.max(nh, V5_FIT.h)
+    else if (this.room.baked) nh = Math.max(nh, BAKED_FIT.h)
     this.needH = nh; this.needV = Math.tan((top - bot) / 2)
     this.aim(Math.atan(this.needV))
   }
@@ -1245,7 +1271,7 @@ export class FloorScene {
    */
   private aim(half: number) {
     this.cam.position.copy(CAM); this.cam.lookAt(LOOK)
-    const floor = this.room.baked ? BAKED_FIT.floor * Math.max(0, 2 * half - (this.top - this.bot)) : 0 // baked: some spare height shows the lit floor in front
+    const floor = (this.slotted() ? V5_FIT.floor : this.room.baked ? BAKED_FIT.floor : 0) * Math.max(0, 2 * half - (this.top - this.bot)) // baked: some spare height shows the lit floor in front
     this.cam.rotateX(this.bot - floor + half * 0.985); this.cam.updateMatrixWorld()
     // the wall screen faces the camera square-on, so it projects to an exact rectangle and the HTML overlay fits it
     const f = this.cam.getWorldDirection(new THREE.Vector3())
