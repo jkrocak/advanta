@@ -124,7 +124,7 @@ const SKY = {
    * facade UVs are metric: 1 u = 12 m, 1 v = 24 m), the same office size as the data slots so the gaps between slots
    * read as more offices, with a very sparse dim warm/cool lit one. No data on the facade. Panorama, glass, wall untouched.
    */
-  facadeMat: 'SKY_FACADE', facade: 0.21, facadeUv: [12, 24], office: [0.21, 0.275],
+  facadeMat: 'SKY_FACADE', facadeUv: [12, 24], office: [0.21, 0.275],
 } as const
 /** The window texel colours (display values, 0..255) per tone: SKY.colors, with up/down dimmed/desaturated by SKY.lit. */
 const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => {
@@ -136,7 +136,7 @@ const SKY_RGB = Object.fromEntries(Object.entries(SKY.colors).map(([k, hex]) => 
 /** Office tones shared by the slots and the facade (linear): unlit pane, its frame/slab, and the facade's rare lit ones. */
 const SKY_GLSL_COMMON = /* glsl */ `
 float skyHash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-const vec3 SKY_PANE = vec3(0.0105, 0.0140, 0.0135);
+const vec3 SKY_PANE = vec3(0.0072, 0.0098, 0.0094);
 const vec3 SKY_FRAME = vec3(0.0016, 0.0020, 0.0020);
 // glass mask of one office cell: f = position in the cell (0..1), fr = frame share per side, w = fwidth of the cell coords
 float skyGlass(vec2 f, vec2 fr, vec2 w) {
@@ -153,7 +153,7 @@ const SKY_WIN_FRAG = /* glsl */ `
   float slot = floor(vMapUv.x * ${SKY_WINDOWS}.0);
   vec4 tc = texture2D(map, vec2((slot * CN.x * CN.y + id.x + id.y * CN.x + 0.5) / ${SKY_WINDOWS * SKY.cells.x * SKY.cells.y}.0, vMapUv.y));
   float h = skyHash(vec2(slot * 8.0 + id.x + id.y * 4.0, vMapUv.y * 61.0));
-  vec3 pane = SKY_PANE * (0.75 + 0.5 * h) * (0.85 + 0.3 * f.y);
+  vec3 pane = SKY_PANE * (fract(h * 7.0) < 0.14 ? 0.45 : 0.7 + 0.6 * h) * (0.85 + 0.3 * f.y);
   vec3 lit = tc.rgb * (0.88 + 0.18 * f.y);
   vec3 cell = mix(pane, lit, tc.a);
   vec2 fr = vec2(0.13, 0.17);
@@ -169,10 +169,11 @@ const SKY_FACADE_FRAG = /* glsl */ `
   vec2 g = vMapUv * vec2(${SKY.facadeUv[0] / SKY.office[0]}, ${SKY.facadeUv[1] / SKY.office[1]}), w = fwidth(g);
   vec2 id = floor(g), f = fract(g);
   float h = skyHash(id), h2 = skyHash(id + 17.3);
-  vec3 pane = SKY_PANE * (0.7 + 0.6 * h) * (0.85 + 0.3 * (1.0 - f.y));
-  vec3 lamp = h2 < 0.5 ? vec3(0.11, 0.06, 0.022) : vec3(0.035, 0.05, 0.07);
-  vec3 cell = h < 0.012 ? lamp : pane;
-  vec2 fr = vec2(0.13, 0.17);
+  vec3 pane = SKY_PANE * (h2 < 0.14 ? 0.45 : 0.7 + 0.6 * h) * (0.85 + 0.3 * (1.0 - f.y));
+  vec3 lamp = h2 < 0.5 ? vec3(0.10, 0.055, 0.02) : vec3(0.03, 0.045, 0.065);
+  vec3 cell = h < 0.010 ? lamp : pane;
+  // a structural pier every 6 offices, a heavier slab every 4 floors
+  vec2 fr = vec2(mod(id.x, 6.0) < 0.5 ? 0.3 : 0.13, mod(id.y, 4.0) < 0.5 ? 0.3 : 0.17);
   float gm = skyGlass(f, fr, w);
   vec3 col = mix(SKY_FRAME, cell, gm);
   float far = smoothstep(0.35, 0.9, max(w.x, w.y));
@@ -629,6 +630,7 @@ export class FloorScene {
       let slot: THREE.Object3D | null = null, r1Bright: THREE.Texture | null = null
       const panels: { m: THREE.MeshBasicMaterial; base: THREE.Color }[] = []
       const beaconSrc = new Set<THREE.Material>()
+      let facadeDone = false
       gltf.scene.traverse((o) => {
         if (o.name === 'WALL_SLOT') slot = o
         const m = o as THREE.Mesh
@@ -643,7 +645,7 @@ export class FloorScene {
           if (!skyCells(m.geometry)) { console.warn('[floor] skyline slots not separate quads:', m.name); m.geometry.setAttribute('aCell', new THREE.BufferAttribute(new Float32Array(m.geometry.getAttribute('position').count * 2), 2)) }
           if (!this.sky.mats.includes(om)) { this.sky.mats.push(om); this.dropTex(om.map); om.map = this.sky.data; skyPatch(om, 'sky-win', SKY_WIN_FRAG, true) }
         }
-        if (om.name === SKY.facadeMat) om.color.setScalar(SKY.facade) // shared by all SKY_BLDG_*: set, not multiplied
+        if (om.name === SKY.facadeMat && !facadeDone) { facadeDone = true; om.color.setScalar(1); skyPatch(om, 'sky-facade', SKY_FACADE_FRAG, false) } // shared by all SKY_BLDG_*
         if (m.name.startsWith(BEACON.prefix)) { // its own clone of the shared exported material (fog/tone mapping off as set above)
           const b = SKY_CITY.ids.indexOf(m.name.slice(BEACON.prefix.length))
           if (b >= 0) { beaconSrc.add(om); const c = om.clone(); c.name = m.name; m.material = c; this.beacons.push({ mat: c, b, base: c.color.clone(), tone: 'dim' }) }
