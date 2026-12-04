@@ -53,3 +53,13 @@ cd ../client && npm run build && rsync -a --delete dist/ /srv/lquid/.
 
 The leftover `markAtTs` fields are harmless to 35a0cff. Optional, to put control rows back on `lastClose` for
 display: `db.lq_paper_positions.updateMany({account: {$in: [<CONTROL_IDS>]}, status: 'open'}, {$unset: {mark: 1, markAt: 1, markAtTs: 1}})`.
+
+**Deployed 12:00 PM CT 2026-12-04 (paper, by hand).**
+
+- Commit: `be9e004` (lquid-mvp fast-forwarded from `35a0cff`; nothing pushed to GitHub).
+- Server build 11:54:25–11:54:56 AM CT; `pm2 restart advanta-api` at 11:55:27 AM CT; client build + `rsync -a --delete dist/ /srv/lquid/` at 11:57:00 AM CT.
+- Live client `/srv/lquid/version.json` id: `2026-12-04T17:56:12.061Z` (was `2026-12-04T17:18:32.953Z`).
+- First mark-refresh tick: 12:00:00 PM CT / 13:00 ET (`tick 2026-12-04T18:00:00.000Z: status ok, symbols 14, written 14, skipped {}`).
+- Health: 200, mode paper. Cash still $4,808.08. Trade fields (shares, entry, stops, lastClose), cash, orders, ledger, and accounts were unchanged; only mark / markAt / markAtTs moved on the 13 portfolio opens plus ADP.
+
+Rollback remains `git switch --detach 35a0cff` then rebuild server + client and rsync, as recorded above.
