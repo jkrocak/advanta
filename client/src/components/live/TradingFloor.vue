@@ -424,6 +424,8 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .flat .tw-rows > div { gap: .3em; white-space: nowrap; }
 .swipe .tf-wall { grid-template-columns: minmax(11.2em, 35%) minmax(0, 1fr) minmax(7.2em, 23%); }
 .swipe .tw-ch { gap: .35em; font-size: .86em; } .swipe .tw-big { font-size: 1.55em; }
+/* phone wall chart header: the middle column is ~110 px, so the title stays on one line (ellipsis) and the price / change wrap below it instead of being cut off at the right edge */
+.swipe .tw-ch { flex-wrap: wrap; row-gap: 0; } .swipe .tw-ch b { font-size: 1.3em; max-width: 100%; overflow: hidden; text-overflow: ellipsis; } .swipe .tw-sub { display: none; } .swipe .tw-ch .tw-px { margin-left: 0; font-size: 1.1em; }
 .tf-cell { text-align: left; padding: 8px 10px; border-radius: 12px; background: linear-gradient(180deg, rgba(18,42,27,.9), rgba(9,23,14,.9)); border: 1px solid rgba(62,214,122,.2); font-size: 13px; color: #EDF5EF; display: flex; flex-direction: column; gap: 2px; }
 .tf-cell .ct { min-width: 22px; padding: 0 6px; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 700; }
 .tf-cell.idle .ct, .tf-cell.disabled .ct { background: rgba(143,163,150,.25); color: #C9D6CD; } .tf-cell.idle, .tf-cell.disabled { opacity: .75; }
