@@ -4,10 +4,10 @@
       <h1 class="text-2xl font-semibold">Strategies in the portfolio</h1>
       <label class="my-3 block sm:hidden">
         <span class="sr-only">Strategy</span>
-        <select class="inp w-full" :value="archive ? '' : id" data-testid="sleeve-select" @change="(e: any) => e.target.value && router.push(`/paper?s=${e.target.value}`)">
+        <select class="inp w-full" :value="archive || frozen ? '' : id" data-testid="sleeve-select" @change="(e: any) => e.target.value && router.push(`/paper?s=${e.target.value}`)">
           <optgroup label="Daily strategies"><option v-for="x in store.strategies" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
           <optgroup label="1h / 4h strategies"><option v-for="x in ladderSleeves" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
-          <option v-if="archive" value="">Archived account (read-only)</option>
+          <option v-if="archive || frozen" value="">{{ p?.control ? `${id} (retired, read-only)` : 'Archived account (read-only)' }}</option>
         </select>
       </label>
       <div class="my-3 hidden space-y-2 sm:block">
