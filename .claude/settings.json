@@ -1,0 +1,41 @@
+{
+  "permissions": {
+    "deny": [
+      "Read(**/.env)",
+      "Read(**/.env.*)",
+      "Edit(**/.env)",
+      "Edit(**/.env.*)",
+      "Bash(cat *.env)",
+      "Bash(cat *.env.*)",
+      "Bash(cat */.env*)",
+      "Bash(head *.env*)",
+      "Bash(tail *.env*)",
+      "Bash(grep *.env*)",
+      "Bash(rg *.env*)",
+      "Bash(sed *.env*)",
+      "Bash(awk *.env*)",
+      "Bash(source *.env*)",
+      "Bash(. *.env*)",
+      "Bash(printenv*)",
+      "Bash(git push --force*)",
+      "Bash(git push -f*)",
+      "Bash(git push * --force*)",
+      "Bash(git push * -f)",
+      "Bash(git push --delete*)",
+      "Bash(git reset --hard*)",
+      "Bash(git rebase*)",
+      "Bash(git commit --amend*)",
+      "Bash(git filter-branch*)",
+      "Bash(git commit * --no-verify*)",
+      "Bash(sudo *)",
+      "Bash(pm2 delete*)",
+      "Bash(pm2 stop*)",
+      "Bash(pm2 kill*)",
+      "Bash(pm2 restart all*)",
+      "Bash(rm -rf /srv*)",
+      "Bash(rm -rf ~/lquid-backups*)",
+      "Read(//home/dev/.ssh/**)",
+      "Read(//home/dev/.pm2/dump.pm2*)"
+    ]
+  }
+}

@@ -1,0 +1,262 @@
+#!/usr/bin/env bash
+# lq: LQUID dev-server helper. Run it on the dev server as the dev user. Details: docs/DEPLOY.md and docs/GIT.md.
+#
+#   lq status                       what is live, which checkout pm2 runs from, health, worktrees, last deploys
+#   lq deploy [--fast]              build client + API from the ACTIVE checkout, put both live (the usual command)
+#   lq client [--fast]              client only: build (vue-tsc + vite; --fast = vite only), back up /srv/lquid, rsync
+#   lq api                          API only: build to dist-next, swap dist, pm2 restart, health check (auto-rollback)
+#   lq check                        health + live-site read (curl). `lq shot` adds a headless browser look
+#   lq shot                         headless Chromium on the real /srv/lquid files (console errors + screenshots)
+#   lq new <name> [base]            new feature branch + worktree under /home/dev/projects/lquid-worktrees/<name>
+#   lq use <name|lquid-mvp>         point the live site (client + API) at a worktree; lquid-mvp = back to the main checkout
+#   lq merge <name>                 merge a feature branch into lquid-mvp (main checkout, normal merge, never force)
+#   lq push                         git push origin lquid-mvp (normal, no force)
+#   lq deps <name>                  give a worktree its own node_modules (run after a branch changes package-lock.json)
+#   lq test                         server + client vitest in the active checkout
+#   lq logs                         last API log lines
+#   lq rollback client|api|list     undo the last client or API deploy (see docs/DEPLOY.md)
+#   lq init                         one-time: create ~/lquid-active and point pm2 advanta-api at it (already done)
+#
+# Never reads server/.env*. Worktrees get a symlink to the main checkout's server/.env (a link, not a read).
+# A restart is refused in the hourly-pass and nightly windows (weekdays, ET) unless LQ_FORCE=1.
+set -euo pipefail
+
+MAIN=/home/dev/projects/advanta
+WT=/home/dev/projects/lquid-worktrees
+ACTIVE=/home/dev/lquid-active
+SRV=/srv/lquid
+BK=/home/dev/lquid-backups
+LOCK=/home/dev/lquid-deploy.lock
+APP=advanta-api
+API=http://127.0.0.1:3010
+MAINBRANCH=lquid-mvp
+ECO=$MAIN/ecosystem.lquid.config.js
+GITID=(-c "user.name=Grok Bot (for jkrocak)" -c "user.email=jkrocak@users.noreply.github.com")
+
+die() { echo "ERROR: $*" >&2; exit 1; }
+ts() { date -u +%Y%m%d-%H%M%S; }
+ct() { TZ=America/Chicago date '+%a %b %-d %-I:%M:%S %p CT'; }
+root() { if [ -L "$ACTIVE" ] && [ -d "$ACTIVE" ]; then readlink -f "$ACTIVE"; else echo "$MAIN"; fi; }
+describe() { local r=$1; echo "$(git -C "$r" rev-parse --abbrev-ref HEAD) $(git -C "$r" rev-parse --short HEAD)$([ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] && echo '+uncommitted')"; }
+
+lock() {
+  [ -n "${LQ_LOCKED:-}" ] && return 0
+  exec 9>"$LOCK"
+  flock -w 900 9 || die "deploy lock busy ($LOCK). Another deploy is running."
+  export LQ_LOCKED=1
+}
+
+record() { mkdir -p "$BK"; echo "$(date -u +%FT%TZ) $1 $(describe "$2") $3" >> "$BK/deploys.log"; }
+
+# Hourly pass and nightly job run inside the API process. Do not restart it in those windows.
+guard() {
+  [ "${LQ_FORCE:-}" = 1 ] && return 0
+  local dow hh mm
+  dow=$(TZ=America/New_York date +%u); hh=$(TZ=America/New_York date +%H); mm=$(TZ=America/New_York date +%M)
+  hh=$((10#$hh)); mm=$((10#$mm))
+  if [ "$dow" -le 5 ]; then
+    if [ "$hh" -ge 9 ] && [ "$hh" -le 16 ] && [ "$mm" -ge 28 ] && [ "$mm" -le 38 ]; then die "hourly pass window (:28-:38 ET, market hours). Retry in a few minutes, or LQ_FORCE=1."; fi
+    if [ "$hh" -eq 17 ] && [ "$mm" -le 45 ]; then die "nightly job window (5:00-5:45 PM ET). Retry later, or LQ_FORCE=1."; fi
+  fi
+}
+
+health() { # prints a one-line summary; returns 0 when the API answers 200
+  local code body
+  code=$(curl -s -o /tmp/lq-health.json -w '%{http_code}' --max-time 10 "$API/api/lquid/health" || true)
+  if [ "$code" = 200 ]; then
+    body=$(python3 -c 'import json;d=json.load(open("/tmp/lq-health.json"));print("ok=%s mode=%s %s"%(d.get("ok"),d.get("mode"),d.get("checks",{}).get("paperAccounts",{}).get("detail","")))' 2>/dev/null || echo "(unparsed)")
+    echo "API health 200: $body"; return 0
+  fi
+  echo "API health HTTP $code"; return 1
+}
+
+wait_health() { local i; for i in $(seq 1 30); do health >/dev/null 2>&1 && { health; return 0; }; sleep 2; done; health || true; return 1; }
+
+prep_wt() { # a worktree shares the main checkout's deps and env by symlink
+  local d=$1
+  [ "$d" = "$MAIN" ] && return 0
+  [ -e "$d/client/node_modules" ] || ln -s "$MAIN/client/node_modules" "$d/client/node_modules"
+  [ -e "$d/server/node_modules" ] || ln -s "$MAIN/server/node_modules" "$d/server/node_modules"
+  [ -e "$d/server/.env" ] || [ -L "$d/server/.env" ] || ln -s "$MAIN/server/.env" "$d/server/.env"
+  for p in client server; do
+    if [ -L "$d/$p/node_modules" ] && ! cmp -s "$d/$p/package-lock.json" "$MAIN/$p/package-lock.json"; then
+      echo "NOTE: $p/package-lock.json differs from the main checkout. If this branch changes dependencies run: lq deps $(basename "$d")"
+    fi
+  done
+}
+
+build_client() { # $1 dir, $2 fast?
+  local d=$1 fast=${2:-0} log=/tmp/lq-client-build.log
+  echo "building client in $d ($(describe "$d"))"
+  ( cd "$d/client"
+    if [ "$fast" = 1 ]; then npx vite build >"$log" 2>&1; else npm run build >"$log" 2>&1; fi ) || { tail -40 "$log"; die "client build failed. The live site is untouched."; }
+  [ -f "$d/client/dist/index.html" ] || die "no client/dist/index.html after build"
+  tail -3 "$log"
+}
+
+put_client_live() { # $1 dir
+  local d=$1 bk
+  bk=$BK/srv-lquid-auto-$(ts)
+  mkdir -p "$bk" && rsync -a "$SRV/" "$bk/"
+  rsync -a --delete "$d/client/dist/" "$SRV/"
+  ls -d "$BK"/srv-lquid-auto-* 2>/dev/null | sort | head -n -15 | xargs -r rm -rf
+  record client "$d" "backup=$bk"
+  echo "client live $(ct): $(cat "$SRV/version.json")  backup=$bk"
+}
+
+build_api() { # $1 dir -> dist-next (the running dist is not touched)
+  local d=$1 log=/tmp/lq-api-build.log
+  echo "building API in $d ($(describe "$d"))"
+  ( cd "$d/server"; rm -rf dist-next; npx tsc -p tsconfig.build.json --outDir dist-next >"$log" 2>&1 ) || { tail -40 "$log"; rm -rf "$d/server/dist-next"; die "API build failed. The running API is untouched."; }
+  [ -f "$d/server/dist-next/src/main.js" ] || die "no dist-next/src/main.js after build"
+}
+
+swap_dist() { # $1 dir: dist -> dist-prev, dist-next -> dist
+  local d=$1/server
+  [ -d "$d/dist" ] && tar czf "$BK/server-dist-$(ts).tgz" -C "$d" dist
+  rm -rf "$d/dist-prev"; [ -d "$d/dist" ] && mv "$d/dist" "$d/dist-prev"
+  mv "$d/dist-next" "$d/dist"
+}
+
+pm2_up() { # (re)start advanta-api from the ecosystem file; cwd is the ~/lquid-active symlink
+  pm2 describe "$APP" >/dev/null 2>&1 && pm2 delete "$APP" >/dev/null
+  pm2 start "$ECO" >/dev/null
+}
+
+cmd_client() { lock; build_client "$(root)" "$([ "${1:-}" = --fast ] && echo 1 || echo 0)"; put_client_live "$(root)"; }
+
+cmd_api() {
+  lock; guard
+  local r; r=$(root)
+  build_api "$r"; swap_dist "$r"
+  pm2 describe "$APP" >/dev/null 2>&1 && pm2 restart "$APP" >/dev/null || pm2_up
+  if wait_health; then record api "$r" "pid=$(pm2 pid "$APP")"; echo "API restarted $(ct)"; else
+    echo "API unhealthy: rolling back dist" >&2
+    rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; pm2 restart "$APP" >/dev/null; wait_health || true
+    die "API deploy rolled back (previous dist restored)."
+  fi
+}
+
+cmd_deploy() { lock; local fast=0; [ "${1:-}" = --fast ] && fast=1; guard
+  local r; r=$(root)
+  build_client "$r" "$fast"; build_api "$r"           # build both first: a failure leaves everything live untouched
+  put_client_live "$r"
+  swap_dist "$r"; pm2 restart "$APP" >/dev/null
+  if ! wait_health; then rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; pm2 restart "$APP" >/dev/null; wait_health || true; die "API unhealthy after deploy; API rolled back (client stays new; lq rollback client if needed)."; fi
+  record api "$r" "pid=$(pm2 pid "$APP")"
+  git -C "$r" tag "live-$(ts)" HEAD 2>/dev/null || true
+  echo "deployed $(ct): $(describe "$r")"
+}
+
+cmd_check() {
+  echo "$(ct)"; health || true
+  echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
+  code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$API/api/lquid/status" || true); echo "API /status without a login: HTTP $code (401 is correct)"
+  pm2 describe "$APP" 2>/dev/null | grep -E "status|uptime|restarts|exec cwd|script path" | sed 's/│//g' | tr -s ' ' || true
+}
+
+cmd_shot() { local r; r=$(root); PW_TOOLS=${PW_TOOLS:-/home/dev/AlignWave} LQ_ROOT=$SRV node "$r/scripts/lq-shot.mjs" "$@"; }
+
+cmd_status() {
+  local r; r=$(root)
+  echo "now:        $(ct)"
+  echo "active:     $ACTIVE -> $r   [$(describe "$r")]"
+  echo "pm2 runs:   $(pm2 describe "$APP" 2>/dev/null | awk -F'│' '/exec cwd/{gsub(/ /,"",$3);print $3}')   (status: $(pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print([p["pm2_env"]["status"] for p in json.load(sys.stdin) if p["name"]=="'"$APP"'"])'))"
+  echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
+  health || true
+  echo "--- worktrees"; git -C "$MAIN" worktree list | while read -r p h b; do [ "$p" = "$r" ] && echo "* $p $h $b" || echo "  $p $h $b"; done
+  echo "--- last deploys"; tail -n 6 "$BK/deploys.log" 2>/dev/null || true
+}
+
+cmd_new() {
+  local n=${1:-}; local base=${2:-$MAINBRANCH}
+  [[ "$n" =~ ^[a-z0-9][a-z0-9._-]*$ ]] || die "branch name: lowercase letters, digits, . _ - (example: lquid-sector-codes)"
+  [ "$n" != main ] && [ "$n" != "$MAINBRANCH" ] || die "pick a feature name"
+  [ ! -e "$WT/$n" ] || die "$WT/$n already exists"
+  git -C "$MAIN" show-ref --verify --quiet "refs/heads/$n" && die "branch $n already exists (use: lq use $n if it has a worktree)"
+  git -C "$MAIN" worktree add "$WT/$n" -b "$n" "$base"
+  prep_wt "$WT/$n"
+  echo "ready: $WT/$n (branch $n from $base). Edit there, then: lq use $n   (puts it live)   |   lq use $MAINBRANCH   (back)"
+}
+
+cmd_use() {
+  lock; guard
+  local n=${1:-} d prev
+  [ -n "$n" ] || die "usage: lq use <name|$MAINBRANCH>"
+  if [ "$n" = "$MAINBRANCH" ]; then d=$MAIN; else d=$WT/$n; fi
+  [ -d "$d" ] || die "no checkout at $d (create it: lq new $n)"
+  [ "$(git -C "$d" rev-parse --abbrev-ref HEAD)" != HEAD ] || die "$d is on a detached HEAD"
+  prev=$(root); prep_wt "$d"
+  build_client "$d" 0; build_api "$d"
+  put_client_live "$d"
+  ln -sfn "$d" "$ACTIVE.new" && mv -T "$ACTIVE.new" "$ACTIVE"
+  swap_dist "$d"; pm2_up
+  if ! wait_health; then
+    echo "API unhealthy from $d: restoring $prev" >&2
+    ln -sfn "$prev" "$ACTIVE.new" && mv -T "$ACTIVE.new" "$ACTIVE"
+    rm -rf "$d/server/dist"; [ -d "$d/server/dist-prev" ] && mv "$d/server/dist-prev" "$d/server/dist"
+    pm2_up; wait_health || true
+    last=$(ls -d "$BK"/srv-lquid-auto-* | sort | tail -1); rsync -a --delete "$last/" "$SRV/"
+    die "switch rolled back to $prev (client restored from $last)."
+  fi
+  pm2 save >/dev/null 2>&1 || true
+  record use "$d" ""
+  echo "live now runs $ACTIVE -> $d  [$(describe "$d")]  $(ct)"
+}
+
+cmd_merge() {
+  lock
+  local n=${1:-}; [ -n "$n" ] || die "usage: lq merge <branch>"
+  cd "$MAIN"
+  [ "$(git rev-parse --abbrev-ref HEAD)" = "$MAINBRANCH" ] || die "main checkout is not on $MAINBRANCH"
+  [ -z "$(git status --porcelain)" ] || die "main checkout has uncommitted changes. Commit them first."
+  git show-ref --verify --quiet "refs/heads/$n" || die "no branch $n"
+  git branch "lquid-mvp-pre-$n" HEAD 2>/dev/null || true       # rollback label for the merge
+  git "${GITID[@]}" merge --no-ff -m "Merge $n into $MAINBRANCH" "$n"
+  echo "merged. Label $MAINBRANCH-pre-$n marks the state before. Now: lq use $MAINBRANCH (if the live site was on $n) or lq deploy; then lq push"
+}
+
+cmd_push() { cd "$MAIN"; [ "$(git rev-parse --abbrev-ref HEAD)" = "$MAINBRANCH" ] || die "main checkout is not on $MAINBRANCH"; git push origin "$MAINBRANCH"; git rev-parse --short HEAD; }
+
+cmd_deps() { lock; local n=${1:-}; local d=$WT/$n; [ -d "$d" ] || die "no worktree $d"
+  for p in client server; do [ -L "$d/$p/node_modules" ] && rm "$d/$p/node_modules"; ( cd "$d/$p" && npm ci --no-audit --no-fund >/tmp/lq-deps-$p.log 2>&1 ) || { tail -20 /tmp/lq-deps-$p.log; die "npm ci failed in $p"; }; done
+  echo "$n now has its own node_modules"; }
+
+cmd_test() { local r; r=$(root); ( cd "$r/server" && npx vitest run 2>&1 | tail -8 ); ( cd "$r/client" && npx vitest run 2>&1 | tail -8 ); }
+cmd_logs() { pm2 logs "$APP" --lines "${1:-40}" --nostream 2>&1 | sed -e 's/\x1b\[[0-9;]*m//g'; }
+
+cmd_rollback() {
+  lock
+  case "${1:-}" in
+    list) ls -d "$BK"/srv-lquid-auto-* 2>/dev/null | sort | tail -8; ls "$BK"/server-dist-*.tgz 2>/dev/null | tail -5; ls -d "$(root)"/server/dist-prev 2>/dev/null || true; git -C "$MAIN" tag -l 'live-*' | tail -5;;
+    client)
+      local from=${2:-$(ls -d "$BK"/srv-lquid-auto-* | sort | tail -1)}; [ -f "$from/index.html" ] || die "not a client backup: $from"
+      local bk=$BK/srv-lquid-auto-$(ts); mkdir -p "$bk" && rsync -a "$SRV/" "$bk/"
+      rsync -a --delete "$from/" "$SRV/"; record rollback-client "$(root)" "from=$from (undo copy: $bk)"
+      echo "client restored from $from $(ct): $(cat "$SRV/version.json")";;
+    api)
+      guard; local s; s=$(root)/server
+      [ -d "$s/dist-prev" ] || die "no $s/dist-prev (nothing to roll back to)"
+      rm -rf "$s/dist-tmp"; mv "$s/dist" "$s/dist-tmp"; mv "$s/dist-prev" "$s/dist"; mv "$s/dist-tmp" "$s/dist-prev"   # swap, so rollback can be undone
+      pm2 restart "$APP" >/dev/null; wait_health; record rollback-api "$(root)" ""; echo "API rolled back $(ct)";;
+    *) die "usage: lq rollback client [backup-dir] | api | list";;
+  esac
+}
+
+cmd_init() {
+  lock; guard
+  [ -L "$ACTIVE" ] || ln -s "$MAIN" "$ACTIVE"
+  cp -a "$HOME/.pm2/dump.pm2" "$BK/pm2-dump-before-init-$(ts).pm2" 2>/dev/null || true
+  pm2_up
+  if wait_health; then pm2 save >/dev/null; echo "advanta-api now runs from $ACTIVE -> $(root)"; else
+    echo "unhealthy: restoring the old pm2 definition" >&2; pm2 delete "$APP" >/dev/null 2>&1 || true
+    ( cd "$MAIN/server" && pm2 start dist/src/main.js --name "$APP" --cwd "$MAIN/server" >/dev/null ); wait_health || true; die "init rolled back"; fi
+}
+
+c=${1:-status}; shift || true
+case "$c" in
+  status) cmd_status;; deploy) cmd_deploy "$@";; client) cmd_client "$@";; api) cmd_api;; check) cmd_check;; shot) cmd_shot "$@";;
+  new) cmd_new "$@";; use) cmd_use "$@";; merge) cmd_merge "$@";; push) cmd_push;; deps) cmd_deps "$@";; test) cmd_test;;
+  logs) cmd_logs "$@";; rollback) cmd_rollback "$@";; init) cmd_init;;
+  *) sed -n '2,22p' "$0"; exit 1;;
+esac

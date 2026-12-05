@@ -1,0 +1,67 @@
+# LQUID design guide
+
+Taken from the code (`client/tailwind.config.js`, `client/src/assets/main.css`, `client/src/lib/floor/`, `client/src/views/LiveView.vue`, `client/src/components/live/`). When this file and the code disagree, the code wins; fix this file in the same commit. Match the existing look; do not introduce new colors or fonts without Jeremy.
+
+## Feel
+
+Dark, calm, green-on-near-black. A trading room, not a casino: red and green show direction, never alarm ("red can show on any day"). Always-on screens (a TV, a tablet) must never need scrolling and never look broken; empty states are quiet, not blank. Display-only: nothing in the UI changes trading.
+
+## Colors
+
+Tailwind tokens in `client/tailwind.config.js` (`lq.*`); the floor and live view also use the same hex values directly in their scoped CSS.
+
+| Token | Hex | Use |
+|-------|-----|-----|
+| `lq-deep` | `#07110A` | page background, input background |
+| `lq-bg` | `#0C1810` | popups, selected cards |
+| `lq-card` | `#101F15` | cards (used at 80% opacity: `.card`) |
+| `lq-line` | `#1C3324` | every border |
+| `lq-green` | `#168A3C` | primary button |
+| `lq-hi` | `#1FA64E` | hover, focus ring, counts pill |
+| `lq-soft` | `#3ED67A` | positive numbers (`.up`), accents, slider accent |
+| `lq-text` | `#EDF5EF` | body text |
+| `lq-muted` | `#8FA396` | labels, secondary text (`.muted`) |
+
+Other fixed values: negative numbers `.down` = Tailwind `rose-300` on pages, `#FDA4AF` in the live view; soft body text on dark popups `#C9D6CD`; a TEST badge uses amber `#FCD34D`. Selected/hit cards glow `rgba(62,214,122,.55)` with a soft green shadow. Do not use pure white, pure black or saturated red.
+
+## Type
+
+- Family: `Inter`, then `ui-sans-serif, system-ui, sans-serif` (no web-font file is loaded; it falls back to the system font).
+- Numbers are always `tabular-nums` (tables, prices, P&L).
+- Labels: 11 to 12 px, uppercase, wide tracking (`.card-title`, `.lbl`, `.tbl th`, lane titles `letter-spacing: .14em`), color `lq-muted`.
+- Body 14 px (`text-sm`); floor desk tags 13 px semibold; cards on the floor lanes 13 px.
+- Percent: signed, 1 or 2 decimals, `▲/▼` only where the wall shows a change.
+
+## Shared components (CSS classes in `main.css`)
+
+`.card` (rounded-2xl, `lq-line` border, 80% `lq-card`), `.card-title`, `.btn` / `.btn-primary` (green) / `.btn-ghost` (outlined), `.pill` (rounded-full, small, ring), `.tbl` (small table, uppercase muted headers, divider lines), `.lbl` and `.inp` (form label and input), `.up`, `.down`, `.muted`. Reuse these before writing new CSS.
+
+Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks`, `/stocks/:symbol`, `/strategy`, `/trades`, `/paper` (Portfolio details), `/lab`, `/login`, `/register`. `AppShell.vue` is the header and nav; the live floor has its own bare layout. Shared widgets: `DataTable`, `RowFilters` (filters and sort persist in the URL or localStorage), `EquityChart`, `PriceChart`, `Sparkline`, `PhasePill`, `NewsCard`, `OpenTradesCard`.
+
+## The live floor (`/`, `LiveView.vue` + `components/live/TradingFloor.vue`)
+
+- **One screen, no scroll** at TV size (1920x1080) and on a phone. Two lanes of cards: **Potential Buys** on the left (`.lf-wc`, 62 px cards: ring, strategy dot, timeframe, symbol, price, small chart) and **In Trades** on the right (`.lf-tc`: symbol, % red/green with $ under it, sorted by $ P&L, best first). Pending daily orders are muted (`.pending`), paging rotates by importance with pins, the detail pops out beside the card.
+- **Counts must agree:** the desk bubbles, the lane titles and the monitors all come from the same panel lists (`applyDeskPanels`). A stock held under several strategies shows once, on the desk with the largest position value. Vetoed names are hidden from Potential Buys.
+- **Only real trades on the floor.** No benchmark or random rows. The counterpart comparison is shown as plain columns on the real trade (stacked on narrow screens), never as its own row or desk.
+- **Calm motion:** a drip clock every 5 minutes, soft pulses for a new potential buy and a stronger one for a trade entry. All animation stops under `prefers-reduced-motion`. Sound is muted by default; the choice and volume are remembered in localStorage.
+- **Flags:** `PB_MARKS = false` in `LiveView.vue` hides the check and met-of count on Potential Buys cards (Jeremy: off).
+- **Freshness:** the page polls `/version.json` and reloads after a deploy, so a TV always shows the latest build.
+
+## The 3D floor (`client/src/lib/floor/`, Three.js, loaded lazily)
+
+- A fixed, slightly elevated camera on an executive trading room: **ten desks** (one per strategy slot, ranked: front row x 0, ±5.0; middle 0, ±5.4; back ±2.75, ±8.25) facing a **market wall**, glass side walls, a **ceiling ticker drum**, and a **skyline** with two **towers**. The camera never moves (the room is baked for it); only lens and tilt are fitted per screen.
+- **Baked, not procedural.** The default room (`V5_DEFAULT = true` in `room.ts`) is one baked GLB, `public/floor/lquid-floor-r7b.glb`, with manifest `manifest-r7b.json` and lighting sheets `room7-*` and `desks7-*` (full and `-1k` lite). Parts are found by name: `DESK_i`, `MON_i`, `UG_i`, towers, drum, glass. Escape hatches: `?room=baked`, `?room=procedural`, `?roomDay=0..1`. To roll the default back set `V5_DEFAULT = false`.
+- **Desks:** monitors are 3.5 x 0.9 m (canvas 1280 x 329, `R5_MON`), one stock at a time as a filled red/green line chart with ticker and %. A rounded **tag pill** above each monitor shows the stock; the strategy name and count sit on the **LED readout** under it. The desk **underglow** (`UG_i`) shows the health of the strategy's open trades; tone is `up`, `down` or `flat` (`deskTone.ts`; a desk holding nothing is flat). New opportunities flash the desk lights.
+- **Market wall:** an HTML overlay laid over the wall (crisp text, tilted to match): index/news/chart in the middle, **Sectors · today** with a 1 week bar on the right (`tw-*` classes). Floor glow `FLOOR_GLOW = { r: 0.45, g: 0.3 }` (Jeremy: the wall's reflection "more subtle").
+- **Ticker drum:** outside face = up items (green), inside face = down items (red); flat in neutral. While the market is closed each face starts with a neutral `LAST CLOSE` tag.
+- **Towers and skyline:** one column per sector (left tower Tech, Discretionary, Industrials, Health, Financials, Energy; right tower Utilities, Telecom, Staples, Real estate, Materials), one window per stock, two-letter codes above each column (`TC DS IN HL FN EN | UT TL ST RE MT`, `towers.ts`).
+- **Budget:** about 69 draw calls and 100k triangles per frame; keep it there (one extra mesh is noticed). **Lite mode** swaps in the 1k sheets. TV and large screens get 3D; tablets and phones, and any browser without WebGL or after a lost context, get the **2D strategy grid** (`.tf-grid`, swipeable on phones). Both must show the same numbers.
+- Presentation only: nothing under `lib/floor/` may touch trading data beyond reading the payloads the page already loads.
+
+## When you change UI
+
+1. Read the nearest existing component and copy its classes.
+2. Check three sizes: TV 1920x1080, tablet 1180x820, phone 390x844 (`scripts/lq shot tv,tabL,phone`).
+3. Zero console errors; numbers agree between the lanes, desk bubbles and monitors.
+4. Respect reduced motion. Keep the empty and loading states quiet.
+5. Deploy with `scripts/lq client --fast`, look at it, report the time in Central Time.

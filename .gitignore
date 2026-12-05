@@ -29,3 +29,10 @@ coverage/
 
 # local backups
 .bak-*/
+
+# lq helper build/rollback dirs
+dist-next/
+dist-prev/
+dist-tmp/
+# symlinked node_modules in worktrees (the directory pattern above does not match a symlink)
+node_modules

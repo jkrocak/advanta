@@ -1,0 +1,72 @@
+# Run, deploy and roll back LQUID
+
+Everything below runs on the dev server as user `dev`. The helper is `scripts/lq` (in the repo). The server clock is UTC; Central Time is UTC-6.
+
+## How it runs
+
+- **API:** pm2 app `advanta-api`, defined by `ecosystem.lquid.config.js`. It runs `/home/dev/lquid-active/server/dist/src/main.js` with that directory as its cwd, on `127.0.0.1:3010`, `NODE_ENV=production`. `~/lquid-active` is a symlink to the live checkout (default `~/projects/advanta`). The API reads its own `server/.env`; nothing here ever opens it.
+- **Client:** static files built by Vite into `<checkout>/client/dist`, then copied with `rsync -a --delete` into `/srv/lquid/`. Caddy serves `/srv/lquid` at https://lquid.ai behind the site login and forwards `/api` to port 3010. The client polls `/version.json` and an open dashboard reloads itself after a deploy.
+- **No watch mode.** The production API is a compiled build and the client is static, so a deploy is a rebuild. It is quick: `lq client --fast` about 13 s, `lq deploy --fast` about 35 s. A hot-reload dev server would need a new Caddy route (root) and was not set up.
+- Ports used by other apps on this server (3001, 3002, 3005, 3101, 3102, 5174) are not LQUID's. Never use them.
+
+## Commands
+
+```bash
+scripts/lq status           # active checkout, pm2 cwd, live client id, health, worktrees, last deploys
+scripts/lq deploy [--fast]  # client + API from the active checkout (the usual command)
+scripts/lq client [--fast]  # client only (vue-tsc + vite; --fast = vite only)
+scripts/lq api              # API only
+scripts/lq check            # curl: health, live id, /status 401, pm2 line
+scripts/lq shot [sizes] [ms]# headless Chromium on /srv/lquid; sizes tv,phone,tabL; prints console errors, screenshots to /tmp/lq-shots
+scripts/lq test             # vitest, server then client
+scripts/lq logs [n]         # last n API log lines
+scripts/lq new|use|merge|push|deps ...   # branches, see GIT.md
+scripts/lq rollback list|client|api
+```
+
+`lq shot` without credentials loads the login page and proves the bundle boots with no console errors. For the signed-in floor set `LQ_EMAIL` and `LQ_PW` in your shell for that one command (a test account; never write them to a file or commit them).
+
+## What a deploy does
+
+- **Client:** build in `<active>/client` (a failed build changes nothing live) → copy the current `/srv/lquid` to `~/lquid-backups/srv-lquid-auto-<UTC stamp>/` (the newest 15 are kept) → `rsync -a --delete dist/ /srv/lquid/`.
+- **API:** `tsc -p tsconfig.build.json --outDir dist-next` (the running `dist` is not touched while compiling) → tar the current `dist` to `~/lquid-backups/server-dist-<stamp>.tgz` → `dist` becomes `dist-prev`, `dist-next` becomes `dist` → `pm2 restart advanta-api` → wait for `GET /api/lquid/health` to answer 200. If it does not within about a minute, the previous `dist` is put back and restarted automatically.
+- `lq deploy` builds both first, so a build error leaves everything as it was. It tags the commit `live-<stamp>` and appends a line to `~/lquid-backups/deploys.log` (UTC).
+- The working tree is deployed as it is, committed or not (that is the point: edit, see it live). Commit what you keep; `lq status` shows `+uncommitted` while the live build contains uncommitted edits.
+- Restart guard: `lq` refuses to restart the API on weekdays during the hourly-pass window (:28 to :38 past the hour, 9 AM to 5 PM ET) and the nightly job (5:00 to 5:45 PM ET). Client-only deploys are always allowed. `LQ_FORCE=1` overrides; use it only when Jeremy says so.
+- One deploy at a time: `lq` takes `/home/dev/lquid-deploy.lock`. The old `lquid-deploy-r7.sh` still works under the same lock but is retired; use `lq`.
+
+## Pointing the live site at a branch
+
+`scripts/lq use <name>` builds that worktree (client and API), copies the client to `/srv/lquid`, flips `~/lquid-active` to it, and restarts the API from it (pm2 is recreated from the ecosystem file). `scripts/lq use lquid-mvp` goes back. If the API is unhealthy after a switch, `lq` flips back and restores the client by itself. Only one checkout is live at a time. The paper accounts live in MongoDB, not in a checkout, so switching never changes them, but a feature branch's server code does run against the real database: no trading-logic change on a feature branch goes live without Jeremy's decision.
+
+## Health checks
+
+```bash
+curl -s http://127.0.0.1:3010/api/lquid/health          # {"ok":true,"mode":"paper",...}
+curl -s -o /dev/null -w '%{http_code}\n' http://127.0.0.1:3010/api/lquid/status   # 401 without a login is correct
+cat /srv/lquid/version.json                              # live client build id (UTC)
+pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
+```
+
+`ok:false` before the nightly job runs for the new session (after 4 PM CT) is normal.
+
+## Rollback
+
+1. **Client (fastest):** `scripts/lq rollback client` restores the copy taken before the last client deploy. `scripts/lq rollback list` shows the copies; `scripts/lq rollback client ~/lquid-backups/srv-lquid-auto-<stamp>` picks one. It first copies the current site to a new backup, so a rollback can be undone.
+2. **API:** `scripts/lq rollback api` swaps `dist` and `dist-prev` and restarts (run it again to undo). Older builds are in `~/lquid-backups/server-dist-*.tgz`: `tar xzf <file> -C <checkout>/server` after moving the current `dist` aside, then `pm2 restart advanta-api`.
+3. **Code:** `git revert <sha>` for a bad commit, or check the tags and labels in [GIT.md](GIT.md), then `lq deploy`. Never reset a pushed branch.
+4. **Branch switch:** `scripts/lq use lquid-mvp`.
+5. **pm2 definition itself** (only if `lq init` or the ecosystem file ever breaks it): the pre-workflow pm2 state is saved at `~/lquid-backups/pm2-dump-pre-workflow-*.pm2` (do not open it; it can hold environment values). Old-style start: `cd ~/projects/advanta/server && pm2 start dist/src/main.js --name advanta-api --cwd ~/projects/advanta/server`, then `pm2 save`.
+6. Pre-workflow safety copies (Dec 5, 2026, 4:46 PM CT): `~/lquid-backups/srv-lquid-pre-workflow-20261205-224619/`, `server-dist-pre-workflow-20261205-224619.tgz`, git label `lquid-mvp-pre-workflow`.
+
+## Backups
+
+`~/lquid-backups/` holds the client copies, API `dist` tarballs and `deploys.log`. Old hand-made copies from before `lq` stay (about 150 MB total). Only the newest 15 `srv-lquid-auto-*` copies are pruned automatically.
+
+## Environment variable names (names only)
+
+The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler), `SEC_USER_AGENT`. Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
+
+## Needs Jeremy (root or env)
+
+Caddy routes (for example a second preview hostname), systemd or `pm2 startup` (boot persistence), package installs, `server/.env` changes, firewall and DNS. Write the exact steps and wait.
