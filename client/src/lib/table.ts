@@ -14,6 +14,7 @@ export interface Col<R = any> {
   sortable?: boolean
   default?: boolean // visible by default
   sticky?: boolean
+  cls?: string // extra classes on th/td (e.g. hide a column on narrow screens)
 }
 
 const isMissing = (v: any) => v == null || (typeof v === 'number' && !isFinite(v)) || v === ''

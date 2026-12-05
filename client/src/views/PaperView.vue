@@ -62,8 +62,17 @@
       <div class="card-title px-4">Open positions ({{ p.open.length }})</div>
       <DataTable :cols="openColsX" :rows="p.open" prefix="o_" :default-sort="{ key: 'pnl', dir: 'desc' }" csv-name="lquid-open-positions" :row-key="(r: any) => r._id" empty-text="No open positions.">
         <template #cell="{ col, row, value }">
-          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <template v-if="col.key === 'symbol'">
+            <RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink>
+            <div v-if="row.counterpart?.symbol" class="cp-sub lg:hidden" data-testid="counterpart-sub">
+              vs {{ row.counterpart.symbol }}
+              <span class="tabular-nums" :class="cpTone(row.counterpart.r)">{{ row.counterpart.r == null ? '—' : rr(row.counterpart.r) }}</span>
+              <span class="tabular-nums" :class="cpTone(row.counterpart.pnl)">{{ row.counterpart.pnl == null ? '—' : usd(row.counterpart.pnl) }}</span>
+              <span v-if="row.counterpart.status === 'open'">open</span>
+            </div>
+          </template>
           <span v-else-if="col.key === 'pnl'" :class="row.unrealized >= 0 ? 'up' : 'down'">{{ usd(row.unrealized) }}</span>
+          <span v-else-if="col.key === 'cpr' || col.key === 'cpp'" :class="cpTone(value)">{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</span>
           <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
         </template>
       </DataTable>
@@ -86,8 +95,17 @@
       <RowFilters prefix="t" cat-label="Exit reason" :options="reasons" dates :shown="closedF.length" :total="p.closed.length" />
       <DataTable :cols="closedColsX" :rows="closedF" prefix="t_" :default-sort="{ key: 'exit', dir: 'desc' }" csv-name="lquid-closed-trades" :row-key="(r: any) => r._id" empty-text="No closed trades match. Win rate and average R appear here as trades close.">
         <template #cell="{ col, row, value }">
-          <template v-if="col.key === 'symbol'"><RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink></template>
+          <template v-if="col.key === 'symbol'">
+            <RouterLink :to="`/stocks/${row.symbol}`" class="font-semibold hover:underline">{{ row.symbol }}</RouterLink>
+            <div v-if="row.counterpart?.symbol" class="cp-sub lg:hidden" data-testid="counterpart-sub">
+              vs {{ row.counterpart.symbol }}
+              <span class="tabular-nums" :class="cpTone(row.counterpart.r)">{{ row.counterpart.r == null ? '—' : rr(row.counterpart.r) }}</span>
+              <span class="tabular-nums" :class="cpTone(row.counterpart.pnl)">{{ row.counterpart.pnl == null ? '—' : usd(row.counterpart.pnl) }}</span>
+              <span v-if="row.counterpart.status === 'open'">open</span>
+            </div>
+          </template>
           <span v-else-if="col.key === 'pnl'" :class="row.pnl >= 0 ? 'up' : 'down'">{{ usd(row.pnl) }}</span>
+          <span v-else-if="col.key === 'cpr' || col.key === 'cpp'" :class="cpTone(value)">{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</span>
           <span v-else-if="col.key === 'reason'" class="capitalize">{{ value }}</span>
           <span v-else-if="col.key === 'news' || col.key === 'ver' || col.key === 'ctx' || col.key === 'xctx'" class="muted text-xs">{{ value }}</span>
           <template v-else>{{ col.fmt ? col.fmt(value, row) : (value ?? '—') }}</template>
@@ -167,11 +185,13 @@ const openCols: Col[] = [
   { key: 'ctx', label: 'Context at signal', tip: T.ctx, get: (r) => ctxLine(r.context), sortable: false },
 ]
 // range strategies only: the logged random counterpart of each trade
+const cpHide = 'hidden lg:table-cell' // stacked under the symbol on phone / narrow widths (no extra columns to scroll)
 const cpCols: Col[] = [
-  { key: 'cps', label: 'Counterpart', tip: 'The random stock paired with this trade (same moment, same stop and target distances)', get: (r) => r.counterpart?.symbol ?? '' },
-  { key: 'cpr', label: 'Counterpart R', unit: 'R', get: (r) => r.counterpart?.r ?? null, fmt: (v, r) => (v == null ? '—' : `${rr(v)}${r.counterpart?.status === 'open' ? ' (open)' : ''}`), align: R },
-  { key: 'cpp', label: 'Counterpart P&L', unit: 'USD', get: (r) => r.counterpart?.pnl ?? null, fmt: (v) => (v == null ? '—' : usd(v)), align: R },
+  { key: 'cps', label: 'Counterpart', tip: 'The random stock paired with this trade (same moment, same stop and target distances)', get: (r) => r.counterpart?.symbol ?? '', cls: cpHide },
+  { key: 'cpr', label: 'Counterpart R', unit: 'R', get: (r) => r.counterpart?.r ?? null, fmt: (v, r) => (v == null ? '—' : `${rr(v)}${r.counterpart?.status === 'open' ? ' (open)' : ''}`), align: R, cls: cpHide },
+  { key: 'cpp', label: 'Counterpart P&L', unit: 'USD', get: (r) => r.counterpart?.pnl ?? null, fmt: (v) => (v == null ? '—' : usd(v)), align: R, cls: cpHide },
 ]
+const cpTone = (v: number | null | undefined) => (v == null || v === 0 ? '' : v > 0 ? 'up' : 'down')
 const openColsX = computed(() => (p.value?.counterpart ? [...openCols, ...cpCols] : openCols))
 const closedColsX = computed(() => (p.value?.counterpart ? [...closedCols, ...cpCols] : closedCols))
 const pendCols: Col[] = [
@@ -232,3 +252,7 @@ watch(
   { immediate: true },
 )
 </script>
+
+<style scoped>
+.cp-sub { display: flex; flex-wrap: wrap; gap: 0.35rem 0.6rem; margin-top: 0.2rem; font-size: 11px; color: #8FA396; line-height: 1.3; }
+</style>

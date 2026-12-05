@@ -4,7 +4,7 @@
       <table class="tbl">
         <thead>
           <tr>
-            <th v-for="c in cols" :key="c.key" :title="c.tip" :class="[c.align === 'right' ? 'text-right' : '', c.sticky ? 'sticky left-0 z-10 bg-lq-card pl-4' : '', c.sortable === false ? '' : 'cursor-pointer select-none hover:text-lq-text']" :aria-sort="sortKey === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'" @click="c.sortable === false || setSort(c.key)">
+            <th v-for="c in cols" :key="c.key" :title="c.tip" :class="[c.align === 'right' ? 'text-right' : '', c.sticky ? 'sticky left-0 z-10 bg-lq-card pl-4' : '', c.sortable === false ? '' : 'cursor-pointer select-none hover:text-lq-text', c.cls]" :aria-sort="sortKey === c.key ? (dir === 'asc' ? 'ascending' : 'descending') : 'none'" @click="c.sortable === false || setSort(c.key)">
               <span class="whitespace-nowrap">{{ c.label }}<span v-if="sortKey === c.key" class="ml-1 text-lq-hi">{{ dir === 'asc' ? '▲' : '▼' }}</span><span v-else-if="c.sortable !== false" class="ml-1 opacity-20">↕</span></span>
             </th>
           </tr>
@@ -15,7 +15,7 @@
           <tr v-else-if="!rows.length"><td :colspan="cols.length" class="p-5 muted">{{ emptyText || 'Nothing to show.' }}</td></tr>
           <template v-else>
             <tr v-for="r in pageRows" :key="rowKey ? rowKey(r) : undefined" :class="clickable ? 'cursor-pointer hover:bg-white/5' : ''" @click="clickable && $emit('row', r)">
-              <td v-for="c in cols" :key="c.key" :class="[c.align === 'right' ? 'text-right' : '', c.sticky ? 'sticky left-0 z-10 bg-lq-card pl-4 font-semibold' : '']">
+              <td v-for="c in cols" :key="c.key" :class="[c.align === 'right' ? 'text-right' : '', c.sticky ? 'sticky left-0 z-10 bg-lq-card pl-4 font-semibold' : '', c.cls]">
                 <slot name="cell" :col="c" :row="r" :value="c.get(r)">{{ c.fmt ? c.fmt(c.get(r), r) : (c.get(r) ?? '—') }}</slot>
               </td>
             </tr>
