@@ -58,7 +58,7 @@
 
     <!-- details: everything that used to be on this page, one click away -->
     <details ref="det" class="card" data-testid="details" :open="detailsOpen" @toggle="onToggle">
-      <summary class="cursor-pointer select-none text-sm font-semibold">Details <span class="font-normal muted">· strategies side by side, signals, controls, market, data &amp; jobs, ALAB</span></summary>
+      <summary class="cursor-pointer select-none text-sm font-semibold">Details <span class="font-normal muted">· strategies side by side, signals, market, data &amp; jobs, ALAB</span></summary>
       <div v-if="detailsOpen" class="mt-4 space-y-5">
         <p class="text-xs muted">Data as of {{ status?.market?.date || '—' }} close (end-of-day bars) · 1h bars through {{ pf?.intradayThrough?.range_reversion_1h?.slice(0, 10) || '—' }} · last nightly run {{ lastDaily ? `${lastDaily.status} ${ct(lastDaily.finishedAt || lastDaily.startedAt)}` : '—' }}</p>
 
@@ -66,17 +66,6 @@
           <h2 class="mb-2 text-base font-semibold">Strategies side by side (sleeves of the one portfolio)</h2>
           <CompareTable v-if="sleeveRows.length" :rows="sleeveRows" :headline="store.headline" />
           <div v-else class="muted text-sm">Loading…</div>
-        </div>
-
-        <div>
-          <h2 class="mb-1 text-base font-semibold">Shadow benchmarks: random-entry controls</h2>
-          <p class="mb-2 text-xs muted">Comparison accounts with their own $10,000 each, not part of the portfolio's money. Each one buys a random stock whenever its strategy signals, with the same stop and target shape, to test whether the strategy picks better stocks than chance.</p>
-          <div class="overflow-x-auto">
-            <table class="w-full text-sm tabular-nums">
-              <thead class="text-left text-xs muted"><tr><th class="py-1 pr-3 font-normal">Control</th><th class="pr-3 text-right font-normal">Equity</th><th class="pr-3 text-right font-normal">Return</th><th class="pr-3 text-right font-normal">Open</th><th class="pr-3 text-right font-normal">Closed</th><th class="text-right font-normal">Avg R</th></tr></thead>
-              <tbody><tr v-for="c in pf?.controls || []" :key="c.id" class="border-t border-lq-line/60"><td class="py-1 pr-3"><RouterLink :to="`/paper?s=${c.id}`" class="hover:underline">{{ c.name }}</RouterLink></td><td class="pr-3 text-right">{{ usd(c.equity, 0) }}</td><td class="pr-3 text-right" :class="tone(c.returnPct)">{{ pct(c.returnPct, 2, true) }}</td><td class="pr-3 text-right">{{ c.open }}</td><td class="pr-3 text-right">{{ c.closed }}</td><td class="text-right">{{ rr(c.avgR) }}</td></tr></tbody>
-            </table>
-          </div>
         </div>
 
         <div class="card bg-white/[0.02]" data-testid="exposure-card">
