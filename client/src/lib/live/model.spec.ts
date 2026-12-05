@@ -326,20 +326,6 @@ describe('in-trades panel view (filter/sort, display only)', () => {
     expect(tradeFilterOn({ strategy: '', side: 'losers' })).toBe(true)
   })
 
-  it('filters by status: open = held positions only, pending = orders for the next open; winners/losers never include pending', () => {
-    const pend = { ...cards[0], key: 'pb|PEND', symbol: 'PEND', strategyId: 'pullback_rsi2', short: 'RSI2', pnl: null, pnlPct: 0, pending: true, entryAt: undefined, strats: [{ id: 'pullback_rsi2', short: 'RSI2' }] }
-    const all = [...cards, pend]
-    expect(filterTradeCards(all, { strategy: '', side: 'pending' }).map((c) => c.symbol)).toEqual(['PEND'])
-    expect(filterTradeCards(all, { strategy: '', side: 'open' }).map((c) => c.symbol).sort()).toEqual(['FLAT', 'LOSS', 'OLD', 'SPLIT', 'WIN'])
-    expect(filterTradeCards(all, { strategy: '', side: 'winners' }).map((c) => c.symbol)).not.toContain('PEND')
-    expect(filterTradeCards(all, { strategy: '', side: 'losers' }).map((c) => c.symbol)).not.toContain('PEND')
-    expect(filterTradeCards(all, { strategy: 'double7_pullback', side: 'pending' })).toEqual([])
-    expect(filterTradeCards(all, { strategy: 'pullback_rsi2', side: 'pending' }).map((c) => c.symbol)).toEqual(['PEND'])
-    expect(parseTradeView({ side: 'pending' }).side).toBe('pending')
-    expect(parseTradeView({ side: 'open' }).side).toBe('open')
-    expect(tradeFilterOn({ strategy: '', side: 'open' })).toBe(true)
-  })
-
   it('sorts by $, %, symbol, strategy and entry date, both directions; unknown age last', () => {
     const prefs = { strategy: '', side: 'all' as const }
     // SPLIT $ is 15 (10+5), WIN is 40

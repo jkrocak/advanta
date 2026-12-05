@@ -84,13 +84,11 @@
           </select>
         </label>
         <label class="lf-ttool">
-          <span class="lf-vh">Status: open or pending, winners or losers</span>
+          <span class="lf-vh">Winners or losers</span>
           <select data-testid="intrades-side" :value="tradeView.side" @change="tradeView.side = ($event.target as HTMLSelectElement).value as typeof tradeView.side">
             <option value="all">All</option>
             <option value="winners">Wins</option>
             <option value="losers">Losses</option>
-            <option value="open">Open</option>
-            <option value="pending">Pending</option>
           </select>
         </label>
       </div>

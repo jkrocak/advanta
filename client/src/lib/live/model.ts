@@ -302,12 +302,11 @@ export function sortTradeCards<T extends { symbol: string; pnlPct: number; pnl?:
 /** In-trades panel view (display only): sort and filter never change the full list the desks/bubbles use. */
 export type TradeSortKey = 'pnl' | 'pnlPct' | 'symbol' | 'strategy' | 'age'
 export type TradeSortDir = 'asc' | 'desc'
-/** Side/status: winners and losers are held positions by signed P&L; open = held positions only; pending = daily orders waiting for the next open. */
-export type TradeSideFilter = 'all' | 'winners' | 'losers' | 'open' | 'pending'
+export type TradeSideFilter = 'all' | 'winners' | 'losers'
 export interface TradeViewPrefs { sort: TradeSortKey; dir: TradeSortDir; strategy: string; side: TradeSideFilter }
 export const TRADE_VIEW_DEFAULTS: TradeViewPrefs = { sort: 'pnl', dir: 'desc', strategy: '', side: 'all' }
 export const TRADE_SORT_KEYS: TradeSortKey[] = ['pnl', 'pnlPct', 'symbol', 'strategy', 'age']
-export const TRADE_SIDE_FILTERS: TradeSideFilter[] = ['all', 'winners', 'losers', 'open', 'pending']
+export const TRADE_SIDE_FILTERS: TradeSideFilter[] = ['all', 'winners', 'losers']
 
 export function parseTradeView(raw: unknown): TradeViewPrefs {
   const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
@@ -327,7 +326,7 @@ export function tradeFilterOn(prefs: Pick<TradeViewPrefs, 'strategy' | 'side'>):
   return !!prefs.strategy || prefs.side !== 'all'
 }
 
-type ViewCard = { symbol: string; pending?: boolean; strategyId?: string; short?: string; pnlPct: number; pnl?: number | null; entryAt?: number; strats?: { id: string; short: string }[] }
+type ViewCard = { symbol: string; strategyId?: string; short?: string; pnlPct: number; pnl?: number | null; entryAt?: number; strats?: { id: string; short: string }[] }
 
 export function filterTradeCards<T extends ViewCard>(cards: T[], prefs: Pick<TradeViewPrefs, 'strategy' | 'side'>): T[] {
   return cards.filter((c) => {
@@ -336,9 +335,6 @@ export function filterTradeCards<T extends ViewCard>(cards: T[], prefs: Pick<Tra
       if (!ids.includes(prefs.strategy)) return false
     }
     if (prefs.side === 'all') return true
-    if (prefs.side === 'pending') return !!c.pending
-    if (c.pending) return false // winners, losers and open are held positions only
-    if (prefs.side === 'open') return true
     const v = tradeSignedPnl(c)
     if (v == null) return false
     return prefs.side === 'winners' ? v > 0 : v < 0
