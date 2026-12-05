@@ -105,4 +105,13 @@ export const RANGE_4H = rangeOn('4h');
 export const RANDOM_4H = controlFor(RANGE_4H);
 /** Order matters: a control is processed after its leader at each timestamp. */
 export const LADDER: LadderConfig[] = [RANGE_1H, RANDOM_1H, RANGE_4H, RANDOM_4H];
+/**
+ * Dec 4 2026 (Jeremy): the random_1h / random_4h shadow accounts are RETIRED. No new entries, no stepping, no mark
+ * refresh; their accounts, positions, orders and ledger stay in the database read-only (archived: true) and their open
+ * positions are frozen as they were. The "random pick" now lives on each real range trade as its logged `counterpart`
+ * (core/counterpart.ts). Set to false (and un-archive the two accounts) to bring the controls back.
+ */
+export const RETIRE_CONTROLS = true;
+/** The ladder configs the hourly pass actually runs. */
+export const ACTIVE_LADDER: LadderConfig[] = LADDER.filter((c) => !(RETIRE_CONTROLS && c.kind === 'random_control'));
 export const ladderKey = (c: LadderConfig) => `${c.family}@${c.version}`;

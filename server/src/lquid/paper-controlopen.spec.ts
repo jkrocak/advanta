@@ -29,16 +29,12 @@ function paperWith(controls: boolean) {
   return new PaperService(analysis, {} as any, {} as any, accounts as any, positions as any, orders as any, model() as any, model() as any);
 }
 
-describe('PaperService.portfolio(): control opens beside the portfolio, not in its totals', () => {
-  it('controlOpen lists the shadow positions with the sleeve short and unrealizedPct from the mark', async () => {
+describe('PaperService.portfolio(): the retired random controls never appear as trades', () => {
+  it('controlOpen stays empty even when frozen control positions exist; they are not in open or the totals', async () => {
     const pf: any = await paperWith(true).portfolio();
     expect(pf.open.map((p: any) => p.symbol)).toEqual(['AAA']);
-    expect(pf.controlOpen).toHaveLength(1);
-    const c = pf.controlOpen[0];
-    expect(c).toMatchObject({ symbol: 'ADP', account: CTRL, control: true, sleeve: CTRL });
-    expect(c.sleeveName).toMatch(/^Random /);
-    expect(c.unrealizedPct).toBeCloseTo(310 / 300 - 1, 10);
-    expect(new Date(c.markAtTs).toISOString()).toBe('2026-12-04T17:24:56.000Z');
+    expect(pf.controlOpen).toEqual([]);
+    expect(pf.controls.every((c: any) => c.retired === true)).toBe(true);
   });
 
   it('portfolio equity, cash, invested, reserved, openRisk, today and sleeves are unchanged by control opens', async () => {

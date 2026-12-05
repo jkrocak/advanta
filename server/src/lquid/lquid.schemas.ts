@@ -42,7 +42,7 @@ export const PaperAccountSchema = new Schema(
     // daily accounts: session date; ladder accounts: last bar 'YYYY-MM-DD HH:MM' ET.
     // Archived accounts (archived: true, e.g. range_reversion_1h/4h) are frozen at the bar they were archived on and never
     // advance; their strategy now runs as a sleeve of the portfolio doc, whose sleeveD[id] / sleeveT[id] hold the live
-    // last-processed bar (what the API's sleeve view reports). Only the random_* controls still advance this field per bar.
+    // last-processed bar (what the API's sleeve view reports). The random_* controls were retired (archived) on Dec 4 2026 and no longer advance.
     lastProcessedDate: String,
     rung: String, // ladder accounts only ('1h' | '4h')
     lastT: Number, // ladder accounts: start time (epoch ms) of the last processed bar
@@ -92,6 +92,7 @@ export const PaperPositionSchema = new Schema(
     pnl: Number,
     r: Number,
     notes: [String],
+    counterpart: Schema.Types.Mixed, // range_reversion trades: the logged random counterpart and its hypothetical result (core/counterpart.ts); record only
   },
   { collection: 'lq_paper_positions', timestamps: true },
 );

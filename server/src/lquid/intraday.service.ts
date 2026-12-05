@@ -4,7 +4,8 @@ import { Model } from 'mongoose';
 import axios from 'axios';
 import { derive4h, dueKey, IBar, mergeBars, parseYahooHourly, Rung } from './core/intraday';
 import { controlOrders, LAccount, LOrder, LPos, stepAccount } from './core/ladder-engine';
-import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
+import { ACTIVE_LADDER, LADDER, LadderConfig, ladderKey } from './core/ladder-config';
+import { COUNTERPART_LIVE_FROM, computeCounterparts } from './core/counterpart';
 import { computeIndicators, IndicatorSet } from './core/indicators';
 import { evaluate, makeContext, SignalContext } from './core/strategies';
 import { etParts } from './market-time';
@@ -196,7 +197,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
       const allT = new Set<number>();
       for (const b of series.values()) for (const x of b) if (x.t <= cutoff) allT.add(x.t);
       const times = [...allT].sort((a, b) => a - b);
-      const cfgs = LADDER.filter((c) => c.rung === rung);
+      const cfgs = ACTIVE_LADDER.filter((c) => c.rung === rung); // the random controls are retired (RETIRE_CONTROLS)
       const pf: any = await this.accounts.findOne({ name: P }).lean();
       const wallet = { cash: pf.cash as number };
       const accts = new Map<string, LAccount>();
@@ -275,10 +276,30 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
         out[cfg.id] = { lastProcessed: a.lastDate, log: a.log.slice(-30) };
       }
       await this.accounts.updateOne({ name: P }, { $set: { cash: wallet.cash, sleeveT, sleeveD } });
+      // counterpart metric for the real trades of this rung: a record on the position only; never touches cash, orders or the sleeves
+      try { out[`counterpart_${rung}`] = await this.advanceCounterparts(rung, series, cutoff); } catch (e) { this.log.warn(`counterpart ${rung}: ${(e as Error).message}`); }
       if (rung === '1h') cutoffD = [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
     }
     out.portfolio = await this.markPortfolio();
     return { cutoff: cutoffD, accounts: out };
+  }
+
+  /**
+   * Counterpart metric (core/counterpart.ts): for the real range_reversion trades of this rung, open the logged
+   * counterpart where it is missing and advance the open ones to `cutoff`. Writes only `positions.counterpart`.
+   */
+  private async advanceCounterparts(rung: Rung, series: Map<string, IBar[]>, cutoff: number) {
+    const cfgs = LADDER.filter((c) => c.kind === 'range_reversion' && c.rung === rung);
+    const ids = cfgs.map((c) => c.id);
+    const P = PORTFOLIO_ACCOUNT;
+    const rows = await this.positions.find({ account: P, strategyId: { $in: ids }, $or: [{ counterpart: { $exists: false } }, { counterpart: null }, { 'counterpart.status': 'open' }] }).lean<any[]>();
+    if (!rows.length) return { created: 0, advanced: 0 };
+    const have = await this.positions.find({ account: P, strategyId: { $in: ids }, 'counterpart.symbol': { $exists: true } }, { 'counterpart.symbol': 1, 'counterpart.entryT': 1 }).lean<any[]>();
+    const taken = new Map<number, Set<string>>();
+    for (const h of have) { const t = h.counterpart.entryT; if (!taken.has(t)) taken.set(t, new Set()); taken.get(t)!.add(h.counterpart.symbol); }
+    const res = computeCounterparts(rows, series, cutoff, cfgs[0].rules.costPerSide, taken, (x) => x.entryT < COUNTERPART_LIVE_FROM);
+    for (const r of res) await this.positions.updateOne({ _id: r._id }, { $set: { counterpart: r.counterpart } }, { timestamps: false });
+    return { created: res.filter((r) => r.created).length, advanced: res.filter((r) => !r.created).length };
   }
 
   /** Latest 1h close as the mark for every open portfolio position (daily ones too), then the portfolio drawdown rule. */

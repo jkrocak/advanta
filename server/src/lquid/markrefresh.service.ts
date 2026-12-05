@@ -5,7 +5,6 @@ import axios from 'axios';
 import { isLastTick, isTickTime, MARK_REFRESH, markDecision, markRefreshEnabled, nextTickAt, refreshSymbols } from './core/mark-refresh';
 import { parseSpark, Quote } from './core/provisional';
 import { PORTFOLIO_ACCOUNT } from './core/portfolio';
-import { CONTROL_IDS } from './paper.service';
 import { IntradayService } from './intraday.service';
 import { SchedulerService } from './scheduler.service';
 import { OpenFillService } from './openfill.service';
@@ -100,9 +99,9 @@ export class MarkRefreshService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  /** Open positions shown on In Trades: the portfolio's and the random controls'. */
+  /** Open positions shown on In Trades: the portfolio's (the retired random controls are frozen and no longer marked). */
   openPositions() {
-    return this.positions.find({ account: { $in: [PORTFOLIO_ACCOUNT, ...CONTROL_IDS] }, status: 'open' }).lean<any[]>();
+    return this.positions.find({ account: PORTFOLIO_ACCOUNT, status: 'open' }).lean<any[]>();
   }
 
   private otherJob(): string | null {

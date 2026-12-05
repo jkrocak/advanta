@@ -58,11 +58,11 @@ const byId = (w: ReturnType<typeof world>, id: string) => w.positions.docs.find(
 const TRADE_KEYS = ['state', 'shares', 'entry', 'entryDate', 'partials', 'status', 'lastClose', 'exitDate', 'account', 'strategyId'];
 
 describe('MarkRefreshService.tick', () => {
-  it('symbol set: portfolio + control opens, excluding closed and non-control accounts; one batched call', async () => {
+  it('symbol set: portfolio opens only (the retired random controls are frozen, not marked), excluding closed and other accounts; one batched call', async () => {
     const w = world();
     const r = await w.svc.tick(AT);
-    expect(w.fetched).toEqual([['AAA', 'ADP', 'BBB']]);
-    expect(r).toEqual({ status: 'ok', symbols: 3, written: 3, skipped: {} });
+    expect(w.fetched).toEqual([['AAA', 'BBB']]);
+    expect(r).toEqual({ status: 'ok', symbols: 2, written: 2, skipped: {} });
   });
 
   it('only mark / markAt / markAtTs change (deep compare); trade state untouched; no other writes', async () => {
@@ -77,11 +77,11 @@ describe('MarkRefreshService.tick', () => {
       for (const k of TRADE_KEYS) expect(after[i][k]).toEqual(before[i][k]);
     }
     expect(byId(w, 'p1')).toMatchObject({ mark: 106, markAt: D, markAtTs: new Date(AT - 4e3) });
-    expect(byId(w, 'p3')).toMatchObject({ mark: 310, markAt: D, markAtTs: new Date(AT - 4e3) });
+    expect(byId(w, 'p3')).toEqual(before[2]); // frozen control: not marked
     expect(byId(w, 'p4')).toEqual(before[3]);
     expect(byId(w, 'p5')).toEqual(before[4]);
     // writes: updateOne with exactly the three mark fields, nothing else, no ledger / order / account / job-run models
-    expect(w.writes).toEqual(Array(3).fill('positions.updateOne ["mark","markAt","markAtTs"]'));
+    expect(w.writes).toEqual(Array(2).fill('positions.updateOne ["mark","markAt","markAtTs"]'));
   });
 
   it('outside hours / weekend / off-grid: no fetch, no write', async () => {
@@ -134,7 +134,8 @@ describe('MarkRefreshService.tick', () => {
   });
 
   it('stale (yesterday / holiday) and pre-open quotes are ignored', async () => {
-    const w = world({ quotes: async () => [q('AAA', 1, etInstant('2026-12-03', 16, 0)), q('ADP', 1, etInstant(D, 9, 29)), q('BBB', NaN)] });
+    const w = world({ quotes: async () => [q('AAA', 1, etInstant('2026-12-03', 16, 0)), q('DDD', 1, etInstant(D, 9, 29)), q('BBB', NaN)] });
+    w.positions.docs.push({ _id: 'p6', account: 'portfolio', symbol: 'DDD', strategyId: 'trend', status: 'open', entryDate: '2026-12-01', entry: 10, shares: 1, lastClose: 10, state: { stop: 9, entry: 10, barsHeld: 1, highestClose: 10, target: 12, partialDone: false }, partials: [] });
     const r = await w.svc.tick(AT);
     expect(r).toEqual({ status: 'ok', symbols: 3, written: 0, skipped: { 'stale quote': 1, 'pre-open quote': 1, 'bad price': 1 } });
     expect(w.writes).toEqual([]);
@@ -142,12 +143,13 @@ describe('MarkRefreshService.tick', () => {
 
   it('does not overwrite a newer hourly mark or a newer markAtTs', async () => {
     const w = world();
+    w.positions.docs.push({ _id: 'p6', account: 'portfolio', symbol: 'DDD', strategyId: 'trend', status: 'open', entryDate: '2026-12-01', entry: 10, shares: 1, lastClose: 10, state: { stop: 9, entry: 10, barsHeld: 1, highestClose: 10, target: 12, partialDone: false }, partials: [] });
     byId(w, 'p1').markAt = '2026-12-04 11:30'; // bar ends 12:30 > quote 12:24:56
-    byId(w, 'p3').markAtTs = new Date(AT);
+    byId(w, 'p6').markAtTs = new Date(AT);
     const r = await w.svc.tick(AT);
     expect(r).toMatchObject({ written: 1, skipped: { 'newer mark': 1, 'newer markAtTs': 1 } });
     expect(byId(w, 'p1').mark).toBe(104);
-    expect(byId(w, 'p3').mark).toBeUndefined();
+    expect(byId(w, 'p6').mark).toBeUndefined();
     expect(byId(w, 'p2').mark).toBe(52);
   });
 });

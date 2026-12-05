@@ -11,7 +11,8 @@ import { AnalysisService } from './analysis.service';
 import { PhaseService } from './phase.service';
 import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './core/context-snapshot';
 import { phaseModel } from './core/phase-model';
-import { LADDER, LadderConfig, ladderKey } from './core/ladder-config';
+import { LADDER, LadderConfig, ladderKey, RETIRE_CONTROLS } from './core/ladder-config';
+import { compareCounterparts } from './core/counterpart';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
@@ -587,7 +588,7 @@ export class PaperService implements OnModuleInit {
     for (const cfg of LADDER.filter((c) => c.kind === 'random_control')) {
       const s = await this.summary(cfg.id, true);
       rows.push({
-        id: cfg.id, sleeve: false, control: true, rung: cfg.rung, key: ladderKey(cfg), name: cfg.name, short: cfg.short,
+        id: cfg.id, sleeve: false, control: true, retired: RETIRE_CONTROLS, rung: cfg.rung, key: ladderKey(cfg), name: cfg.name, short: cfg.short,
         startedOn: s.account?.startedOn ?? null, equity: s.account?.equity ?? null, returnPct: s.account?.returnPct ?? null,
         pnl: s.account ? s.account.equity - s.account.startingEquity : null, maxDrawdown: s.account?.maxDrawdown ?? null,
         paused: s.account?.paused ?? false, open: s.open?.length ?? 0, pending: s.pending?.length ?? 0, pendingOrders: [], openSymbols: (s.open ?? []).map((x: any) => x.symbol), scorecard: s.scorecard ?? null,
@@ -684,6 +685,8 @@ export class PaperService implements OnModuleInit {
       },
       archivedAccount: archived ? { name: archived.name, archivedAt: archived.archivedAt, note: archived.archiveNote } : null,
       scorecard: scorecard(s.closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
+      // range_reversion rungs only: the strategy against its logged random counterpart (closed pairs); each open / closed row carries its own `counterpart`
+      ...(x.ladder ? { counterpart: compareCounterparts([...s.closed, ...s.openPos]) } : {}),
       open: s.openPos.map((p) => PaperService.openRow(p, cfg)),
       pending: s.pending,
       skippedTotal: s.skipped,
@@ -759,7 +762,8 @@ export class PaperService implements OnModuleInit {
       this.accounts.find({ archived: true }, { name: 1, strategyId: 1, strategyVersion: 1, startedOn: 1, archivedAt: 1, archiveNote: 1 }).lean<any[]>(),
     ]);
     // open positions of the random-control shadow accounts: shown beside the portfolio's (In Trades), never in its totals
-    const controlPos = await this.positions.find({ account: { $in: CONTROL_IDS }, status: 'open' }).lean<any[]>();
+    // Retired Dec 4 2026: the controls are frozen read-only history, never shown as trades (counterpart metric instead)
+    const controlPos = RETIRE_CONTROLS ? [] : await this.positions.find({ account: { $in: CONTROL_IDS }, status: 'open' }).lean<any[]>();
     const ctlOf = (id: string) => LADDER.find((c) => c.id === id) as any;
     const controlOpen = controlPos.map((p) => ({ ...PaperService.openRow(p, ctlOf(p.account)), sleeveName: ctlOf(p.account)?.short ?? p.account, control: true }));
     const cfgOf = (id: string) => SLEEVES.find((c) => c.id === id) as any;
@@ -810,7 +814,7 @@ export class PaperService implements OnModuleInit {
     const controls = [];
     for (const c of LADDER.filter((x) => x.kind === 'random_control')) {
       const s = await this.summary(c.id, true);
-      controls.push({ id: c.id, name: c.name, short: c.short, leader: c.leader, equity: s.account?.equity ?? null, returnPct: s.account?.returnPct ?? null, open: s.open?.length ?? 0, closed: s.scorecard?.trades ?? 0, avgR: s.scorecard?.avgR ?? null });
+      controls.push({ retired: RETIRE_CONTROLS, id: c.id, name: c.name, short: c.short, leader: c.leader, equity: s.account?.equity ?? null, returnPct: s.account?.returnPct ?? null, open: s.open?.length ?? 0, closed: s.scorecard?.trades ?? 0, avgR: s.scorecard?.avgR ?? null });
     }
     let peak = 0, maxDD = 0;
     for (const c of curve) { peak = Math.max(peak, c.equity); maxDD = Math.max(maxDD, 1 - c.equity / peak); }
