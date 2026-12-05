@@ -187,6 +187,18 @@ export function deriveNodes(prov: any, pf: any): NodeItem[] {
 
 const WEEKDAY = (w: string) => w !== 'Sat' && w !== 'Sun'
 
+/**
+ * The Live status pill's closed-market line, by ET wall time: weekend says when the next session is, a weekday
+ * before the open says when it opens, otherwise tonight's nightly run settles the list. Display only (US market
+ * holidays are not known here and read as a normal closed weekday).
+ */
+export function closedLine(now = Date.now()): string {
+  const p = etParts(now)
+  if (!WEEKDAY(p.weekday)) return 'Weekend, market closed. Next session Monday 9:30 AM ET.'
+  if (p.hour * 60 + p.minute < 9 * 60 + 30) return 'Market closed. Opens at 9:30 AM ET.'
+  return 'Market closed. Tonight’s run settles the list.'
+}
+
 /** Calm off-hours milestones (weekday ET): open 9:30, first check 9:45, close 16:00, nightly window 17:00. */
 export function milestones(now: number): number[] {
   const out: number[] = []

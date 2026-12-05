@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
+import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel, closedLine } from './model'
 import { sortTradeCards, sortWaitCards, tradeCards, arrangeTradeCards, filterTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type TradeItem } from './model'
 
 describe('live model', () => {
@@ -8,6 +8,13 @@ describe('live model', () => {
     expect(new Date(etToMs('2026-07-01', 9, 45)).toISOString()).toBe('2026-07-01T13:45:00.000Z')
     expect(etParts(Date.parse('2026-12-03T17:00:00Z')).hour).toBe(12)
     expect(new Date(toInstant('2026-12-03 10:30')).toISOString()).toBe('2026-12-03T15:30:00.000Z')
+  })
+  it('closed-market line follows the ET calendar (weekend, before the open, after the close)', () => {
+    expect(closedLine(Date.parse('2026-12-05T17:20:00Z'))).toBe('Weekend, market closed. Next session Monday 9:30 AM ET.') // Sat 12:20 ET
+    expect(closedLine(Date.parse('2026-12-07T03:00:00Z'))).toMatch(/^Weekend/) // Sun 22:00 ET
+    expect(closedLine(Date.parse('2026-12-07T13:00:00Z'))).toBe('Market closed. Opens at 9:30 AM ET.') // Mon 8:00 ET
+    expect(closedLine(Date.parse('2026-12-07T22:00:00Z'))).toBe('Market closed. Tonight’s run settles the list.') // Mon 17:00 ET
+    expect(closedLine(Date.parse('2026-12-04T23:00:00Z'))).toMatch(/Tonight/) // Fri 18:00 ET: Friday's nightly still runs
   })
   it('market cycle is full right when the next result is due', () => {
     const prov = { marketOpen: true, everyMin: 15, lastCheckedAt: '2026-12-03T17:01:40Z', nextCheckAt: '2026-12-03T17:15:00Z' }

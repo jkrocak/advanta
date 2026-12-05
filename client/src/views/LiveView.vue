@@ -225,7 +225,7 @@ import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
-import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
+import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
 const PB_MARKS = false // Potential Buys cards: the green check / met-of count (e.g. 2/3) after the sector; Jeremy: off (true brings them back)
@@ -406,7 +406,7 @@ const lastSay = ref<string | null>(null)
 const lines = computed(() => {
   const out: string[] = []
   if (lastSay.value) out.push(lastSay.value)
-  if (!prov.value?.marketOpen) out.push('Market closed. Tonight’s run settles the list.')
+  if (!prov.value?.marketOpen) out.push(closedLine(now.value))
   else out.push(`${readyStocks.value} ${readyStocks.value === 1 ? 'stock meets' : 'stocks meet'} every condition right now`)
   return out
 })
