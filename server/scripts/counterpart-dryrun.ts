@@ -1,8 +1,9 @@
 /**
- * READ-ONLY dry run of the counterpart metric (core/counterpart.ts). Reads the portfolio's real range_reversion
- * positions and the stored 1h bars, computes the counterparts exactly as the hourly pass would, and PRINTS them. It
- * never writes. Connection string from the server environment, never printed.
- * Run: npx ts-node --transpile-only scripts/counterpart-dryrun.ts
+ * Counterpart metric (core/counterpart.ts), the same computation the hourly pass runs. Reads the portfolio's real
+ * range_reversion positions and the stored 1h bars and PRINTS what it computes. Read-only unless `--apply`, which
+ * stores ONLY the `counterpart` field on those real position documents (nothing else is touched). Connection string
+ * from the server environment, never printed.
+ * Run: npx ts-node --transpile-only scripts/counterpart-dryrun.ts [--apply]
  */
 import 'dotenv/config';
 import { MongoClient } from 'mongodb';
@@ -28,6 +29,10 @@ import { LADDER } from '../src/lquid/core/ladder-config';
         const real: any = rows.find((x: any) => String(x._id) === String(r._id));
         const k = r.counterpart;
         console.log(`${real.symbol.padEnd(5)} ${real.status.padEnd(6)} entry ${real.entryDate} real R ${real.r != null ? real.r.toFixed(2) : '(open)'}  |  cp ${k.symbol.padEnd(5)} pool ${k.poolSize} entry ${k.entry.toFixed(2)} x${k.shares} stop -${(k.stopPct * 100).toFixed(1)}% tgt ${k.targetPct != null ? '+' + (k.targetPct * 100).toFixed(1) + '%' : '-'}  ${k.status} ${k.exitReason ?? ''} R ${k.r?.toFixed(2)} pnl ${k.pnl?.toFixed(2)}${k.backfilled ? ' [backfilled]' : ''}`);
+      }
+      if (process.argv.includes('--apply')) {
+        for (const r of res) await db.collection('lq_paper_positions').updateOne({ _id: r._id }, { $set: { counterpart: r.counterpart } });
+        console.log(`applied ${res.length} counterpart record(s) to ${cfg.id}`);
       }
       const merged = rows.map((r: any) => ({ ...r, counterpart: res.find((x) => String(x._id) === String(r._id))?.counterpart ?? r.counterpart }));
       console.log('compare:', JSON.stringify(compareCounterparts(merged.filter((r: any) => r.status === 'closed' || r.counterpart))));
