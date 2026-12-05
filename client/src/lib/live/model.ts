@@ -6,7 +6,7 @@
 export type WaitKind = 'likely' | 'confirmed' | 'order'
 export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
 /** pending: a daily order placed at the close that fills at the next open (no position yet, so no P&L). */
-export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean; /** $ P&L of the position (unrealized; from the API, else (price - entry) x shares); null when unknown or pending */ pnl?: number | null; /** entry x shares (the money in the position), for the combined % of a stock held under several strategies; null when unknown */ cost?: number | null }
+export interface TradeItem { key: string; symbol: string; strategyId: string; short: string; pnlPct: number; entry: number; price: number; stop: number | null; target: number | null; pending?: boolean; label?: string; markAtTs?: string; control?: boolean; /** $ P&L of the position (unrealized; from the API, else (price - entry) x shares); null when unknown or pending */ pnl?: number | null; /** entry x shares (the money in the position), for the combined % of a stock held under several strategies; null when unknown */ cost?: number | null; /** entry time (ms) from the position's entryDate, for the In-trades age/date sort; the earliest when a stock is held under several strategies */ entryAt?: number }
 /** Label of a daily order waiting for its open fill (the morning open-fill job records it shortly after 09:30 ET). */
 export const PENDING_LABEL = 'Pending - fills at the open'
 export type EventKind = 'likely' | 'confirmed' | 'not_confirmed' | 'entry' | 'exit' | 'skip' | 'veto'
@@ -128,7 +128,8 @@ export function tradeCards<T extends TradeItem>(items: T[], strat: (x: T) => Str
     const pnl = same.every((x) => fin(x.pnl)) ? same.reduce((a, x) => a + (x.pnl as number), 0) : null
     const cost = same.every((x) => fin(x.cost) && (x.cost as number) > 0) ? same.reduce((a, x) => a + (x.cost as number), 0) : null
     const pnlPct = pnl != null && cost ? pnl / cost : same.reduce((a, x) => a + x.pnlPct, 0) / same.length
-    return { ...c, pnl, pnlPct }
+    const ats = same.map((x) => x.entryAt).filter((n): n is number => typeof n === 'number' && Number.isFinite(n))
+    return { ...c, pnl, pnlPct, ...(ats.length ? { entryAt: Math.min(...ats) } : {}) }
   })
 }
 
@@ -139,11 +140,14 @@ export function tradeCards<T extends TradeItem>(items: T[], strat: (x: T) => Str
  */
 export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
-  const row = (p: any, control: boolean): TradeItem => ({
-    key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: control ? p.sleeveName ?? short(p.strategyId) : short(p.strategyId),
-    pnlPct: p.unrealizedPct ?? 0, pnl: typeof p.unrealized === 'number' ? p.unrealized : p.shares && p.price != null && p.entry != null ? (p.price - p.entry) * p.shares : null, cost: p.shares && p.entry ? p.shares * p.entry : null, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
-    ...(p.markAtTs ? { markAtTs: String(p.markAtTs) } : {}), ...(control ? { control: true } : {}),
-  })
+  const row = (p: any, control: boolean): TradeItem => {
+    const entryAt = toInstant(p.entryDate)
+    return {
+      key: `${p.strategyId}|${p.symbol}`, symbol: p.symbol, strategyId: p.strategyId, short: control ? p.sleeveName ?? short(p.strategyId) : short(p.strategyId),
+      pnlPct: p.unrealizedPct ?? 0, pnl: typeof p.unrealized === 'number' ? p.unrealized : p.shares && p.price != null && p.entry != null ? (p.price - p.entry) * p.shares : null, cost: p.shares && p.entry ? p.shares * p.entry : null, entry: p.entry, price: p.price, stop: p.stop ?? null, target: p.target ?? null,
+      ...(p.markAtTs ? { markAtTs: String(p.markAtTs) } : {}), ...(Number.isFinite(entryAt) ? { entryAt } : {}), ...(control ? { control: true } : {}),
+    }
+  }
   const byMove = (a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct)
   const open: TradeItem[] = [
     ...(pf?.open || []).map((p: any) => row(p, false)).sort(byMove),
@@ -280,6 +284,75 @@ export function sortTradeCards<T extends { symbol: string; pnlPct: number; pnl?:
     if ((x == null) !== (y == null)) return x == null ? 1 : -1
     return b.pnlPct - a.pnlPct || a.symbol.localeCompare(b.symbol, 'en')
   })
+}
+
+
+/** In-trades panel view (display only): sort and filter never change the full list the desks/bubbles use. */
+export type TradeSortKey = 'pnl' | 'pnlPct' | 'symbol' | 'strategy' | 'age'
+export type TradeSortDir = 'asc' | 'desc'
+export type TradeSideFilter = 'all' | 'winners' | 'losers'
+export interface TradeViewPrefs { sort: TradeSortKey; dir: TradeSortDir; strategy: string; side: TradeSideFilter }
+export const TRADE_VIEW_DEFAULTS: TradeViewPrefs = { sort: 'pnl', dir: 'desc', strategy: '', side: 'all' }
+export const TRADE_SORT_KEYS: TradeSortKey[] = ['pnl', 'pnlPct', 'symbol', 'strategy', 'age']
+export const TRADE_SIDE_FILTERS: TradeSideFilter[] = ['all', 'winners', 'losers']
+
+export function parseTradeView(raw: unknown): TradeViewPrefs {
+  const o = raw && typeof raw === 'object' ? (raw as Record<string, unknown>) : {}
+  const sort = TRADE_SORT_KEYS.includes(o.sort as TradeSortKey) ? (o.sort as TradeSortKey) : TRADE_VIEW_DEFAULTS.sort
+  const dir = o.dir === 'asc' || o.dir === 'desc' ? o.dir : TRADE_VIEW_DEFAULTS.dir
+  const strategy = typeof o.strategy === 'string' ? o.strategy : ''
+  const side = TRADE_SIDE_FILTERS.includes(o.side as TradeSideFilter) ? (o.side as TradeSideFilter) : TRADE_VIEW_DEFAULTS.side
+  return { sort, dir, strategy, side }
+}
+
+/** $ P&L when known, else the %. Used to tell winners from losers. */
+export function tradeSignedPnl<T extends { pnl?: number | null; pnlPct: number }>(t: T): number | null {
+  return typeof t.pnl === 'number' && Number.isFinite(t.pnl) ? t.pnl : Number.isFinite(t.pnlPct) ? t.pnlPct : null
+}
+
+export function tradeFilterOn(prefs: Pick<TradeViewPrefs, 'strategy' | 'side'>): boolean {
+  return !!prefs.strategy || prefs.side !== 'all'
+}
+
+type ViewCard = { symbol: string; strategyId?: string; short?: string; pnlPct: number; pnl?: number | null; entryAt?: number; strats?: { id: string; short: string }[] }
+
+export function filterTradeCards<T extends ViewCard>(cards: T[], prefs: Pick<TradeViewPrefs, 'strategy' | 'side'>): T[] {
+  return cards.filter((c) => {
+    if (prefs.strategy) {
+      const ids = c.strats?.length ? c.strats.map((s) => s.id) : [c.strategyId]
+      if (!ids.includes(prefs.strategy)) return false
+    }
+    if (prefs.side === 'all') return true
+    const v = tradeSignedPnl(c)
+    if (v == null) return false
+    return prefs.side === 'winners' ? v > 0 : v < 0
+  })
+}
+
+export function sortTradeCardsBy<T extends ViewCard>(cards: T[], sort: TradeSortKey, dir: TradeSortDir): T[] {
+  const sign = dir === 'asc' ? 1 : -1
+  const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+  const strat = (c: T) => c.strats?.[0]?.short || c.short || c.strategyId || ''
+  const cmpNum = (x: number | null, y: number | null, fallback: number) => {
+    if (x != null && y != null && x !== y) return (x - y) * sign
+    if ((x == null) !== (y == null)) return x == null ? 1 : -1 // unknowns last, either direction
+    return fallback
+  }
+  return [...cards].sort((a, b) => {
+    const bySym = a.symbol.localeCompare(b.symbol, 'en')
+    if (sort === 'symbol') return bySym * sign
+    if (sort === 'strategy') return strat(a).localeCompare(strat(b), 'en') * sign || bySym
+    if (sort === 'age') return cmpNum(fin(a.entryAt) ? a.entryAt! : null, fin(b.entryAt) ? b.entryAt! : null, bySym)
+    if (sort === 'pnlPct') return cmpNum(fin(a.pnlPct) ? a.pnlPct : null, fin(b.pnlPct) ? b.pnlPct : null, bySym)
+    // P&L $: known $ first (best/worst by direction), unknown $ last then by %
+    const x = fin(a.pnl) ? a.pnl! : null
+    const y = fin(b.pnl) ? b.pnl! : null
+    return cmpNum(x, y, (a.pnlPct - b.pnlPct) * sign || bySym)
+  })
+}
+
+export function arrangeTradeCards<T extends ViewCard>(cards: T[], prefs: TradeViewPrefs): T[] {
+  return sortTradeCardsBy(filterTradeCards(cards, prefs), prefs.sort, prefs.dir)
 }
 
 /** Pinned first (hot news / about to trip), then pages of `cap`. Pinned stay on every page (they are page one's head). */

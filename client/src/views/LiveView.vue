@@ -63,10 +63,38 @@
 
     <!-- RIGHT: trades we are in -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
-      <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
+      <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
+      <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
+        <label class="lf-ttool">
+          <span class="lf-vh">Sort by</span>
+          <select data-testid="intrades-sort" :value="tradeView.sort" @change="tradeView.sort = ($event.target as HTMLSelectElement).value as typeof tradeView.sort">
+            <option value="pnl">P&amp;L $</option>
+            <option value="pnlPct">P&amp;L %</option>
+            <option value="symbol">Symbol</option>
+            <option value="strategy">Strategy</option>
+            <option value="age">Entry</option>
+          </select>
+        </label>
+        <button type="button" class="lf-tdir" data-testid="intrades-dir" :title="tradeView.dir === 'desc' ? 'Descending' : 'Ascending'" :aria-label="tradeView.dir === 'desc' ? 'Sort descending' : 'Sort ascending'" @click="tradeView.dir = tradeView.dir === 'desc' ? 'asc' : 'desc'">{{ tradeView.dir === 'desc' ? '↓' : '↑' }}</button>
+        <label class="lf-ttool">
+          <span class="lf-vh">Filter by desk</span>
+          <select data-testid="intrades-desk" :value="tradeView.strategy" @change="tradeView.strategy = ($event.target as HTMLSelectElement).value">
+            <option value="">All desks</option>
+            <option v-for="d in tradeDesks" :key="d.id" :value="d.id">{{ d.short }}</option>
+          </select>
+        </label>
+        <label class="lf-ttool">
+          <span class="lf-vh">Winners or losers</span>
+          <select data-testid="intrades-side" :value="tradeView.side" @change="tradeView.side = ($event.target as HTMLSelectElement).value as typeof tradeView.side">
+            <option value="all">All</option>
+            <option value="winners">Wins</option>
+            <option value="losers">Losses</option>
+          </select>
+        </label>
+      </div>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
@@ -75,6 +103,7 @@
             <template #sec><template v-if="t.pending">at the open</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
           </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
+          <p v-if="!shownTradeCards.length && tradeCards.length" class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
         </div>
       </Transition>
       <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
@@ -195,7 +224,7 @@ import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { Drips, type Cue } from '../lib/live/sound'
-import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, type Alert } from '../lib/live/model'
+import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { added, bySymbol, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -240,6 +269,19 @@ const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.val
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
 const tradeCards = computed(() => sortTradeCards(mergeTrades(openTrades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
+// display-only: sort/filter the In Trades list; desks and bubbles keep using tradeCards (the full list)
+const LS_TRADES = 'lquid.live.intrades'
+function readTradeView() {
+  try { return parseTradeView(JSON.parse(localStorage.getItem(LS_TRADES) || 'null')) } catch { return { ...TRADE_VIEW_DEFAULTS } }
+}
+const tradeView = reactive(readTradeView())
+watch(tradeView, () => { try { localStorage.setItem(LS_TRADES, JSON.stringify(tradeView)) } catch {} ; pages.trades = 0 }, { deep: true })
+const shownTradeCards = computed(() => arrangeTradeCards(tradeCards.value, tradeView))
+const tradeDesks = computed(() => {
+  const seen = new Map<string, string>()
+  for (const c of tradeCards.value) for (const s of c.strats) if (!seen.has(s.id)) seen.set(s.id, s.short)
+  return [...seen.entries()].map(([id, short]) => ({ id, short })).sort((a, b) => a.short.localeCompare(b.short, 'en'))
+})
 /** Signed whole-dollar P&L for the In-trades cards (cents under $10). */
 const pnlUsd = (raw: number) => { const v = Math.abs(raw) < 10 ? Math.round(raw * 100) / 100 : Math.round(raw); return `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}` }
 /** In trades: the % is the only colour on the card; sign from the $ P&L when known (rounded, so no red on -$0.00), else the %. */
@@ -292,7 +334,8 @@ const roomStyle = computed(() => {
 const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
 const cardH = computed(() => (portrait.value ? 50 : 62))
-const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22)) / (cardH.value + 8)))
+const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
+const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8)))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
 // Potential buys keep the alphabetical order inside their two groups (confirmed first): hot items no longer jump the queue (they still get the pinned outline)
@@ -304,7 +347,7 @@ const wGroups = computed(() => {
   const n = pageOf(waitCards.value, PHONE_GROUP, 0, noPin).pages // same order as the paged lists (pinned first)
   return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, noPin).shown)
 })
-const tPage = computed(() => pageOf(tradeCards.value, capOf('trades'), pages.trades, noPin)) // P&L order is the order (no news jumps)
+const tPage = computed(() => pageOf(shownTradeCards.value, capOf('trades'), pages.trades, noPin)) // the filtered, user-sorted list (desks still use tradeCards)
 const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
 
@@ -856,6 +899,16 @@ onBeforeUnmount(() => {
 .lf-lane { position: absolute; z-index: 3; display: flex; flex-direction: column; transition: opacity .8s ease; }
 .lf-lane.quiet { opacity: 0; pointer-events: none; }
 .lf-lane h2 { height: 18px; line-height: 18px; white-space: nowrap; margin-top: 0; font-size: 11px; font-weight: 600; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; margin-bottom: 12px; }
+.lf-ttools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; margin: -4px 0 10px; }
+.lf-ttool { flex: 1 1 92px; min-width: 0; margin: 0; }
+.lf-ttools select, .lf-tdir { height: 32px; border-radius: 8px; border: 1px solid rgba(62,214,122,.28); background: rgba(5,15,9,.85); color: #CFE3D5; font-size: 11px; font-weight: 600; padding: 0 8px; }
+.lf-ttools select { width: 100%; min-width: 0; }
+.lf-tdir { flex: none; width: 32px; padding: 0; line-height: 32px; text-align: center; color: #EDF5EF; }
+.lf-tdir:hover, .lf-ttools select:hover, .lf-ttools select:focus { border-color: rgba(110,231,160,.55); outline: none; }
+.lf-vh { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.lf-tempty { margin: 8px 2px 0; font-size: 11px; }
+.phone .lf-ttools select, .phone .lf-tdir { height: 36px; font-size: 12px; }
+.phone .lf-tdir { width: 36px; line-height: 36px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }

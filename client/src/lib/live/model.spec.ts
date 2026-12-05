@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { bySymbol, etToMs, etParts, toInstant, cycleOf, deriveWaiting, deriveNodes, deriveEvents, deriveTrades, withoutPending, PENDING_LABEL, added, newsDrops, pageOf , tradeAlerts, heldLabel, updatedLabel } from './model'
-import { sortTradeCards, sortWaitCards, tradeCards, type TradeItem } from './model'
+import { sortTradeCards, sortWaitCards, tradeCards, arrangeTradeCards, filterTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type TradeItem } from './model'
 
 describe('live model', () => {
   it('converts ET wall time both ways (EST and EDT)', () => {
@@ -275,5 +275,71 @@ describe('deriveWaiting: live Potential Buys (pending + likely; vetoed hidden)',
     const w = deriveWaiting(prov, { ...pf, pending: [] })
     expect(w.map((x) => x.symbol).sort()).toEqual(['BNY', 'DOCU', 'LIKE'])
     expect(w.find((x) => x.symbol === 'DOCU')!.kind).toBe('confirmed')
+  })
+})
+
+describe('deriveTrades entryAt', () => {
+  it('passes entryDate through as a time and omits it when missing', () => {
+    const t = deriveTrades({ sleeves: [{ id: 'pb', short: 'PB', rung: 'daily' }], open: [
+      { strategyId: 'pb', symbol: 'A', entry: 10, price: 11, shares: 2, entryDate: '2026-11-01' },
+      { strategyId: 'pb', symbol: 'B', entry: 10, price: 11, shares: 2 },
+    ] })
+    expect(t.find((x) => x.symbol === 'A')!.entryAt).toBe(toInstant('2026-11-01'))
+    expect(t.find((x) => x.symbol === 'B')!.entryAt).toBeUndefined()
+  })
+})
+
+describe('in-trades panel view (filter/sort, display only)', () => {
+  const s = (x: TradeItem) => ({ id: x.strategyId, short: x.short, kind: 'open', met: 1, of: 1, tf: '' })
+  const t = (symbol: string, strategyId: string, pnl: number | null, pnlPct: number, extra: Partial<TradeItem> = {}): TradeItem =>
+    ({ key: `${strategyId}|${symbol}`, symbol, strategyId, short: strategyId, pnlPct, pnl, cost: 100, entry: 10, price: 10, stop: null, target: null, ...extra })
+  const cards = tradeCards([
+    t('WIN', 'double7_pullback', 40, 0.04, { short: 'Double 7s', entryAt: 300 }),
+    t('LOSS', 'high52_momentum', -20, -0.02, { short: 'High 52', entryAt: 100 }),
+    t('FLAT', 'cipher_confluence', 0, 0, { short: 'Cipher', entryAt: 200 }),
+    t('OLD', 'range_reversion', -5, -0.01, { short: 'Range', entryAt: 50 }),
+    t('SPLIT', 'double7_pullback', 10, 0.01, { short: 'Double 7s', entryAt: 400 }),
+    t('SPLIT', 'high52_momentum', 5, 0.01, { short: 'High 52', entryAt: 80 }),
+  ], s)
+
+  it('parseTradeView keeps defaults for junk and accepts a valid saved choice', () => {
+    expect(parseTradeView(null)).toEqual(TRADE_VIEW_DEFAULTS)
+    expect(parseTradeView({ sort: 'nope', dir: 'up', side: 'maybe', strategy: 1 })).toEqual(TRADE_VIEW_DEFAULTS)
+    expect(parseTradeView({ sort: 'age', dir: 'asc', strategy: 'high52_momentum', side: 'losers' })).toEqual({ sort: 'age', dir: 'asc', strategy: 'high52_momentum', side: 'losers' })
+  })
+
+  it('filters by desk (any strategy on a merged card) and by winners/losers; flat is neither', () => {
+    const d7 = filterTradeCards(cards, { strategy: 'double7_pullback', side: 'all' }).map((c) => c.symbol)
+    expect(d7.sort()).toEqual(['SPLIT', 'WIN'])
+    expect(filterTradeCards(cards, { strategy: '', side: 'winners' }).map((c) => c.symbol).sort()).toEqual(['SPLIT', 'WIN'])
+    expect(filterTradeCards(cards, { strategy: '', side: 'losers' }).map((c) => c.symbol).sort()).toEqual(['LOSS', 'OLD'])
+    expect(filterTradeCards(cards, { strategy: 'cipher_confluence', side: 'winners' })).toEqual([])
+    expect(tradeFilterOn({ strategy: '', side: 'all' })).toBe(false)
+    expect(tradeFilterOn({ strategy: 'x', side: 'all' })).toBe(true)
+    expect(tradeFilterOn({ strategy: '', side: 'losers' })).toBe(true)
+  })
+
+  it('sorts by $, %, symbol, strategy and entry date, both directions; unknown age last', () => {
+    const prefs = { strategy: '', side: 'all' as const }
+    // SPLIT $ is 15 (10+5), WIN is 40
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'pnl', dir: 'desc' }).map((c) => c.symbol)).toEqual(['WIN', 'SPLIT', 'FLAT', 'OLD', 'LOSS'])
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'pnl', dir: 'asc' }).map((c) => c.symbol)).toEqual(['LOSS', 'OLD', 'FLAT', 'SPLIT', 'WIN'])
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'symbol', dir: 'asc' }).map((c) => c.symbol)).toEqual(['FLAT', 'LOSS', 'OLD', 'SPLIT', 'WIN'])
+    // lead strategy short, then symbol: Cipher/FLAT, Double 7s/SPLIT, Double 7s/WIN, High 52/LOSS, Range/OLD
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'strategy', dir: 'asc' }).map((c) => c.symbol)).toEqual(['FLAT', 'SPLIT', 'WIN', 'LOSS', 'OLD'])
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'age', dir: 'asc' }).map((c) => c.symbol)).toEqual(['OLD', 'SPLIT', 'LOSS', 'FLAT', 'WIN']) // SPLIT uses earliest 80
+    expect(arrangeTradeCards(cards, { ...prefs, sort: 'age', dir: 'desc' }).map((c) => c.symbol)).toEqual(['WIN', 'FLAT', 'LOSS', 'SPLIT', 'OLD'])
+    const missing = [{ ...cards[0], symbol: 'NEW', entryAt: undefined }]
+    expect(arrangeTradeCards([...cards.slice(0, 1), ...missing], { ...prefs, sort: 'age', dir: 'desc' }).map((c) => c.symbol)).toEqual(['WIN', 'NEW'])
+    expect(arrangeTradeCards([...cards.slice(0, 1), ...missing], { ...prefs, sort: 'age', dir: 'asc' }).map((c) => c.symbol)).toEqual(['WIN', 'NEW'])
+  })
+
+  it('a merged card keeps the earliest entryAt, and the default list is unchanged by a filter helper on a copy', () => {
+    const split = cards.find((c) => c.symbol === 'SPLIT')!
+    expect(split.entryAt).toBe(80)
+    expect(split.strats).toHaveLength(2)
+    const before = cards.map((c) => c.symbol)
+    arrangeTradeCards(cards, { sort: 'symbol', dir: 'asc', strategy: 'high52_momentum', side: 'losers' })
+    expect(cards.map((c) => c.symbol)).toEqual(before)
   })
 })
