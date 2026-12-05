@@ -323,3 +323,14 @@ Dated entries, newest first, in Central Time (CT). Each entry covers what was bu
 - **Push:** lquid-mvp on the server is 158 commits ahead of origin; pushes still fail because the server has no GitHub credentials (gh is not installed). This entry is committed locally only.
 - **Changed:** nothing in code this run (weekend; no helper build started from this run).
 - **Next:** Google News 429 handling (backoff and a smaller nightly batch so fewer symbols go without Google news); archive view header wording; In Trades filters/sorting; narrow-screen layout for the new counterpart columns; Monday's open fills and the first live counterpart run.
+
+## 2026-12-05 11:15 AM CT: scheduled check (weekend)
+- **Health:** site and API up behind the gate (302 to /__login as expected); pm2 advanta-api online (49 restarts; this run changed client only, no restart); /api/lquid/health ok on all 4 checks (marketData, dailyJob, intradayJob, paperAccounts). Data as of 2026-12-04 is current for the weekend. Error log quiet since Dec 4 11:18 AM CT. Google News backfill now retries on later ticks after the 429 backoff shipped this morning (87e353b).
+- **Paper results:** market closed; no new signals, fills or trades since the 7:15 AM entry. Portfolio 9,956.15.
+- **Changed (client only, live 11:40 AM CT, build id 2026-12-05T17:39:47.758Z, backup /home/dev/lquid-backups/srv-lquid-pre-polish1205-20261205-173946):**
+  - 0f1a743 archive view header: "Archived <date> — final state, read-only", with the final bar before archive and "nothing here updates" (random_1h/random_4h retired Dec 4; range_reversion_1h/4h per-strategy accounts archived Dec 3); subtitle says "final bar … (archived)" for frozen accounts.
+  - 21202dc phone strategy picker shows "random_4h (retired, read-only)" instead of a blank select on a retired account.
+  - 88966c6 Live status pill: the closed-market line follows the ET calendar (weekend: "Next session Monday 9:30 AM ET"; weekday before the open: "Opens at 9:30 AM ET"; otherwise "Tonight's run settles the list"). closedLine in model.ts with a model.spec case. US holidays are not known and read as a normal weekday.
+  - d93bf53 Live phone wall: the chart header no longer cuts off the price (title ellipsis, price and change wrap below it; CSS only).
+  - Tests: client vitest 140/140 (incl. model.spec.ts), client build ok (vue-tsc + vite), server 287/287. Screenshots at 1920x1080 and 390x844 (Live, retired random_4h, archived range_reversion_1h), no console errors. No trading or strategy logic touched.
+- **Next:** Monday's open fills for the 6 pending orders and the first live counterpart run (10:30 AM ET); the pullback_rsi2 / double7_pullback overlap on AAPL and AON under the 15% per-stock cap; ticker news mode and the trade card redesign still wait on Jeremy.
