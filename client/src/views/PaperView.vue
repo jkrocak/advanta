@@ -20,11 +20,17 @@
           <RouterLink v-for="x in ladderSleeves" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
         </div>
       </div>
-      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · last processed {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}. Simulated fills only, nothing is sent to a broker.</p>
+      <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · {{ frozen ? 'final' : 'last processed' }} {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}{{ frozen ? ' (archived)' : '' }}. Simulated fills only, nothing is sent to a broker.</p>
       <p class="mt-1 inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? PAPER_NOTE_INTRADAY : PAPER_NOTE }}</p>
       <p v-if="p?.sleeve" class="mt-2 text-sm" data-testid="sleeve-note">This strategy is a sleeve of the one shared portfolio: it draws from the same cash, at most {{ pct(p.alloc?.maxSleevePct, 0) }} of equity, one trade at most {{ pct(p.alloc?.maxPositionPct, 0) }}. <RouterLink to="/" class="text-lq-soft hover:underline">Portfolio →</RouterLink><template v-if="p.archivedAccount"> · <RouterLink :to="`/paper?s=${id}&archive=1`" class="muted underline">archived $10k account (before {{ String(p.archivedAccount.archivedAt).slice(0, 10) }})</RouterLink></template></p>
-      <p v-else-if="p?.control" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm" data-testid="control-note">Retired, read-only history. This random-entry account stopped on Dec 4, 2026; its comparison now lives on each range strategy's own trades as the counterpart. Nothing here is updated any more.</p>
-      <p v-else-if="p?.archived" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-2 py-1 text-sm" data-testid="archive-note">Archived, read-only: the per-strategy $10,000 account from before the shared portfolio. {{ p.account?.archiveNote }} <RouterLink :to="`/paper?s=${id}`" class="text-lq-soft hover:underline">current sleeve →</RouterLink></p>
+      <div v-else-if="p?.control" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm" data-testid="control-note">
+        <div class="font-semibold text-lq-text" data-testid="archive-head">Archived {{ archDate || 'Dec 4, 2026' }} — final state, read-only</div>
+        <div class="muted">Retired random-entry account. Everything below is frozen at its final bar before archive ({{ p.account?.lastProcessedDate || '—' }}); nothing here updates. Its comparison now lives on each range strategy's own trades as the counterpart.</div>
+      </div>
+      <div v-else-if="p?.archived" class="mt-2 rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm" data-testid="archive-note">
+        <div class="font-semibold text-lq-text" data-testid="archive-head">Archived {{ archDate || '—' }} — final state, read-only</div>
+        <div class="muted">The per-strategy $10,000 account from before the shared portfolio, frozen at its final bar before archive ({{ p.account?.lastProcessedDate || '—' }}); nothing here updates. {{ p.account?.archiveNote }} <RouterLink :to="`/paper?s=${id}`" class="text-lq-soft hover:underline">current sleeve →</RouterLink></div>
+      </div>
     </div>
     <p v-if="p && !p.account" class="card muted">This opens on the next run.</p>
     <div v-if="p?.account && p.sleeve" class="grid grid-cols-2 gap-3 md:grid-cols-5" data-testid="sleeve-cards">
@@ -236,6 +242,13 @@ const ledgerCols: Col[] = [
 ]
 const id = computed(() => String(route.query.s || 'pullback_rsi2'))
 const archive = computed(() => route.query.archive === '1')
+// Archived / retired accounts are frozen at their final bar; the header says so with the archive date (CT).
+const frozen = computed(() => !!(p.value?.archived || p.value?.control))
+const archDate = computed(() => {
+  const a = p.value?.account?.archivedAt
+  const d = a ? new Date(a) : null
+  return d && !isNaN(+d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }) : null
+})
 const ladderSleeves = computed(() => (store.status?.ladder || []).filter((x: any) => x.kind === 'range_reversion'))
 const p = ref<any>(null)
 if (!store.status) store.loadStatus().catch(() => {})
