@@ -107,7 +107,13 @@
             <dl class="grid grid-cols-2 gap-y-1 text-sm">
               <dt class="muted">Prices</dt><dd>{{ status?.dataSource }}</dd>
               <dt class="muted">Earnings</dt><dd>Nasdaq calendar ({{ status?.earningsReports ?? 0 }})</dd>
-              <dt class="muted">News</dt><dd>{{ newsOk }}</dd>
+              <dt class="muted col-span-2">News</dt>
+              <dd class="col-span-2">
+                <ul v-if="newsLines.length" class="space-y-0.5 text-xs">
+                  <li v-for="l in newsLines" :key="l.src"><span class="font-medium">{{ l.src }}</span> · {{ l.text }}</li>
+                </ul>
+                <template v-else>not fetched yet</template>
+              </dd>
               <dt class="muted">Bars through</dt><dd>{{ status?.market?.date }}</dd>
               <dt class="muted">Universe</dt><dd>{{ status?.universeSize }} stocks <span class="muted text-xs">({{ status?.universe?.version }})</span></dd>
               <dt class="muted">Price bars</dt><dd>{{ barsLine }}</dd>
@@ -208,7 +214,15 @@ function openDetails() {
 }
 const sleeveRows = computed<any[]>(() => (store.compare || []).filter((r: any) => r.sleeve))
 const pending = computed(() => (pf.value?.pending || []).map((o: any) => ({ ...o, short: (store.compare || []).find((r: any) => r.id === o.strategyId)?.short ?? o.strategyId })))
-const newsOk = computed(() => { const s = store.status?.newsSources || {}; const ok = Object.entries(s).filter(([, v]: any) => /^(ok|partial)/.test(v)).map(([k]) => k); return ok.length ? ok.join(', ') : 'not fetched yet' })
+const NEWS_SRC_ORDER = ['google', 'nasdaq', 'sec', 'yahoo', 'alpaca', 'sentiment']
+const newsLines = computed(() => {
+  const s = store.status?.newsSources || {}
+  const keys = Object.keys(s).sort((a, b) => {
+    const ia = NEWS_SRC_ORDER.indexOf(a), ib = NEWS_SRC_ORDER.indexOf(b)
+    return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib) || a.localeCompare(b)
+  })
+  return keys.map((src) => ({ src, text: String(s[src]) }))
+})
 const barsLine = computed(() => { const sm = store.status?.jobs?.[0]?.summary; if (!sm) return '—'; const f = sm.failed?.length ?? 0; return `${sm.refreshed ?? '—'} ok${f ? ` · ${f} failed (${sm.failed.slice(0, 4).map((x: any) => x.symbol).join(', ')}${f > 4 ? '…' : ''})` : ''}` })
 const lastJob = computed(() => store.status?.jobs?.[0])
 const shorts = computed(() => [...new Set(pending.value.map((o: any) => o.short))].sort() as string[])
