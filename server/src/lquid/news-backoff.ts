@@ -1,0 +1,124 @@
+/**
+ * Google News rate-limit handling for the nightly news pass.
+ * Fetching only: no change to vetoes or scoring.
+ *
+ * Target: 250 symbols in a typical nightly window (~25 min baseline,
+ * hard 40 min Google budget so the rest of the daily job still fits
+ * inside the 60 min health limit). Concurrency is 1 (sequential).
+ */
+
+export const GOOGLE_GAP_MS = 4000;
+export const GOOGLE_BATCH_SIZE = 10;
+export const GOOGLE_BATCH_PAUSE_MS = 8000;
+export const GOOGLE_MAX_RETRIES = 5;
+export const GOOGLE_BACKOFF_BASE_MS = 2000;
+export const GOOGLE_BACKOFF_MAX_MS = 60_000;
+export const RETRY_AFTER_CAP_MS = 120_000;
+/** Stop further Google calls (other sources still run) if the Google portion exceeds this. */
+export const GOOGLE_BUDGET_MS = 40 * 60_000;
+export const CONSECUTIVE_EXHAUST_COOLDOWN_AFTER = 5;
+export const CONSECUTIVE_EXHAUST_COOLDOWN_MS = 60_000;
+
+export function isRateLimited(status?: number): boolean {
+  return status === 429;
+}
+
+/** Parse Retry-After (delta-seconds or HTTP-date). Null if missing or invalid. */
+export function parseRetryAfterMs(header: string | number | undefined | null, now = Date.now()): number | null {
+  if (header == null || header === '') return null;
+  if (typeof header === 'number' && isFinite(header) && header >= 0) return Math.round(header * 1000);
+  const s = String(header).trim();
+  if (/^\d+(\.\d+)?$/.test(s)) return Math.round(parseFloat(s) * 1000);
+  const at = Date.parse(s);
+  if (!isFinite(at)) return null;
+  return Math.max(0, at - now);
+}
+
+/**
+ * Delay before a retry. attempt is 0-based (0 = first retry after the initial failure).
+ * If Retry-After is present and valid, it is honored (capped). Otherwise exponential
+ * backoff with jitter: base * 2^attempt, capped, then multiplied by 0.75–1.25.
+ */
+export function retryDelayMs(opts: {
+  attempt: number;
+  retryAfterHeader?: string | number | null;
+  baseMs?: number;
+  maxMs?: number;
+  capMs?: number;
+  now?: number;
+  random?: () => number;
+}): number {
+  const cap = opts.capMs ?? RETRY_AFTER_CAP_MS;
+  const parsed = parseRetryAfterMs(opts.retryAfterHeader, opts.now);
+  if (parsed != null) return Math.min(cap, parsed);
+  const base = opts.baseMs ?? GOOGLE_BACKOFF_BASE_MS;
+  const max = opts.maxMs ?? GOOGLE_BACKOFF_MAX_MS;
+  const exp = Math.min(max, base * 2 ** Math.max(0, opts.attempt));
+  const r = opts.random ? opts.random() : Math.random();
+  return Math.round(exp * (0.75 + r * 0.5));
+}
+
+export function retryAfterHeaderOf(err: any): string | number | null {
+  const h = err?.response?.headers;
+  if (!h) return null;
+  return h['retry-after'] ?? h['Retry-After'] ?? null;
+}
+
+export function httpStatusOf(err: any): number | undefined {
+  return err?.response?.status;
+}
+
+export async function withBackoff<T>(
+  fn: () => Promise<T>,
+  opts: {
+    maxRetries?: number;
+    sleep?: (ms: number) => Promise<void>;
+    isRetryable?: (err: any) => boolean;
+    headerOf?: (err: any) => string | number | null;
+    onRetry?: (info: { attempt: number; waitMs: number; error: any }) => void;
+    random?: () => number;
+    now?: () => number;
+  } = {},
+): Promise<{ value: T; retries: number }> {
+  const maxRetries = opts.maxRetries ?? GOOGLE_MAX_RETRIES;
+  const sleep = opts.sleep ?? ((ms: number) => new Promise((r) => setTimeout(r, ms)));
+  const isRetryable = opts.isRetryable ?? ((err: any) => isRateLimited(httpStatusOf(err)));
+  const headerOf = opts.headerOf ?? retryAfterHeaderOf;
+  let lastErr: any;
+  for (let attempt = 0; attempt <= maxRetries; attempt++) {
+    try {
+      const value = await fn();
+      return { value, retries: attempt };
+    } catch (err) {
+      lastErr = err;
+      if (!isRetryable(err) || attempt === maxRetries) throw err;
+      const waitMs = retryDelayMs({
+        attempt,
+        retryAfterHeader: headerOf(err),
+        random: opts.random,
+        now: opts.now ? opts.now() : Date.now(),
+      });
+      opts.onRetry?.({ attempt, waitMs, error: err });
+      await sleep(waitMs);
+    }
+  }
+  throw lastErr;
+}
+
+/** One-line per-source status for logs and the API. */
+export function formatSourceStatus(r: {
+  status: string;
+  at: Date | string;
+  ok: number;
+  failed: number;
+  retried429?: number;
+  fallbackUsed?: number;
+  lastError?: string | null;
+}): string {
+  const at = new Date(r.at).toISOString().slice(0, 16) + 'Z';
+  const bits = [`${r.ok} ok`];
+  if (r.retried429) bits.push(`${r.retried429} retried after 429`);
+  bits.push(`${r.failed} failed`);
+  if (r.fallbackUsed) bits.push(`${r.fallbackUsed} fallback used`);
+  return `${r.status} (${at}: ${bits.join(', ')}${r.lastError ? `; last error ${r.lastError}` : ''})`;
+}

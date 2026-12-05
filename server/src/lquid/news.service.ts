@@ -5,9 +5,21 @@ import axios from 'axios';
 import { createHash } from 'crypto';
 import { Bar } from './core/types';
 import { categorize, classify, relevant, closeUtc, NewsItem, newsRead, NewsRead, sentiment } from './core/news';
+import {
+  withBackoff,
+  formatSourceStatus,
+  isRateLimited,
+  httpStatusOf,
+  GOOGLE_GAP_MS,
+  GOOGLE_BATCH_SIZE,
+  GOOGLE_BATCH_PAUSE_MS,
+  GOOGLE_BUDGET_MS,
+  CONSECUTIVE_EXHAUST_COOLDOWN_AFTER,
+  CONSECUTIVE_EXHAUST_COOLDOWN_MS,
+} from './news-backoff';
 
 const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
-const sleep = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const unxml = (s: string) =>
   s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
 const tag = (x: string, t: string) => { const m = x.match(new RegExp(`<${t}[^>]*>([\\s\\S]*?)</${t}>`)); return m ? unxml(m[1]) : ''; };
@@ -21,10 +33,14 @@ const SEC_ITEMS: Record<string, [string, string]> = {
   '5.03': ['other', 'bylaws amended'], '5.07': ['other', 'shareholder vote'], '7.01': ['other', 'Reg FD disclosure'], '8.01': ['other', 'other events'], '9.01': ['other', 'exhibits'],
 };
 
+type SrcStat = { ok: number; failed: number; retried429: number; fallbackUsed: number; lastError?: string; skipped?: boolean };
+
 /**
  * News from free, real sources. Every fetch is cached in Mongo; per-source status is recorded and
- * shown (a failing source is reported, never filled in). Polite: sequential, ≥350 ms between calls,
- * a source that rate-limits (HTTP 429/403) is skipped for the rest of the run.
+ * shown (a failing source is reported, never filled in). Polite: sequential (concurrency 1),
+ * ≥350 ms between non-Google calls. Google News: 4 s gap, pause every 10 symbols, retry 429 with
+ * exponential backoff + jitter (honors Retry-After). Other sources still stop for the rest of the
+ * run on HTTP 429/403/401. Vetoes and scoring are unchanged.
  */
 @Injectable()
 export class NewsService {
@@ -52,7 +68,7 @@ export class NewsService {
   async sourceStatus(): Promise<Record<string, string>> {
     const rows = await this.statusModel.find().lean<any[]>();
     const out: Record<string, string> = {};
-    for (const r of rows) out[r._id] = `${r.status} (${new Date(r.at).toISOString().slice(0, 16)}Z: ${r.ok} ok, ${r.failed} failed${r.lastError ? `; last error ${r.lastError}` : ''})`;
+    for (const r of rows) out[r._id] = formatSourceStatus(r);
     if (!this.alpacaConfigured) out.alpaca = 'not configured (add ALPACA_PAPER_KEY/SECRET to use)';
     return out;
   }
@@ -91,7 +107,8 @@ export class NewsService {
   private tried = new Map<string, number>();
   /**
    * Google News history for stocks that have none yet, a few per call (scheduler: 3 per 10 minutes).
-   * One 45-day query; only if it hits Google's 100-item cap, six 7-day windows. Stops on 429.
+   * One 45-day query; only if it hits Google's 100-item cap, six 7-day windows. Retries 429 with backoff;
+   * if retries are exhausted, this tick stops (the next 10-minute tick continues).
    */
   async backfillSome(universe: string[], n: number) {
     if (this.backfilling) return { done: 0 };
@@ -107,8 +124,8 @@ export class NewsService {
         tried.add(s);
         const c = await this.company.findOne({ symbol: s }).lean<any>();
         if (!c) continue;
-        let items = await this.google(s, c.name ?? null, 50);
-        await sleep(2000);
+        let items = await this.googlePolite(s, c.name ?? null, 50);
+        await sleep(GOOGLE_GAP_MS);
         if (items.length >= 95) items = items.concat(await this.googleBackfill(s, c.name ?? null));
         if (!items.length) this.log.warn(`google backfill ${s}: no results (will retry on a later tick)`);
         await this.store(s, items);
@@ -127,10 +144,19 @@ export class NewsService {
     for (let k = 0; k < 7; k++) {
       const before = new Date(Date.now() - k * 7 * 864e5 + 864e5).toISOString().slice(0, 10);
       const after = new Date(Date.now() - (k + 1) * 7 * 864e5).toISOString().slice(0, 10);
-      out.push(...(await this.google(symbol, name, 0, `after:${after} before:${before}`)));
-      await sleep(2000);
+      out.push(...(await this.googlePolite(symbol, name, 0, `after:${after} before:${before}`)));
+      await sleep(GOOGLE_GAP_MS);
     }
     return out;
+  }
+
+  private async googlePolite(symbol: string, name: string | null, days: number, range?: string, counters?: { retried429: number }): Promise<NewsItem[]> {
+    const r = await withBackoff(() => this.google(symbol, name, days, range), {
+      sleep,
+      onRetry: ({ attempt, waitMs }) => this.log.warn(`google ${symbol}: HTTP 429, retry ${attempt + 1} in ${Math.round(waitMs)}ms`),
+    });
+    if (r.retries > 0 && counters) counters.retried429++;
+    return r.value;
   }
 
   private async google(symbol: string, name: string | null, days: number, range?: string): Promise<NewsItem[]> {
@@ -219,45 +245,123 @@ export class NewsService {
     }
   }
 
-  /** Daily refresh for the universe. */
+  /** Daily refresh for the universe. Fetching / rate handling / status only; vetoes and scoring unchanged. */
   async refresh(universe: string[]) {
     await this.ensureCompanies(universe);
     const sources = ['nasdaq', 'google', 'sec', 'yahoo', ...(this.alpacaConfigured ? ['alpaca'] : [])];
-    const stat: Record<string, { ok: number; failed: number; lastError?: string; skipped?: boolean }> = Object.fromEntries(sources.map((s) => [s, { ok: 0, failed: 0 }]));
+    const stat: Record<string, SrcStat> = Object.fromEntries(sources.map((s) => [s, { ok: 0, failed: 0, retried429: 0, fallbackUsed: 0 }]));
     let stored = 0;
+    const googleStarted = Date.now();
+    let googleAttempts = 0;
+    let consecutiveExhausted = 0;
     for (const s of universe) {
       const c = await this.company.findOne({ symbol: s }).lean<any>();
       const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
       const since = Date.now() - 45 * 864e5;
       const jobs: [string, () => Promise<NewsItem[] | null>][] = [
         ['nasdaq', () => this.nasdaq(s)],
-        ['google', () => (hasGoogle ? this.google(s, c?.name ?? null, 3) : Promise.resolve(null))], // no history yet: backfillSome() handles it
+        ['google', () => (hasGoogle ? this.googlePolite(s, c?.name ?? null, 3, undefined, stat.google) : Promise.resolve(null))],
         ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve(null))],
         ['yahoo', () => this.yahoo(s)],
         ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[] | null>][]) : []),
       ];
+      const succeeded = new Set<string>();
+      let googleAttempted = false;
+      let googleFailed = false;
       for (const [src, fn] of jobs) {
         const st = stat[src];
         if (st.skipped) continue;
+        if (src === 'google' && hasGoogle && Date.now() - googleStarted >= GOOGLE_BUDGET_MS) {
+          st.skipped = true;
+          st.lastError = st.lastError ? `${st.lastError}; time budget reached` : 'time budget reached';
+          this.log.warn(`google: ${GOOGLE_BUDGET_MS / 60000} min budget reached after ${st.ok} ok / ${st.failed} failed; skipping remaining Google calls`);
+          continue;
+        }
+        let attempted = false;
         try {
           const got = await fn();
           if (got == null) continue; // not applicable for this stock (not counted, no wait)
+          attempted = true;
+          if (src === 'google') googleAttempted = true;
           stored += await this.store(s, got);
           st.ok++;
+          succeeded.add(src);
+          if (src === 'google') consecutiveExhausted = 0;
         } catch (e: any) {
+          attempted = true;
           st.failed++;
-          const code = e?.response?.status;
+          const code = httpStatusOf(e);
           st.lastError = code ? `HTTP ${code}` : e.message;
-          if (code === 429 || code === 403 || code === 401) st.skipped = true; // be polite: stop calling it this run
+          if (src === 'google') {
+            googleAttempted = true;
+            googleFailed = true;
+            if (isRateLimited(code)) {
+              consecutiveExhausted++;
+              if (consecutiveExhausted >= CONSECUTIVE_EXHAUST_COOLDOWN_AFTER) {
+                this.log.warn(`google: ${consecutiveExhausted} consecutive exhausted 429s, cooling down ${CONSECUTIVE_EXHAUST_COOLDOWN_MS}ms`);
+                await sleep(CONSECUTIVE_EXHAUST_COOLDOWN_MS);
+                consecutiveExhausted = 0;
+              }
+            } else if (code === 403 || code === 401) {
+              st.skipped = true;
+            }
+          } else if (code === 429 || code === 403 || code === 401) {
+            st.skipped = true; // be polite: stop calling it this run
+          }
         }
-        await sleep(src === 'google' ? 1500 : 350);
+        if (!attempted) continue;
+        if (src === 'google') {
+          googleAttempts++;
+          await sleep(GOOGLE_GAP_MS);
+          if (googleAttempts % GOOGLE_BATCH_SIZE === 0) await sleep(GOOGLE_BATCH_PAUSE_MS);
+        } else {
+          await sleep(350);
+        }
       }
+      if (googleAttempted && googleFailed && [...succeeded].some((x) => x !== 'google')) stat.google.fallbackUsed++;
     }
     for (const [src, st] of Object.entries(stat)) {
-      const status = st.ok && !st.failed ? 'ok' : st.ok ? 'partial' : 'failed';
-      await this.statusModel.updateOne({ _id: src }, { $set: { status, at: new Date(), ok: st.ok, failed: st.failed + (st.skipped ? universe.length - st.ok - st.failed : 0), lastError: st.lastError ?? null } }, { upsert: true });
+      const leftover = st.skipped ? Math.max(0, universe.length - st.ok - st.failed) : 0;
+      const failed = src === 'google' ? st.failed : st.failed + leftover;
+      let lastError = st.lastError ?? null;
+      if (src === 'google' && leftover) lastError = `${lastError ? lastError + '; ' : ''}${leftover} not attempted`;
+      const status = st.ok && !failed ? 'ok' : st.ok ? 'partial' : 'failed';
+      await this.statusModel.updateOne(
+        { _id: src },
+        { $set: { status, at: new Date(), ok: st.ok, failed, retried429: st.retried429, fallbackUsed: st.fallbackUsed, lastError } },
+        { upsert: true },
+      );
     }
-    return { stored, sources: Object.fromEntries(Object.entries(stat).map(([k, v]) => [k, v.skipped ? `stopped after ${v.lastError}` : `${v.ok} ok / ${v.failed} failed${v.lastError ? ` (${v.lastError})` : ''}`])) };
+    const g = stat.google;
+    const other = sources
+      .filter((s) => s !== 'google')
+      .map((s) => {
+        const v = stat[s];
+        return `${s} ${v.ok} ok / ${v.failed} failed${v.skipped ? ` (stopped after ${v.lastError})` : ''}`;
+      })
+      .join('; ');
+    this.log.log(`news refresh: stored=${stored}; google ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${other}`);
+    const sourcesOut = Object.fromEntries(
+      Object.entries(stat).map(([k, v]) => {
+        const leftover = v.skipped ? Math.max(0, universe.length - v.ok - v.failed) : 0;
+        const failed = k === 'google' ? v.failed : v.failed + leftover;
+        let lastError = v.lastError ?? null;
+        if (k === 'google' && leftover) lastError = `${lastError ? lastError + '; ' : ''}${leftover} not attempted`;
+        return [
+          k,
+          formatSourceStatus({
+            status: v.ok && !failed ? 'ok' : v.ok ? 'partial' : 'failed',
+            at: new Date(),
+            ok: v.ok,
+            failed,
+            retried429: v.retried429,
+            fallbackUsed: v.fallbackUsed,
+            lastError,
+          }),
+        ];
+      }),
+    );
+    return { stored, sources: sourcesOut, google: { ok: g.ok, retried429: g.retried429, failed: g.failed, fallbackUsed: g.fallbackUsed } };
   }
 
   /** News read for session i of a symbol, as of endMs (live: now). */

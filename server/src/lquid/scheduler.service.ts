@@ -81,6 +81,7 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
       const to = new Date(new Date(key + 'T12:00:00Z').getTime() + 14 * 864e5).toISOString().slice(0, 10);
       summary.earnings = await this.earnings.refresh(from, to, UNIVERSE);
       summary.news = await this.news.refresh(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
+      this.log.log(`daily ${key} news: ${JSON.stringify(summary.news?.google ?? summary.news)}`);
       summary.sentiment = await this.sentiment.capture(UNIVERSE).then(async (c: any) => ({ ...c, coverage: (await this.sentiment.board(UNIVERSE)).coverage })).catch((e) => ({ error: (e as Error).message }));
       const mkt = await this.analysis.market();
       const fresh = mkt.summary?.date === key;

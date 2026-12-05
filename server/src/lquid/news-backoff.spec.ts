@@ -1,0 +1,137 @@
+import { describe, it, expect, vi } from 'vitest';
+import {
+  parseRetryAfterMs,
+  retryDelayMs,
+  withBackoff,
+  isRateLimited,
+  formatSourceStatus,
+  GOOGLE_BACKOFF_BASE_MS,
+  GOOGLE_BACKOFF_MAX_MS,
+  RETRY_AFTER_CAP_MS,
+} from './news-backoff';
+
+describe('parseRetryAfterMs', () => {
+  it('reads delta-seconds', () => {
+    expect(parseRetryAfterMs('5')).toBe(5000);
+    expect(parseRetryAfterMs(7)).toBe(7000);
+    expect(parseRetryAfterMs('1.5')).toBe(1500);
+  });
+  it('reads an HTTP-date relative to now', () => {
+    const now = Date.parse('2026-12-05T13:00:00Z');
+    expect(parseRetryAfterMs('Sat, 05 Dec 2026 13:00:12 GMT', now)).toBe(12000);
+  });
+  it('returns null for missing or invalid values', () => {
+    expect(parseRetryAfterMs(null)).toBeNull();
+    expect(parseRetryAfterMs(undefined)).toBeNull();
+    expect(parseRetryAfterMs('')).toBeNull();
+    expect(parseRetryAfterMs('nope')).toBeNull();
+  });
+});
+
+describe('retryDelayMs', () => {
+  const mid = () => 0.5; // 0.75 + 0.5*0.5 = 1, so delay == exp
+  it('uses exponential backoff when Retry-After is absent', () => {
+    expect(retryDelayMs({ attempt: 0, random: mid })).toBe(GOOGLE_BACKOFF_BASE_MS);
+    expect(retryDelayMs({ attempt: 1, random: mid })).toBe(GOOGLE_BACKOFF_BASE_MS * 2);
+    expect(retryDelayMs({ attempt: 2, random: mid })).toBe(GOOGLE_BACKOFF_BASE_MS * 4);
+  });
+  it('caps exponential delay at maxMs', () => {
+    expect(retryDelayMs({ attempt: 10, random: mid })).toBe(GOOGLE_BACKOFF_MAX_MS);
+  });
+  it('applies jitter around the exponential value', () => {
+    const low = retryDelayMs({ attempt: 0, random: () => 0 });
+    const high = retryDelayMs({ attempt: 0, random: () => 1 });
+    expect(low).toBe(Math.round(GOOGLE_BACKOFF_BASE_MS * 0.75));
+    expect(high).toBe(Math.round(GOOGLE_BACKOFF_BASE_MS * 1.25));
+  });
+  it('honors Retry-After seconds over the exponential value', () => {
+    expect(retryDelayMs({ attempt: 0, retryAfterHeader: '12', random: mid })).toBe(12000);
+  });
+  it('caps Retry-After', () => {
+    expect(retryDelayMs({ attempt: 0, retryAfterHeader: '999' })).toBe(RETRY_AFTER_CAP_MS);
+  });
+  it('falls back to exponential when Retry-After is invalid', () => {
+    expect(retryDelayMs({ attempt: 1, retryAfterHeader: 'nope', random: mid })).toBe(GOOGLE_BACKOFF_BASE_MS * 2);
+  });
+});
+
+describe('isRateLimited', () => {
+  it('is only HTTP 429', () => {
+    expect(isRateLimited(429)).toBe(true);
+    expect(isRateLimited(403)).toBe(false);
+    expect(isRateLimited(401)).toBe(false);
+    expect(isRateLimited(500)).toBe(false);
+    expect(isRateLimited(undefined)).toBe(false);
+  });
+});
+
+describe('withBackoff', () => {
+  const err = (status: number, retryAfter?: string) => {
+    const e: any = new Error(`HTTP ${status}`);
+    e.response = { status, headers: retryAfter != null ? { 'retry-after': retryAfter } : {} };
+    return e;
+  };
+
+  it('returns on the first success and reports zero retries', async () => {
+    const fn = vi.fn().mockResolvedValue('ok');
+    const sleep = vi.fn();
+    const r = await withBackoff(fn, { sleep });
+    expect(r).toEqual({ value: 'ok', retries: 0 });
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('retries 429 with exponential delay, then returns', async () => {
+    const fn = vi.fn()
+      .mockRejectedValueOnce(err(429))
+      .mockRejectedValueOnce(err(429))
+      .mockResolvedValueOnce(['item']);
+    const slept: number[] = [];
+    const r = await withBackoff(fn, { sleep: async (ms) => { slept.push(ms); }, random: () => 0.5 });
+    expect(r).toEqual({ value: ['item'], retries: 2 });
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(slept).toEqual([GOOGLE_BACKOFF_BASE_MS, GOOGLE_BACKOFF_BASE_MS * 2]);
+  });
+
+  it('honors Retry-After on a 429', async () => {
+    const fn = vi.fn().mockRejectedValueOnce(err(429, '3')).mockResolvedValueOnce('ok');
+    const slept: number[] = [];
+    await withBackoff(fn, { sleep: async (ms) => { slept.push(ms); } });
+    expect(slept).toEqual([3000]);
+  });
+
+  it('does not retry a non-429 error', async () => {
+    const fn = vi.fn().mockRejectedValue(err(403));
+    const sleep = vi.fn();
+    await expect(withBackoff(fn, { sleep })).rejects.toThrow('HTTP 403');
+    expect(fn).toHaveBeenCalledTimes(1);
+    expect(sleep).not.toHaveBeenCalled();
+  });
+
+  it('gives up after maxRetries and throws the last 429', async () => {
+    const fn = vi.fn().mockRejectedValue(err(429));
+    const sleep = vi.fn(async () => {});
+    await expect(withBackoff(fn, { maxRetries: 2, sleep, random: () => 0.5 })).rejects.toThrow('HTTP 429');
+    expect(fn).toHaveBeenCalledTimes(3);
+    expect(sleep).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('formatSourceStatus', () => {
+  it('includes retried-after-429 and fallback counts when present', () => {
+    const s = formatSourceStatus({
+      status: 'partial',
+      at: '2026-12-05T22:10:00.000Z',
+      ok: 240,
+      failed: 10,
+      retried429: 8,
+      fallbackUsed: 10,
+      lastError: 'HTTP 429',
+    });
+    expect(s).toBe('partial (2026-12-05T22:10Z: 240 ok, 8 retried after 429, 10 failed, 10 fallback used; last error HTTP 429)');
+  });
+  it('omits the optional counts when they are zero', () => {
+    const s = formatSourceStatus({ status: 'ok', at: '2026-12-05T22:10:00.000Z', ok: 250, failed: 0 });
+    expect(s).toBe('ok (2026-12-05T22:10Z: 250 ok, 0 failed)');
+  });
+});

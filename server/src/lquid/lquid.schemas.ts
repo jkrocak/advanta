@@ -212,7 +212,7 @@ export const CompanySchema = new Schema(
   { collection: 'lq_companies' },
 );
 
-export const NewsStatusSchema = new Schema({ _id: String, status: String, at: Date, ok: Number, failed: Number, lastError: String }, { collection: 'lq_news_status' });
+export const NewsStatusSchema = new Schema({ _id: String, status: String, at: Date, ok: Number, failed: Number, retried429: Number, fallbackUsed: Number, lastError: String }, { collection: 'lq_news_status' });
 
 /** Phase state machine: persistent state per symbol + timeframe (phase_sm). */
 export const PhaseStateSchema = new Schema(
