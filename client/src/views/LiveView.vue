@@ -190,7 +190,7 @@ import api from '../api/axios'
 import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
-import { deriveDesks, scanInfo } from '../lib/floor/desks'
+import { applyDeskPanels, deriveDesks, scanInfo } from '../lib/floor/desks'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
@@ -233,18 +233,20 @@ const wTrack = ref<HTMLElement | null>(null)
 const swipeIx = ref(0)
 function onSwipe() { const el = wTrack.value; if (phone.value && el) swipeIx.value = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) }
 function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' }) }
-const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), trades.value))
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
+// In Trades panel: open (and shadow) positions only. Live pending buys for the next open belong on Potential Buys.
+const openTrades = computed(() => trades.value.filter((t) => !t.pending))
+const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), openTrades.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
-const tradeCards = computed(() => sortTradeCards(mergeTrades(trades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
+const tradeCards = computed(() => sortTradeCards(mergeTrades(openTrades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
 /** Signed whole-dollar P&L for the In-trades cards (cents under $10). */
 const pnlUsd = (raw: number) => { const v = Math.abs(raw) < 10 ? Math.round(raw * 100) / 100 : Math.round(raw); return `${v > 0 ? '+' : v < 0 ? '\u2212' : ''}$${Math.abs(v) < 10 ? Math.abs(v).toFixed(2) : Math.round(Math.abs(v)).toLocaleString('en-US')}` }
 /** In trades: the % is the only colour on the card; sign from the $ P&L when known (rounded, so no red on -$0.00), else the %. */
 const tradeTone = (t: { pnl?: number | null; pnlPct: number }) => { const v = t.pnl != null ? Math.round(t.pnl * 100) / 100 : t.pnlPct; return v > 0 ? 'up' : v < 0 ? 'down' : '' }
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
-const desks = computed(() => deriveDesks(prov.value, pf.value, now.value))
+const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now.value), waitCards.value, tradeCards.value, openTrades.value))
 const deskPnlMap = computed(() => deskPnl(pf.value?.open)) // each strategy's open P&L, for the desks' resting red/green
 const deskHealthMap = computed(() => deskHealth(pf.value?.open)) // v5: each strategy's net open P&L / its cost, for the desk underglow
 const scan = computed(() => scanInfo(prov.value, now.value))
@@ -325,9 +327,10 @@ const attentionList = computed(() => {
 const attention = computed(() => (attentionList.value.length ? `${attentionList.value[0]}${attentionList.value.length > 1 ? ` (+${attentionList.value.length - 1} more)` : ''} · tap for details` : ''))
 const statusText = computed(() => {
   const c = prov.value?.counts
-  const n = trades.value.filter((t) => !t.pending && !t.control).length, p = trades.value.filter((t) => t.pending).length
-  const sh = trades.value.filter((t) => t.control).length
-  const tail = `${n} open${sh ? ` · ${sh} shadow` : ''}${p ? ` · ${p} pending for the open` : ''}`
+  const n = openTrades.value.filter((t) => !t.control).length
+  const sh = openTrades.value.filter((t) => t.control).length
+  const p = waitCards.value.length
+  const tail = `${n} open${sh ? ` · ${sh} shadow` : ''}${p ? ` · ${p} potential buys` : ''}`
   return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${tail}` : tail
 })
 const sec = shallowRef<{ asOf: string; sectors: { sector: string; n: number; day: number; week: number }[]; bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> } | null>(null)

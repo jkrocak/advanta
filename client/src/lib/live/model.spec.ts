@@ -247,3 +247,33 @@ describe('in-trades cards (round 7)', () => {
     const y = cards.find((c) => c.symbol === 'Y')!; expect(y.pnl).toBe(3); expect(y.pnlPct).toBe(0.01)
   })
 })
+
+describe('deriveWaiting: live Potential Buys (pending + likely; vetoed hidden)', () => {
+  const pf = {
+    sleeves: [{ id: 'pb', short: 'Pullback', rung: 'daily' }, { id: 'd7', short: 'Double 7s', rung: 'daily' }, { id: 'pead', short: 'Earnings drift', rung: 'daily' }],
+    pending: [
+      { strategyId: 'pead', symbol: 'DOCU', signalDate: '2026-12-04', refPrice: 70 },
+      { strategyId: 'd7', symbol: 'BNY', signalDate: '2026-12-04', refPrice: 80 },
+    ],
+  }
+  const prov = { board: [
+    { strategyId: 'pead', symbol: 'DOCU', status: 'confirmed', orderStatus: 'pending', firstSeen: '2026-12-04T15:00:00Z' },
+    { strategyId: 'd7', symbol: 'BNY', status: 'confirmed', orderStatus: 'pending', firstSeen: '2026-12-04T15:00:00Z', met: 3, of: 3 },
+    { strategyId: 'pb', symbol: 'MSFT', status: 'confirmed', orderStatus: 'vetoed', skipReason: 'news veto: guidance_cut', firstSeen: '2026-12-04T15:00:00Z', met: 3, of: 3 },
+    { strategyId: 'd7', symbol: 'MSFT', status: 'confirmed', orderStatus: 'vetoed', skipReason: 'news veto: guidance_cut', firstSeen: '2026-12-04T15:00:00Z', met: 3, of: 3 },
+    { strategyId: 'range', symbol: 'ARM', status: 'confirmed', orderStatus: 'vetoed', skipReason: 'news veto: legal', firstSeen: '2026-12-04T15:00:00Z' },
+    { strategyId: 'pb', symbol: 'LIKE', status: 'likely', firstSeen: '2026-12-04T16:00:00Z', met: 2, of: 3 },
+    { strategyId: 'd7', symbol: 'OLD', status: 'confirmed', orderStatus: 'filled', firstSeen: '2026-12-03T15:00:00Z' },
+    { strategyId: 'd7', symbol: 'CVX', status: 'not_confirmed', firstSeen: '2026-12-04T15:00:00Z' },
+  ] }
+  it('keeps pending buys and likely setups, hides vetoed / filled / not_confirmed', () => {
+    const w = deriveWaiting(prov, pf)
+    expect(w.map((x) => [x.symbol, x.kind])).toEqual([['BNY', 'order'], ['DOCU', 'order'], ['LIKE', 'likely']])
+    expect(w.some((x) => x.symbol === 'MSFT' || x.symbol === 'ARM' || x.symbol === 'CVX' || x.symbol === 'OLD')).toBe(false)
+  })
+  it('a confirmed pending row still appears when the portfolio pending list is empty (board is enough)', () => {
+    const w = deriveWaiting(prov, { ...pf, pending: [] })
+    expect(w.map((x) => x.symbol).sort()).toEqual(['BNY', 'DOCU', 'LIKE'])
+    expect(w.find((x) => x.symbol === 'DOCU')!.kind).toBe('confirmed')
+  })
+})

@@ -48,3 +48,75 @@ export function deriveDesks(prov: any, pf: any, now = Date.now()): DeskState[] {
     return { strategyId: s.id, name: s.short ?? short(s.id), long: s.name ?? '', tf: s.rung ?? 'daily', status, opportunityCount: candidates.length, candidates, open: s.open ?? 0, lastUpdatedAt: last ?? scan.lastAt }
   })
 }
+
+/** A merged Potential Buys card belongs to the lead strategy (bySymbol already puts the closest / first one first). */
+export function waitDeskId(card: { strategyId: string; strats?: readonly { id: string }[] }): string {
+  return card.strats?.[0]?.id || card.strategyId
+}
+
+/**
+ * A merged In Trades card belongs to the desk with the largest position value (entry x shares / `cost`) among its
+ * real open legs. Tie or unknown cost: the lead strategy on the card (bySymbol's first, which is largest |%| first).
+ * Shadow (control) rows have no strategy desk; pending live buys belong on Potential Buys, not here.
+ */
+export function tradeDeskId(
+  card: { symbol: string; strategyId: string; strats?: readonly { id: string }[]; control?: boolean; pending?: boolean },
+  items: readonly { symbol: string; strategyId: string; cost?: number | null; pending?: boolean; control?: boolean }[],
+): string | null {
+  if (card.control || card.pending) return null
+  const same = items.filter((x) => x.symbol === card.symbol && !x.pending && !x.control)
+  let bestId: string | null = null, best = -Infinity, found = false
+  for (const x of same) {
+    const c = typeof x.cost === 'number' && Number.isFinite(x.cost) ? x.cost : null
+    if (c == null) continue
+    if (!found || c > best) { best = c; bestId = x.strategyId; found = true }
+  }
+  if (found && bestId) return bestId
+  return card.strats?.[0]?.id || card.strategyId
+}
+
+export type PanelWait = { symbol: string; strategyId: string; strats?: readonly { id: string }[]; kind?: string; met?: number; of?: number; price?: number | null; firstPrice?: number | null; spark?: number[]; tf?: string }
+export type PanelTrade = { symbol: string; strategyId: string; strats?: readonly { id: string }[]; control?: boolean; pending?: boolean; price?: number; entry?: number }
+
+/**
+ * Overlay the desks with counts and monitor stocks taken from the exact lists the side panels render (waitCards /
+ * tradeCards). Do not re-derive those lists. Left bubble = that desk's Potential Buys cards; right bubble = that
+ * desk's In Trades cards (real opens only). The monitor rotates through those same stocks (In Trades first, then
+ * Potential Buys). 'No stocks' only when both bubbles are 0.
+ */
+export function applyDeskPanels(
+  desks: DeskState[],
+  waitCards: readonly PanelWait[],
+  tradeCards: readonly PanelTrade[],
+  tradeItems: readonly { symbol: string; strategyId: string; cost?: number | null; pending?: boolean; control?: boolean }[] = [],
+): DeskState[] {
+  const ids = new Set(desks.map((d) => d.strategyId))
+  const left = new Map<string, PanelWait[]>()
+  const right = new Map<string, PanelTrade[]>()
+  for (const w of waitCards) {
+    const id = waitDeskId(w)
+    if (!ids.has(id)) continue
+    const list = left.get(id) ?? []
+    list.push(w)
+    left.set(id, list)
+  }
+  for (const t of tradeCards) {
+    const id = tradeDeskId(t, tradeItems)
+    if (!id || !ids.has(id)) continue
+    const list = right.get(id) ?? []
+    list.push(t)
+    right.set(id, list)
+  }
+  return desks.map((d) => {
+    const buys = left.get(d.strategyId) ?? []
+    const holds = right.get(d.strategyId) ?? []
+    const seen = new Set<string>()
+    const candidates: Candidate[] = []
+    const add = (c: Candidate) => { if (!c.symbol || seen.has(c.symbol)) return; seen.add(c.symbol); candidates.push(c) }
+    for (const t of holds) add({ symbol: t.symbol, status: 'open', met: 1, of: 1, price: t.price ?? null, firstPrice: t.entry ?? null, spark: [], trigger: '', tf: d.tf })
+    for (const w of buys) add({ symbol: w.symbol, status: w.kind === 'order' ? 'confirmed' : (w.kind ?? 'likely'), met: w.met ?? 0, of: w.of ?? 0, price: w.price ?? null, firstPrice: w.firstPrice ?? null, spark: Array.isArray(w.spark) ? w.spark : [], trigger: '', tf: w.tf ?? d.tf })
+    const opportunityCount = buys.length
+    const status: DeskState['status'] = d.status === 'disabled' || d.status === 'error' ? d.status : opportunityCount ? 'opportunities' : 'idle'
+    return { ...d, opportunityCount, candidates, open: holds.length, status }
+  })
+}

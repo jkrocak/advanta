@@ -76,8 +76,13 @@ export function deriveWaiting(prov: any, pf: any): WaitItem[] {
     const key = `${o.strategyId}|${o.symbol}`
     out.set(key, { key, symbol: o.symbol, strategyId: o.strategyId, short: short(o.strategyId), kind: 'order', firstSeen: toInstant(o.signalDate), tf: rungOf(pf, o.strategyId), met: 1, of: 1, stillMet: true, spark: [], firstPrice: o.refPrice ?? null, price: o.refPrice ?? null })
   }
+  // Board rows stay until the morning clear, including confirmed ones the nightly vetoed, skipped, cancelled or already filled.
+  // Potential Buys is the live list: pending orders (added above) plus still-open likely setups, and confirmed only while the
+  // order is still pending. Vetoed names are hidden (the original cards never marked them as vetoed; they just kept them).
+  const settledAway = (s: unknown) => s === 'vetoed' || s === 'skipped' || s === 'cancelled' || s === 'filled'
   for (const r of prov?.board || []) {
-    if (r.status !== 'likely' && r.status !== 'confirmed') continue
+    const live = r.status === 'likely' || (r.status === 'confirmed' && !settledAway(r.orderStatus))
+    if (!live) continue
     const key = `${r.strategyId}|${r.symbol}`
     if (out.has(key)) continue
     out.set(key, { key, symbol: r.symbol, strategyId: r.strategyId, short: short(r.strategyId), kind: r.status, firstSeen: ms(r.firstSeen ?? r.createdAt), tf: r.tf ?? 'daily', met: r.met ?? 0, of: r.of ?? 0, stillMet: r.stillMet !== false, spark: Array.isArray(r.spark) ? r.spark : [], firstPrice: r.firstPrice ?? null, price: r.price ?? null })
