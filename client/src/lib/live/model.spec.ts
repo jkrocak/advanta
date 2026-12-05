@@ -135,26 +135,26 @@ describe('deriveTrades: pending daily orders (fill at the open)', () => {
   })
 })
 
-describe('deriveTrades: random-control shadow positions (pf.controlOpen)', () => {
+describe('deriveTrades: random controls (pf.controlOpen) are a counterpart metric, never trade rows', () => {
   const pf = {
     sleeves: [{ id: 'pb', short: 'Pullback', rung: 'daily' }],
     open: [{ strategyId: 'pb', symbol: 'AAA', entry: 100, price: 101, unrealizedPct: 0.01, stop: 92, target: null, markAtTs: '2026-12-04T17:25:00.000Z' }],
     controlOpen: [{ strategyId: 'random_4h', account: 'random_4h', symbol: 'ADP', entry: 300, price: 310, unrealizedPct: 0.0333, stop: 276, target: 330, sleeveName: 'Random 4h', control: true, markAtTs: '2026-12-04T17:25:00.000Z' }],
     pending: [{ strategyId: 'pb', symbol: 'ZZZ', side: 'buy', status: 'pending', signalDate: '2026-12-03', refPrice: 5 }],
   }
-  it('lists the control row after the portfolio opens and before pending, with the sleeve short as its cue', () => {
+  it('lists real opens then pending; the control rows are not listed', () => {
     const t = deriveTrades(pf)
-    expect(t.map((x) => x.symbol)).toEqual(['AAA', 'ADP', 'ZZZ'])
-    expect(t[1]).toMatchObject({ key: 'random_4h|ADP', short: 'Random 4h', control: true, pnlPct: 0.0333, price: 310, stop: 276, target: 330 })
-    expect(t[0].control).toBeUndefined()
+    expect(t.map((x) => x.symbol)).toEqual(['AAA', 'ZZZ'])
+    expect(t.some((x) => x.control || x.strategyId.startsWith('random_'))).toBe(false)
   })
   it('pnlPct comes from unrealizedPct (0 when absent); markAtTs passes through and is absent when missing', () => {
     const t = deriveTrades({ ...pf, open: [{ ...pf.open[0], unrealizedPct: undefined, markAtTs: undefined }] })
     expect(t[0].pnlPct).toBe(0)
     expect('markAtTs' in t[0]).toBe(false)
-    expect(t[1].markAtTs).toBe('2026-12-04T17:25:00.000Z')
+    const u = deriveTrades(pf)
+    expect(u[0].markAtTs).toBe('2026-12-04T17:25:00.000Z')
   })
-  it('no controlOpen (older server): same as before', () => {
+  it('no controlOpen (older server): same result', () => {
     const { controlOpen: _c, ...old } = pf
     expect(deriveTrades(old).map((x) => x.symbol)).toEqual(['AAA', 'ZZZ'])
   })

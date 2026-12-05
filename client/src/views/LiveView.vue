@@ -66,11 +66,11 @@
       <h2>In trades <span class="muted">{{ tradeCards.length || '' }}</span></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { control: t.control }, { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? tradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
-            <template #sub><span class="lf-name" :title="t.control ? 'Shadow benchmark (random control), not in the portfolio' : undefined">{{ t.control ? 'Shadow · ' : '' }}{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
+            <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
             <template #sec><template v-if="t.pending">at the open</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
           </LiveCard>
@@ -234,7 +234,7 @@ const swipeIx = ref(0)
 function onSwipe() { const el = wTrack.value; if (phone.value && el) swipeIx.value = Math.round(el.scrollLeft / Math.max(1, el.clientWidth)) }
 function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ left: i * el.clientWidth, behavior: reduced ? 'auto' : 'smooth' }) }
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
-// In Trades panel: open (and shadow) positions only. Live pending buys for the next open belong on Potential Buys.
+// In Trades panel: real open positions only (the random controls are the strategies' counterpart metric, not trades). Live pending buys for the next open belong on Potential Buys.
 const openTrades = computed(() => trades.value.filter((t) => !t.pending))
 const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), openTrades.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
@@ -327,10 +327,9 @@ const attentionList = computed(() => {
 const attention = computed(() => (attentionList.value.length ? `${attentionList.value[0]}${attentionList.value.length > 1 ? ` (+${attentionList.value.length - 1} more)` : ''} · tap for details` : ''))
 const statusText = computed(() => {
   const c = prov.value?.counts
-  const n = openTrades.value.filter((t) => !t.control).length
-  const sh = openTrades.value.filter((t) => t.control).length
+  const n = openTrades.value.length
   const p = waitCards.value.length
-  const tail = `${n} open${sh ? ` · ${sh} shadow` : ''}${p ? ` · ${p} potential buys` : ''}`
+  const tail = `${n} open${p ? ` · ${p} potential buys` : ''}`
   return c ? `Waiting: ${c.likely} likely, ${c.confirmed} confirmed · ${tail}` : tail
 })
 const sec = shallowRef<{ asOf: string; sectors: { sector: string; n: number; day: number; week: number }[]; bySymbol: Record<string, { sector: string; day: number | null; week: number | null }> } | null>(null)
@@ -588,7 +587,7 @@ async function load() {
       const b = before.get(k)
       floor.value?.trade([k.split('|')[0]])
       const it = nowOpen.find((t) => t.key === k)
-      lastSay.value = it?.pending ? `${k.split('|')[1]} order placed · fills at the open` : it?.control ? `${k.split('|')[1]} shadow benchmark entry (${it.short})` : `${k.split('|')[1]} moved into a trade`
+      lastSay.value = it?.pending ? `${k.split('|')[1]} order placed · fills at the open` : `${k.split('|')[1]} moved into a trade`
       if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
     }
   }

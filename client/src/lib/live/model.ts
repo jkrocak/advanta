@@ -133,9 +133,9 @@ export function tradeCards<T extends TradeItem>(items: T[], strat: (x: T) => Str
 }
 
 /**
- * Open positions (largest move first), then the random-control shadow positions (pf.controlOpen: benchmarks, not
- * capital; flagged `control`), then the daily orders that fill at the next open, flagged pending (muted, no
- * P&L: the price shown is the signal close). Intraday (1h / 4h) orders are not included; they fill on the next bar.
+ * Open positions (largest move first), then the daily orders that fill at the next open, flagged pending (muted, no
+ * P&L: the price shown is the signal close). The random controls (pf.controlOpen) are each range strategy's logged
+ * "counterpart" metric, never trades: they are not listed here (Jeremy, Dec 4). Intraday (1h / 4h) orders are not included; they fill on the next bar.
  */
 export function deriveTrades(pf: any): TradeItem[] {
   const short = shortMap(pf)
@@ -147,7 +147,6 @@ export function deriveTrades(pf: any): TradeItem[] {
   const byMove = (a: TradeItem, b: TradeItem) => Math.abs(b.pnlPct) - Math.abs(a.pnlPct)
   const open: TradeItem[] = [
     ...(pf?.open || []).map((p: any) => row(p, false)).sort(byMove),
-    ...(pf?.controlOpen || []).map((p: any) => row(p, true)).sort(byMove),
   ]
   const have = new Set(open.map((t) => t.key))
   const pending: TradeItem[] = (pf?.pending || [])
