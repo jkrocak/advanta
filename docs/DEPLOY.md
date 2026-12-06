@@ -52,6 +52,8 @@ pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
 
 `ok:false` before the nightly job runs for the new session (after 4 PM CT) is normal.
 
+`info` in the health answer is context, never part of `ok` (cached 60 s): `info.skeptic` = the skeptic's effective mode (`enforce`, `shadow` or `off`, with the `env` and `db` sources; [SKEPTIC.md](SKEPTIC.md)), and `info.newsFeed` = the newest stored story's `fetchedAt` and age. `stale: true` (older than 36 h, the skeptic's `staleFeedHours`) means every buy at the next open gets the "no news evidence" trim (x0.75): check the 10-minute Google top-up and the nightly news. `lq status` / `lq check` print both on the health line.
+
 ## Rollback
 
 1. **Client (fastest):** `scripts/lq rollback client` restores the copy taken before the last client deploy. `scripts/lq rollback list` shows the copies; `scripts/lq rollback client ~/lquid-backups/srv-lquid-auto-<stamp>` picks one. It first copies the current site to a new backup, so a rollback can be undone.
