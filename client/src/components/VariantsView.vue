@@ -107,6 +107,12 @@ const waitText = (w: any) => w.status === 'entered' ? `triggered by ${w.trigger}
 const when = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT'
 onMounted(() => {
   store.loadPortfolio().catch(() => {})
-  lquidApi.variants().then((r) => { d.value = r.data; open.all = true }).catch(() => (err.value = 'Could not load the variants.'))
+  lquidApi.variants().then((r) => {
+    d.value = r.data
+    open.all = true
+    // start on the longest horizon that already has results; the evidence rule still reads only the 5-session one
+    const have = (r.data.horizons as number[]).filter((h) => (r.data.all.rows[0].perH[h]?.n ?? 0) > 0)
+    hz.value = have.length ? Math.max(...have) : r.data.rules.primaryHorizon
+  }).catch(() => (err.value = 'Could not load the variants.'))
 })
 </script>
