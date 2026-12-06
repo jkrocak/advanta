@@ -1,6 +1,8 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
 import { Connection, Model } from 'mongoose';
+import { promises as fs } from 'fs';
+import { CryptoService } from './crypto.service';
 
 /** Jeremy's first entry (Dec 6 2026, via Cappy): 0.1 BTC at $49,250, Gemini, Fri Dec 4 2026 (date approximate, per Jeremy's update at 9:03 AM CT), stored as given. */
 export const SEED_KEY = 'seed:holding:jeremy-btc-gemini-first';
@@ -22,11 +24,12 @@ export class CryptoSeed implements OnModuleInit {
     @InjectConnection() private readonly conn: Connection,
     @InjectModel('CryptoHolding') private readonly holdings: Model<any>,
     @InjectModel('CryptoMeta') private readonly meta: Model<any>,
+    private readonly crypto: CryptoService,
   ) {}
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' || process.env.LQUID_CRYPTO_SEED === 'off') return;
-    setTimeout(() => this.seed().catch((e) => this.log.warn(`seed: ${e.message}`)), 20_000);
+    setTimeout(() => this.seed().then(() => this.writePreview()).catch((e) => this.log.warn(`seed: ${e.message}`)), 20_000);
   }
 
   /** stock portfolio snapshot, read-only */
@@ -38,6 +41,16 @@ export class CryptoSeed implements OnModuleInit {
     const counts: Record<string, number> = {};
     for (const c of ['lq_paper_accounts', 'lq_paper_positions', 'lq_paper_orders', 'lq_ledger', 'lq_equity']) counts[c] = await db.collection(c).countDocuments();
     return { equity, cash: pf?.cash ?? null, openPositions: open.length, counts };
+  }
+
+  /** server-side copy of the seeded user's Crypto view data, for the headless check (no login needed to verify). Mode 600. */
+  async writePreview() {
+    const m: any = await this.meta.findOne({ key: SEED_KEY }).lean();
+    if (!m?.info?.userId) return;
+    const o = await this.crypto.overview(String(m.info.userId));
+    await fs.writeFile('/tmp/lquid-crypto-preview.json', JSON.stringify(o), { mode: 0o600 });
+    const r: any = (o as any).rows[0];
+    this.log.log(`crypto view check: ${(o as any).rows.length} holding(s)${r ? `; ${r.qty} ${r.asset} @ ${r.price} (${r.priceSrc}) value ${r.value} P/L ${r.pnl} (${r.pnlPct == null ? 'n/a' : (r.pnlPct * 100).toFixed(2) + '%'})` : ''}`);
   }
 
   async seed() {
