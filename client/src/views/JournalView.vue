@@ -116,8 +116,8 @@
                 <div class="text-[11px] font-semibold uppercase tracking-wider text-lq-muted">Headlines</div>
                 <ul v-if="detail.headlines?.items?.length" class="mt-1 space-y-1">
                   <li v-for="(h, i) in detail.headlines.items" :key="i" class="leading-snug">
-                    <a v-if="safeUrl(h.url)" :href="h.url" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-lq-soft">{{ h.title }}</a>
-                    <span v-else>{{ h.title }}</span>
+                    <a v-if="safeUrl(h.url)" :href="h.url" target="_blank" rel="noopener noreferrer nofollow" class="hover:text-lq-soft">{{ unent(h.title) }}</a>
+                    <span v-else>{{ unent(h.title) }}</span>
                     <span class="muted text-xs"> · {{ h.publisher }}<template v-if="h.symbol && h.symbol !== 'MARKET'"> · {{ h.symbol }}</template></span>
                   </li>
                 </ul>
@@ -175,6 +175,12 @@ const labelOf = (id: string) => ({ TNX: '10y yield', DXY: 'Dollar (DXY)', BTC: '
 const live = (f: any) => (f && !f.closed ? f : null)
 const cls = (x: number | null | undefined) => (x == null || !isFinite(x) || x === 0 ? '' : x > 0 ? 'up' : 'down')
 const fngCls = (v: number | null | undefined) => (v == null ? '' : v <= 25 ? 'down' : v >= 75 ? 'up' : '')
+// feed titles arrive with HTML entities (&#x2019; &amp; ...): decode to plain text (shown via {{ }}, never as HTML)
+const NAMED: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'", nbsp: ' ' }
+const unent = (t: string) => String(t ?? '').replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (m, e: string) => {
+  if (e[0] === '#') { const n = e[1] === 'x' || e[1] === 'X' ? parseInt(e.slice(2), 16) : parseInt(e.slice(1), 10); return n > 0 && n < 0x110000 ? String.fromCodePoint(n) : m }
+  return NAMED[e.toLowerCase()] ?? m
+})
 const wd = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', timeZone: 'UTC' })
 const dayLabel = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' })
 const list = (xs: any[] | undefined, f: (x: any) => string) => (xs?.length ? xs.map(f).join(', ') : 'none')
