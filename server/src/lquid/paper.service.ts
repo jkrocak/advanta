@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { dailyOf, waveExitAt } from './core/cipher';
@@ -16,6 +16,7 @@ import { compareCounterparts } from './core/counterpart';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { atomic } from './jobs/atomic';
+import { SkepticService } from './skeptic.service';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
@@ -43,6 +44,8 @@ export interface FillOpts {
   /** the new position's first mark (nightly: the bar close; default: the open) */
   markOf?: (symbol: string, open: number) => number;
   fillContext?: (o: any, cfg: StrategyConfig) => Promise<any>;
+  /** the instant the fill decision is made (the session open); the skeptic reads nothing after it */
+  skepticAsOf?: number;
   /** nightly: step the new position through its entry bar */
   afterFill?: (pos: any, cfg: StrategyConfig, fillContext: any) => Promise<void>;
 }
@@ -76,6 +79,7 @@ export class PaperService implements OnModuleInit {
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
     @InjectModel('Ledger') private readonly ledger: Model<any>,
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
+    @Optional() private readonly skeptic?: SkepticService,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -420,11 +424,31 @@ export class PaperService implements OnModuleInit {
     for (const o of ranked) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
       const open = openOf(o.symbol);
+      const base = { strategyId: cfg.id, sleeve: cfg.short, symbol: o.symbol, signalDate: o.signalDate, open, reserved: o.reserved?.shares ?? 0 };
+      // skeptic_v1 (docs/SKEPTIC.md): every order not yet filled gets its open-stage check here (forward-only: orders already
+      // filled are never touched). Only when the order will really be decided at this open (a missing open waits).
+      let sk: any = null;
+      if (this.skeptic && open != null && open > 0 && !acct.paused) {
+        const cur = await this.skeptic.check({ account: P, strategyId: o.strategyId, symbol: o.symbol, signalDate: o.signalDate, refPrice: o.refPrice, livePrice: open, stage: 'fill', asOfMs: f.skepticAsOf ?? Math.min(Date.now(), etInstant(d, 9, 30)), dryRun: f.dryRun });
+        if (cur) {
+          sk = SkepticService.merge(o.skeptic, cur);
+          if (!f.dryRun) { o.skeptic = sk; if (typeof o.markModified === 'function') o.markModified('skeptic'); }
+          if (sk.enforced && sk.verdict === 'VETO') {
+            const reason = `skeptic veto: ${sk.reasons[0]}`;
+            out.push({ ...base, action: 'cancelled', reason });
+            f.log.push(`${cfg.id} ${d} VETO ${o.symbol}: ${reason}`);
+            if (!f.dryRun) {
+              Object.assign(o, { status: 'vetoed', statusReason: reason, fillSource: f.source });
+              await o.save();
+            }
+            continue;
+          }
+        }
+      }
       const dec = decideDailyFill(o, cfg, open, {
         equity: f.startEquity, cash: f.wallet.cash, holdings: f.allOpen.filter(isOpen).map(PaperService.holdingOf), paused: !!acct.paused,
         held: (sym, sleeve) => f.open.some((q) => isOpen(q) && q.symbol === sym && q.strategyId === sleeve),
-      }, A, COST_PER_SIDE, f.missing);
-      const base = { strategyId: cfg.id, sleeve: cfg.short, symbol: o.symbol, signalDate: o.signalDate, open, reserved: o.reserved?.shares ?? 0 };
+      }, A, COST_PER_SIDE, f.missing, sk?.enforced ? { mult: sk.mult } : null);
       if (dec.kind === 'wait') {
         out.push({ ...base, action: 'wait', reason: dec.reason });
         f.log.push(`${cfg.id} ${d} WAIT ${o.symbol}: ${dec.reason}`);
@@ -456,7 +480,7 @@ export class PaperService implements OnModuleInit {
       Object.assign(o, { status: 'filled', fillDate: d, fillPrice: entry, shares, sizing, fillSource: f.source });
       await o.save();
       const fillContext = f.fillContext ? await f.fillContext(o, cfg) : null;
-      const pos = new this.positions({ account: P, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: mark, mark, markAt: d, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext, sizing, fillSource: f.source });
+      const pos = new this.positions({ account: P, symbol: o.symbol, strategyId: cfg.id, strategyVersion: cfg.version, signalDate: o.signalDate, entryDate: d, entry, shares, state: st, lastClose: mark, mark, markAt: d, status: 'open', notes: o.notes, news: o.news, context: o.context, fillContext, sizing, fillSource: f.source, skeptic: o.skeptic ?? null });
       if (f.afterFill) await f.afterFill(pos, cfg, fillContext);
       await pos.save();
       f.open.push(pos);
@@ -520,12 +544,23 @@ export class PaperService implements OnModuleInit {
       if (!sig) continue;
       const news = await this.newsSnap(s, ctx, i, d);
       const context = await this.ctxSnap(ctx, i, d, ctxs, { event: 'signal' });
-      const base = { account: P, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context, plan: sig.plan ?? null };
+      const base: Record<string, any> = { account: P, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context, plan: sig.plan ?? null };
       const young = historyGate(cfg.kind, ctx.bars[0].d, d);
       if (young) {
         await this.orders.create({ ...base, status: 'vetoed', statusReason: young });
         log.push(`${cfg.id} ${d} VETO ${s}: ${young}`);
         continue;
+      }
+      // skeptic_v1 (docs/SKEPTIC.md): before the order is queued. It can only block or shrink; a news-vetoed order is already blocked.
+      let sk: any = null;
+      if (this.skeptic && !(cfg.kind !== 'pead' && news?.veto)) {
+        sk = await this.skeptic.check({ account: P, strategyId: cfg.id, symbol: s, signalDate: d, refPrice: sig.refPrice, livePrice: sig.refPrice, stage: 'queue', asOfMs: Math.min(Date.now(), closeUtc(d) + 17.5 * 3600e3) });
+        if (sk?.enforced && sk.verdict === 'VETO') {
+          await this.orders.create({ ...base, status: 'vetoed', statusReason: `skeptic veto: ${sk.reasons[0]}`, skeptic: sk });
+          log.push(`${cfg.id} ${d} VETO ${s}: skeptic: ${sk.reasons[0]}`);
+          continue;
+        }
+        if (sk) base.skeptic = sk;
       }
       if (cfg.kind === 'pead') {
         // news_v1: PEAD entries are not filtered; only record whether news confirms

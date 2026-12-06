@@ -17,6 +17,8 @@ import { UNIVERSE } from './lquid.config';
 import { DAILY_IDS, PaperService } from './paper.service';
 import { JobQueueService } from './jobs/job-queue.service';
 import { atomic } from './jobs/atomic';
+import { SkepticService } from './skeptic.service';
+import { skepticSizing } from './core/skeptic';
 import { Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, sizeEntry, withPortfolioLock } from './core/portfolio';
 
 const TF = '1h';
@@ -58,6 +60,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('Ledger') private readonly ledger: Model<any>,
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
     @Optional() private readonly queue?: JobQueueService,
+    @Optional() private readonly skeptic?: SkepticService,
   ) {}
 
   onModuleInit() {
@@ -246,7 +249,12 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
             const want: string[] = [];
             a.cash = wallet.cash;
             a.paused = !!pf.paused;
-            const hook = { size: (o: LOrder, entry: number) => { const z = sizeEntry(book(), { sleeve: cfg.id, symbol: o.symbol, entry, stop: o.plan.stop, riskPerTrade: cfg.rules.riskPerTrade, intraday: true }, PORTFOLIO_ALLOC_V1); return { shares: z.shares, binding: z.binding, skip: z.skip }; } };
+            const hook = { size: (o: LOrder, entry: number) => {
+              const z = sizeEntry(book(), { sleeve: cfg.id, symbol: o.symbol, entry, stop: o.plan.stop, riskPerTrade: cfg.rules.riskPerTrade, intraday: true }, PORTFOLIO_ALLOC_V1);
+              // skeptic_v1 (docs/SKEPTIC.md): an enforced REDUCE can only make the order smaller
+              const r = skepticSizing({ shares: z.shares, binding: z.binding, skip: z.skip }, o.skeptic);
+              return { shares: r.shares, binding: r.binding, skip: r.skip };
+            } };
             stepAccount(a, T, atT, cfg.rules, cfg.plan, (s) => { want.push(s); return null; }, hook);
             wallet.cash = a.cash;
             sigs = [];
@@ -270,7 +278,18 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
               a.log.push(`${a.name} ${o.signalDate} VETO ${o.symbol}: ${veto.vetoReason}`);
               continue;
             }
-            a.orders.push({ ...o, status: 'pending', news: veto, context, notes: [...o.notes, veto ? `news: ${veto.vetoReason}` : 'news: unavailable'], dirty: true });
+            // skeptic_v1 (docs/SKEPTIC.md): the real range sleeves only; decided at the signal bar's end, with nothing newer
+            let skeptic: any;
+            if (cfg.kind === 'range_reversion' && this.skeptic) {
+              const barMs = (rung === '4h' ? 4 : 1) * 3600e3;
+              skeptic = (await this.skeptic.check({ account: P, strategyId: cfg.id, symbol: o.symbol, signalDate: o.signalDate, signalT: o.signalT, refPrice: o.refPrice, livePrice: o.refPrice, stage: 'queue', asOfMs: Math.min(Date.now(), o.signalT + barMs) })) ?? undefined;
+              if (skeptic?.enforced && skeptic.verdict === 'VETO') {
+                a.orders.push({ ...o, status: 'vetoed', statusReason: `skeptic veto: ${skeptic.reasons[0]}`, news: veto, context, skeptic, dirty: true });
+                a.log.push(`${a.name} ${o.signalDate} VETO ${o.symbol}: skeptic: ${skeptic.reasons[0]}`);
+                continue;
+              }
+            }
+            a.orders.push({ ...o, status: 'pending', news: veto, context, ...(skeptic ? { skeptic } : {}), notes: [...o.notes, veto ? `news: ${veto.vetoReason}` : 'news: unavailable'], dirty: true });
             accepted.push(o);
             a.log.push(`${a.name} ${o.signalDate} SIGNAL ${o.symbol} close ${o.refPrice.toFixed(2)} stop ${o.plan.stop.toFixed(2)}`);
           }

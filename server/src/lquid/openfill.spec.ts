@@ -1,4 +1,4 @@
-import { describe, expect, it, beforeEach, afterEach } from 'vitest';
+import { describe, expect, it, beforeEach, afterEach, vi } from 'vitest';
 import { readFileSync } from 'fs';
 import { join } from 'path';
 import { PaperService } from './paper.service';
@@ -9,6 +9,14 @@ import { etInstant } from './core/open-fill';
 import { withPortfolioLock } from './core/portfolio';
 import { COST_PER_SIDE, TRADING_MODE } from './lquid.config';
 import { Bar } from './core/types';
+import { SkepticService } from './skeptic.service';
+
+// only generateSignals reads signalAt (stubbed in world()); the skeptic queue test turns real signals on for named symbols
+const SIGNALS = new Set<string>();
+vi.mock('./core/strategies', async (orig) => {
+  const real: any = await orig();
+  return { ...real, signalAt: (ctx: any, i: number, cfg: any) => (SIGNALS.has(ctx.symbol) ? { refPrice: ctx.bars[i].c, pivot: null, maxEntry: null, score: 1, notes: ['test signal'], plan: null } : real.signalAt(ctx, i, cfg)) };
+});
 
 /* ---------- a tiny in-memory stand-in for the mongoose calls the paper service makes ---------- */
 const get = (d: any, k: string) => k.split('.').reduce((a, p) => a?.[p], d);
@@ -431,5 +439,132 @@ describe('open-fill job', () => {
     expect(r).toMatchObject({ status: 'skipped' });
     expect(r.summary.note).toMatch(/behind/);
     expect(w.m.orders.docs.every((o: any) => o.status === 'pending')).toBe(true);
+  });
+});
+
+
+/* ---------- skeptic_v1 (docs/SKEPTIC.md) at the morning fill and at the queue ---------- */
+function fakeSkeptic(by: Record<string, { verdict: 'PASS' | 'REDUCE' | 'VETO'; mult: number; enforced?: boolean }>) {
+  const calls: any[] = [];
+  return {
+    calls,
+    check: async (a: any) => {
+      calls.push(a);
+      const v = by[a.symbol] ?? { verdict: 'PASS', mult: 1 };
+      return { v: 'skeptic_v1@1.0.0', stage: a.stage, symbol: a.symbol, verdict: v.verdict, mult: v.mult, reasons: [`${v.verdict} for ${a.symbol}`], asOf: new Date(a.asOfMs).toISOString(), evidence: null, mode: 'enforce', enforced: v.enforced ?? true, key: SkepticService.keyOf(a) };
+    },
+  };
+}
+const withSkeptic = (w: ReturnType<typeof world>, by: Parameters<typeof fakeSkeptic>[0]) => { const sk = fakeSkeptic(by); (w.paper as any).skeptic = sk; return sk; };
+
+describe('skeptic: at the morning open fill', () => {
+  it('a VETO is never placed (status vetoed, logged reason, no position, no ledger row); a REDUCE only shrinks', async () => {
+    const base = world();
+    const baseRes = await base.paper.fillOpenOrders(D, dailyOpens());
+    const baseShares = Object.fromEntries(baseRes.fills.filter((f) => f.action === 'fill').map((f) => [f.symbol, f.shares!]));
+    const B = world();
+    const sk = withSkeptic(B, { BBB: { verdict: 'VETO', mult: 0 }, CCC: { verdict: 'REDUCE', mult: 0.5 } });
+    const res = await B.paper.fillOpenOrders(D, dailyOpens());
+    const by = Object.fromEntries(res.fills.map((f) => [f.symbol, f]));
+    expect(by.BBB).toMatchObject({ action: 'cancelled', reason: expect.stringMatching(/^skeptic veto: VETO for BBB/) });
+    const bbb = B.m.orders.docs.find((o: any) => o.symbol === 'BBB');
+    expect(bbb).toMatchObject({ status: 'vetoed', statusReason: expect.stringMatching(/^skeptic veto/), fillSource: 'open-live' });
+    expect(bbb.skeptic).toMatchObject({ verdict: 'VETO', stage: 'fill' });
+    expect(B.m.positions.docs.some((p: any) => p.symbol === 'BBB')).toBe(false);
+    expect(B.m.ledger.docs.some((l: any) => l.symbol === 'BBB')).toBe(false);
+    // the REDUCE: never more than the unreduced size, binding says why
+    expect(by.CCC.action).toBe('fill');
+    expect(by.CCC.shares!).toBeLessThan(baseShares.CCC);
+    expect(by.CCC.shares!).toBe(Math.floor(baseShares.CCC * 0.5));
+    expect(by.CCC.binding).toBe('skeptic reduce');
+    // everyone else filled exactly as before; the skeptic ran once per order that had an open
+    expect(by.AAA.shares).toBe(baseShares.AAA);
+    expect(sk.calls).toHaveLength(5);
+    expect(sk.calls.every((c) => c.stage === 'fill' && c.asOfMs === etInstant(D, 9, 30))).toBe(true);
+    // cash matches what was actually bought
+    const spent = B.m.ledger.docs.filter((l: any) => l.kind === 'buy').reduce((a: number, l: any) => a - l.amount, 0);
+    expect(acctOf(B.m).cash).toBeCloseTo(9000 - spent, 6);
+    // the nightly afterwards does not place the vetoed order
+    await B.nightly();
+    expect(B.m.positions.docs.some((p: any) => p.symbol === 'BBB')).toBe(false);
+    expect(B.m.orders.docs.find((o: any) => o.symbol === 'BBB').status).toBe('vetoed');
+  });
+
+  it('shadow (not enforced) and off change nothing', async () => {
+    const A = world();
+    await A.paper.fillOpenOrders(D, dailyOpens());
+    const S = world();
+    withSkeptic(S, { BBB: { verdict: 'VETO', mult: 0, enforced: false }, CCC: { verdict: 'REDUCE', mult: 0.5, enforced: false } });
+    await S.paper.fillOpenOrders(D, dailyOpens());
+    const strip = (m: any) => { const x = snapshot(m); return { ...x, ord: x.ord }; };
+    expect(strip(S.m)).toEqual(strip(A.m));
+    expect(S.m.orders.docs.find((o: any) => o.symbol === 'BBB').skeptic).toMatchObject({ verdict: 'VETO', enforced: false }); // still shown and logged
+    const O = world();
+    (O.paper as any).skeptic = { check: async () => null }; // switch off
+    await O.paper.fillOpenOrders(D, dailyOpens());
+    expect(snapshot(O.m)).toEqual(snapshot(A.m));
+    expect(O.m.orders.docs.find((o: any) => o.symbol === 'BBB').skeptic).toBeUndefined();
+  });
+
+  it('forward-only: an order already filled is never checked, and a stock with no open yet is not judged', async () => {
+    const B = world();
+    await B.paper.fillOpenOrders(D, dailyOpens());
+    const sk = withSkeptic(B, { AAA: { verdict: 'VETO', mult: 0 } });
+    await B.paper.fillOpenOrders(D, dailyOpens()); // nothing pending any more
+    expect(sk.calls).toHaveLength(0);
+    const C = world();
+    const sk2 = withSkeptic(C, {});
+    await C.paper.fillOpenOrders(D, new Map([['AAA', 100]]));
+    expect(sk2.calls.map((c) => c.symbol)).toEqual(['AAA']);
+  });
+
+  it('a preview (dry run) shows the veto and writes nothing', async () => {
+    const writes: string[] = [];
+    const B = world({ onWrite: (w) => writes.push(w) });
+    withSkeptic(B, { BBB: { verdict: 'VETO', mult: 0 } });
+    const res = await B.paper.fillOpenOrders(D, dailyOpens(), { dryRun: true });
+    expect(res.fills.find((f) => f.symbol === 'BBB')).toMatchObject({ action: 'cancelled', reason: expect.stringMatching(/skeptic veto/) });
+    expect(writes).toEqual([]);
+    expect(B.m.orders.docs.every((o: any) => o.status === 'pending' && o.skeptic === undefined)).toBe(true);
+  });
+
+  it('a queue-stage REDUCE and an open-stage PASS keep the smaller size (the stricter stage wins)', async () => {
+    const queued = { v: 'skeptic_v1@1.0.0', stage: 'queue', symbol: 'AAA', verdict: 'REDUCE', mult: 0.5, reasons: ['queue reduce'], asOf: 'x', evidence: null, mode: 'enforce', enforced: true, key: 'portfolio|pullback_rsi2|AAA|2026-12-03||queue' };
+    const os = ORDERS().map((o) => (o.symbol === 'AAA' ? { ...o, reserved: { shares: 10, cost: 1000, risk: 80 }, skeptic: queued } : o));
+    const A = world({ orders: os });
+    withSkeptic(A, {});
+    const res = await A.paper.fillOpenOrders(D, dailyOpens());
+    const aaa = res.fills.find((f) => f.symbol === 'AAA')!;
+    expect(aaa.action).toBe('fill');
+    const full = world({ orders: os.map((o) => (o.symbol === 'AAA' ? { ...o, skeptic: undefined } : o)) });
+    const fullRes = await full.paper.fillOpenOrders(D, dailyOpens());
+    expect(aaa.shares!).toBeLessThanOrEqual(Math.floor(fullRes.fills.find((f) => f.symbol === 'AAA')!.shares! * 0.5));
+  });
+});
+
+describe('skeptic: at the queue (nightly signals)', () => {
+  it('a VETO is recorded as a vetoed order (never pending); REDUCE and PASS are queued with the verdict', async () => {
+    SIGNALS.clear();
+    ['AAA', 'BBB', 'CCC'].forEach((s) => SIGNALS.add(s));
+    try {
+      const B = world({ orders: [] });
+      const sk = withSkeptic(B, { BBB: { verdict: 'VETO', mult: 0 }, CCC: { verdict: 'REDUCE', mult: 0.5 } });
+      const cfg: any = (await import('./lquid.config')).STRATEGIES.find((c) => c.id === 'pullback_rsi2');
+      const log: string[] = [];
+      const out: any[] = await (PaperService.prototype as any).generateSignals.call(B.paper, cfg, SIG, ctxsOf(), log);
+      expect(out.map((o) => o.symbol).sort()).toEqual(['AAA', 'CCC']);
+      const byS = Object.fromEntries(B.m.orders.docs.map((o: any) => [o.symbol, o]));
+      expect(byS.BBB).toMatchObject({ status: 'vetoed', statusReason: expect.stringMatching(/^skeptic veto/) });
+      expect(byS.BBB.skeptic).toMatchObject({ verdict: 'VETO', stage: 'queue' });
+      expect(byS.CCC).toMatchObject({ status: 'pending' });
+      expect(byS.CCC.skeptic).toMatchObject({ verdict: 'REDUCE', mult: 0.5 });
+      expect(byS.AAA.skeptic).toMatchObject({ verdict: 'PASS' });
+      expect(log.some((l) => /VETO BBB: skeptic/.test(l))).toBe(true);
+      expect(sk.calls.every((c) => c.stage === 'queue' && c.side === undefined)).toBe(true);
+      // direction and ticker are what the strategy decided: every order is a buy of its own symbol
+      expect(B.m.orders.docs.every((o: any) => o.side === 'buy')).toBe(true);
+    } finally {
+      SIGNALS.clear();
+    }
   });
 });
