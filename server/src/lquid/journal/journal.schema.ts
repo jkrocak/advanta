@@ -13,6 +13,8 @@ export const MarketJournalSchema = new Schema(
     headlines: Schema.Types.Mixed, // { items: [{ title, source, publisher, url, publishedAt, symbol, label }], src, at } | { items: [], why }
     lquid: Schema.Types.Mixed, // LQUID's own state that day, or { why }
     sources: Schema.Types.Mixed, // per-source status of the run that wrote it
+    halving: Schema.Types.Mixed, // Bitcoin halving countdown that day (watch only; journal/halving.core journalHalving)
+    tags: [String], // event tags, e.g. 'halving', 'halving −500 d', 'halving +500 d (estimated)'
     takenAt: Date,
     updatedBy: String,
   },

@@ -33,3 +33,13 @@ Rules:
 - Supported Markdown: `#` to `###` headings, paragraphs, `-` and `1.` lists, `>` quotes, `**bold**`, `*italic*`, `` `code` ``, and `[text](https://…)` links (http and https only). Raw HTML is shown as text, never run.
 - Keep it under about 400 words. Do not edit past days except to fix an error, and note the fix.
 - Record only: nothing in this folder feeds trading.
+
+## Bitcoin halving cycle (watch only)
+
+The Journal page also has a **Bitcoin halving cycle** panel (Jeremy, Dec 5, 2026). It is **watch only**. LQUID trades stocks, and no strategy, paper account, order or signal uses it. Code: `server/src/lquid/journal/halving.*`, `client/src/components/journal/HalvingPanel.vue`. API: `GET /api/lquid/halving`. Data: `lq_halving`.
+
+- **Next halving:** block 1,050,000. Each day the `halving_estimate` job (dedupe `halving:<UTC date>`) estimates it from the chain tip and the average block time over the last 2,016 blocks. It uses mempool.space and falls back to blockstream.info; both are free and need no key. Every day's estimate is kept (`estimate:<date>`).
+- **Reference marks:** the dates 500 days before and 500 days after each halving, plus a countdown and where today sits in the cycle (days since the last halving, % of the way to the next one).
+- **Past halvings:** blocks 210,000 (2012-11-28), 420,000 (2016-07-09), 630,000 (2020-05-11) and 840,000 (2024-04-20). Dates are the UTC date of each block, checked once against the block's own timestamp (`verify`).
+- **Past cycles:** the BTC close at −500 d, at the halving and at +500 d, from Yahoo BTC-USD daily data, which starts on 2014-09-17. **Informational: not traded, not used to tune.** A mark that the data does not cover is reported as not covered.
+- **Journal tags:** halving days and the ±500-day marks get a tag (for example `halving −500 d`). Marks for the next halving say `(estimated)` and move with the estimate. Each snapshot day also stores a `halving` countdown block.

@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-end justify-between gap-2">
       <div>
         <h1 class="text-xl font-semibold tracking-tight">Market journal</h1>
-        <p class="muted text-sm">A daily record of the market around LQUID: indices, VIX, rates, the dollar, sectors, AI names, crypto and the crypto Fear &amp; Greed index. Record only; nothing here trades.</p>
+        <p class="muted text-sm">A daily record of the market around LQUID: indices, VIX, rates, the dollar, sectors, AI names, crypto, the crypto Fear &amp; Greed index and the Bitcoin halving cycle. Record only; nothing here trades.</p>
       </div>
       <div v-if="data" class="muted text-xs tabular-nums">{{ data.count }} days · {{ data.first }} → {{ data.last }}</div>
     </div>
@@ -38,6 +38,8 @@
           </div>
         </div>
       </section>
+
+      <HalvingPanel />
 
       <div class="grid gap-5 lg:grid-cols-3">
         <!-- trend -->
@@ -79,6 +81,7 @@
               <span class="whitespace-nowrap tabular-nums font-semibold">{{ d.date }}</span>
               <span class="muted text-xs">{{ wd(d.date) }}</span>
               <span v-if="d.hasNarrative" class="pill text-lq-soft bg-white/5 ring-white/10 !px-1.5" title="Narrative written">✎</span>
+              <span v-for="t in d.tags || []" :key="t" class="pill whitespace-nowrap text-amber-200 bg-amber-500/10 ring-amber-400/30 !px-1.5 text-[10px]" :title="`Bitcoin ${t}`">₿ {{ t }}</span>
             </span>
             <span class="tabular-nums"><span class="md:hidden muted text-xs">SPX </span><span :class="cls(live(d.m?.SPX)?.chg)">{{ d.equityOpen ? chgText(d.m?.SPX) : 'closed' }}</span></span>
             <span class="tabular-nums"><span class="md:hidden muted text-xs">NDX </span><span :class="cls(live(d.m?.NDX)?.chg)">{{ d.equityOpen ? chgText(d.m?.NDX) : '' }}</span></span>
@@ -93,6 +96,7 @@
             <template v-else>
               <div v-if="detail.narrative?.html" class="journal-md" v-html="detail.narrative.html" />
               <div v-else class="muted text-xs">No narrative for this day yet (docs/market-journal/{{ d.date }}.md).</div>
+              <div v-if="detail.halving" class="text-xs" data-testid="journal-halving"><span class="muted">Bitcoin cycle (watch only):</span> {{ detail.halving.sinceLast }} days since halving {{ detail.halving.last?.n }}, next ≈ {{ detail.halving.next?.date }} ({{ detail.halving.daysToNext }} days; −500 d {{ detail.halving.next?.entryDate }}, +500 d {{ detail.halving.next?.exitDate }}){{ detail.halving.inWindowBefore ? ' · inside the 500 days before' : '' }}</div>
               <div class="grid gap-4 lg:grid-cols-2">
                 <div v-for="g in GROUPS" :key="g.id">
                   <div class="text-[11px] font-semibold uppercase tracking-wider text-lq-muted">{{ g.label }}</div>
@@ -153,6 +157,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { lquidApi } from '../api'
+import HalvingPanel from '../components/journal/HalvingPanel.vue'
 import { num, usd } from '../format'
 
 const KEY = ['SPX', 'NDX', 'DJI', 'RUT', 'VIX', 'TNX', 'DXY', 'NVDA', 'SMH', 'BTC', 'ETH']
