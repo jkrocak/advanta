@@ -101,6 +101,7 @@
       <div v-for="s in a.strategies" :key="s.key" class="card">
         <div class="card-title flex items-center gap-2">
           <span>{{ s.name }}</span>
+          <RouterLink :to="`/strategy#${strategyAnchor(s.id)}`" class="normal-case tracking-normal font-normal text-lq-soft hover:underline" title="Open this strategy's rules on the Strategies page" data-testid="strategy-link">Rules →</RouterLink>
           <span class="ml-auto normal-case tracking-normal font-normal">{{ s.key }}</span>
         </div>
         <p v-if="s.signal" class="mb-3 rounded-lg bg-lq-green/15 p-2 text-sm text-lq-soft">
@@ -140,6 +141,7 @@ import NewsCard from './NewsCard.vue'
 import { usd, pct, num } from '../format'
 import { STAGE_CLASS, STAGE_LABEL } from '../lib/screener'
 import { METRIC_TIPS as T } from '../lib/metrics'
+import { strategyAnchor } from '../lib/stocknav'
 
 const props = withDefaults(defineProps<{ a: any; headline?: string; charts?: boolean }>(), { charts: true })
 const brk = computed(() => props.a.strategies.find((s: any) => s.kind === 'base_breakout'))

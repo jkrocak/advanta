@@ -13,7 +13,7 @@
     <CompareTable v-if="store.compare?.length" :rows="store.compare.filter((r: any) => r.sleeve)" />
 
     <div class="space-y-2">
-      <details v-for="s in strategies" :key="s.key" class="group rounded-xl bg-white/[0.03] ring-1 ring-lq-line">
+      <details v-for="s in strategies" :id="strategyAnchor(s.id)" :key="s.key" class="group scroll-mt-20 rounded-xl bg-white/[0.03] ring-1 ring-lq-line">
         <summary class="flex cursor-pointer list-none items-center gap-2.5 px-3 py-3 [&::-webkit-details-marker]:hidden">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: sleeveColor(s.id) }" />
           <span class="min-w-0 flex-1 truncate font-semibold">{{ s.name }}</span>
@@ -43,11 +43,13 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted } from 'vue'
+import { computed, nextTick, onMounted, watch } from 'vue'
+import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import CompareTable from '../components/CompareTable.vue'
 import { sleeveColor } from '../lib/sleeves'
 import { pct } from '../format'
+import { strategyAnchor } from '../lib/stocknav'
 
 const store = useLquidStore()
 const strategies = computed(() => store.strategies)
@@ -65,6 +67,14 @@ const limits = computed(() => {
     { k: 'pause at', v: `−${pct(a.drawdownPause, 0)}`, tip: 'New entries pause after this drawdown' },
   ]
 })
+// /strategy#s-<id> (linked from each rule checklist on a stock page): open that strategy and scroll to it
+const route = useRoute()
+watch([() => route.hash, () => strategies.value.length], async ([h]) => {
+  if (!h || h.length < 2) return
+  await nextTick()
+  const el = document.getElementById(decodeURIComponent(h.slice(1)))
+  if (el instanceof HTMLDetailsElement) { el.open = true; el.scrollIntoView({ block: 'start' }) }
+}, { immediate: true })
 onMounted(() => {
   store.loadStatus().catch(() => {})
   store.loadCompare().catch(() => {})
