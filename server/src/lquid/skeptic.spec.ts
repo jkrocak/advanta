@@ -171,3 +171,16 @@ describe('skeptic service', () => {
     for (const op of ['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete']) expect(pres.get(op)?.length).toBeGreaterThan(0);
   });
 });
+
+
+describe("SkepticService wiring", () => {
+  it("every constructor parameter has an explicit Nest token (vitest does not emit decorator metadata, and a Pick<> type compiles to Object and breaks boot)", async () => {
+    const { readFileSync } = await import("fs");
+    const src = readFileSync(__dirname + "/skeptic.service.ts", "utf8");
+    const m = src.match(/constructor\(([\s\S]*?)\n  \) \{\}/);
+    expect(m, "constructor block found").toBeTruthy();
+    const params = m![1].split("\n").map((l) => l.trim()).filter(Boolean);
+    expect(params.length).toBeGreaterThan(5);
+    for (const l of params) expect(l, "param without @Inject/@InjectModel: " + l).toMatch(/^@Inject(Model)?\(/);
+  });
+});
