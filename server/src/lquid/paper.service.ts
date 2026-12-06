@@ -429,7 +429,7 @@ export class PaperService implements OnModuleInit {
       // filled are never touched). Only when the order will really be decided at this open (a missing open waits).
       let sk: any = null;
       if (this.skeptic && open != null && open > 0 && !acct.paused) {
-        const cur = await this.skeptic.check({ account: P, strategyId: o.strategyId, symbol: o.symbol, signalDate: o.signalDate, refPrice: o.refPrice, livePrice: open, stage: 'fill', asOfMs: f.skepticAsOf ?? Math.min(Date.now(), etInstant(d, 9, 30)), dryRun: f.dryRun });
+        const cur = await this.skeptic.check({ account: P, strategyId: o.strategyId, symbol: o.symbol, signalDate: o.signalDate, refPrice: o.refPrice, livePrice: open, stage: 'fill', orderCreatedMs: o.createdAt ? new Date(o.createdAt).getTime() : undefined, asOfMs: f.skepticAsOf ?? Math.min(Date.now(), etInstant(d, 9, 30)), dryRun: f.dryRun });
         if (cur) {
           sk = SkepticService.merge(o.skeptic, cur);
           if (!f.dryRun) { o.skeptic = sk; if (typeof o.markModified === 'function') o.markModified('skeptic'); }
