@@ -1,12 +1,25 @@
 import { Injectable, Logger, OnModuleInit } from '@nestjs/common';
 import { InjectConnection, InjectModel } from '@nestjs/mongoose';
-import { Connection, Model } from 'mongoose';
+import mongoose, { Connection, Model } from 'mongoose';
 import { promises as fs } from 'fs';
 import { CryptoService } from './crypto.service';
 
 /** Jeremy's first entry (Dec 6 2026, via Cappy): 0.1 BTC at $49,250, Gemini, Fri Dec 4 2026 (date approximate, per Jeremy's update at 9:03 AM CT), stored as given. */
 export const SEED_KEY = 'seed:holding:jeremy-btc-gemini-first';
 export const SEED_HOLDING = { asset: 'BTC', qty: 0.1, buyPrice: 49250, buyDate: '2026-12-04', exchange: 'Gemini', notes: 'date approximate (Fri or Sat)', source: 'manual' };
+
+/** Additional lots (Dec 6 2026, via Cappy). Each is its own row. The two on 2026-11-20 and the two on 2026-06-30 are separate. Stored exactly as given. */
+export const SEED_LOTS_KEY = 'seed:holding:jeremy-btc-lots-2026-12-06';
+export const SEED_LOTS = [
+  { asset: 'BTC', qty: 0.1672,     buyPrice: 59808.77, buyDate: '2026-06-24', exchange: 'Binance.US', notes: 'date read as 2026', source: 'manual' },
+  { asset: 'BTC', qty: 0.08347907, buyPrice: 59015.87, buyDate: '2026-06-30', exchange: 'Gemini', notes: 'exchange assumed Gemini', source: 'manual' },
+  { asset: 'BTC', qty: 0.083414,   buyPrice: 59941.98, buyDate: '2026-06-30', exchange: 'Crypto.com', notes: '', source: 'manual' },
+  { asset: 'BTC', qty: 0.07805689, buyPrice: 63115.37, buyDate: '2026-11-18', exchange: 'Gemini', notes: 'exchange assumed Gemini', source: 'manual' },
+  { asset: 'BTC', qty: 0.07932815, buyPrice: 62103.93, buyDate: '2026-11-19', exchange: 'Gemini', notes: 'exchange assumed Gemini', source: 'manual' },
+  { asset: 'BTC', qty: 0.08099448, buyPrice: 60826.24, buyDate: '2026-11-20', exchange: 'Gemini', notes: 'exchange assumed Gemini', source: 'manual' },
+  { asset: 'BTC', qty: 0.08243446, buyPrice: 59763.72, buyDate: '2026-11-20', exchange: 'Gemini', notes: 'exchange assumed Gemini', source: 'manual' },
+] as const;
+export const lotKeyOf = (h: { buyDate: string; qty: number; buyPrice: number }) => `btc:${h.buyDate}:${h.qty}:${h.buyPrice}`;
 
 /**
  * One-off seed of the first holding on Jeremy's own user, once (a marker row in lq_crypto_meta stops it ever coming
@@ -29,7 +42,7 @@ export class CryptoSeed implements OnModuleInit {
 
   onModuleInit() {
     if (process.env.NODE_ENV === 'test' || process.env.LQUID_CRYPTO_SEED === 'off') return;
-    setTimeout(() => this.seed().then(() => this.writePreview()).catch((e) => this.log.warn(`seed: ${e.message}`)), 20_000);
+    setTimeout(() => this.seed().then(() => this.seedLots()).then(() => this.writePreview()).catch((e) => this.log.warn(`seed: ${e.message}`)), 20_000);
   }
 
   /** stock portfolio snapshot, read-only */
@@ -49,8 +62,61 @@ export class CryptoSeed implements OnModuleInit {
     if (!m?.info?.userId) return;
     const o = await this.crypto.overview(String(m.info.userId));
     await fs.writeFile('/tmp/lquid-crypto-preview.json', JSON.stringify(o), { mode: 0o600 });
-    const r: any = (o as any).rows[0];
-    this.log.log(`crypto view check: ${(o as any).rows.length} holding(s)${r ? `; ${r.qty} ${r.asset} @ ${r.price} (${r.priceSrc}) value ${r.value} P/L ${r.pnl} (${r.pnlPct == null ? 'n/a' : (r.pnlPct * 100).toFixed(2) + '%'})` : ''}`);
+    const t: any = (o as any).byAsset?.[0] ?? (o as any).totals;
+    const px: any = (o as any).prices?.find((p: any) => p.asset === 'BTC') ?? {};
+    this.log.log(`crypto view check: ${(o as any).rows.length} holding(s); BTC ${t?.qty} @ ${px.price} (${px.src}) cost ${t?.cost} value ${t?.value} P/L ${t?.pnl} avg ${t?.avgCost}`);
+  }
+
+  /** Jeremy's user: the first-seed marker, or username/email jkrocak / jeremy, or the only user. */
+  async findJeremy(): Promise<any | null> {
+    const marked: any = await this.meta.findOne({ key: SEED_KEY }).lean();
+    if (marked?.info?.userId) {
+      const u = await this.conn.db!.collection('users').findOne({ _id: marked.info.userId } as any) ?? await this.conn.db!.collection('users').findOne({ username: marked.info.username });
+      // userId on the marker may be a string; try both
+      if (!u && marked.info.userId && mongoose.Types.ObjectId.isValid(String(marked.info.userId))) {
+        const u2 = await this.conn.db!.collection('users').findOne({ _id: new mongoose.Types.ObjectId(String(marked.info.userId)) } as any);
+        if (u2) return u2;
+      }
+      if (u) return u;
+    }
+    const users = await this.conn.db!.collection('users').find({}, { projection: { username: 1, email: 1 } }).sort({ _id: 1 }).toArray();
+    const exact = users.filter((u: any) => String(u.username).toLowerCase() === 'jkrocak' || /jeremy|jkrocak|krocak/i.test(`${u.username} ${u.email}`));
+    if (exact.length === 1) return exact[0];
+    if (users.length === 1) return users[0];
+    this.log.warn(`could not tell which user is Jeremy's (${users.length} user(s): ${users.map((u: any) => u.username).join(', ')})`);
+    return null;
+  }
+
+  /**
+   * Additional lots (Dec 6 11:33–11:37 AM CT). Idempotent: each lot has a lotKey, inserted with $setOnInsert.
+   * A marker in lq_crypto_meta records the lotKeys already applied, so a rerun does not duplicate and a deleted
+   * lot is not re-created, but a newly added lot in SEED_LOTS is still inserted. The Dec 4 0.1 BTC lot is not
+   * in this list and is never updated.
+   */
+  async seedLots() {
+    const target = await this.findJeremy();
+    if (!target) return 'no user';
+    const uid = String(target._id);
+    const marked: any = await this.meta.findOne({ key: SEED_LOTS_KEY }).lean();
+    const done = new Set<string>(marked?.info?.lotKeys ?? []);
+    const pending = SEED_LOTS.filter((lot) => !done.has(lotKeyOf(lot)));
+    if (!pending.length) return 'already seeded';
+    const before = await this.stockAudit();
+    let created = 0, existed = 0;
+    const ids: string[] = [...(marked?.info?.holdingIds ?? [])];
+    for (const lot of pending) {
+      const lotKey = lotKeyOf(lot);
+      const already = await this.holdings.findOne({ userId: uid, $or: [{ lotKey }, { asset: lot.asset, qty: lot.qty, buyPrice: lot.buyPrice, buyDate: lot.buyDate, exchange: lot.exchange }] }).lean();
+      if (already) { existed++; ids.push(String(already._id)); done.add(lotKey); continue; }
+      const r = await this.holdings.updateOne({ userId: uid, lotKey }, { $setOnInsert: { ...lot, userId: uid, lotKey } }, { upsert: true });
+      if (r.upsertedCount) { created++; ids.push(String(r.upsertedId)); } else existed++;
+      done.add(lotKey);
+    }
+    const after = await this.stockAudit();
+    const same = before.equity === after.equity && JSON.stringify(before.counts) === JSON.stringify(after.counts);
+    await this.meta.updateOne({ key: SEED_LOTS_KEY }, { $setOnInsert: { key: SEED_LOTS_KEY, at: new Date() }, $set: { info: { userId: uid, username: target.username, created, existed, holdingIds: ids, lotKeys: [...done], stockAudit: { before, after, unchanged: same } } } }, { upsert: true });
+    this.log.log(`seeded ${created} new BTC lot(s) for user "${target.username}" (${existed} already there, ${done.size} lot keys in the marker); stock portfolio equity before ${before.equity} after ${after.equity}, counts ${JSON.stringify(before.counts) === JSON.stringify(after.counts) ? 'unchanged' : 'CHANGED'} -> ${same ? 'UNCHANGED' : 'DIFFERENT'}`);
+    return created ? 'seeded' : 'already seeded';
   }
 
   async seed() {

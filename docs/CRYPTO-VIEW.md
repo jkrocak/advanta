@@ -16,3 +16,6 @@ Crypto P/L never enters the paper portfolio's equity, cash, stats, sleeves or an
 
 ## Seed
 The first holding (0.1 BTC at $49,250, Gemini, 2026-12-04, note "date approximate (Fri or Sat)") is created once on Jeremy's user at boot. A marker in `lq_crypto_meta` stops it coming back if he deletes it.
+
+## Additional lots (2026-12-06)
+Seven more manual lots are seeded once on Jeremy's user (idempotent `lotKey` + a marker of applied keys in `lq_crypto_meta`, so a rerun does not duplicate and a later lot can still be added). The original Dec 4 0.1 BTC lot is not changed. The Crypto page shows a per-asset total (qty, cost, average cost, value, P/L) and a per-exchange subtotal. BTC quantities display up to 8 decimals.

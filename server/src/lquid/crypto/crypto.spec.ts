@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, cleanHolding, holdingRow, totals } from './crypto.core';
+import { ASSETS, assetTotals, cleanHolding, exchangeTotals, holdingRow, qtyText, totals } from './crypto.core';
 import { CryptoService, PRICE_TTL_MS } from './crypto.service';
-import { SEED_HOLDING } from './crypto.seed';
+import { lotKeyOf, SEED_HOLDING, SEED_LOTS } from './crypto.seed';
 
 const h = (o: any = {}) => ({ _id: 'a1', asset: 'BTC', qty: 0.1, buyPrice: 49250, buyDate: '2026-12-04', exchange: 'Gemini', notes: '', source: 'manual', ...o });
 
@@ -30,6 +30,67 @@ describe('crypto P/L math', () => {
     expect(SEED_HOLDING).toEqual({ asset: 'BTC', qty: 0.1, buyPrice: 49250, buyDate: '2026-12-04', exchange: 'Gemini', notes: 'date approximate (Fri or Sat)', source: 'manual' });
     expect(SEED_HOLDING.qty * SEED_HOLDING.buyPrice).toBeCloseTo(4925, 6);
   });
+  it('the seven additional lots are stored exactly, are distinct, and do not include the Dec 4 0.1 BTC lot', () => {
+    expect(SEED_LOTS).toHaveLength(7);
+    expect(SEED_LOTS.map((l) => [l.buyDate, l.qty, l.buyPrice, l.exchange, l.notes])).toEqual([
+      ['2026-06-24', 0.1672,     59808.77, 'Binance.US', 'date read as 2026'],
+      ['2026-06-30', 0.08347907, 59015.87, 'Gemini', 'exchange assumed Gemini'],
+      ['2026-06-30', 0.083414,   59941.98, 'Crypto.com', ''],
+      ['2026-11-18', 0.07805689, 63115.37, 'Gemini', 'exchange assumed Gemini'],
+      ['2026-11-19', 0.07932815, 62103.93, 'Gemini', 'exchange assumed Gemini'],
+      ['2026-11-20', 0.08099448, 60826.24, 'Gemini', 'exchange assumed Gemini'],
+      ['2026-11-20', 0.08243446, 59763.72, 'Gemini', 'exchange assumed Gemini'],
+    ]);
+    for (const l of SEED_LOTS) expect(l).toMatchObject({ asset: 'BTC', source: 'manual' });
+    const keys = SEED_LOTS.map(lotKeyOf);
+    expect(new Set(keys).size).toBe(7);
+    expect(keys.includes(lotKeyOf(SEED_HOLDING))).toBe(false);
+  });
+  it('BTC qty display keeps 8 decimals (does not round 0.08347907 to 6 places)', () => {
+    expect(qtyText('BTC', 0.08347907)).toBe('0.08347907');
+    expect(qtyText('BTC', 0.07805689)).toBe('0.07805689');
+    expect(qtyText('BTC', 0.1672)).toBe('0.1672');
+    expect(qtyText('BTC', 0.083414)).toBe('0.083414');
+    expect(qtyText('BTC', 0.1)).toBe('0.1');
+    expect(qtyText('ETH', 1.5)).toBe('1.5');
+  });
+  it('per-asset totals: qty, cost, average cost, value and P/L in $ and %', () => {
+    const px = { price: 46089.73, at: 'x', src: 't' };
+    const lots = [SEED_HOLDING, ...SEED_LOTS].map((l, i) => holdingRow({ ...l, _id: String(i) }, px));
+    const btc = assetTotals(lots).find((a) => a.asset === 'BTC')!;
+    const qty = lots.reduce((a, r) => a + r.qty, 0);
+    const cost = lots.reduce((a, r) => a + r.cost, 0);
+    expect(btc.holdings).toBe(8);
+    expect(btc.qty).toBeCloseTo(qty, 12);
+    expect(btc.cost).toBeCloseTo(cost, 6);
+    expect(btc.avgCost).toBeCloseTo(cost / qty, 8);
+    expect(btc.value).toBeCloseTo(qty * 46089.73, 6);
+    expect(btc.pnl).toBeCloseTo(qty * 46089.73 - cost, 6);
+    expect(btc.pnlPct).toBeCloseTo((qty * 46089.73 - cost) / cost, 10);
+    const mixed = assetTotals([...lots, holdingRow({ _id: 'e', asset: 'ETH', qty: 1, buyPrice: 2000, buyDate: '2026-01-01' }, null)]);
+    expect(mixed.find((a) => a.asset === 'BTC')!.qty).toBeCloseTo(btc.qty, 12);
+    expect(mixed.find((a) => a.asset === 'ETH')).toMatchObject({ qty: 1, cost: 2000, value: null, holdings: 1, unpriced: 1 });
+  });
+  it('per-exchange subtotals: qty, cost, value and P/L, Gemini / Binance.US / Crypto.com kept apart', () => {
+    const px = { price: 46089.73, at: 'x', src: 't' };
+    const lots = [SEED_HOLDING, ...SEED_LOTS].map((l, i) => holdingRow({ ...l, _id: String(i) }, px));
+    const by = Object.fromEntries(exchangeTotals(lots).map((e) => [e.exchange, e]));
+    expect(Object.keys(by).sort()).toEqual(['Binance.US', 'Crypto.com', 'Gemini']);
+    const of = (name: string) => lots.filter((r) => r.exchange === name);
+    for (const name of ['Gemini', 'Binance.US', 'Crypto.com']) {
+      const rs = of(name);
+      const qty = rs.reduce((a, r) => a + r.qty, 0);
+      const cost = rs.reduce((a, r) => a + r.cost, 0);
+      expect(by[name].holdings).toBe(rs.length);
+      expect(by[name].qty).toBeCloseTo(qty, 12);
+      expect(by[name].cost).toBeCloseTo(cost, 6);
+      expect(by[name].value).toBeCloseTo(qty * 46089.73, 6);
+      expect(by[name].pnl).toBeCloseTo(qty * 46089.73 - cost, 6);
+    }
+    expect(by['Gemini'].holdings).toBe(6); // Dec 4 + five assumed-Gemini lots
+    expect(by['Binance.US'].holdings).toBe(1);
+    expect(by['Crypto.com'].holdings).toBe(1);
+  });
 });
 
 describe('holding validation', () => {
@@ -37,6 +98,7 @@ describe('holding validation', () => {
     const c: any = cleanHolding({ asset: ' btc ', qty: '0.5', buyPrice: '40000', buyDate: '2026-01-31', exchange: ' Gemini ', notes: 'x' });
     expect(c.ok).toBe(true);
     expect(c.v).toEqual({ asset: 'BTC', qty: 0.5, buyPrice: 40000, buyDate: '2026-01-31', exchange: 'Gemini', notes: 'x' });
+    for (const ex of ['Binance.US', 'Crypto.com']) expect((cleanHolding({ asset: 'BTC', qty: 1, buyPrice: 1, buyDate: '2026-06-24', exchange: ex }) as any).v.exchange).toBe(ex);
   });
   it('rejects bad assets (stocks included), qty, price and dates', () => {
     for (const b of [{ asset: 'NVDA' }, { asset: 'BTC', qty: 0 }, { asset: 'BTC', qty: 1, buyPrice: -1 }, { asset: 'BTC', qty: 1, buyPrice: 1, buyDate: '2026-02-30' }, { asset: 'BTC', qty: 1, buyPrice: 1, buyDate: 'x' }]) {
@@ -85,6 +147,8 @@ describe('crypto endpoints (service layer)', () => {
     const o: any = await s.overview('u1');
     expect(o.rows).toHaveLength(1);
     expect(o.totals).toMatchObject({ cost: 4925, priced: 1 });
+    expect(o.byAsset).toHaveLength(1);
+    expect(o.byAsset[0]).toMatchObject({ asset: 'BTC', holdings: 1, qty: 0.1, cost: 4925 });
     expect(o.fng).toMatchObject({ v: 9 });
     expect((await s.overview('u2') as any).rows).toHaveLength(0); // another user sees nothing
     const e: any = await s.update('u1', a.id, { qty: 0.2 });

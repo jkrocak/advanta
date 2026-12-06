@@ -2,7 +2,7 @@ import { Injectable, Logger, NotFoundException, BadRequestException } from '@nes
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
-import { ASSETS, cleanHolding, holdingRow, Quote, totals } from './crypto.core';
+import { ASSETS, assetTotals, cleanHolding, exchangeTotals, holdingRow, Quote, totals } from './crypto.core';
 
 export const PRICE_TTL_MS = 60_000;
 const UA = { 'User-Agent': 'Mozilla/5.0 (lquid research)' };
@@ -90,7 +90,7 @@ export class CryptoService {
     return {
       watchOnly: true,
       note: 'Watch only: manual holdings. LQUID does not trade crypto, and none of this is in the paper stock portfolio.',
-      rows, totals: totals(rows), assets: Object.entries(ASSETS).map(([id, a]) => ({ id, name: a.name })),
+      rows, totals: totals(rows), byAsset: assetTotals(rows), byExchange: exchangeTotals(rows), assets: Object.entries(ASSETS).map(([id, a]) => ({ id, name: a.name })),
       prices: mk, priceTtlSec: PRICE_TTL_MS / 1000,
       fng: fng?.fng ? { date: fng.date, ...fng.fng } : null,
     };

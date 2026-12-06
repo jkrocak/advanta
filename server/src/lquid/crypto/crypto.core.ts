@@ -76,3 +76,62 @@ export function totals(rows: Row[]) {
   const pnl = value - cost;
   return { holdings: rows.length, priced: priced.length, cost, value, pnl, pnlPct: cost > 0 ? pnl / cost : null, unpricedCost: rows.filter((r) => r.value == null).reduce((a, r) => a + r.cost, 0) };
 }
+
+/** Display quantity: 8 decimals for BTC (so lot sizes like 0.08347907 are not rounded), fewer for other assets. Trailing zeros dropped. */
+export function qtyText(asset: string, q: number): string {
+  if (!isFinite(q)) return '—';
+  const n = asset === 'BTC' ? 8 : q >= 1 ? 4 : 6;
+  return q.toFixed(n).replace(/\.?0+$/, '');
+}
+
+export interface AssetTotal {
+  asset: string; name: string; holdings: number; qty: number; cost: number; avgCost: number | null;
+  value: number | null; pnl: number | null; pnlPct: number | null; price: number | null; unpriced: number;
+}
+
+/** Per-asset totals: qty and cost over every lot, average cost = cost / qty, value and P/L over priced lots only. */
+export function assetTotals(rows: Row[]): AssetTotal[] {
+  const assets = [...new Set(rows.map((r) => r.asset))];
+  return assets.map((asset) => {
+    const all = rows.filter((r) => r.asset === asset);
+    const priced = all.filter((r) => r.value != null);
+    const qty = all.reduce((a, r) => a + r.qty, 0);
+    const cost = all.reduce((a, r) => a + r.cost, 0);
+    const pricedCost = priced.reduce((a, r) => a + r.cost, 0);
+    const value = priced.reduce((a, r) => a + (r.value as number), 0);
+    const pnl = priced.length ? value - pricedCost : null;
+    return {
+      asset, name: ASSETS[asset]?.name ?? asset, holdings: all.length, qty, cost,
+      avgCost: qty > 0 ? cost / qty : null,
+      value: priced.length ? value : null, pnl,
+      pnlPct: pnl == null || pricedCost <= 0 ? null : pnl / pricedCost,
+      price: priced[0]?.price ?? all[0]?.price ?? null,
+      unpriced: all.length - priced.length,
+    };
+  });
+}
+
+export interface ExchangeTotal {
+  exchange: string; holdings: number; qty: number; cost: number; avgCost: number | null;
+  value: number | null; pnl: number | null; pnlPct: number | null;
+}
+
+/** Per-exchange subtotals (same math as assetTotals: qty and cost over every lot, value and P/L over priced lots). */
+export function exchangeTotals(rows: Row[]): ExchangeTotal[] {
+  const names = [...new Set(rows.map((r) => r.exchange || '—'))];
+  return names.map((exchange) => {
+    const all = rows.filter((r) => (r.exchange || '—') === exchange);
+    const priced = all.filter((r) => r.value != null);
+    const qty = all.reduce((a, r) => a + r.qty, 0);
+    const cost = all.reduce((a, r) => a + r.cost, 0);
+    const pricedCost = priced.reduce((a, r) => a + r.cost, 0);
+    const value = priced.reduce((a, r) => a + (r.value as number), 0);
+    const pnl = priced.length ? value - pricedCost : null;
+    return {
+      exchange, holdings: all.length, qty, cost,
+      avgCost: qty > 0 ? cost / qty : null,
+      value: priced.length ? value : null, pnl,
+      pnlPct: pnl == null || pricedCost <= 0 ? null : pnl / pricedCost,
+    };
+  }).sort((a, b) => a.exchange.localeCompare(b.exchange));
+}
