@@ -78,7 +78,7 @@
       <p v-if="!scan && !err" class="card muted text-sm">Loading…</p>
       <p v-else-if="err" class="card text-sm text-rose-300">{{ err }}</p>
       <p v-else-if="!phoneRows.length" class="card text-center text-sm muted">No stocks match these filters.</p>
-      <article v-for="r in phoneRows" :key="r.symbol" class="rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line" data-testid="stock-tile" @click="$router.push(`/stocks/${r.symbol}`)">
+      <article v-for="r in phoneRows" :key="r.symbol" class="rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line" data-testid="stock-tile" @click="openStock(r.symbol, phoneAll)">
         <div class="flex items-center gap-2.5">
           <button class="text-lg leading-none" :class="favs.has(r.symbol) ? 'text-amber-300' : 'text-lq-muted/40'" @click.stop="toggleFav(r.symbol)">{{ favs.has(r.symbol) ? '★' : '☆' }}</button>
           <div class="min-w-0 flex-1">
@@ -99,7 +99,7 @@
     </div>
 
     <div class="card hidden overflow-hidden p-0 sm:block">
-      <DataTable :cols="cols" :rows="shownRows" :default-sort="top ? null : { key: 'symbol', dir: 'asc' }" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => $router.push(`/stocks/${r.symbol}`)">
+      <DataTable ref="table" :cols="cols" :rows="shownRows" :default-sort="top ? null : { key: 'symbol', dir: 'asc' }" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => openStock(r.symbol, table?.sorted ?? shownRows)">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'fav'"><button class="text-base leading-none" :class="favs.has(row.symbol) ? 'text-amber-300' : 'text-lq-muted/40 hover:text-amber-200'" :title="favs.has(row.symbol) ? 'Remove from favourites' : 'Add to favourites'" @click.stop="toggleFav(row.symbol)">{{ favs.has(row.symbol) ? '★' : '☆' }}</button></template>
           <template v-else-if="col.key === 'symbol'">{{ row.symbol }}<span v-if="row.added" class="ml-1 text-[10px] font-normal muted" title="Added in universe_v1 (2026-12-02); signals from 2026-12-03 on">new</span><span v-if="held.has(row.symbol)" class="ml-1 text-[10px] font-normal text-lq-text" title="Open position in the paper portfolio">●</span><span v-if="row.lowConfidence" class="ml-1 rounded bg-white/10 px-1 text-[10px] font-normal muted" :title="`Only ${row.historyYears?.toFixed(1)} years of history: low confidence. Cipher reads (monthly/weekly WaveTrend, 3-year shelf) are not trusted and never traded.`">&lt;2y</span></template>
@@ -151,7 +151,7 @@
             <div v-else-if="!x.signal" class="muted mt-1 text-xs" :title="notSignalWhy(x)">All met · not a paper signal</div>
           </li>
         </ul>
-        <RouterLink :to="`/stocks/${sheet.symbol}`" class="btn-ghost mt-3 inline-block text-sm">Open {{ sheet.symbol }} →</RouterLink>
+        <button class="btn-ghost mt-3 inline-block text-sm" @click="openStock(sheet.symbol, wide ? (table?.sorted ?? shownRows) : phoneAll)">Open {{ sheet.symbol }} →</button>
       </div>
     </div>
     <details class="text-xs muted"><summary class="cursor-pointer select-none">About this list</summary><p class="mt-2">Chip = closest strategy (most entry conditions met; ties go to the older one). Conditions are counted, not distances. &lt;2y = under 2 years of history. Sector, size and market cap: Nasdaq quote data {{ factsText }}. End-of-day data, not a live feed. Favourites, saved views and column choices stay in this browser.</p></details>
@@ -168,6 +168,7 @@ import { useLquidStore } from '../stores/lquid'
 import { usd, pct, num } from '../format'
 import { mergeQuery, pickQuery, type Col } from '../lib/table'
 import { METRIC_TIPS as T, PAPER_NOTE } from '../lib/metrics'
+import { makeNav } from '../lib/stocknav'
 import ClosenessBar from '../components/ClosenessBar.vue'
 import { sleeveColor } from '../lib/sleeves'
 import { activeCount, CHIP_CLASS, closestChip, COLS_KEY, FAV_KEY, FILTER_KEYS, filterChips, matches, PRESETS, SAVED_KEY, strategyCell, STAGE_CLASS, STAGE_LABEL, type Filters, type Preset } from '../lib/screener'
@@ -199,6 +200,12 @@ function toggleFav(s: string) {
   n.has(s) ? n.delete(s) : n.add(s)
   favs.value = n
   localStorage.setItem(FAV_KEY, JSON.stringify([...n]))
+}
+
+// open a stock and hand it the list in shown order (filters + sort + page), for Back to list and prev / next
+const table = ref<any>(null)
+function openStock(sym: string, list: any[]) {
+  router.push({ path: `/stocks/${sym}`, state: { lqNav: makeNav(route.query, list.map((r) => r.symbol)) } as any })
 }
 
 const filtered = computed(() => rowsAll.value.filter((r) => matches(r, filters.value, ctx.value)))

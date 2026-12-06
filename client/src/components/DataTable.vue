@@ -82,6 +82,8 @@ function setSort(key: string) {
 const setPage = (p: number) => push({ page: p > 1 ? String(p) : undefined })
 const setSize = (v: string) => push({ ps: v === String(props.defaultSize) ? undefined : v, page: undefined })
 
+defineExpose({ sorted }) // parent reads the filtered + sorted order (Stocks: prev / next on the detail page)
+
 function exportCsv() {
   const blob = new Blob([toCsv(props.cols, sorted.value)], { type: 'text/csv;charset=utf-8' })
   const a = document.createElement('a')
