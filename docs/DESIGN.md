@@ -44,6 +44,7 @@ Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks
 - **Counts must agree:** the desk bubbles, the lane titles and the monitors all come from the same panel lists (`applyDeskPanels`). A stock held under several strategies shows once, on the desk with the largest position value. Vetoed names are hidden from Potential Buys.
 - **Only real trades on the floor.** No benchmark or random rows. The counterpart comparison is shown as plain columns on the real trade (stacked on narrow screens), never as its own row or desk.
 - **Calm motion:** a drip clock every 5 minutes, soft pulses for a new potential buy and a stronger one for a trade entry. All animation stops under `prefers-reduced-motion`. Sound is muted by default; the choice and volume are remembered in localStorage.
+- **Market barometer (wall card):** once per pass the centre screen shows VIX and crypto Fear & Greed half dials plus the key day moves (S&P 500, Nasdaq-100, 10-yr, BTC, halving countdown), read from the market journal (`lib/live/baro.ts`, `.tw-baro` in `TradingFloor.vue`). Display only. Narrow walls show the dials and one line of moves. `BARO_ON = false` in `LiveView.vue` turns it off.
 - **Flags:** `PB_MARKS = false` in `LiveView.vue` hides the check and met-of count on Potential Buys cards (Jeremy: off).
 - **Freshness:** the page polls `/version.json` and reloads after a deploy, so a TV always shows the latest build.
 
