@@ -18,7 +18,7 @@
 #   lq init                         one-time: create ~/lquid-active and point pm2 advanta-api at it (already done)
 #
 # Never reads server/.env*. Worktrees get a symlink to the main checkout's server/.env (a link, not a read).
-# A restart is refused in the hourly-pass and nightly windows (weekdays, ET) unless LQ_FORCE=1.
+# A restart is refused while a trading job is actively running (queue running>0) unless LQ_FORCE=1. See docs/JOBS.md.
 set -euo pipefail
 
 MAIN=/home/dev/projects/advanta
@@ -48,15 +48,15 @@ lock() {
 
 record() { mkdir -p "$BK"; echo "$(date -u +%FT%TZ) $1 $(describe "$2") $3" >> "$BK/deploys.log"; }
 
-# Hourly pass and nightly job run inside the API process. Do not restart it in those windows.
+# The persisted job queue recovers a mid-run job (docs/JOBS.md), so the old clock-window guard is off.
+# Still refuse a restart while a trading job is actively running (health.jobs.running > 0).
 guard() {
   [ "${LQ_FORCE:-}" = 1 ] && return 0
-  local dow hh mm
-  dow=$(TZ=America/New_York date +%u); hh=$(TZ=America/New_York date +%H); mm=$(TZ=America/New_York date +%M)
-  hh=$((10#$hh)); mm=$((10#$mm))
-  if [ "$dow" -le 5 ]; then
-    if [ "$hh" -ge 9 ] && [ "$hh" -le 16 ] && [ "$mm" -ge 28 ] && [ "$mm" -le 38 ]; then die "hourly pass window (:28-:38 ET, market hours). Retry in a few minutes, or LQ_FORCE=1."; fi
-    if [ "$hh" -eq 17 ] && [ "$mm" -le 45 ]; then die "nightly job window (5:00-5:45 PM ET). Retry later, or LQ_FORCE=1."; fi
+  local body running
+  body=$(curl -s --max-time 5 "$API/api/lquid/health" 2>/dev/null || true)
+  running=$(python3 -c 'import json,sys;d=json.loads(sys.argv[1] or "{}");print((d.get("jobs") or {}).get("running") or 0)' "$body" 2>/dev/null || echo 0)
+  if [ "${running:-0}" -gt 0 ] 2>/dev/null; then
+    die "a trading job is running (queue running=$running). Wait a moment and retry, or LQ_FORCE=1 only when Jeremy says so."
   fi
 }
 
@@ -68,6 +68,19 @@ health() { # prints a one-line summary; returns 0 when the API answers 200
     echo "API health 200: $body"; return 0
   fi
   echo "API health HTTP $code"; return 1
+}
+
+watching() { pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(any(p["name"]=="'"$APP"'" and bool(p["pm2_env"].get("watch")) for p in json.load(sys.stdin)))' 2>/dev/null | grep -q True; }
+
+restart_api() { # after a dist swap. With pm2 watch on, the swap itself restarts the API (3 s watch delay): wait for the new pid, do not restart twice
+  local old now i; old=$(pm2 pid "$APP" 2>/dev/null || true)
+  if watching; then
+    for i in $(seq 1 25); do sleep 1; now=$(pm2 pid "$APP" 2>/dev/null || true)
+      if [ -n "$now" ] && [ "$now" != 0 ] && [ "$now" != "$old" ]; then echo "pm2 watch restarted the API (pid $old -> $now)"; return 0; fi
+    done
+    echo "pm2 watch did not restart within 25 s; restarting by hand"
+  fi
+  pm2 restart "$APP" >/dev/null
 }
 
 wait_health() { local i; for i in $(seq 1 30); do health >/dev/null 2>&1 && { health; return 0; }; sleep 2; done; health || true; return 1; }
@@ -129,10 +142,10 @@ cmd_api() {
   lock; guard
   local r; r=$(root)
   build_api "$r"; swap_dist "$r"
-  pm2 describe "$APP" >/dev/null 2>&1 && pm2 restart "$APP" >/dev/null || pm2_up
+  pm2 describe "$APP" >/dev/null 2>&1 && restart_api || pm2_up
   if wait_health; then record api "$r" "pid=$(pm2 pid "$APP")"; echo "API restarted $(ct)"; else
     echo "API unhealthy: rolling back dist" >&2
-    rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; pm2 restart "$APP" >/dev/null; wait_health || true
+    rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; restart_api; wait_health || true
     die "API deploy rolled back (previous dist restored)."
   fi
 }
@@ -141,8 +154,8 @@ cmd_deploy() { lock; local fast=0; [ "${1:-}" = --fast ] && fast=1; guard
   local r; r=$(root)
   build_client "$r" "$fast"; build_api "$r"           # build both first: a failure leaves everything live untouched
   put_client_live "$r"
-  swap_dist "$r"; pm2 restart "$APP" >/dev/null
-  if ! wait_health; then rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; pm2 restart "$APP" >/dev/null; wait_health || true; die "API unhealthy after deploy; API rolled back (client stays new; lq rollback client if needed)."; fi
+  swap_dist "$r"; restart_api
+  if ! wait_health; then rm -rf "$r/server/dist"; mv "$r/server/dist-prev" "$r/server/dist"; restart_api; wait_health || true; die "API unhealthy after deploy; API rolled back (client stays new; lq rollback client if needed)."; fi
   record api "$r" "pid=$(pm2 pid "$APP")"
   git -C "$r" tag "live-$(ts)" HEAD 2>/dev/null || true
   echo "deployed $(ct): $(describe "$r")"
@@ -161,6 +174,7 @@ cmd_status() {
   local r; r=$(root)
   echo "now:        $(ct)"
   echo "active:     $ACTIVE -> $r   [$(describe "$r")]"
+  echo "pm2 watch:  $(watching && echo on || echo off)   (dist only; docs/DEPLOY.md)"
   echo "pm2 runs:   $(pm2 describe "$APP" 2>/dev/null | awk -F'│' '/exec cwd/{gsub(/ /,"",$3);print $3}')   (status: $(pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print([p["pm2_env"]["status"] for p in json.load(sys.stdin) if p["name"]=="'"$APP"'"])'))"
   echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
   health || true
@@ -238,7 +252,7 @@ cmd_rollback() {
       guard; local s; s=$(root)/server
       [ -d "$s/dist-prev" ] || die "no $s/dist-prev (nothing to roll back to)"
       rm -rf "$s/dist-tmp"; mv "$s/dist" "$s/dist-tmp"; mv "$s/dist-prev" "$s/dist"; mv "$s/dist-tmp" "$s/dist-prev"   # swap, so rollback can be undone
-      pm2 restart "$APP" >/dev/null; wait_health; record rollback-api "$(root)" ""; echo "API rolled back $(ct)";;
+      restart_api; wait_health; record rollback-api "$(root)" ""; echo "API rolled back $(ct)";;
     *) die "usage: lq rollback client [backup-dir] | api | list";;
   esac
 }

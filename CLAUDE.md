@@ -49,7 +49,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - `client/`: Vue 3 + TypeScript + Vite, Tailwind 3, Pinia, vue-router, Three.js (the 3D floor), lightweight-charts. Tests: Vitest. `npm run build` = vue-tsc + vite build.
 - `server/`: NestJS 11 + TypeScript + Mongoose (MongoDB) + Redis client, Socket.IO. Global prefix `/api`; LQUID routes are under `/api/lquid`. Tests: Vitest. Built with `tsc` into `dist/`.
 - Data: Yahoo daily bars (Alpaca paper keys optional), Google News with backoff, SEC EDGAR for the news layer.
-- Scheduler runs inside the API process (10-minute tick: hourly and 4h passes, nightly job after 5 PM ET). Restarting the API during those windows is refused by `lq` (override with `LQ_FORCE=1` only when Jeremy says so).
+- Scheduler runs inside the API process (10-minute tick: hourly and 4h passes, nightly job after 5 PM ET). Jobs go through a persisted queue in MongoDB so a restart mid-job recovers and re-runs safely ([docs/JOBS.md](docs/JOBS.md)). `pm2 watch` restarts the API when `server/dist` changes (after `lq` swaps it in). `lq` still refuses a restart while a trading job is actively running (queue `running` count > 0); the old clock-window guard is off.
 - No root `package.json`: run npm inside `client/` or `server/`.
 
 ## Where Things Are
@@ -62,6 +62,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 
 - Git, branches, commit and push steps, rollback labels and tags → [docs/GIT.md](docs/GIT.md)
 - Run, restart, build, rsync, backups, health checks, rollback → [docs/DEPLOY.md](docs/DEPLOY.md)
+- Persisted job queue (hourly, nightly, open-fill; how to add a type; restart safety) → [docs/JOBS.md](docs/JOBS.md)
 - Colors, type, the floor and 3D choices, key components → [docs/DESIGN.md](docs/DESIGN.md)
 - Strategy and trading docs:
   - Goal and plan → [docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md), [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md)
