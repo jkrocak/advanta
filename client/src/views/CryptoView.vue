@@ -1,16 +1,28 @@
 <template>
   <div class="space-y-5" data-testid="crypto">
-    <div class="flex flex-wrap items-end justify-between gap-2">
-      <div>
-        <h1 class="text-xl font-semibold tracking-tight">Crypto</h1>
-        <p class="muted text-sm">Watch and manual holdings only. LQUID does not trade crypto, and none of this is in the paper stock portfolio.</p>
-      </div>
-      <div v-if="data" class="muted text-xs tabular-nums">prices refresh every {{ data.priceTtlSec }} s<span v-if="updated"> · updated {{ updated }}</span></div>
-    </div>
-
     <div v-if="err" class="card text-sm"><span class="down">Could not load crypto:</span> <span class="muted">{{ err }}</span></div>
     <div v-else-if="!data" class="card muted text-sm">Loading…</div>
     <template v-else>
+      <!-- live BTC headline: qty is the sum of this user's lots, 8 decimals, never hardcoded -->
+      <section data-testid="crypto-owned" class="pt-0.5">
+        <template v-if="btc && btc.qty > 0">
+          <h1 class="font-semibold tracking-tight text-lq-text">
+            <span class="block text-base font-medium text-lq-muted sm:inline sm:text-[length:inherit] sm:font-semibold sm:text-lq-text">You own </span>
+            <span class="mt-0.5 block text-[2.15rem] leading-[1.1] tabular-nums sm:mt-0 sm:inline sm:text-4xl lg:text-5xl" data-testid="crypto-owned-qty">{{ btc.qty.toFixed(8) }} BTC</span>
+          </h1>
+          <div class="mt-3 flex flex-wrap items-baseline gap-x-5 gap-y-1" data-testid="crypto-owned-pnl">
+            <span class="text-2xl font-semibold tabular-nums sm:text-3xl">{{ btc.value != null ? usd(btc.value, 2) : '—' }}</span>
+            <span class="text-2xl font-semibold tabular-nums sm:text-3xl" :class="cls(btc.pnl)">{{ btc.pnl != null ? signed(btc.pnl) : '—' }} <span class="text-lg sm:text-2xl">{{ pctS(btc.pnlPct) }}</span></span>
+          </div>
+        </template>
+        <template v-else>
+          <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">You don&apos;t own any Bitcoin yet</h1>
+          <p class="muted mt-2 text-sm">Add a holding below to see its live value and P/L.</p>
+        </template>
+        <p class="muted mt-3 text-sm">Watch and manual holdings only. LQUID does not trade crypto, and none of this is in the paper stock portfolio.</p>
+        <div class="muted mt-1 text-xs tabular-nums">prices refresh every {{ data.priceTtlSec }} s<span v-if="updated"> · updated {{ updated }}</span></div>
+      </section>
+
       <!-- market chips -->
       <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4" data-testid="crypto-market">
         <div v-for="p in data.prices" :key="p.asset" class="rounded-xl border border-lq-line/70 bg-lq-deep/40 px-3 py-2">
@@ -144,7 +156,7 @@
 </template>
 
 <script setup lang="ts">
-import { onBeforeUnmount, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { lquidApi } from '../api'
 import { usd } from '../format'
 import HalvingPanel from '../components/journal/HalvingPanel.vue'
@@ -155,6 +167,7 @@ const updated = ref('')
 const form = ref<any>(null)
 const formErr = ref('')
 const busy = ref(false)
+const btc = computed(() => (data.value?.byAsset || []).find((a: any) => a.asset === 'BTC') ?? null)
 let timer: any = null
 
 const cls = (x: number | null | undefined) => (x == null ? '' : x > 0 ? 'up' : x < 0 ? 'down' : '')

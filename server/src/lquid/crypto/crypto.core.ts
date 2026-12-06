@@ -135,3 +135,9 @@ export function exchangeTotals(rows: Row[]): ExchangeTotal[] {
     };
   }).sort((a, b) => a.exchange.localeCompare(b.exchange));
 }
+
+/** Live headline for the Crypto page. Always 8 decimal places; the qty is the caller's sum, never a fixed figure. */
+export function btcOwnedLine(qty: number): string {
+  if (!isFinite(qty) || qty <= 0) return "";
+  return `You own ${qty.toFixed(8)} BTC`;
+}

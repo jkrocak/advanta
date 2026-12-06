@@ -39,6 +39,9 @@
       </button>
     </header>
 
+    <!-- compact BTC holdings chip: live sum, always shown (any view mode); tap goes to /crypto; never added to paper equity -->
+    <BtcOwnedBar :btc="btcOwned" />
+
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
     <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="deskPnlMap" :desk-health="deskHealthMap" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
@@ -214,6 +217,7 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch 
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
+import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
 import { lquidApi } from '../api'
@@ -307,7 +311,9 @@ const moves = computed(() => {
 const news = computed(() => newsDrops(newsRows.value, moves.value, now.value))
 
 /* ---------- layout (auto-fits, never scrolls) ---------- */
-const TOP = 52
+const HDR = 52
+const TILE_H = 48 // compact BTC bar sits under the header; crypto is display-only and is not added to pf.equity
+const TOP = HDR + TILE_H
 /** Every top-row piece (first card in each list, Portfolio, Sectors, the detail pop-out) starts on this one line. */
 const LANE_PAD = 12, ROW = TOP + 10 + LANE_PAD + 30, HEAD = 30 + LANE_PAD
 const riverH = computed(() => 0) // the river is gone (v3): bought cards slide across instead
@@ -618,6 +624,16 @@ const shotOf = (key: string) => { const el = cardEl(key) as HTMLElement | null; 
 /* ---------- data ---------- */
 let prevWait = new Set<string>(), prevOpen = new Set<string>()
 let lastChecked: string | null = null, first = true
+/** Watch-only BTC summary for the dashboard tile. Fetched separately so it never mixes into paper equity or stats. */
+const btcOwned = ref<{ qty: number; value: number | null; pnl: number | null; pnlPct: number | null } | null>(null)
+async function loadBtc() {
+  try {
+    const o = (await lquidApi.crypto()).data
+    const row = (o.byAsset || []).find((a: any) => a.asset === 'BTC')
+    btcOwned.value = row && row.qty > 0 ? { qty: row.qty, value: row.value ?? null, pnl: row.pnl ?? null, pnlPct: row.pnlPct ?? null } : null
+  } catch { /* keep last known tile */ }
+}
+
 async function load() {
   const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
@@ -683,7 +699,7 @@ async function loadSlow() {
 }
 
 /* ---------- clocks ---------- */
-let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any
+let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any, btcTimer: any
 const touchUntil = { wait: 0, trades: 0 }
 const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + 30000 }
 let pv0 = performance.now(), pvAnnounce = false, pvRiver = false // pvRiver = preview slide done
@@ -844,9 +860,11 @@ onMounted(async () => {
   ;(window as any).__lfFrames = () => floor.value?.frames() ?? 0 // frame counter (read-only) for performance checks
   await load().catch(() => {})
   await loadSlow().catch(() => {})
+  await loadBtc().catch(() => {})
   measure()
   schedule()
   slowTimer = setInterval(() => { if (!document.hidden) loadSlow().catch(() => {}) }, 5 * 60e3)
+  btcTimer = setInterval(() => { if (!document.hidden) loadBtc().catch(() => {}) }, 60e3)
   verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 60_000) // new deploy → quiet reload when idle
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, markInput, { passive: true })
   tickTimer = setInterval(tick, 250)
@@ -861,7 +879,7 @@ onBeforeUnmount(() => {
   drips.cancel() // a burst cue still waiting must not play after leaving Live
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
-  for (const t of [slowTimer, tickTimer, sayTimer, verTimer]) clearInterval(t)
+  for (const t of [slowTimer, tickTimer, sayTimer, verTimer, btcTimer]) clearInterval(t)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(ev, markInput)
   document.removeEventListener('visibilitychange', onVis)
   document.removeEventListener('fullscreenchange', onFs)
