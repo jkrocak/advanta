@@ -62,6 +62,7 @@ describe('skeptic service', () => {
 
   it('logs every verdict (PASS, REDUCE and VETO) with its reasons, and returns it', async () => {
     const { m, svc } = setup({ news: [story('ACME', 'Acme opens office', 5), story('BETA', 'Beta recalls product', 6), story('GAMA', 'Gamma delays 10-Q filing', 7)] });
+    await svc.setMode('enforce', 'test');
     const a = await svc.check(args('ACME'));
     const b = await svc.check(args('BETA'));
     const c = await svc.check(args('GAMA'));
@@ -116,6 +117,26 @@ describe('skeptic service', () => {
     expect(m.verdicts.docs).toHaveLength(1);
     await svc.setMode('enforce', 'test');
     expect((await svc.check(args('GAMA', { signalDate: '2026-12-06' })))!.enforced).toBe(true);
+  });
+
+  it('defaults to SHADOW: with nothing pressed, a VETO is logged and shown but changes nothing', async () => {
+    const { m, svc } = setup({ news: [story('GAMA', 'Gamma delays 10-Q filing', 7)] });
+    expect(await svc.mode()).toMatchObject({ mode: 'shadow', db: null, env: null });
+    expect(await svc.check(args('GAMA'))).toMatchObject({ verdict: 'VETO', enforced: false, mode: 'shadow' });
+    expect(m.verdicts.docs[0]).toMatchObject({ enforced: false });
+    process.env.LQUID_SKEPTIC = 'enforce'; // an env value never makes it stricter than the app setting says
+    svc['modeCache'] = null;
+    expect((await svc.mode()).mode).toBe('shadow');
+  });
+
+  it('On is forward-only: an order created before the switch was pressed is judged but never enforced', async () => {
+    const { m, svc } = setup({ news: [story('GAMA', 'Gamma delays 10-Q filing', 7)] });
+    await svc.setMode('enforce', 'test');
+    const since = m.settings.docs[0].at.getTime();
+    const old = await svc.check(args('GAMA', { orderCreatedMs: since - 60_000, signalDate: '2026-12-03' }));
+    expect(old).toMatchObject({ verdict: 'VETO', enforced: false });
+    const fresh = await svc.check(args('GAMA', { orderCreatedMs: since + 60_000, signalDate: '2026-12-05' }));
+    expect(fresh).toMatchObject({ verdict: 'VETO', enforced: true });
   });
 
   it('the stricter of the in-app setting and the env fallback (LQUID_SKEPTIC) wins', async () => {
