@@ -26,5 +26,7 @@ export const lquidApi = {
   resume: (id: string) => api.post(`/lquid/paper/${encodeURIComponent(id)}/resume`),
   runDaily: () => api.post('/lquid/jobs/daily'),
   lab: () => api.get('/lquid/lab'),
+  journal: (limit = 60, before?: string) => api.get(`/lquid/journal?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
+  journalDay: (date: string) => api.get(`/lquid/journal/${encodeURIComponent(date)}`),
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

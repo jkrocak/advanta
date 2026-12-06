@@ -45,6 +45,7 @@ const nav = [
   { to: '/stocks', label: 'Stocks' },
   { to: '/strategy', label: 'Strategies' },
   { to: '/paper', label: 'Sleeves' },
+  { to: '/journal', label: 'Journal' },
 ]
 const store = useLquidStore()
 const auth = useAuthStore()
