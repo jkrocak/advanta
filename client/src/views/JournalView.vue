@@ -70,13 +70,13 @@
       <!-- timeline -->
       <section class="card !p-0" data-testid="journal-timeline">
         <div class="card-title px-5 pt-5">Timeline · newest first</div>
-        <div class="hidden grid-cols-[7.5rem_repeat(7,minmax(0,1fr))] gap-2 border-b border-lq-line px-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-lq-muted md:grid">
+        <div class="hidden grid-cols-[9.5rem_repeat(7,minmax(0,1fr))] gap-2 border-b border-lq-line px-5 pb-2 text-[11px] font-semibold uppercase tracking-wider text-lq-muted md:grid">
           <span>Date</span><span>S&amp;P 500</span><span>Nasdaq-100</span><span>VIX</span><span>10y</span><span>NVDA</span><span>BTC</span><span>F&amp;G</span>
         </div>
         <div v-for="d in days" :id="`j-${d.date}`" :key="d.date" class="border-b border-lq-line/60 last:border-0">
-          <button class="grid w-full grid-cols-3 gap-x-2 gap-y-0.5 px-5 py-2 text-left text-sm hover:bg-white/5 md:grid-cols-[7.5rem_repeat(7,minmax(0,1fr))]" :class="open === d.date ? 'bg-white/5' : ''" @click="toggle(d.date)">
+          <button class="grid w-full grid-cols-3 gap-x-2 gap-y-0.5 px-5 py-2 text-left text-sm hover:bg-white/5 md:grid-cols-[9.5rem_repeat(7,minmax(0,1fr))]" :class="open === d.date ? 'bg-white/5' : ''" @click="toggle(d.date)">
             <span class="col-span-3 flex items-center gap-1.5 md:col-span-1">
-              <span class="tabular-nums font-semibold">{{ d.date }}</span>
+              <span class="whitespace-nowrap tabular-nums font-semibold">{{ d.date }}</span>
               <span class="muted text-xs">{{ wd(d.date) }}</span>
               <span v-if="d.hasNarrative" class="pill text-lq-soft bg-white/5 ring-white/10 !px-1.5" title="Narrative written">✎</span>
             </span>
