@@ -1,7 +1,10 @@
 <template>
   <div class="space-y-4">
     <div class="flex flex-wrap items-center justify-between gap-2" data-testid="stock-nav">
-      <RouterLink :to="back" class="text-sm muted hover:text-lq-text" data-testid="back-to-list">← {{ nav ? 'Back to list' : 'All stocks' }}</RouterLink>
+      <div class="flex items-center gap-3">
+        <RouterLink :to="back" class="text-sm muted hover:text-lq-text" data-testid="back-to-list">← {{ nav ? 'Back to list' : 'All stocks' }}</RouterLink>
+        <button class="btn-ghost !px-2.5 !py-0.5 text-sm" :class="fav ? 'text-amber-300' : 'muted hover:text-amber-200'" :aria-pressed="fav" :title="fav ? 'Remove from favourites (this browser only)' : 'Add to favourites (this browser only)'" data-testid="fav-toggle" @click="flipFav"><span class="text-base leading-none">{{ fav ? '★' : '☆' }}</span> <span class="hidden sm:inline">{{ fav ? 'Favourite' : 'Add to favourites' }}</span></button>
+      </div>
       <div v-if="pos" class="flex items-center gap-2 text-sm" title="Walk the list you came from (← / → keys)">
         <button class="btn-ghost !px-2.5 !py-0.5" :disabled="!pos.prev" :title="pos.prev ? `Previous: ${pos.prev} (←)` : 'First in the list'" data-testid="nav-prev" @click="go(pos.prev)">‹ <span class="hidden sm:inline">{{ pos.prev || 'Prev' }}</span><span class="sm:hidden">Prev</span></button>
         <span class="muted tabular-nums" data-testid="nav-pos">{{ pos.index }} of {{ pos.total }}</span>
@@ -20,6 +23,7 @@ import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import StockRead from '../components/StockRead.vue'
 import { arrowTarget, backHref, navPosition, readNav, type StockNav } from '../lib/stocknav'
+import { readFavs, toggleFavIn } from '../lib/favs'
 
 const route = useRoute()
 const router = useRouter()
@@ -35,6 +39,10 @@ function go(sym: string | null) {
   if (!sym || !nav.value) return
   router.replace({ path: `/stocks/${sym}`, state: { lqNav: { qs: nav.value.qs, symbols: [...nav.value.symbols] } } })
 }
+// favourite star: same browser-local list as the Stocks screener
+const ls = () => (typeof window === 'undefined' ? null : window.localStorage)
+const fav = ref(false)
+function flipFav() { fav.value = toggleFavIn(ls(), String(route.params.symbol || '')) }
 function onKey(e: KeyboardEvent) {
   const t = arrowTarget(e, pos.value)
   if (t) { e.preventDefault(); go(t) }
@@ -45,6 +53,7 @@ watch(
   () => route.params.symbol,
   async (s) => {
     nav.value = readNav(typeof window === 'undefined' ? null : window.history.state)
+    fav.value = readFavs(ls()).has(String(s || ''))
     a.value = null
     err.value = ''
     try {

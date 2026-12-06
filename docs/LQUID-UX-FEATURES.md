@@ -211,7 +211,7 @@ The Live main screen is a 3D virtual trading floor (brief: lquid-trading-floor-b
 
 ## Stock detail navigation (2026-12-05, CC-31, display only)
 
-Closes the three stock-detail gaps from section 1 (favourite toggle on the detail page is still open).
+Closes the three stock-detail gaps from section 1 The favourite toggle on the detail page shipped Dec 6, 2026 (☆/★ next to Back; same browser-local list as the screener, lib/favs.ts).
 - **Back to list:** opening a stock from the Stocks screener (table row, phone tile, or the strategy sheet's Open button) hands the detail page the screener query (filters, sort, view, page, page size) and the symbols in the order shown. "← Back to list" returns to `/stocks?<that query>`; without a list it reads "← All stocks" and goes to plain `/stocks`.
 - **Prev / next:** "‹ Prev · N of M · Next ›" (the neighbour's ticker shows on wide screens), plus ← / → keys when not typing in a field and no modifier is held. It walks the whole filtered + sorted list (all pages, the same order as the table or, on phones, the tiles), disabled at the ends, and uses `router.replace` so the browser Back button still returns to the screener. Hidden on a direct link or when the stock is not in the carried list.
 - **How:** the list rides in router history state (`history.state.lqNav`), so it survives a reload of the detail page but never leaks into a fresh link. `DataTable` exposes its `sorted` rows for this. Helpers in `client/src/lib/stocknav.ts` (`makeNav`, `readNav`, `navPosition`, `backHref`, `arrowTarget`, `strategyAnchor`), tests in `stocknav.spec.ts`.
