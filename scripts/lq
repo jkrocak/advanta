@@ -64,7 +64,7 @@ health() { # prints a one-line summary; returns 0 when the API answers 200
   local code body
   code=$(curl -s -o /tmp/lq-health.json -w '%{http_code}' --max-time 10 "$API/api/lquid/health" || true)
   if [ "$code" = 200 ]; then
-    body=$(python3 -c 'import json;d=json.load(open("/tmp/lq-health.json"));print("ok=%s mode=%s %s"%(d.get("ok"),d.get("mode"),d.get("checks",{}).get("paperAccounts",{}).get("detail","")))' 2>/dev/null || echo "(unparsed)")
+    body=$(python3 -c 'import json;d=json.load(open("/tmp/lq-health.json"));i=d.get("info") or {};f=i.get("newsFeed") or {};print("ok=%s mode=%s %s; skeptic=%s; news feed %sh old%s"%(d.get("ok"),d.get("mode"),d.get("checks",{}).get("paperAccounts",{}).get("detail",""),(i.get("skeptic") or {}).get("mode","?"),f.get("ageHours","?")," (STALE for the skeptic)" if f.get("stale") else ""))' 2>/dev/null || echo "(unparsed)")
     echo "API health 200: $body"; return 0
   fi
   echo "API health HTTP $code"; return 1
