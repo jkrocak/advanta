@@ -59,6 +59,7 @@ export interface Arms { take: TakeArm; wait: WaitArm; skeptic: { ret: Rets } }
 const H = VARIANTS_RULES.horizons;
 /** the decision session s0: daily = the signal day (decided after its close); intraday = the session before the signal day (it is still forming) */
 export function decisionIdx(kind: 'daily' | 'intraday', signalDate: string, bars: Bar[]): number {
+  signalDate = signalDate.slice(0, 10); // intraday orders carry 'YYYY-MM-DD HH:MM'
   let sig = -1;
   for (let i = 0; i < bars.length; i++) if (bars[i].d <= signalDate) sig = i;
   const here = sig >= 0 && bars[sig].d === signalDate;
@@ -68,6 +69,7 @@ const pct = (end: number, entry: number) => (entry > 0 ? end / entry - 1 : null)
 
 export function computeArms(a: ArmInput): Arms {
   const { bars } = a;
+  a = { ...a, signalDate: a.signalDate.slice(0, 10) };
   const s0 = decisionIdx(a.kind, a.signalDate, bars);
 
   // ---- take: the parent default

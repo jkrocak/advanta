@@ -64,6 +64,13 @@ describe('variants_v1: arms', () => {
     expect(a.take.ret[1]).toBeCloseTo(101 / 100.5 - 1, 6);
   });
 
+  it("intraday orders carry 'YYYY-MM-DD HH:MM' as the signal date: the same arms", () => {
+    const bars = mk([...flat(6), [100, 102, 99, 101], [101, 103, 100, 102], [102, 103, 101, 103]]);
+    const a = computeArms({ kind: 'intraday', signalDate: `${bars[6].d} 09:30`, refPrice: 100.5, fillDate: bars[6].d, fillPrice: 100.5, mult: 1, bars, cleared: [] });
+    expect(a.take.status).toBe('in');
+    expect(a.take.ret[1]).toBeCloseTo(101 / 100.5 - 1, 6);
+  });
+
   it('look-ahead: adding later bars never changes the arms already decided', () => {
     const rows = [...flat(5), [100, 101, 99, 100], [100, 103, 99, 102], [102, 104, 101, 104], [104, 105, 103, 105], [105, 106, 104, 106]];
     const short = mk(rows);

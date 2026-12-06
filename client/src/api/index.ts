@@ -38,5 +38,7 @@ export const lquidApi = {
   skeptic: () => api.get('/lquid/skeptic'),
   skepticPreview: () => api.get('/lquid/skeptic/preview'),
   skepticMode: (mode: string) => api.post('/lquid/skeptic/mode', { mode }),
+  // Strategy variants roll-up under the skeptic: read only (docs/STRATEGY-VARIANTS.md)
+  variants: () => api.get('/lquid/variants'),
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

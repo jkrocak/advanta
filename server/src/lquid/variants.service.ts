@@ -70,7 +70,7 @@ export class VariantsService {
     if (!force && this.cache && Date.now() - this.cache.at < 5 * 60e3) return this.cache.value;
     const t0 = Date.now();
     const [orders, vrows] = await Promise.all([
-      this.orders.find({ side: 'buy', status: { $in: ['pending', 'filled', 'vetoed', 'skipped'] } }).sort({ createdAt: -1 }).limit(300).lean<any[]>(),
+      this.orders.find({ side: 'buy', status: { $in: ['pending', 'filled', 'vetoed', 'skipped'] }, strategyId: { $not: /^random_/ } }).sort({ createdAt: -1 }).limit(300).lean<any[]>(),
       this.verdicts.find({}, { stored: 0 }).lean<any[]>(),
     ]);
     const logged = new Map<string, any[]>();
