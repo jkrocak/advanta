@@ -25,6 +25,10 @@ import { JournalController } from './journal/journal.controller';
 import { HalvingSchema } from './journal/halving.schema';
 import { HalvingService } from './journal/halving.service';
 import { HalvingController } from './journal/halving.controller';
+import { CryptoHoldingSchema, CryptoMetaSchema } from './crypto/crypto.schema';
+import { CryptoService } from './crypto/crypto.service';
+import { CryptoController } from './crypto/crypto.controller';
+import { CryptoSeed } from './crypto/crypto.seed';
 import { JobQueueService } from './jobs/job-queue.service';
 
 @Module({
@@ -38,6 +42,8 @@ import { JobQueueService } from './jobs/job-queue.service';
       { name: 'Job', schema: JobSchema },
       { name: 'MarketJournal', schema: MarketJournalSchema },
       { name: 'Halving', schema: HalvingSchema },
+      { name: 'CryptoHolding', schema: CryptoHoldingSchema },
+      { name: 'CryptoMeta', schema: CryptoMetaSchema },
       { name: 'PaperAccount', schema: PaperAccountSchema },
       { name: 'PaperPosition', schema: PaperPositionSchema },
       { name: 'PaperOrder', schema: PaperOrderSchema },
@@ -55,7 +61,7 @@ import { JobQueueService } from './jobs/job-queue.service';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [JobQueueService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController],
+  providers: [JobQueueService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController],
 })
 export class LquidModule {}

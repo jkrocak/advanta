@@ -7,20 +7,22 @@
           <LquidMark class="h-7 w-7" />
           <span class="text-lg font-semibold tracking-tight">lquid</span>
         </RouterLink>
+        <ViewSwitch />
         <nav class="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap text-sm sm:order-none sm:mx-0 sm:w-auto">
-          <RouterLink v-for="n in nav" :key="n.to" :to="n.to" class="rounded-lg px-3 py-1.5 text-lq-muted hover:text-lq-text" active-class="!text-lq-text bg-white/5" :exact="n.to === '/'">{{ n.label }}</RouterLink>
+          <RouterLink v-for="n in navItems" :key="n.to" :to="n.to" class="rounded-lg px-3 py-1.5 text-lq-muted hover:text-lq-text" active-class="!text-lq-text bg-white/5" :exact="n.to === '/'">{{ n.label }}</RouterLink>
         </nav>
         <div class="ml-auto flex items-center gap-4 text-xs">
-          <span v-if="mkt" class="hidden md:inline muted">
+          <span v-if="mkt && !crypto" class="hidden md:inline muted">
             SPY {{ num(mkt.close) }}
             <span :class="mkt.uptrend ? 'up' : 'down'">{{ mkt.uptrend ? 'above' : 'below' }} 200d</span>
             · {{ mkt.date }}
           </span>
-          <RouterLink v-if="pf?.ready" to="/" class="hidden sm:inline" data-testid="hdr-equity">
+          <RouterLink v-if="pf?.ready && !crypto" to="/" class="hidden sm:inline" data-testid="hdr-equity">
             Portfolio <b>{{ usd(pf.equity, 0) }}</b>&nbsp;
             <span :class="pf.returnPct >= 0 ? 'up' : 'down'">{{ pct(pf.returnPct, 2, true) }}</span>
           </RouterLink>
-          <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
+          <span v-if="!crypto" class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
+          <span v-else class="pill text-sky-200 bg-sky-500/10 ring-sky-400/30" title="Crypto is watch and manual holdings only. No trading.">WATCH</span>
           <button class="muted hover:text-lq-text" @click="logout">Sign out</button>
         </div>
       </div>
@@ -35,6 +37,8 @@
 import { computed, onMounted } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import LquidMark from '../LquidMark.vue'
+import ViewSwitch from './ViewSwitch.vue'
+import { useViewModeStore } from '../../stores/viewMode'
 import { useAuthStore } from '../../stores/auth'
 import { useLquidStore } from '../../stores/lquid'
 import { usd, num, pct } from '../../format'
@@ -47,6 +51,13 @@ const nav = [
   { to: '/paper', label: 'Sleeves' },
   { to: '/journal', label: 'Journal' },
 ]
+const cryptoNav = [
+  { to: '/crypto', label: 'Crypto' },
+  { to: '/journal', label: 'Journal' },
+]
+const vm = useViewModeStore()
+const crypto = computed(() => vm.mode === 'crypto')
+const navItems = computed(() => (crypto.value ? cryptoNav : nav))
 const store = useLquidStore()
 const auth = useAuthStore()
 const router = useRouter()

@@ -64,6 +64,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - Run, restart, build, rsync, backups, health checks, rollback → [docs/DEPLOY.md](docs/DEPLOY.md)
 - Persisted job queue (hourly, nightly, open-fill; how to add a type; restart safety) → [docs/JOBS.md](docs/JOBS.md)
 - Market journal (daily barometer: indices, VIX, rates, dollar, sectors, AI names, crypto, Fear & Greed, plus a watch-only Bitcoin halving-cycle tracker; record only, LQUID does not trade crypto) → `/journal` page, `server/src/lquid/journal/`, narratives in [docs/market-journal/](docs/market-journal/README.md)
+- Crypto view (Stocks / Crypto switch, manual holdings, watch only; no crypto strategies, accounts or orders) → [docs/CRYPTO-VIEW.md](docs/CRYPTO-VIEW.md), `/crypto` page, `server/src/lquid/crypto/`
 - Colors, type, the floor and 3D choices, key components → [docs/DESIGN.md](docs/DESIGN.md)
 - Strategy and trading docs:
   - Goal and plan → [docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md), [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md)

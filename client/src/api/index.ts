@@ -29,5 +29,10 @@ export const lquidApi = {
   journal: (limit = 60, before?: string) => api.get(`/lquid/journal?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   journalDay: (date: string) => api.get(`/lquid/journal/${encodeURIComponent(date)}`),
   halving: () => api.get('/lquid/halving'), // Bitcoin halving-cycle tracker (watch only)
+  // Crypto view: manual holdings, watch only (no orders or strategies)
+  crypto: () => api.get('/lquid/crypto'),
+  cryptoAdd: (b: any) => api.post('/lquid/crypto/holdings', b),
+  cryptoUpdate: (id: string, b: any) => api.patch(`/lquid/crypto/holdings/${encodeURIComponent(id)}`, b),
+  cryptoDelete: (id: string) => api.delete(`/lquid/crypto/holdings/${encodeURIComponent(id)}`),
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }
