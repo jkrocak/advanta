@@ -94,7 +94,7 @@ const toggle = (k: string) => { open[k] = !open[k] }
 const groups = computed(() => (d.value ? [{ id: 'all', ...d.value.all, trades: d.value.strategies.flatMap((s: any) => s.trades).sort((a: any, b: any) => (a.signalDate < b.signalDate ? 1 : -1)) }, ...d.value.strategies] : []))
 const nameOf = (id: string) => (store.portfolio as any)?.sleeves?.find((s: any) => s.id === id)?.name ?? id
 const base = (s: any) => s.baseline?.[hz.value]?.mean ?? null
-const sp = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%`)
+const sp = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : ''}${(v * 100).toFixed(2)}%`)
 const tone = (v: number | null | undefined) => (v == null ? 'text-lq-soft' : v > 0.0005 ? 'text-emerald-300' : v < -0.0005 ? 'text-red-300' : 'text-lq-soft')
 const chip = (s: string) => (s === 'candidate' ? 'text-emerald-300 ring-emerald-400/40' : s === 'worse' ? 'text-red-300 ring-red-400/40' : 'text-lq-soft ring-lq-line')
 const status = (r: any, s: any) => {
