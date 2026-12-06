@@ -11,6 +11,8 @@ Code: `server/src/lquid/jobs/` (`job-queue.service.ts`, `job.schema.ts`, `atomic
 | `intraday` | 5-minute tick when a 1h bar is due | `intraday:<bar key>:<attempt>` | the whole ladder step: 1h + 4h sleeves, portfolio cash and progress, counterpart advance, marks |
 | `nightly` | 10-minute tick after 5 PM ET, weekdays | `nightly:<session>:<attempt>` | each session day inside the paper step (fills, exits, ledger, signals, cash, `lastProcessedDate`) |
 | `openfill` | 1-minute tick, 09:32 to 10:29 ET | `openfill:<ET date>:<attempt>` | the fill batch (orders, positions, ledger, cash) |
+| `journal_snapshot` | 10-minute tick from 5:30 PM ET (weekdays after that session's nightly is ok, or from 7 PM ET; weekends too, for crypto) | `journal:<ET date>` | one upsert per date in `lq_market_journal` (record only, no trading writes) |
+| `journal_backfill` | once, when no backfilled entry exists | `journal_backfill:journal_v1:2018-02-01` | history from free sources, `$setOnInsert` per date (never overwrites a snapshot) |
 
 `<attempt>` is the number of earlier finished attempts for that slot in `lq_job_runs` (interrupted ones do not count), so the schedulers' existing retry rules are unchanged. `lq_job_runs` still records each attempt for the Data & jobs view. A run left `running` by a dead process is marked `interrupted` on the next boot, so the "already running" checks do not block the re-run.
 

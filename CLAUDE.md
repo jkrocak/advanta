@@ -63,6 +63,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - Git, branches, commit and push steps, rollback labels and tags → [docs/GIT.md](docs/GIT.md)
 - Run, restart, build, rsync, backups, health checks, rollback → [docs/DEPLOY.md](docs/DEPLOY.md)
 - Persisted job queue (hourly, nightly, open-fill; how to add a type; restart safety) → [docs/JOBS.md](docs/JOBS.md)
+- Market journal (daily barometer: indices, VIX, rates, dollar, sectors, AI names, crypto, Fear & Greed; record only) → `/journal` page, `server/src/lquid/journal/`, narratives in [docs/market-journal/](docs/market-journal/README.md)
 - Colors, type, the floor and 3D choices, key components → [docs/DESIGN.md](docs/DESIGN.md)
 - Strategy and trading docs:
   - Goal and plan → [docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md), [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md)

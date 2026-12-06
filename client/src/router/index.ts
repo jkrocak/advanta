@@ -13,6 +13,7 @@ const router = createRouter({
     { path: '/trades', component: () => import('../views/TradesView.vue') },
     { path: '/live', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/lab', component: () => import('../views/LabView.vue') },
+    { path: '/journal', component: () => import('../views/JournalView.vue') },
     { path: '/paper', component: () => import('../views/PaperView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],

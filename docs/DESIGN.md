@@ -36,7 +36,7 @@ Other fixed values: negative numbers `.down` = Tailwind `rose-300` on pages, `#F
 
 `.card` (rounded-2xl, `lq-line` border, 80% `lq-card`), `.card-title`, `.btn` / `.btn-primary` (green) / `.btn-ghost` (outlined), `.pill` (rounded-full, small, ring), `.tbl` (small table, uppercase muted headers, divider lines), `.lbl` and `.inp` (form label and input), `.up`, `.down`, `.muted`. Reuse these before writing new CSS.
 
-Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks`, `/stocks/:symbol`, `/strategy`, `/trades`, `/paper` (Portfolio details), `/lab`, `/login`, `/register`. `AppShell.vue` is the header and nav; the live floor has its own bare layout. Shared widgets: `DataTable`, `RowFilters` (filters and sort persist in the URL or localStorage), `EquityChart`, `PriceChart`, `Sparkline`, `PhasePill`, `NewsCard`, `OpenTradesCard`.
+Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks`, `/stocks/:symbol`, `/strategy`, `/trades`, `/paper` (Portfolio details), `/lab`, `/journal` (market journal), `/login`, `/register`. `AppShell.vue` is the header and nav; the live floor has its own bare layout. Shared widgets: `DataTable`, `RowFilters` (filters and sort persist in the URL or localStorage), `EquityChart`, `PriceChart`, `Sparkline`, `PhasePill`, `NewsCard`, `OpenTradesCard`.
 
 ## The live floor (`/`, `LiveView.vue` + `components/live/TradingFloor.vue`)
 

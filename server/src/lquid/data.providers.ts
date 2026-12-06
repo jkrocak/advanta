@@ -19,7 +19,8 @@ export class YahooDailyProvider implements DailyBarProvider {
     return dedupe([...long, ...short]);
   }
 
-  async fetchRange(symbol: string, range: string): Promise<Bar[]> {
+  /** `utcDates`: date bars by their UTC day (crypto trades 24/7 and Yahoo stamps its daily bars at 00:00 UTC). */
+  async fetchRange(symbol: string, range: string, opts: { utcDates?: boolean } = {}): Promise<Bar[]> {
     const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?range=${range}&interval=1d&events=div%2Csplit`;
     // polite: on HTTP 429 wait and retry (15 s, 45 s), then give up and let the caller report the failure
     let res: any;
@@ -40,10 +41,10 @@ export class YahooDailyProvider implements DailyBarProvider {
     const n = r.timestamp.length;
     r.timestamp.forEach((t: number, i: number) => {
       let o = q.open[i], h = q.high[i], l = q.low[i], c = q.close[i], v = q.volume[i] || 0;
-      const d = etDateOf(new Date(t * 1000));
+      const d = opts.utcDates ? new Date(t * 1000).toISOString().slice(0, 10) : etDateOf(new Date(t * 1000));
       // Yahoo sometimes leaves the latest daily bar's close null after the close.
       // Complete it from the quote meta only if that quote is from this date at/after 16:00 ET.
-      if (i === n - 1 && [h, l, c].some((x) => x == null) && m.regularMarketTime) {
+      if (!opts.utcDates && i === n - 1 && [h, l, c].some((x) => x == null) && m.regularMarketTime) {
         const qt = new Date(m.regularMarketTime * 1000);
         const p = etParts(qt);
         if (p.date === d && p.hour >= 16 && [m.regularMarketPrice, m.regularMarketDayHigh, m.regularMarketDayLow].every((x) => typeof x === 'number')) {

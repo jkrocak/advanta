@@ -65,7 +65,7 @@ pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
 
 ## Environment variable names (names only)
 
-The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler and the job types it feeds), `SEC_USER_AGENT`. Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
+The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler and the job types it feeds), `SEC_USER_AGENT`, `LQUID_JOURNAL` (`off` stops the market-journal timer). Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
 
 ## Needs Jeremy (root or env)
 

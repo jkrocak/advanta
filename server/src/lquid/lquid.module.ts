@@ -19,6 +19,9 @@ import { ProvisionalService } from './provisional.service';
 import { OpenFillService } from './openfill.service';
 import { MarkRefreshService } from './markrefresh.service';
 import { JobSchema } from './jobs/job.schema';
+import { MarketJournalSchema } from './journal/journal.schema';
+import { JournalService } from './journal/journal.service';
+import { JournalController } from './journal/journal.controller';
 import { JobQueueService } from './jobs/job-queue.service';
 
 @Module({
@@ -30,6 +33,7 @@ import { JobQueueService } from './jobs/job-queue.service';
       { name: 'LabRun', schema: LabRunSchema },
       { name: 'JobRun', schema: JobRunSchema },
       { name: 'Job', schema: JobSchema },
+      { name: 'MarketJournal', schema: MarketJournalSchema },
       { name: 'PaperAccount', schema: PaperAccountSchema },
       { name: 'PaperPosition', schema: PaperPositionSchema },
       { name: 'PaperOrder', schema: PaperOrderSchema },
@@ -47,7 +51,7 @@ import { JobQueueService } from './jobs/job-queue.service';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [JobQueueService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService],
-  controllers: [LquidController, HealthController, LabController],
+  providers: [JobQueueService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService],
+  controllers: [LquidController, HealthController, LabController, JournalController],
 })
 export class LquidModule {}
