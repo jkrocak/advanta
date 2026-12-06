@@ -1,5 +1,6 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
+import { homeFor, modeForPath, useViewModeStore } from '../stores/viewMode'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -14,6 +15,7 @@ const router = createRouter({
     { path: '/live', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/lab', component: () => import('../views/LabView.vue') },
     { path: '/journal', component: () => import('../views/JournalView.vue') },
+    { path: '/crypto', component: () => import('../views/CryptoView.vue') }, // watch + manual holdings only
     { path: '/paper', component: () => import('../views/PaperView.vue') },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
@@ -23,6 +25,12 @@ router.beforeEach((to) => {
   const authStore = useAuthStore()
   if (!to.meta.public && !authStore.isAuthenticated) return '/login'
   if (to.meta.public && authStore.isAuthenticated) return '/'
+  if (to.meta.public) return
+  // Stocks / Crypto: the page you open sets the view (the Journal keeps the current one); a remembered Crypto view opens at /crypto
+  const vm = useViewModeStore()
+  const own = modeForPath(to.path)
+  if (to.path === '/' && vm.mode === 'crypto') return homeFor('crypto')
+  if (own && own !== vm.mode) vm.set(own)
 })
 
 export default router

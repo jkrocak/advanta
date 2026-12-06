@@ -8,6 +8,7 @@
           <RouterLink v-for="n in navLinks" :key="n.to" :to="n.to">{{ n.label }}</RouterLink>
         </nav>
       </div>
+      <ViewSwitch class="lf-vs" />
       <span class="lf-live lf-hudchip"><i />Live</span>
       <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
@@ -212,6 +213,7 @@
 import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
+import ViewSwitch from '../components/layout/ViewSwitch.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
 import { lquidApi } from '../api'
