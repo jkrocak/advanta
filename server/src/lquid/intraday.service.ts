@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
@@ -15,6 +15,8 @@ import { LquidDataService } from './lquid-data.service';
 import { PhaseService } from './phase.service';
 import { UNIVERSE } from './lquid.config';
 import { DAILY_IDS, PaperService } from './paper.service';
+import { JobQueueService } from './jobs/job-queue.service';
+import { atomic } from './jobs/atomic';
 import { Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, sizeEntry, withPortfolioLock } from './core/portfolio';
 
 const TF = '1h';
@@ -55,9 +57,16 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
     @InjectModel('Ledger') private readonly ledger: Model<any>,
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
+    @Optional() private readonly queue?: JobQueueService,
   ) {}
 
   onModuleInit() {
+    // job type 'intraday' (docs/JOBS.md): the hourly pass, its ladder step and the counterpart update
+    this.queue?.register<{ key: string }, any>('intraday', {
+      handler: (p) => this.runPass(p.key),
+      failedIf: (r) => (r?.status === 'error' ? r.error ?? 'error' : r?.status === 'busy' ? 'busy' : null),
+      summarize: (r) => ({ status: r?.status, key: r?.key, runId: r?._id ? String(r._id) : undefined, cutoff: r?.summary?.ladder?.cutoff, bars: r?.summary?.refresh?.ok }),
+    });
     if (process.env.LQUID_INTRADAY === 'off' || process.env.NODE_ENV === 'test') return;
     this.timer = setInterval(() => this.tick().catch((e) => this.log.error(e.message)), TICK_MS);
     setTimeout(() => this.tick().catch((e) => this.log.error(e.message)), 20000);
@@ -72,8 +81,10 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     const key = dueKey() ?? (seeded < UNIVERSE.length / 2 ? `seed ${etParts().date}` : null);
     if (!key) return;
     if (await this.runs.findOne({ name: 'intraday', key, status: { $in: ['ok', 'running'] } }).lean()) return;
-    if ((await this.runs.countDocuments({ name: 'intraday', key })) >= MAX_ATTEMPTS) return;
-    await this.runPass(key);
+    const tries = await this.runs.countDocuments({ name: 'intraday', key, status: { $ne: 'interrupted' } });
+    if (tries >= MAX_ATTEMPTS) return;
+    if (this.queue) await this.queue.enqueue('intraday', { key }, `intraday:${key}:${tries}`);
+    else await this.runPass(key);
   }
 
   get busy() {
@@ -163,7 +174,8 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
    * accounts) through completed bars up to the common cutoff. Serialized with the nightly job (one cash).
    */
   processLadder() {
-    return withPortfolioLock(() => this.processLadderLocked());
+    // one all-or-nothing unit: sleeve positions, orders, ledger, portfolio cash and progress, counterparts and marks
+    return withPortfolioLock(() => atomic(this.accounts.db, 'intraday ladder', () => this.processLadderLocked()));
   }
 
   private async processLadderLocked() {

@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
 import { healthExpectedSession } from './market-time';
 import { MARKET_SYMBOL, TRADING_MODE } from './lquid.config';
+import { transactionsSupported } from './jobs/atomic';
 
 /** A job still marked running counts as ok until it has run this long (health/display only). */
 export const INTRADAY_RUNNING_LIMIT_MS = 20 * 60e3;
@@ -26,6 +27,7 @@ export class HealthController {
     private readonly data: LquidDataService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
     @InjectModel('PaperAccount') private readonly accounts: Model<any>,
+    @InjectModel('Job') private readonly jobs: Model<any>,
   ) {}
 
   @Get()
@@ -51,6 +53,15 @@ export class HealthController {
     } catch (e) {
       checks.database = { ok: false, detail: `error: ${(e as Error).message}` };
     }
-    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
+    let jobs: any = null;
+    try {
+      // job queue (docs/JOBS.md): counts only; `transactions` says whether job writes are all-or-nothing (lq's restart guard reads it)
+      const c = await this.jobs.aggregate([{ $match: { status: { $in: ['queued', 'running'] }, type: { $ne: 'boot_check' } } }, { $group: { _id: '$status', n: { $sum: 1 } } }]); // boot_check = the queue's own self-test, not trading work
+      const n = Object.fromEntries(c.map((x: any) => [x._id, x.n]));
+      jobs = { transactions: await transactionsSupported(this.jobs.db as any), queued: n.queued ?? 0, running: n.running ?? 0, pid: process.pid };
+    } catch (e) {
+      jobs = { error: (e as Error).message };
+    }
+    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, jobs, at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
   }
 }

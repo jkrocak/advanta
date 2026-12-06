@@ -6,7 +6,7 @@ Everything below runs on the dev server as user `dev`. The helper is `scripts/lq
 
 - **API:** pm2 app `advanta-api`, defined by `ecosystem.lquid.config.js`. It runs `/home/dev/lquid-active/server/dist/src/main.js` with that directory as its cwd, on `127.0.0.1:3010`, `NODE_ENV=production`. `~/lquid-active` is a symlink to the live checkout (default `~/projects/advanta`). The API reads its own `server/.env`; nothing here ever opens it.
 - **Client:** static files built by Vite into `<checkout>/client/dist`, then copied with `rsync -a --delete` into `/srv/lquid/`. Caddy serves `/srv/lquid` at https://lquid.ai behind the site login and forwards `/api` to port 3010. The client polls `/version.json` and an open dashboard reloads itself after a deploy.
-- **No watch mode.** The production API is a compiled build and the client is static, so a deploy is a rebuild. It is quick: `lq client --fast` about 13 s, `lq deploy --fast` about 35 s. A hot-reload dev server would need a new Caddy route (root) and was not set up.
+- **API watch.** `pm2 watch` is on for `advanta-api`. It watches only the live `server/dist` tree (the compiled build) with a 3 s delay, and ignores `dist-prev`, `dist-tmp`, `dist-next`, `node_modules`, logs, data, client, worktrees and backups. `lq api` / `lq deploy` build into `dist-next` and swap it in as `dist`, so watch fires only after a finished build, not mid-compile. The client stays static (rebuild + rsync).
 - Ports used by other apps on this server (3001, 3002, 3005, 3101, 3102, 5174) are not LQUID's. Never use them.
 
 ## Commands
@@ -32,7 +32,7 @@ scripts/lq rollback list|client|api
 - **API:** `tsc -p tsconfig.build.json --outDir dist-next` (the running `dist` is not touched while compiling) → tar the current `dist` to `~/lquid-backups/server-dist-<stamp>.tgz` → `dist` becomes `dist-prev`, `dist-next` becomes `dist` → `pm2 restart advanta-api` → wait for `GET /api/lquid/health` to answer 200. If it does not within about a minute, the previous `dist` is put back and restarted automatically.
 - `lq deploy` builds both first, so a build error leaves everything as it was. It tags the commit `live-<stamp>` and appends a line to `~/lquid-backups/deploys.log` (UTC).
 - The working tree is deployed as it is, committed or not (that is the point: edit, see it live). Commit what you keep; `lq status` shows `+uncommitted` while the live build contains uncommitted edits.
-- Restart guard: `lq` refuses to restart the API on weekdays during the hourly-pass window (:28 to :38 past the hour, 9 AM to 5 PM ET) and the nightly job (5:00 to 5:45 PM ET). Client-only deploys are always allowed. `LQ_FORCE=1` overrides; use it only when Jeremy says so.
+- Restart guard: the persisted job queue ([JOBS.md](JOBS.md)) recovers a job that was mid-run, so the old clock-window guard is off. `lq` still refuses to restart the API while a trading job is actively running (`GET /api/lquid/health` → `jobs.running > 0`): wait for it, or try again in a few seconds. Client-only deploys are always allowed. `LQ_FORCE=1` overrides; use it only when Jeremy says so. If `jobs.transactions` is ever false, tell Jeremy (atomic units need a replica set).
 - One deploy at a time: `lq` takes `/home/dev/lquid-deploy.lock`. The old `lquid-deploy-r7.sh` still works under the same lock but is retired; use `lq`.
 
 ## Pointing the live site at a branch
@@ -65,7 +65,7 @@ pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
 
 ## Environment variable names (names only)
 
-The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler), `SEC_USER_AGENT`. Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
+The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler and the job types it feeds), `SEC_USER_AGENT`. Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
 
 ## Needs Jeremy (root or env)
 

@@ -16,7 +16,7 @@ export const JobRunSchema = new Schema(
   {
     name: String,
     key: String,
-    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial', 'skipped'] }, // skipped: nothing to do (e.g. openfill with no eligible orders)
+    status: { type: String, enum: ['running', 'ok', 'error', 'stale', 'partial', 'skipped', 'interrupted'] }, // skipped: nothing to do (e.g. openfill with no eligible orders); interrupted: the API process stopped mid-run (the job queue re-runs it)
     startedAt: Date,
     finishedAt: Date,
     summary: Schema.Types.Mixed,

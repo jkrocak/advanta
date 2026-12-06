@@ -13,6 +13,8 @@ import { NewsService } from './news.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
 import { OpenFillService } from './openfill.service';
+import { JobQueueService } from './jobs/job-queue.service';
+import { etDate } from './core/open-fill';
 import { LADDER, ladderKey } from './core/ladder-config';
 import { allocKey, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
 import { lastCompletedSessionDate } from './market-time';
@@ -36,7 +38,14 @@ export class LquidController {
     private readonly provisional: ProvisionalService,
     private readonly sentiment: SentimentService,
     private readonly openfill: OpenFillService,
+    private readonly queue: JobQueueService,
   ) {}
+
+  /** Persisted job queue (docs/JOBS.md): counts, queued/running jobs, recent ones, what boot recovered. Read only. */
+  @Get('jobs/queue')
+  jobQueue() {
+    return this.queue.snapshot();
+  }
 
   /** Record-only headline direction capture: coverage, market roll-up, longest bullish streaks. Nothing trades on it. */
   /** Live view: recent scored headlines (record-only sentiment_dir rows) for the given stocks plus the market feed. Read only. */
@@ -174,7 +183,7 @@ export class LquidController {
   @Post('jobs/intraday')
   intradayPass() {
     if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running' };
-    return this.intraday.runPass();
+    return this.queue.enqueueAndWait('intraday', { key: `manual ${new Date().toISOString()}` }, `intraday:manual:${Date.now()}`);
   }
 
   /**
@@ -194,7 +203,8 @@ export class LquidController {
   @Post('jobs/openfill')
   openFillRun() {
     if (this.scheduler.busy) return { status: 'busy', note: 'the daily job is running' };
-    return this.openfill.run({ final: true });
+    const key = etDate(Date.now());
+    return this.queue.enqueueAndWait('openfill', { key, final: true }, `openfill:${key}:manual:${Date.now()}`);
   }
 
   @Get('jobs/openfill')
@@ -215,6 +225,7 @@ export class LquidController {
 
   @Post('jobs/daily')
   runDaily() {
-    return this.scheduler.runDaily();
+    const key = lastCompletedSessionDate();
+    return this.queue.enqueueAndWait('nightly', { key }, `nightly:${key}:manual:${Date.now()}`);
   }
 }
