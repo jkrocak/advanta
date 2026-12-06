@@ -53,6 +53,8 @@
           <span class="flex items-center gap-1"><i class="inline-block h-3 w-0.5 border-l border-dashed border-[#FF6B6B]" /> +500 d</span>
           <span>faded = estimated</span>
         </div>
+        <div class="relative">
+        <span v-for="g in grid" :key="'l' + g.v" class="pointer-events-none absolute left-1 -translate-y-full text-[10px] muted tabular-nums" :style="{ top: `${(g.y / H) * 100}%` }">{{ usd(g.v, 0) }}</span>
         <svg :viewBox="`0 0 ${W} ${H}`" class="h-56 w-full sm:h-64" preserveAspectRatio="none" role="img" aria-label="Bitcoin price with halving markers">
           <rect v-for="b in bands" :key="b.k" :x="b.x" y="0" :width="b.w" :height="H" fill="#3ED67A" :opacity="b.est ? 0.035 : 0.06" />
           <line v-for="g in grid" :key="g.v" x1="0" :x2="W" :y1="g.y" :y2="g.y" stroke="#C9D6CD" stroke-opacity="0.08" vector-effect="non-scaling-stroke" />
@@ -62,7 +64,8 @@
           </g>
           <line :x1="xOf(h.today)" :x2="xOf(h.today)" y1="0" :y2="H" stroke="#ffffff" stroke-opacity="0.5" stroke-width="1" vector-effect="non-scaling-stroke"><title>today {{ h.today }}</title></line>
         </svg>
-        <div class="flex justify-between text-[11px] muted tabular-nums"><span>{{ x0 }}</span><span v-for="g in grid" :key="'l' + g.v" class="hidden sm:inline">{{ usd(g.v, 0) }}</span><span>{{ x1 }}</span></div>
+        </div>
+        <div class="flex justify-between text-[11px] muted tabular-nums"><span>{{ x0 }}</span><span>{{ x1 }}</span></div>
       </div>
 
       <div class="mt-4 grid gap-4 lg:grid-cols-2">
@@ -70,15 +73,27 @@
         <div>
           <div class="text-[11px] font-semibold uppercase tracking-wider text-lq-muted">Past cycles</div>
           <div class="mb-1 text-[11px] text-amber-200">{{ h.past.informational }}</div>
-          <div class="overflow-x-auto">
+          <!-- phone: one block per cycle -->
+          <div class="space-y-2 sm:hidden">
+            <div v-for="c in h.past.rows" :key="'m' + c.n" class="rounded-lg border border-lq-line/60 px-3 py-2 text-xs">
+              <div class="flex justify-between"><b>Halving {{ c.n }} · {{ c.halving }}</b><span class="tabular-nums" :class="cls(c.entryToExit)">{{ c.entryToExit == null ? '—' : signed(c.entryToExit) }}</span></div>
+              <div class="mt-1 grid grid-cols-3 gap-1 tabular-nums">
+                <div><div class="muted">−500 d</div>{{ c.entry ? usd(c.entry.c, 0) : '—' }}<div class="muted text-[10px]">{{ c.entryDate }}</div></div>
+                <div><div class="muted">halving</div>{{ c.atHalving ? usd(c.atHalving.c, 0) : '—' }}<div class="text-[10px]" :class="cls(c.entryToHalving)">{{ c.entryToHalving == null ? '' : signed(c.entryToHalving) }}</div></div>
+                <div><div class="muted">+500 d</div>{{ c.exit ? usd(c.exit.c, 0) : '—' }}<div class="muted text-[10px]">{{ c.exitDate }}</div></div>
+              </div>
+              <div v-if="c.peak" class="mt-0.5 text-[10px] muted">peak in the window {{ usd(c.peak.c, 0) }} · {{ c.peak.d }}</div>
+            </div>
+          </div>
+          <div class="hidden overflow-x-auto sm:block">
             <table class="tbl text-xs">
               <thead><tr><th>Halving</th><th class="text-right">−500 d</th><th class="text-right">At halving</th><th class="text-right">+500 d</th><th class="text-right">−500 → +500</th></tr></thead>
               <tbody>
                 <tr v-for="c in h.past.rows" :key="c.n">
                   <td class="whitespace-nowrap">{{ c.n }} · {{ c.halving }}</td>
-                  <td class="text-right tabular-nums">{{ c.entry ? usd(c.entry.c, 0) : '—' }}<div class="muted">{{ c.entryDate }}</div></td>
+                  <td class="text-right tabular-nums">{{ c.entry ? usd(c.entry.c, 0) : '—' }}<div class="muted whitespace-nowrap">{{ c.entryDate }}</div></td>
                   <td class="text-right tabular-nums">{{ c.atHalving ? usd(c.atHalving.c, 0) : '—' }}<div class="muted" :class="cls(c.entryToHalving)">{{ c.entryToHalving == null ? '' : signed(c.entryToHalving) }}</div></td>
-                  <td class="text-right tabular-nums">{{ c.exit ? usd(c.exit.c, 0) : '—' }}<div class="muted">{{ c.exitDate }}</div></td>
+                  <td class="text-right tabular-nums">{{ c.exit ? usd(c.exit.c, 0) : '—' }}<div class="muted whitespace-nowrap">{{ c.exitDate }}</div></td>
                   <td class="text-right tabular-nums" :class="cls(c.entryToExit)">{{ c.entryToExit == null ? '—' : signed(c.entryToExit) }}<div v-if="c.peak" class="muted">peak {{ usd(c.peak.c, 0) }} · {{ c.peak.d }}</div></td>
                 </tr>
               </tbody>
