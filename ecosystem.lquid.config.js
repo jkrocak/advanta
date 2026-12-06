@@ -8,6 +8,6 @@ module.exports = { apps: [
     // watch the compiled build only (lq builds into dist-next and swaps it in as dist, so a restart never fires mid-compile)
     watch: ['dist'], watch_delay: 3000,
     ignore_watch: ['node_modules', 'logs', 'data', 'dist-prev', 'dist-tmp', 'dist-next', 'coverage', '.git',
-                   '../client', '../docs', '../scripts', 'src', 'test', '*.log', '*.tgz'],
+                   '../client', '../docs', '../scripts', 'src', 'test', '*.log', '*.tgz', '*.tsbuildinfo'],
   },
 ]}

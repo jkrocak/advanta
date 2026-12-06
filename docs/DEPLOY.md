@@ -35,6 +35,8 @@ scripts/lq rollback list|client|api
 - Restart guard: the persisted job queue ([JOBS.md](JOBS.md)) recovers a job that was mid-run, so the old clock-window guard is off. `lq` still refuses to restart the API while a trading job is actively running (`GET /api/lquid/health` → `jobs.running > 0`): wait for it, or try again in a few seconds. Client-only deploys are always allowed. `LQ_FORCE=1` overrides; use it only when Jeremy says so. If `jobs.transactions` is ever false, tell Jeremy (atomic units need a replica set).
 - One deploy at a time: `lq` takes `/home/dev/lquid-deploy.lock`. The old `lquid-deploy-r7.sh` still works under the same lock but is retired; use `lq`.
 
+- **Type-check without restarting:** in the live checkout run `npx tsc --noEmit --incremental false -p tsconfig.json` (in `server/`). Plain `npx tsc --noEmit` writes `dist/tsconfig.tsbuildinfo`, and pm2 watch restarts the API on it (seen Dec 6, 2026, 11:19 AM CT; harmless then, but it skips the `lq` running-job guard). `*.tsbuildinfo` is now in `ignore_watch`, which takes effect the next time pm2 is recreated from the ecosystem file (`lq use`).
+
 ## Pointing the live site at a branch
 
 `scripts/lq use <name>` builds that worktree (client and API), copies the client to `/srv/lquid`, flips `~/lquid-active` to it, and restarts the API from it (pm2 is recreated from the ecosystem file). `scripts/lq use lquid-mvp` goes back. If the API is unhealthy after a switch, `lq` flips back and restores the client by itself. Only one checkout is live at a time. The paper accounts live in MongoDB, not in a checkout, so switching never changes them, but a feature branch's server code does run against the real database: no trading-logic change on a feature branch goes live without Jeremy's decision.
