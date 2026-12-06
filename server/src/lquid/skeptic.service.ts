@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Inject, Injectable, Logger } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
@@ -52,7 +52,7 @@ export class SkepticService {
     @InjectModel('SkepticVerdict') private readonly verdicts: Model<any>,
     @InjectModel('Setting') private readonly settings: Model<any>,
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
-    private readonly data: Pick<LquidDataService, 'getBars'>,
+    @Inject(LquidDataService) private readonly data: Pick<LquidDataService, 'getBars'>,
   ) {}
 
   /* ---------------- kill switch ---------------- */
