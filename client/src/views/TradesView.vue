@@ -42,6 +42,8 @@
               <span class="rounded-md bg-white/5 px-2 py-1" :class="r.reserved?.shares ? '' : 'muted'">{{ r.reserved?.shares ? `${r.reserved.shares} sh · ${usd(r.reserved.cost, 0)} held` : 'no room held' }}</span>
               <span v-if="r.maxEntry != null" class="rounded-md bg-white/5 px-2 py-1 muted">max {{ usd(r.maxEntry) }}</span>
             </div>
+            <SkepticBadge v-if="r.skeptic || skPreview[r._id]" :sk="r.skeptic || skPreview[r._id]" class="mt-2" />
+            <p v-else class="mt-2 text-xs muted" data-testid="skeptic-pending">skeptic: checks this order at the open</p>
           </article>
         </div>
       </section>
@@ -65,6 +67,8 @@
         </DataTable>
       </div>
     </div>
+
+    <SkepticLog v-else-if="tab === 'skeptic'" />
 
     <div v-else-if="tab === 'sleeves'" class="card" data-testid="sleeves">
       <div class="card-title">Money by strategy (cap {{ pct(pf.alloc.maxSleevePct, 0) }} of equity each)</div>
@@ -99,6 +103,8 @@
 import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import ProvisionalList from '../components/ProvisionalList.vue'
 import StatusIcon from '../components/StatusIcon.vue'
+import SkepticBadge from '../components/SkepticBadge.vue'
+import SkepticLog from '../components/SkepticLog.vue'
 import { lquidApi } from '../api'
 import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
@@ -121,6 +127,7 @@ const tabs = computed(() => [
   { id: 'open', label: 'Open', n: bySleeve(pf.value?.open || []).length },
   { id: 'pending', label: 'Waiting', n: bySleeve(pf.value?.pending || []).length + (prov.value?.counts?.likely ?? 0) },
   { id: 'skipped', label: 'Skipped', n: (pf.value?.skipReasons || []).reduce((a: number, r: any) => a + r.n, 0) },
+  { id: 'skeptic', label: 'Skeptic', n: '' },
   { id: 'sleeves', label: 'By strategy', n: '' },
   { id: 'activity', label: 'Activity', n: '' },
 ])
@@ -153,13 +160,16 @@ const skipCols: Col[] = [
   { key: 'reason', label: 'Reason', get: (r) => r.statusReason },
   { key: 'px', label: 'Signal price', unit: 'USD', get: (r) => r.refPrice, fmt: (v) => usd(v), align: R },
 ]
+const skPreview = ref<Record<string, any>>({})
+const loadSk = () => lquidApi.skepticPreview().then((r) => (skPreview.value = r.data || {})).catch(() => {})
 const prov = ref<any>(null)
 const loadProv = () => lquidApi.provisional().then((r) => (prov.value = r.data)).catch(() => { if (!prov.value) prov.value = { board: [], review: [] } })
 let poll: any
 onMounted(() => {
   store.loadPortfolio().catch(() => {})
   loadProv()
-  poll = setInterval(loadProv, 30000)
+  loadSk()
+  poll = setInterval(() => { loadProv(); loadSk() }, 30000)
 })
 onBeforeUnmount(() => clearInterval(poll))
 </script>
