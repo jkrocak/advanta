@@ -22,6 +22,38 @@
             <p><svg viewBox="0 0 12 12" class="tw-dir" :class="wall.news.label"><path :d="wall.news.label === 'bullish' ? 'M6 1.5l4.5 6.5h-9z' : 'M6 10.5L1.5 4h9z'" /></svg>{{ wall.news.headline }}</p>
             <div class="tw-lbl">{{ wall.news.label }} · score {{ wall.news.score > 0 ? '+' : '' }}{{ wall.news.score.toFixed(2) }}</div>
           </div>
+          <div v-else-if="wall.baro" key="baro" class="tw-baro" data-testid="barometer">
+            <div class="tw-ch"><b>Market barometer</b><span class="tw-sub">{{ baroSub }}</span><span class="tw-tf">1D</span></div>
+            <div class="tb-body">
+              <div v-if="wall.baro.vix" class="tb-g">
+                <svg viewBox="0 0 120 72" class="tb-dial" aria-hidden="true">
+                  <path :d="arcFull" class="tb-track" />
+                  <path v-for="(b, i) in vixBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
+                  <g class="tb-needle" :style="{ transform: `rotate(${vixDeg}deg)` }"><line x1="60" y1="60" x2="60" y2="20" /><circle cx="60" cy="60" r="4" /></g>
+                </svg>
+                <div class="tb-v tabular-nums">{{ wall.baro.vix.v.toFixed(1) }}<small v-if="wall.baro.vix.chg != null"> {{ pct(wall.baro.vix.chg, 0) }}</small></div>
+                <div class="tw-lbl">VIX</div><div class="tb-z">{{ wall.baro.vix.zone }}</div>
+              </div>
+              <div v-if="wall.baro.fng" class="tb-g" :class="{ extreme: wall.baro.fng.v <= 25 || wall.baro.fng.v >= 75 }">
+                <svg viewBox="0 0 120 72" class="tb-dial" aria-hidden="true">
+                  <path :d="arcFull" class="tb-track" />
+                  <path v-for="(b, i) in fngBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
+                  <g class="tb-needle" :style="{ transform: `rotate(${fngDeg}deg)` }"><line x1="60" y1="60" x2="60" y2="20" /><circle cx="60" cy="60" r="4" /></g>
+                </svg>
+                <div class="tb-v tabular-nums">{{ Math.round(wall.baro.fng.v) }}</div>
+                <div class="tw-lbl">Crypto F&amp;G</div><div class="tb-z" :class="{ hot: wall.baro.fng.v <= 25 }">{{ wall.baro.fng.label }}</div>
+              </div>
+              <div class="tb-rows">
+                <div v-if="wall.baro.spx"><span>S&amp;P 500</span><b class="tabular-nums" :class="tone(wall.baro.spx.chg)">{{ wall.baro.spx.chg == null ? Math.round(wall.baro.spx.v).toLocaleString() : pct(wall.baro.spx.chg) }}</b></div>
+                <div v-if="wall.baro.ndx"><span>Nasdaq-100</span><b class="tabular-nums" :class="tone(wall.baro.ndx.chg)">{{ wall.baro.ndx.chg == null ? Math.round(wall.baro.ndx.v).toLocaleString() : pct(wall.baro.ndx.chg) }}</b></div>
+                <div v-if="wall.baro.tnx"><span>10y</span><b class="tabular-nums">{{ wall.baro.tnx.v.toFixed(2) }}%<small v-if="wall.baro.tnx.prev != null"> {{ bp(wall.baro.tnx.v - wall.baro.tnx.prev) }}</small></b></div>
+                <div v-if="wall.baro.btc"><span>Bitcoin</span><b class="tabular-nums" :class="tone(wall.baro.btc.chg)">{{ usd0(wall.baro.btc.v) }}<small v-if="wall.baro.btc.chg != null"> {{ pct(wall.baro.btc.chg, 1) }}</small></b></div>
+                <div v-if="wall.baro.btc?.fromHigh != null"><span>vs record</span><b class="tabular-nums down">{{ pct(wall.baro.btc!.fromHigh!, 0) }}</b></div>
+                <div v-if="wall.baro.halving"><span>BTC halving</span><b class="tabular-nums">{{ wall.baro.halving.daysToNext }} d<small> est.</small></b></div>
+              </div>
+            </div>
+            <div class="tw-foot"><span class="tw-note">{{ baroNote }}</span><span class="tb-line tabular-nums"><template v-for="x in baroLine" :key="x.k"><span>{{ x.k }} <b :class="tone(x.chg)">{{ pct(x.chg!, 1) }}</b></span></template></span></div>
+          </div>
           <div v-else-if="wall.chart" :key="wall.chart.key" class="tw-chart">
             <div class="tw-ch">
               <b>{{ wall.chart.title }}</b><span class="tw-sub">{{ wall.chart.sub }}</span><span class="tw-tf">{{ wall.chart.tf }}</span>
@@ -91,6 +123,7 @@ import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { roomOptions } from '../../lib/floor/room'
+import { arc, bands, frac, needleDeg, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
@@ -99,6 +132,7 @@ export interface WallData {
   sectors: { sector: string; short: string; day: number; week: number }[]
   chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { o: number; h: number; l: number; c: number; v: number }[]; note: string } | null
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
+  baro?: Baro | null
   status: string | null
 }
 const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
@@ -122,6 +156,16 @@ const usd0 = (v: number | null | undefined) => (v == null ? '—' : `$${Math.rou
 const signedUsd = (v: number | null | undefined) => (v == null ? '—' : `${v >= 0 ? '+' : '−'}$${Math.abs(Math.round(v)).toLocaleString()}`)
 const pct = (v: number, d = 2) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(d)}%`
 const tone = (v: number | null | undefined) => (v == null || Math.abs(v) < 1e-9 ? '' : v > 0 ? 'up' : 'down')
+const bp = (d: number) => `${d >= 0 ? '+' : '−'}${Math.abs(Math.round(d * 100))} bp`
+const dShort = (d: string | null) => { if (!d) return '—'; const t = new Date(d + 'T12:00:00Z'); return isNaN(+t) ? d : t.toLocaleDateString([], { month: 'short', day: 'numeric', timeZone: 'UTC' }) }
+const arcFull = arc(0, 1)
+const vixBands = bands(VIX_BANDS, VIX_RANGE[0], VIX_RANGE[1])
+const fngBands = bands(FNG_BANDS, 0, 100)
+const vixDeg = computed(() => (props.wall.baro?.vix ? needleDeg(frac(props.wall.baro.vix.v, VIX_RANGE[0], VIX_RANGE[1])) : -90))
+const fngDeg = computed(() => (props.wall.baro?.fng ? needleDeg(frac(props.wall.baro.fng.v, 0, 100)) : -90))
+const baroSub = computed(() => { const b = props.wall.baro; if (!b) return ''; return b.stocksAsOf && b.cryptoAsOf && b.stocksAsOf !== b.cryptoAsOf ? `stocks ${dShort(b.stocksAsOf)} close · crypto ${dShort(b.cryptoAsOf)}` : `as of ${dShort(b.stocksAsOf ?? b.cryptoAsOf)}` })
+const baroLine = computed(() => { const b = props.wall.baro; if (!b) return []; return [{ k: 'S&P', chg: b.spx?.chg ?? null }, { k: 'NDX', chg: b.ndx?.chg ?? null }, { k: 'BTC', chg: b.btc?.chg ?? null }].filter((x) => x.chg != null) })
+const baroNote = computed(() => { const h = props.wall.baro?.halving; return `Market journal · Yahoo, alternative.me${h?.daysToEntry != null ? ` · halving −500 d mark in ${h.daysToEntry} d (est.)` : ''} · watch only, not traded` })
 const secMax = computed(() => Math.max(0.01, ...(props.wall.sectors || []).map((s) => Math.abs(s.week))))
 const tm = (t: number | null) => (t == null ? '—' : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 const scanLine = computed(() => (!props.scan.ok ? 'last watch step failed (last known list)' : props.scan.stale ? `delayed · as of ${tm(props.scan.lastAt)}` : `latest list ${tm(props.scan.lastAt)}`))
@@ -401,6 +445,33 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 /* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
 .tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
+/* market barometer card (display only): two half dials (VIX, crypto Fear & Greed) and the key day moves */
+.tw-baro { display: flex; flex-direction: column; height: 100%; animation: twin .5s ease-out both; container-type: inline-size; }
+.tb-line { display: none; gap: .7em; white-space: nowrap; overflow: hidden; } .tb-line b { font-weight: 600; }
+/* a narrow wall (tablet / phone): the two dials and one compact line of day moves instead of the stats column */
+@container (max-width: 340px) { .tw-baro .tb-body { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); } .tw-baro .tb-rows { display: none; } .tw-baro .tw-note { display: none; } .tw-baro .tb-line { display: flex; font-size: 1.2em; } }
+.tw-baro .tw-ch { flex-wrap: wrap; row-gap: 0; } .tw-baro .tw-ch b { font-size: 1.35em; } .tf:not(.flat) .tw-baro .tw-ch b { font-size: 1.5em; }
+.tb-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.35fr); gap: .6em; align-items: center; margin-top: .2em; }
+.tb-z { font-size: .78em; color: #C9D6CD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .tb-z.hot { color: #E8858F; } .tf:not(.flat) .tb-z.hot { color: #ff6b78; }
+.tb-g { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; text-align: center; }
+.tb-g .tw-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
+.tb-dial { width: 100%; max-height: 6.4em; overflow: visible; }
+.tb-track { fill: none; stroke: rgba(157,255,196,.07); stroke-width: 12; }
+.tb-band { fill: none; stroke-width: 7; }
+.tb-band.calm2 { stroke: #3ED67A; } .tb-band.calm { stroke: #1FA64E; } .tb-band.mid { stroke: #8FA396; opacity: .7; } .tb-band.warn { stroke: #E8858F; opacity: .55; } .tb-band.hot { stroke: #E8858F; }
+.tf:not(.flat) .tb-band { filter: drop-shadow(0 0 2px rgba(92,255,152,.35)); } .tf:not(.flat) .tb-band.hot, .tf:not(.flat) .tb-band.warn { filter: drop-shadow(0 0 2px rgba(255,107,120,.45)); }
+.tb-needle { transform-box: view-box; transform-origin: 60px 60px; transition: transform 1.2s cubic-bezier(.2,.8,.2,1); animation: tbsweep 1.6s cubic-bezier(.2,.8,.2,1) both; }
+@keyframes tbsweep { from { transform: rotate(-90deg); } }
+.tb-needle line { stroke: #EDF5EF; stroke-width: 2.6; stroke-linecap: round; } .tb-needle circle { fill: #EDF5EF; }
+.tf:not(.flat) .tb-needle { filter: drop-shadow(0 0 2.5px rgba(157,255,196,.85)); }
+.tb-v { font-size: 1.75em; font-weight: 700; line-height: 1; margin-top: -.15em; letter-spacing: -.02em; } .tb-v small { font-size: .5em; font-weight: 500; color: #A9C7B4; }
+.tf:not(.flat) .tb-v { color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.5); }
+.tb-g.extreme .tb-dial { animation: tbpulse 2.6s ease-in-out infinite; } @keyframes tbpulse { 50% { filter: drop-shadow(0 0 7px rgba(232,133,143,.6)); } }
+.tb-rows { display: grid; gap: .14em; font-size: .84em; min-width: 0; } .flat .tb-rows { font-size: .74em; }
+.tb-rows > div { display: flex; justify-content: space-between; gap: .5em; white-space: nowrap; } .tb-rows span { color: #8FA396; overflow: hidden; text-overflow: ellipsis; } .tb-rows small { font-weight: 400; color: #A9C7B4; }
+.tf:not(.flat) .tb-rows span { color: #A9C7B4; } .tf:not(.flat) .tb-rows b { color: #EDFFF3; } .tf:not(.flat) .tb-rows b.up { color: #5cff98; } .tf:not(.flat) .tb-rows b.down { color: #ff6b78; }
+.swipe .tb-body { gap: .3em; } .swipe .tb-v { font-size: 1.3em; }
+@media (prefers-reduced-motion: reduce) { .tw-baro, .tb-needle, .tb-g.extreme .tb-dial { animation: none; transition: none; } }
 .tf-tag { position: absolute; z-index: 3; display: flex; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform: translate(-50%, -100%); }
 /* the ticker pill: rounded, monitor-wide; logo circle, ticker, sector chip, and how many strategies watch it */
 .tf-stock { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5em; height: 2.05em; padding: 0 .3em 0 .3em; border-radius: 999px; background: linear-gradient(180deg, rgba(10,30,18,.92), rgba(4,14,8,.92)); border: 1px solid rgba(62,214,122,.6); box-shadow: 0 0 0 1px rgba(62,214,122,.12), 0 0 16px rgba(31,166,78,.3); transition: box-shadow .4s, border-color .4s; }

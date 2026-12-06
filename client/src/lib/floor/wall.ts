@@ -8,14 +8,15 @@ export type WallItem =
   | { kind: 'index'; symbol: string; label: string }
   | { kind: 'stock'; symbol: string; side: 'buy' | 'trade'; pending?: boolean }
   | { kind: 'news'; id: string }
+  | { kind: 'baro'; id: string } // the market barometer card (display only, from the market journal)
 /** trades: open positions and pending daily orders in list order; pending: the ones that are daily orders waiting for the open. */
-export interface WallView { buys: string[]; trades: string[]; news: string | null; pending?: string[] }
+export interface WallView { buys: string[]; trades: string[]; news: string | null; pending?: string[]; baro?: string | null }
 /** Centre-screen subtitle for a stock on the wall. */
 export const wallSub = (it: { side: 'buy' | 'trade'; pending?: boolean }) => (it.side === 'buy' ? 'Potential buy' : it.pending ? 'Pending - fills at the open' : 'In trade')
 export interface WallStep { item: WallItem; highlight: { side: 'buy' | 'trade'; symbol: string } | null; advance: 'buy' | 'trade' | null; paused: boolean }
-export interface WallOpts { indices: { symbol: string; label: string }[]; dwellStock: number; dwellIndex: number; dwellNews: number; resumeMs: number }
+export interface WallOpts { indices: { symbol: string; label: string }[]; dwellStock: number; dwellIndex: number; dwellNews: number; resumeMs: number; dwellBaro?: number }
 
-export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 7_000, dwellIndex: 12_000, dwellNews: 10_000, resumeMs: 45_000 }
+export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 7_000, dwellIndex: 12_000, dwellNews: 10_000, resumeMs: 45_000, dwellBaro: 12_000 }
 
 export class WallRotation {
   private phase: 'buy' | 'trade' | 'idle' = 'buy'
@@ -30,7 +31,9 @@ export class WallRotation {
   constructor(private o: WallOpts = WALL_DEFAULTS) {}
 
   private index(): WallItem { const x = this.o.indices[this.nextIndex++ % this.o.indices.length]; return { kind: 'index', symbol: x.symbol, label: x.label } }
-  private dwell(it: WallItem) { return it.kind === 'index' ? this.o.dwellIndex : it.kind === 'news' ? this.o.dwellNews : this.o.dwellStock }
+  private dwell(it: WallItem) { return it.kind === 'index' ? this.o.dwellIndex : it.kind === 'news' ? this.o.dwellNews : it.kind === 'baro' ? this.o.dwellBaro ?? 12_000 : this.o.dwellStock }
+  /** A one-off card between sequences (a headline or the barometer), not a list group. */
+  private extra() { const k = this.queue[0]?.kind; return k === 'news' || k === 'baro' }
   private build(phase: 'buy' | 'trade' | 'idle', v: WallView, now: number) {
     this.phase = phase; this.ix = 0; this.at = now
     if (phase === 'idle') this.queue = [this.index()]
@@ -41,6 +44,8 @@ export class WallRotation {
     const want = this.phase === 'buy' ? 'trade' : 'buy'
     const has = (p: 'buy' | 'trade') => (p === 'buy' ? v.buys : v.trades).length > 0
     if (this.pendingNews && v.news && v.news !== this.newsShown) { this.pendingNews = false; this.newsShown = v.news; this.queue = [{ kind: 'news', id: v.news }]; this.ix = 0; this.at = now; return }
+    // once per full pass (after the trade sequence, or after the buys when nothing is in trades): the market barometer
+    if (this.pendingNews && v.baro) { this.pendingNews = false; this.queue = [{ kind: 'baro', id: v.baro }]; this.ix = 0; this.at = now; return }
     this.pendingNews = false
     this.build(has(want) ? want : has(want === 'buy' ? 'trade' : 'buy') ? (want === 'buy' ? 'trade' : 'buy') : 'idle', v, now)
   }
@@ -62,8 +67,8 @@ export class WallRotation {
       while (guard++ < 64) {
         const it = this.queue[this.ix]
         if (!it) {
-          if (this.phase === 'buy' || this.phase === 'trade') { if (this.queue[0]?.kind !== 'news') advance = this.phase; if (this.phase === 'trade' || !v.trades.length) this.pendingNews = true }
-          else this.pendingNews = true
+          if (this.phase === 'buy' || this.phase === 'trade') { if (!this.extra()) { advance = this.phase; if (this.phase === 'trade' || !v.trades.length) this.pendingNews = true } }
+          else if (!this.extra()) this.pendingNews = true
           this.nextPhase(v, now); continue
         }
         if (!this.live(it, v)) { this.ix++; this.at = now; continue }

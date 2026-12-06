@@ -223,11 +223,13 @@ import { applyDeskPanels, deriveDesks, scanInfo } from '../lib/floor/desks'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
+import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
+const BARO_ON = true // market wall: the barometer card once per pass (VIX, crypto Fear & Greed, S&P, Nasdaq, 10y, BTC; from the market journal, display only). false turns it off
 const PB_MARKS = false // Potential Buys cards: the green check / met-of count (e.g. 2/3) after the sector; Jeremy: off (true brings them back)
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
 const route = useRoute()
@@ -239,6 +241,7 @@ const prov = shallowRef<any>(null)
 const pf = shallowRef<any>(null)
 const status = shallowRef<any>(null)
 const newsRows = shallowRef<Headline[]>([])
+const baro = shallowRef<Baro | null>(null) // market barometer (journal, record only)
 const marketRows = shallowRef<Headline[]>([])
 const W = ref(1920), H = ref(1080)
 const now = ref(Date.now())
@@ -666,6 +669,7 @@ async function loadSlow() {
   const [n, s, x] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live')])
   if (x.status === 'fulfilled') sec.value = x.value.data
   lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
+  if (BARO_ON) lquidApi.journal(3).then((r) => (baro.value = buildBaro(r.data))).catch(() => {}) // keeps the last one on an error
   if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); secSector.value = n.value.data.sectors || {}
     names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
     const strong = Object.values(news.value).filter((d) => d.heat >= 2)
@@ -728,7 +732,7 @@ const wallNews = computed(() => {
   return [...newsRows.value.filter((r) => on.has(r.symbol)), ...marketRows.value].find((r) => (r.label === 'bullish' || r.label === 'bearish') && typeof r.score === 'number' && r.score !== 0 && r.headline) ?? null
 })
 // round 7 (Jeremy): no headlines on the main screen (news is kept for the drum's news mode later); charts and indices only
-const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null })
+const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null, baro: BARO_ON && baro.value ? baro.value.key : null })
 /** Round 7: after a full pass through both lists the panels clear for QUIET_MS so the skyline shows (not on a phone, not with reduced motion). */
 const gate = new RotationGate()
 const quiet = ref(false)
@@ -753,12 +757,12 @@ function stepWall() {
     if (due && !reduced && !phone.value && !ex.value && !hold.wait && !hold.trades && !st.paused && waitCards.value.length + tradeCards.value.length > 0) { startQuiet(); return }
   }
   const it = st.item
-  if (wallItem.value?.kind !== it.kind || (it.kind === 'news' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
+  if (wallItem.value?.kind !== it.kind || (it.kind === 'news' || it.kind === 'baro' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
     if (it.kind === 'news') wallNewsSnap = wallNews.value // the headline shown is fixed when its turn starts (paging can't blank it)
     wallItem.value = it
   }
   if ((wallHi.value?.symbol ?? null) !== (st.highlight?.symbol ?? null) || wallHi.value?.side !== st.highlight?.side) wallHi.value = st.highlight
-  if (it.kind !== 'news') loadCandles(it.symbol)
+  if (it.kind === 'index' || it.kind === 'stock') loadCandles(it.symbol)
   // prefetch the next few so the wall never waits
   for (const s of [...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
 }
@@ -774,7 +778,8 @@ const wallData = computed<WallData>(() => {
     const r = wallNewsSnap
     if (r) newsItem = { symbol: r.symbol, headline: r.headline, label: r.label, score: r.score, source: r.source, when: stamp(r.publishedAt) }
   }
-  if (it && it.kind !== 'news') {
+  const baroItem = it?.kind === 'baro' ? baro.value : null
+  if (it && (it.kind === 'index' || it.kind === 'stock')) {
     const c = candles[it.symbol], ok = c && typeof c === 'object'
     const card = it.kind === 'stock' ? (it.side === 'buy' ? waiting.value.find((w) => w.symbol === it.symbol) : trades.value.find((t) => t.symbol === it.symbol)) : null
     const price = (card as any)?.price ?? (ok ? c.last : null)
@@ -788,12 +793,12 @@ const wallData = computed<WallData>(() => {
     if (!ok && c !== 'none' && lastChart) chart = lastChart // still loading: keep the previous chart up rather than flash
     else if (ok) lastChart = chart
   }
-  if (!chart && !newsItem) chart = lastChart // never a blank wall: keep the last chart up
+  if (!chart && !newsItem && !baroItem) chart = lastChart // never a blank wall: keep the last chart up
   const sc = scan.value
   return {
     pf: p?.ready ? { equity: p.equity, today: p.today?.change ?? null, todayPct: p.today?.changePct ?? null, openPnl: openPnl.value, realized: realized.value, returnPct: p.returnPct ?? null, invested: p.invested ?? null, cash: p.cash ?? null } : null,
     sectors: (sec.value?.sectors || []).map((x) => ({ sector: x.sector, short: secShort(x.sector), day: x.day, week: x.week })),
-    chart, news: newsItem,
+    chart, news: newsItem, baro: baroItem,
     status: !sc.ok ? 'Last watch step failed · showing the last known list' : sc.stale ? `Watch step delayed · as of ${sc.lastAt ? new Date(sc.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}` : attention.value ? attention.value.replace(' · tap for details', '') : null,
   }
 })
