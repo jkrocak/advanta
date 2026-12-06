@@ -41,7 +41,7 @@ Date: 2026-12-02. Scope: every page that exists today. Rule: **only what the dat
 | Header tooltips explaining each metric | static text | **v1** |
 | Keyboard: `/` focuses search, `Esc` clears | — | **v1** |
 | Mobile layout (390 px) | — | **v1**: nav scrolls horizontally, filter bar wraps, tables scroll inside their card, sticky first column |
-| Prev / next stock on the detail page within the current list | list order known client-side | **later** (needs shared list state; nice-to-have) |
+| Prev / next stock on the detail page within the current list | list order known client-side | **done 2026-12-05** (list carried in router history state) |
 | Alerts / notifications for new signals | needs a delivery channel (email/push) and Jeremy's approval of what gets sent | **later** — out of scope until he picks a channel |
 | Server-side saved views / favourites, per-user settings page | needs a user-prefs collection | **later** |
 | Intraday data, live quotes, order entry | no such data; paper-only | **not planned** |
@@ -56,7 +56,7 @@ Date: 2026-12-02. Scope: every page that exists today. Rule: **only what the dat
 4. **App-wide**: URL-persisted state, keyboard shortcuts, tooltips, phone layout.
 
 ## 4. Later list (with reasons)
-- Prev/next navigation on stock detail within the filtered list — needs shared list state across routes.
+- ~~Prev/next navigation on stock detail within the filtered list~~ — **done 2026-12-05** (see "Stock detail navigation" below).
 - Server-synced favourites, saved views and a Settings page — needs a per-user prefs store; browser-local covers one user on one device today.
 - Signal alerts (email/push) — needs Jeremy to choose the channel and approve what is sent.
 - Overview equity overlay of all registered strategies — no meaningful history yet.
@@ -208,3 +208,12 @@ The Live main screen is a 3D virtual trading floor (brief: lquid-trading-floor-b
 - Rendering budget: static meshes are merged (≈160 draw calls without reflections), floor reflections update at half rate and switch off in lite mode; the 2D grid is used when the room between the panels is narrower than 700 px or WebGL is unavailable.
 - Paper-only and all trading logic are unchanged; the floor is presentation only.
 - Polish (2026-12-05, 11:15 AM CT check): the status pill's closed-market line is weekend / pre-open aware (`closedLine` in `lib/live/model.ts`); on phones the wall chart header wraps the price and change under the title instead of cutting them off. The Live/floor backlog is otherwise empty; ticker news mode and the trade card redesign wait on Jeremy.
+
+## Stock detail navigation (2026-12-05, CC-31, display only)
+
+Closes the three stock-detail gaps from section 1 (favourite toggle on the detail page is still open).
+- **Back to list:** opening a stock from the Stocks screener (table row, phone tile, or the strategy sheet's Open button) hands the detail page the screener query (filters, sort, view, page, page size) and the symbols in the order shown. "← Back to list" returns to `/stocks?<that query>`; without a list it reads "← All stocks" and goes to plain `/stocks`.
+- **Prev / next:** "‹ Prev · N of M · Next ›" (the neighbour's ticker shows on wide screens), plus ← / → keys when not typing in a field and no modifier is held. It walks the whole filtered + sorted list (all pages, the same order as the table or, on phones, the tiles), disabled at the ends, and uses `router.replace` so the browser Back button still returns to the screener. Hidden on a direct link or when the stock is not in the carried list.
+- **How:** the list rides in router history state (`history.state.lqNav`), so it survives a reload of the detail page but never leaks into a fresh link. `DataTable` exposes its `sorted` rows for this. Helpers in `client/src/lib/stocknav.ts` (`makeNav`, `readNav`, `navPosition`, `backHref`, `arrowTarget`, `strategyAnchor`), tests in `stocknav.spec.ts`.
+- **Rules → link:** each strategy checklist card on stock detail links to `/strategy#s-<id>`; the Strategies page gives every strategy an `id="s-<id>"`, opens that section and scrolls to it.
+
