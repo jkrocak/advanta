@@ -18,6 +18,8 @@ import { IntradayService } from './intraday.service';
 import { ProvisionalService } from './provisional.service';
 import { OpenFillService } from './openfill.service';
 import { MarkRefreshService } from './markrefresh.service';
+import { JobSchema } from './jobs/job.schema';
+import { JobQueueService } from './jobs/job-queue.service';
 
 @Module({
   imports: [
@@ -27,6 +29,7 @@ import { MarkRefreshService } from './markrefresh.service';
       { name: 'LabTrade', schema: LabTradeSchema },
       { name: 'LabRun', schema: LabRunSchema },
       { name: 'JobRun', schema: JobRunSchema },
+      { name: 'Job', schema: JobSchema },
       { name: 'PaperAccount', schema: PaperAccountSchema },
       { name: 'PaperPosition', schema: PaperPositionSchema },
       { name: 'PaperOrder', schema: PaperOrderSchema },
@@ -44,7 +47,7 @@ import { MarkRefreshService } from './markrefresh.service';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
     ]),
   ],
-  providers: [LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService],
+  providers: [JobQueueService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService],
   controllers: [LquidController, HealthController, LabController],
 })
 export class LquidModule {}

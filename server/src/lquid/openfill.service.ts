@@ -1,10 +1,11 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
 import { LiveOpen, OPEN_FILL, openFillDue, openFillEnabled, parseFirstMinuteOpen, etDate } from './core/open-fill';
 import { PaperService } from './paper.service';
 import { TRADING_MODE } from './lquid.config';
+import { JobQueueService } from './jobs/job-queue.service';
 
 class RateLimited extends Error {}
 const TICK_MS = 60e3;
@@ -60,6 +61,7 @@ export class OpenFillService implements OnModuleInit, OnModuleDestroy {
   constructor(
     private readonly paper: PaperService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
+    @Optional() private readonly queue?: JobQueueService,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -70,6 +72,12 @@ export class OpenFillService implements OnModuleInit, OnModuleDestroy {
   }
 
   onModuleInit() {
+    // job type 'openfill' (docs/JOBS.md). A re-run after a restart uses the current time (the open is still the 09:30 bar)
+    this.queue?.register<{ key: string; final: boolean }, any>('openfill', {
+      handler: (p) => (etDate(Date.now()) === p.key ? this.run({ final: p.final }) : Promise.resolve({ status: 'skipped', key: p.key, note: 'session over before the re-run; the nightly fills from the daily bar' })),
+      failedIf: (r) => (r?.status === 'error' ? r.error ?? 'error' : r?.status === 'busy' ? 'busy' : null),
+      summarize: (r) => ({ status: r?.status, key: r?.key, runId: r?._id ? String(r._id) : undefined, filled: r?.summary?.fills?.filter?.((f: any) => f.action === 'fill').length }),
+    });
     if (!OpenFillService.shouldSchedule()) return;
     this.timer = setInterval(() => this.tick().catch((e) => this.log.error(e.message)), TICK_MS);
   }
@@ -87,11 +95,13 @@ export class OpenFillService implements OnModuleInit, OnModuleDestroy {
     const key = openFillDue(now);
     if (!key) return null;
     if (await this.runs.findOne({ name: 'openfill', key, status: { $in: ['ok', 'partial', 'skipped', 'running'] } }).lean()) return null;
-    const tries: any[] = await this.runs.find({ name: 'openfill', key }).sort({ startedAt: -1 }).lean();
+    const tries: any[] = await this.runs.find({ name: 'openfill', key, status: { $ne: 'interrupted' } }).sort({ startedAt: -1 }).lean();
     if (tries.length >= OPEN_FILL.maxAttempts) return null;
     const last = tries[0]?.startedAt;
     if (last && now.getTime() - new Date(last).getTime() < OPEN_FILL.retryGapMs) return null;
-    return this.run({ now, final: tries.length + 1 >= OPEN_FILL.maxAttempts });
+    const final = tries.length + 1 >= OPEN_FILL.maxAttempts;
+    if (this.queue) return this.queue.enqueue('openfill', { key, final }, `openfill:${key}:${tries.length}`);
+    return this.run({ now, final });
   }
 
   /**

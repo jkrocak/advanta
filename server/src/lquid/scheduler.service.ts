@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy } from '@nestjs/common';
+import { Injectable, Logger, OnApplicationBootstrap, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
@@ -10,6 +10,7 @@ import { SentimentService } from './sentiment.service';
 import { PhaseService } from './phase.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
 import { CONTEXT_SYMBOLS, MARKET_SYMBOL, UNIVERSE } from './lquid.config';
+import { JobQueueService } from './jobs/job-queue.service';
 
 const TICK_MS = 10 * 60 * 1000;
 const MAX_ATTEMPTS = 6;
@@ -20,7 +21,7 @@ const MAX_ATTEMPTS = 6;
  * Runs are recorded in Mongo (lq_job_runs) so restarts don't double-run.
  */
 @Injectable()
-export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy {
+export class SchedulerService implements OnModuleInit, OnApplicationBootstrap, OnModuleDestroy {
   private readonly log = new Logger('Scheduler');
   private timer: NodeJS.Timeout | null = null;
   private running = false;
@@ -34,7 +35,17 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     private readonly sentiment: SentimentService,
     private readonly phase: PhaseService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
+    @Optional() private readonly queue?: JobQueueService,
   ) {}
+
+  /** Job type 'nightly' (docs/JOBS.md): one per session key and attempt; the run itself is recorded in lq_job_runs as before. */
+  onModuleInit() {
+    this.queue?.register<{ key: string }, any>('nightly', {
+      handler: (p) => this.runDaily(p.key),
+      failedIf: (r) => (r?.status === 'error' ? r.error ?? 'error' : r?.status === 'busy' ? 'busy' : null),
+      summarize: (r) => ({ status: r?.status, key: r?.key, runId: r?._id ? String(r._id) : undefined, fresh: r?.summary?.fresh, processed: r?.summary?.paper?.portfolio?.processed }),
+    });
+  }
 
   onApplicationBootstrap() {
     if (process.env.LQUID_SCHEDULER === 'off') return;
@@ -59,7 +70,10 @@ export class SchedulerService implements OnApplicationBootstrap, OnModuleDestroy
     if (done && !needsSeed) return;
     const attempts = await this.runs.countDocuments({ name: 'daily', key, status: { $in: ['error', 'stale'] } });
     if (attempts >= MAX_ATTEMPTS && !needsSeed) return;
-    if (boot || needsSeed || isAfterCloseWindow()) await this.runDaily(key);
+    if (!(boot || needsSeed || isAfterCloseWindow())) return;
+    // through the persisted queue: a restart mid-run re-runs this same job on boot (dedupe: one job per key and attempt)
+    if (this.queue) await this.queue.enqueue('nightly', { key }, `nightly:${key}:${attempts}${needsSeed ? ':seed' : ''}`);
+    else await this.runDaily(key);
   }
 
   get busy() {

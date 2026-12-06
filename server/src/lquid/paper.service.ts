@@ -15,6 +15,7 @@ import { LADDER, LadderConfig, ladderKey, RETIRE_CONTROLS } from './core/ladder-
 import { compareCounterparts } from './core/counterpart';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
+import { atomic } from './jobs/atomic';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
@@ -229,7 +230,8 @@ export class PaperService implements OnModuleInit {
       if (expectedDate && latest !== expectedDate) this.logger.warn(`market data latest ${latest}, expected ${expectedDate}`);
       const dates = mkt.bars.map((b: any) => b.d).filter((d: string) => d > acct.lastProcessedDate && d <= latest);
       const log: string[] = [];
-      for (const d of dates) log.push(...(await this.portfolioDay(d, ctxs)));
+      // one all-or-nothing unit per session: fills, exits, ledger rows, signals, cash and lastProcessedDate commit together
+      for (const d of dates) log.push(...(await atomic(this.accounts.db, `nightly paper ${d}`, () => this.portfolioDay(d, ctxs))));
       return { portfolio: { processed: dates, latest, log } };
     });
   }
@@ -477,7 +479,8 @@ export class PaperService implements OnModuleInit {
    * With dryRun nothing is written (preview).
    */
   fillOpenOrders(d: string, opens: Map<string, number>, opt: { dryRun?: boolean } = {}): Promise<OpenFillResult> {
-    return withPortfolioLock(() => this.fillOpenOrdersLocked(d, opens, opt));
+    // fills, positions, ledger rows and cash commit together (a preview writes nothing and needs no transaction)
+    return withPortfolioLock(() => (opt.dryRun ? this.fillOpenOrdersLocked(d, opens, opt) : atomic(this.accounts.db, `openfill ${d}`, () => this.fillOpenOrdersLocked(d, opens, opt))));
   }
 
   private async fillOpenOrdersLocked(d: string, opens: Map<string, number>, opt: { dryRun?: boolean }): Promise<OpenFillResult> {
