@@ -28,5 +28,6 @@ export const lquidApi = {
   lab: () => api.get('/lquid/lab'),
   journal: (limit = 60, before?: string) => api.get(`/lquid/journal?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   journalDay: (date: string) => api.get(`/lquid/journal/${encodeURIComponent(date)}`),
+  halving: () => api.get('/lquid/halving'), // Bitcoin halving-cycle tracker (watch only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

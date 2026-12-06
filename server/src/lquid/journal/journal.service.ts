@@ -10,6 +10,7 @@ import { etParts } from '../market-time';
 import { PaperService } from '../paper.service';
 import { PORTFOLIO_ACCOUNT, PORTFOLIO_START } from '../core/portfolio';
 import { MARKET } from '../sentiment.service';
+import { journalHalving, tagsFor } from './halving.core';
 import { addDays, BACKFILL_FROM, buildMarket, DATE_RE, dayFromHourly, extremes, fngFor, JOURNAL_SYMBOLS, JOURNAL_VERSION, parseFng, renderMarkdown, Series } from './journal.core';
 
 const TICK_MS = 10 * 60e3;
@@ -53,6 +54,7 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('PaperPosition') private readonly positions: Model<any>,
     @Optional() private readonly paper?: PaperService,
     @Optional() private readonly queue?: JobQueueService,
+    @Optional() @InjectModel('Halving') private readonly halvingM?: Model<any>,
   ) {}
 
   onModuleInit() {
@@ -177,6 +179,13 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
     return out;
   }
 
+  /** Bitcoin halving countdown and tags for a journal day, from the latest watch-only estimate (halving.service); {} if none yet. */
+  private async halvingFor(d: string) {
+    const e: any = await this.halvingM?.findOne({ kind: 'estimate' }).sort({ date: -1 }).lean().catch(() => null);
+    if (!e?.est) return {};
+    return { halving: journalHalving(d, e.est, e.date), tags: tagsFor(d, e.est.date) };
+  }
+
   /* ---------------- jobs ---------------- */
 
   /** journal_snapshot: date d (and d-1 refreshed: crypto's UTC day is final by then). Idempotent upsert per date. */
@@ -210,9 +219,10 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
         await this.journal.updateOne({ date: day }, { $set: { m, fng, equityOpen, updatedBy: `snapshot ${d}` } });
       } else {
         const [headlines, lquid] = await Promise.all([this.headlines(day), this.lquidState(day, true)]);
+        const hv = await this.halvingFor(day);
         await this.journal.updateOne(
           { date: day },
-          { $set: { date: day, version: JOURNAL_VERSION, kind: 'snapshot', backfilled: false, equityOpen, m, fng, headlines, lquid, sources: { yahoo: status, fng: f.status }, takenAt: new Date(), updatedBy: `snapshot ${d}` } },
+          { $set: { date: day, version: JOURNAL_VERSION, kind: 'snapshot', backfilled: false, equityOpen, m, fng, headlines, lquid, ...hv, sources: { yahoo: status, fng: f.status }, takenAt: new Date(), updatedBy: `snapshot ${d}` } },
           { upsert: true },
         );
       }
