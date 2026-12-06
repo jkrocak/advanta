@@ -122,3 +122,30 @@ export function formatSourceStatus(r: {
   if (r.fallbackUsed) bits.push(`${r.fallbackUsed} fallback used`);
   return `${r.status} (${at}: ${bits.join(', ')}${r.lastError ? `; last error ${r.lastError}` : ''})`;
 }
+
+/** Rolling Google top-up (scheduler ticks): refresh a few stocks per tick so the nightly pass is not one 250-call burst. */
+export const GOOGLE_TOPUP_PER_TICK = 3;
+/** A stock is topped up again only after this long. */
+export const GOOGLE_TOPUP_MIN_AGE_MS = 6 * 3600e3;
+/** The nightly pass skips Google for a stock topped up within this window (its 3-day query would repeat it). */
+export const GOOGLE_NIGHTLY_FRESH_MS = 3 * 3600e3;
+
+/**
+ * Pick up to n stocks for a Google top-up: only those with Google history (hasGoogle),
+ * last fetched at least minAgeMs ago (never fetched = oldest), oldest first, universe order breaks ties.
+ */
+export function pickStaleForTopup(
+  universe: string[],
+  lastAt: Map<string, number>,
+  hasGoogle: Set<string>,
+  now: number,
+  n: number,
+  minAgeMs = GOOGLE_TOPUP_MIN_AGE_MS,
+): string[] {
+  return universe
+    .map((s, i) => ({ s, i, t: lastAt.get(s) ?? 0 }))
+    .filter((x) => hasGoogle.has(x.s) && now - x.t >= minAgeMs)
+    .sort((a, b) => a.t - b.t || a.i - b.i)
+    .slice(0, Math.max(0, n))
+    .map((x) => x.s);
+}

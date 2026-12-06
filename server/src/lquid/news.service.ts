@@ -16,6 +16,8 @@ import {
   GOOGLE_BUDGET_MS,
   CONSECUTIVE_EXHAUST_COOLDOWN_AFTER,
   CONSECUTIVE_EXHAUST_COOLDOWN_MS,
+  GOOGLE_NIGHTLY_FRESH_MS,
+  pickStaleForTopup,
 } from './news-backoff';
 
 const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
@@ -139,6 +141,44 @@ export class NewsService {
     return { done };
   }
 
+  /** Last Google fetch per stock (ms). Seeded once from stored news, then kept in memory. */
+  private googleAt: Map<string, number> | null = null;
+  private toppingUp = false;
+  private async googleLastAt(): Promise<Map<string, number>> {
+    if (this.googleAt) return this.googleAt;
+    const rows = await this.news.aggregate([{ $match: { source: 'google' } }, { $group: { _id: '$symbol', at: { $max: '$fetchedAt' } } }]);
+    this.googleAt = new Map(rows.map((r: any) => [String(r._id), r.at ? +new Date(r.at) : 0] as [string, number]));
+    return this.googleAt;
+  }
+
+  /**
+   * Rolling Google News top-up (scheduler: GOOGLE_TOPUP_PER_TICK per 10-minute tick): the 3-day query for the
+   * stalest stocks that already have Google history. Spreads the nightly 250-call burst (which mostly hits
+   * HTTP 429) across the day. Fetching only: same query and store as the nightly pass; vetoes and scoring unchanged.
+   */
+  async topUpGoogle(universe: string[], n: number) {
+    if (this.toppingUp || this.backfilling) return { done: 0 };
+    this.toppingUp = true;
+    let done = 0;
+    try {
+      const lastAt = await this.googleLastAt();
+      const has = new Set<string>((await this.news.distinct('symbol', { source: 'google', symbol: { $in: universe } })).map(String));
+      for (const s of pickStaleForTopup(universe, lastAt, has, Date.now(), n)) {
+        const c = await this.company.findOne({ symbol: s }).lean<any>();
+        const items = await this.googlePolite(s, c?.name ?? null, 3);
+        await this.store(s, items);
+        lastAt.set(s, Date.now());
+        done++;
+        await sleep(GOOGLE_GAP_MS);
+      }
+    } catch (e: any) {
+      this.log.warn(`google top-up stopped after ${done}: ${e?.response?.status ? `HTTP ${e.response.status}` : e.message}`);
+    } finally {
+      this.toppingUp = false;
+    }
+    return { done };
+  }
+
   private async googleBackfill(symbol: string, name: string | null): Promise<NewsItem[]> {
     const out: NewsItem[] = [];
     for (let k = 0; k < 7; k++) {
@@ -254,13 +294,16 @@ export class NewsService {
     const googleStarted = Date.now();
     let googleAttempts = 0;
     let consecutiveExhausted = 0;
+    let freshFromTopup = 0;
     for (const s of universe) {
       const c = await this.company.findOne({ symbol: s }).lean<any>();
       const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
+      const googleFresh = Date.now() - ((await this.googleLastAt()).get(s) ?? 0) < GOOGLE_NIGHTLY_FRESH_MS;
+      if (hasGoogle && googleFresh) freshFromTopup++;
       const since = Date.now() - 45 * 864e5;
       const jobs: [string, () => Promise<NewsItem[] | null>][] = [
         ['nasdaq', () => this.nasdaq(s)],
-        ['google', () => (hasGoogle ? this.googlePolite(s, c?.name ?? null, 3, undefined, stat.google) : Promise.resolve(null))],
+        ['google', () => (hasGoogle && !googleFresh ? this.googlePolite(s, c?.name ?? null, 3, undefined, stat.google) : Promise.resolve(null))],
         ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve(null))],
         ['yahoo', () => this.yahoo(s)],
         ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[] | null>][]) : []),
@@ -284,6 +327,7 @@ export class NewsService {
           attempted = true;
           if (src === 'google') googleAttempted = true;
           stored += await this.store(s, got);
+          if (src === 'google') (await this.googleLastAt()).set(s, Date.now());
           st.ok++;
           succeeded.add(src);
           if (src === 'google') consecutiveExhausted = 0;
@@ -340,7 +384,7 @@ export class NewsService {
         return `${s} ${v.ok} ok / ${v.failed} failed${v.skipped ? ` (stopped after ${v.lastError})` : ''}`;
       })
       .join('; ');
-    this.log.log(`news refresh: stored=${stored}; google ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${other}`);
+    this.log.log(`news refresh: stored=${stored}; google ${freshFromTopup} fresh from top-up, ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${other}`);
     const sourcesOut = Object.fromEntries(
       Object.entries(stat).map(([k, v]) => {
         const leftover = v.skipped ? Math.max(0, universe.length - v.ok - v.failed) : 0;

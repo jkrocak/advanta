@@ -8,6 +8,8 @@ import {
   GOOGLE_BACKOFF_BASE_MS,
   GOOGLE_BACKOFF_MAX_MS,
   RETRY_AFTER_CAP_MS,
+  pickStaleForTopup,
+  GOOGLE_TOPUP_MIN_AGE_MS,
 } from './news-backoff';
 
 describe('parseRetryAfterMs', () => {
@@ -133,5 +135,24 @@ describe('formatSourceStatus', () => {
   it('omits the optional counts when they are zero', () => {
     const s = formatSourceStatus({ status: 'ok', at: '2026-12-05T22:10:00.000Z', ok: 250, failed: 0 });
     expect(s).toBe('ok (2026-12-05T22:10Z: 250 ok, 0 failed)');
+  });
+});
+
+describe('pickStaleForTopup', () => {
+  const now = Date.parse('2026-12-06T17:00:00Z');
+  const h = 3600e3;
+  it('picks only stocks with Google history, oldest first, up to n', () => {
+    const last = new Map([['A', now - 10 * h], ['B', now - 20 * h], ['C', now - 1 * h]]);
+    const has = new Set(['A', 'B', 'C', 'D']);
+    expect(pickStaleForTopup(['A', 'B', 'C', 'D', 'E'], last, has, now, 2)).toEqual(['D', 'B']);
+  });
+  it('skips stocks fetched within the minimum age', () => {
+    const last = new Map([['A', now - GOOGLE_TOPUP_MIN_AGE_MS + 1], ['B', now - GOOGLE_TOPUP_MIN_AGE_MS]]);
+    expect(pickStaleForTopup(['A', 'B'], last, new Set(['A', 'B']), now, 3)).toEqual(['B']);
+  });
+  it('keeps universe order for ties and handles n <= 0', () => {
+    const has = new Set(['X', 'Y', 'Z']);
+    expect(pickStaleForTopup(['Z', 'X', 'Y'], new Map(), has, now, 3)).toEqual(['Z', 'X', 'Y']);
+    expect(pickStaleForTopup(['Z'], new Map(), has, now, 0)).toEqual([]);
   });
 });
