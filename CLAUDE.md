@@ -65,7 +65,8 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - Persisted job queue (hourly, nightly, open-fill; how to add a type; restart safety) → [docs/JOBS.md](docs/JOBS.md)
 - Market journal (daily barometer: indices, VIX, rates, dollar, sectors, AI names, crypto, Fear & Greed, plus a watch-only Bitcoin halving-cycle tracker; record only, LQUID does not trade crypto) → `/journal` page, `server/src/lquid/journal/`, narratives in [docs/market-journal/](docs/market-journal/README.md)
 - Crypto view (Stocks / Crypto switch, manual holdings, watch only; no crypto strategies, accounts or orders) → [docs/CRYPTO-VIEW.md](docs/CRYPTO-VIEW.md), `/crypto` page, `server/src/lquid/crypto/`
-- Skeptic pre-trade check (can only shrink or block a buy; reason, goal, exit and review point; kill switch on Trades → Skeptic or `LQUID_SKEPTIC=off|shadow`) → [docs/SKEPTIC.md](docs/SKEPTIC.md), `server/src/lquid/core/skeptic.ts`, `skeptic.service.ts`
+- Skeptic pre-trade check (default SHADOW since Dec 6: logs, changes nothing; On is forward-only; reason, goal, exit and review point; switch on Trades → Skeptic or `LQUID_SKEPTIC=off|shadow`) → [docs/SKEPTIC.md](docs/SKEPTIC.md), `server/src/lquid/core/skeptic.ts`, `skeptic.service.ts`
+- Strategy variants (learn from flagged buys: take now / wait for a signal / skeptic size, rolled up under the parent strategy; read-only; Trades → Variants) → [docs/STRATEGY-VARIANTS.md](docs/STRATEGY-VARIANTS.md), `server/src/lquid/core/variants.ts`, `variants.service.ts`
 - Colors, type, the floor and 3D choices, key components → [docs/DESIGN.md](docs/DESIGN.md)
 - Strategy and trading docs:
   - Goal and plan → [docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md), [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md)

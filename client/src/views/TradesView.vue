@@ -69,6 +69,7 @@
     </div>
 
     <SkepticLog v-else-if="tab === 'skeptic'" />
+    <VariantsView v-else-if="tab === 'variants'" />
 
     <div v-else-if="tab === 'sleeves'" class="card" data-testid="sleeves">
       <div class="card-title">Money by strategy (cap {{ pct(pf.alloc.maxSleevePct, 0) }} of equity each)</div>
@@ -105,6 +106,7 @@ import ProvisionalList from '../components/ProvisionalList.vue'
 import StatusIcon from '../components/StatusIcon.vue'
 import SkepticBadge from '../components/SkepticBadge.vue'
 import SkepticLog from '../components/SkepticLog.vue'
+import VariantsView from '../components/VariantsView.vue'
 import { lquidApi } from '../api'
 import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
@@ -128,6 +130,7 @@ const tabs = computed(() => [
   { id: 'pending', label: 'Waiting', n: bySleeve(pf.value?.pending || []).length + (prov.value?.counts?.likely ?? 0) },
   { id: 'skipped', label: 'Skipped', n: (pf.value?.skipReasons || []).reduce((a: number, r: any) => a + r.n, 0) },
   { id: 'skeptic', label: 'Skeptic', n: '' },
+  { id: 'variants', label: 'Variants', n: '' },
   { id: 'sleeves', label: 'By strategy', n: '' },
   { id: 'activity', label: 'Activity', n: '' },
 ])

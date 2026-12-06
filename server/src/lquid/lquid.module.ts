@@ -32,6 +32,8 @@ import { CryptoSeed } from './crypto/crypto.seed';
 import { JobQueueService } from './jobs/job-queue.service';
 import { SkepticService } from './skeptic.service';
 import { SkepticController } from './skeptic.controller';
+import { VariantsService } from './variants.service';
+import { VariantsController } from './variants.controller';
 
 @Module({
   imports: [
@@ -65,7 +67,7 @@ import { SkepticController } from './skeptic.controller';
       { name: 'Setting', schema: SettingSchema },
     ]),
   ],
-  providers: [JobQueueService, SkepticService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController],
+  providers: [JobQueueService, SkepticService, VariantsService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController],
 })
 export class LquidModule {}
