@@ -19,3 +19,8 @@ The first holding (0.1 BTC at $49,250, Gemini, 2026-12-04, note "date approximat
 
 ## Additional lots (2026-12-06)
 Seven more manual lots are seeded once on Jeremy's user (idempotent `lotKey` + a marker of applied keys in `lq_crypto_meta`, so a rerun does not duplicate and a later lot can still be added). The original Dec 4 0.1 BTC lot is not changed. The Crypto page shows a per-asset total (qty, cost, average cost, value, P/L) and a per-exchange subtotal. BTC quantities display up to 8 decimals.
+
+## Headline and dashboard tile (2026-12-06)
+The Crypto page opens with a large phone-first headline: **"You own {qty} BTC"** — the live sum of that user's BTC lots, always eight decimals, never a hardcoded number. Under it: current value and P/L in $ and %. With no lots, it says "You don't own any Bitcoin yet." The rest of the page (prices, holdings, halving) stays below.
+
+The main dashboard (`/`) always shows a compact **"BTC owned {qty}"** tile under the header (Stocks or Crypto view — the tile is not gated on the toggle), with the same live value and P/L. Tapping it opens `/crypto`. Crypto figures are fetched separately and are never added to paper equity or stock stats.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSETS, assetTotals, cleanHolding, exchangeTotals, holdingRow, qtyText, totals } from './crypto.core';
+import { ASSETS, assetTotals, btcOwnedLine, cleanHolding, exchangeTotals, holdingRow, qtyText, totals } from './crypto.core';
 import { CryptoService, PRICE_TTL_MS } from './crypto.service';
 import { lotKeyOf, SEED_HOLDING, SEED_LOTS } from './crypto.seed';
 
@@ -54,6 +54,15 @@ describe('crypto P/L math', () => {
     expect(qtyText('BTC', 0.1)).toBe('0.1');
     expect(qtyText('ETH', 1.5)).toBe('1.5');
   });
+  it('the Crypto headline is the live BTC sum at 8 decimals, never a hardcoded qty', () => {
+    const qty = [SEED_HOLDING, ...SEED_LOTS].reduce((a, l) => a + l.qty, 0);
+    expect(btcOwnedLine(qty)).toBe('You own ' + qty.toFixed(8) + ' BTC');
+    expect(btcOwnedLine(qty)).toMatch(/^You own \d+\.\d{8} BTC$/);
+    expect(btcOwnedLine(0.1)).toBe('You own 0.10000000 BTC');
+    expect(btcOwnedLine(0)).toBe('');
+    expect(btcOwnedLine(-1)).toBe('');
+  });
+
   it('per-asset totals: qty, cost, average cost, value and P/L in $ and %', () => {
     const px = { price: 46089.73, at: 'x', src: 't' };
     const lots = [SEED_HOLDING, ...SEED_LOTS].map((l, i) => holdingRow({ ...l, _id: String(i) }, px));
