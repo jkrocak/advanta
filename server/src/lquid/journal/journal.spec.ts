@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { buildMarket, extremes, fieldFor, fngFor, idxAtOrBefore, JOURNAL_SYMBOLS, parseFng, renderMarkdown, Series } from './journal.core';
+import { buildMarket, dayFromHourly, extremes, HOURLY_SRC, fieldFor, fngFor, idxAtOrBefore, JOURNAL_SYMBOLS, parseFng, renderMarkdown, Series } from './journal.core';
 
 const sym = (id: string) => JOURNAL_SYMBOLS.find((s) => s.id === id)!;
 const ser = (bars: [string, number][]): Series => ({ bars: bars.map(([d, c]) => ({ d, c })), src: 'test', at: '2026-12-05T23:00:00Z' });
@@ -66,5 +66,24 @@ describe('market journal core', () => {
     expect(h).toContain('<a href="https://e.com/a" target="_blank" rel="noopener noreferrer nofollow">x</a>');
     expect(h).not.toContain('href="javascript');
     expect(h).toContain('<blockquote>quote</blockquote>');
+  });
+});
+
+describe('crypto day from hourly bars', () => {
+  const p1 = Date.parse('2026-12-05T00:00:00Z') / 1000;
+  const mk = (n: number) => ({
+    timestamp: [...Array(n).keys()].map((i) => p1 + i * 3600).concat([p1 + 86400]),
+    indicators: { quote: [{ open: [...Array(n).keys()].map((i) => 100 + i).concat([1]), high: [...Array(n).keys()].map((i) => 110 + i).concat([999]), low: [...Array(n).keys()].map((i) => 90 - i).concat([0]), close: [...Array(n).keys()].map((i) => 101 + i).concat([5]), volume: [...Array(n).keys()].map(() => 2).concat([7]) }] },
+  });
+  it('builds o/h/l/c from that UTC day only, labelled', () => {
+    const b = dayFromHourly('2026-12-05', mk(24))!;
+    expect(b).toEqual({ d: '2026-12-05', o: 100, h: 133, l: 67, c: 124, v: 48, src: HOURLY_SRC });
+    const f = fieldFor(JOURNAL_SYMBOLS.find((s) => s.id === 'BTC')!, { bars: [{ d: '2026-12-04', c: 100 }, b], src: 'yahoo-chart', at: null }, '2026-12-05', '2026-12-06');
+    expect(f).toMatchObject({ v: 124, src: HOURLY_SRC, asOf: '2026-12-05' });
+    expect(f.chg).toBeCloseTo(0.24);
+  });
+  it('refuses a thin day instead of guessing', () => {
+    expect(dayFromHourly('2026-12-05', mk(19))).toBeNull();
+    expect(dayFromHourly('2026-12-05', null)).toBeNull();
   });
 });

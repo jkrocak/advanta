@@ -4,7 +4,7 @@
  * field with no real value is null with a reason (never invented).
  */
 
-export interface JBar { d: string; o?: number; h?: number; l?: number; c: number; v?: number }
+export interface JBar { d: string; o?: number; h?: number; l?: number; c: number; v?: number; src?: string }
 
 export type Group = 'index' | 'vol' | 'rates' | 'fx' | 'sector' | 'ai' | 'crypto';
 export interface JSym { id: string; yahoo: string; label: string; group: Group; crypto?: boolean; stored?: boolean }
@@ -60,7 +60,7 @@ export function fieldFor(sym: JSym, s: Series | undefined, d: string, todayUtc: 
   const i = idxAtOrBefore(s.bars, d);
   if (i < 0) return { v: null, chg: null, prev: null, asOf: null, src, at: s.at, why: 'before the start of the available history' };
   const b = s.bars[i];
-  const out: JField = { v: b.c, chg: null, prev: null, asOf: b.d, src, at: s.at };
+  const out: JField = { v: b.c, chg: null, prev: null, asOf: b.d, src: b.src ?? src, at: s.at };
   if (!sym.crypto && b.d < d) {
     // no session on d (weekend, holiday, or not yet): carry the last close, no move
     out.closed = true;
@@ -71,6 +71,18 @@ export function fieldFor(sym: JSym, s: Series | undefined, d: string, todayUtc: 
   if (i > 0) { out.prev = s.bars[i - 1].c; out.chg = out.prev ? b.c / out.prev - 1 : null; }
   if (sym.crypto && b.d >= todayUtc) out.partial = true;
   return out;
+}
+
+export const HOURLY_SRC = 'yahoo-chart 1h (Yahoo daily bar was empty)';
+/** One UTC day's bar from Yahoo hourly rows of that day, for when Yahoo's own daily crypto bar is null.
+ *  Needs at least 20 of the 24 hourly closes, else null (we do not guess). */
+export function dayFromHourly(day: string, r: any): JBar | null {
+  const ts: number[] = r?.timestamp ?? [];
+  const q = r?.indicators?.quote?.[0] ?? {};
+  const rows = ts.map((t, i) => ({ d: new Date(t * 1000).toISOString().slice(0, 10), o: q.open?.[i], h: q.high?.[i], l: q.low?.[i], c: q.close?.[i], v: q.volume?.[i] }))
+    .filter((x) => x.d === day && [x.o, x.h, x.l, x.c].every((y) => typeof y === 'number' && isFinite(y)));
+  if (rows.length < 20) return null;
+  return { d: day, o: rows[0].o, h: Math.max(...rows.map((x) => x.h)), l: Math.min(...rows.map((x) => x.l)), c: rows[rows.length - 1].c, v: rows.reduce((t, x) => t + (x.v || 0), 0), src: HOURLY_SRC };
 }
 
 export interface Fng { v: number | null; label: string | null; asOf: string | null; src: string; at: string | null; why?: string }

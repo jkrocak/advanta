@@ -10,7 +10,7 @@ import { etParts } from '../market-time';
 import { PaperService } from '../paper.service';
 import { PORTFOLIO_ACCOUNT, PORTFOLIO_START } from '../core/portfolio';
 import { MARKET } from '../sentiment.service';
-import { addDays, BACKFILL_FROM, buildMarket, DATE_RE, extremes, fngFor, JOURNAL_SYMBOLS, JOURNAL_VERSION, parseFng, renderMarkdown, Series } from './journal.core';
+import { addDays, BACKFILL_FROM, buildMarket, DATE_RE, dayFromHourly, extremes, fngFor, JOURNAL_SYMBOLS, JOURNAL_VERSION, parseFng, renderMarkdown, Series } from './journal.core';
 
 const TICK_MS = 10 * 60e3;
 const YAHOO_GAP_MS = 2500; // one Yahoo call at a time, 2.5 s apart (the 1h job uses 0.4 s; this stays well under it)
@@ -36,6 +36,12 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
   fetchYahoo = (symbol: string, range: string, utc: boolean) => this.yahoo.fetchRange(symbol, range, { utcDates: utc });
   fetchFng = async (limit: number) => (await axios.get(`https://api.alternative.me/fng/?limit=${limit}&format=json`, { timeout: 20000, headers: { 'User-Agent': 'LQUID research (admin@lquid.ai)' } })).data;
   gapMs = YAHOO_GAP_MS;
+  /** overridable in tests: Yahoo hourly rows for one UTC day (only used when the daily crypto bar is empty) */
+  fetchHourly = async (symbol: string, day: string) => {
+    const p1 = Date.parse(day + 'T00:00:00Z') / 1000;
+    const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(symbol)}?period1=${p1}&period2=${p1 + 86400}&interval=1h`;
+    return (await axios.get(url, { timeout: 20000, headers: { 'User-Agent': 'Mozilla/5.0 (lquid research)' } })).data?.chart?.result?.[0];
+  };
 
   constructor(
     @InjectModel('MarketJournal') private readonly journal: Model<any>,
@@ -65,9 +71,22 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
     const weekend = p.weekday === 'Sat' || p.weekday === 'Sun';
     const min = p.hour * 60 + p.minute;
     if (!(await this.journal.exists({ backfilled: true }))) await this.queue.enqueue('journal_backfill', { from: BACKFILL_FROM }, BACKFILL_KEY);
+    await this.finalizeCrypto(p.date, now);
     if (min < 17 * 60 + 30) return;
     if (!weekend && min < 19 * 60 && !(await this.runs.exists({ name: 'daily', key: p.date, status: 'ok' }))) return;
     await this.queue.enqueue('journal_snapshot', { date: p.date }, `journal:${p.date}`);
+  }
+
+  /** After a day's UTC close, re-take a snapshot once if its crypto numbers were partial or missing (BTC/ETH day is final at 00:00 UTC). */
+  private async finalizeCrypto(etDate: string, now: Date) {
+    const today = now.toISOString().slice(0, 10);
+    for (const d of [addDays(etDate, -1), etDate]) {
+      if (d >= today) continue;
+      const doc: any = await this.journal.findOne({ date: d, kind: 'snapshot' }, { 'm.BTC': 1, 'm.ETH': 1 }).lean();
+      if (!doc) continue;
+      const crypto = JOURNAL_SYMBOLS.filter((x) => x.crypto).map((x) => doc.m?.[x.id]);
+      if (crypto.some((f) => !f || f.v == null || f.partial)) await this.queue!.enqueue('journal_snapshot', { date: d }, `journal:${d}:final`);
+    }
   }
 
   /* ---------------- sources ---------------- */
@@ -166,6 +185,20 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
     const { series, status } = await this.loadSeries('1mo', addDays(d, -40));
     const f = await this.loadFng(10);
     const today = utcToday();
+    // Yahoo sometimes leaves a finished crypto day's daily bar empty: rebuild just that day from its hourly bars (labelled)
+    for (const sym of JOURNAL_SYMBOLS.filter((x) => x.crypto)) {
+      const ser = series.get(sym.id);
+      if (!ser || ser.err) continue;
+      for (const day of [addDays(d, -1), d]) {
+        if (day >= today || ser.bars.some((b) => b.d === day)) continue;
+        await sleep(this.gapMs);
+        try {
+          const b = dayFromHourly(day, await this.fetchHourly(sym.yahoo, day));
+          status[sym.id] += b ? `; ${day} from 1h bars` : `; ${day} empty (1h too thin)`;
+          if (b) { ser.bars.push(b); ser.bars.sort((x, y) => (x.d < y.d ? -1 : 1)); }
+        } catch (e: any) { status[sym.id] += `; ${day} 1h failed: ${e?.response?.status ?? e.message}`; }
+      }
+    }
     const written: string[] = [];
     for (const day of [addDays(d, -1), d]) {
       const { m, equityOpen } = buildMarket(day, series, today);
