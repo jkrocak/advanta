@@ -92,6 +92,7 @@ export const PaperPositionSchema = new Schema(
     pnl: Number,
     r: Number,
     notes: [String],
+    skeptic: Schema.Types.Mixed, // the order's skeptic_v1 verdict copied at the fill (docs/SKEPTIC.md); record only
     counterpart: Schema.Types.Mixed, // range_reversion trades: the logged random counterpart and its hypothetical result (core/counterpart.ts); record only
   },
   { collection: 'lq_paper_positions', timestamps: true },
@@ -118,6 +119,7 @@ export const PaperOrderSchema = new Schema(
     sizing: Schema.Types.Mixed, // { equity, binding, limits } at the fill decision
     news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
     context: Schema.Types.Mixed, // ctx_v1 snapshot at signal time (phase, shelf, market arrows); record only
+    skeptic: Schema.Types.Mixed, // skeptic_v1 verdict (PASS / REDUCE / VETO, reasons, size multiplier); can only shrink or block (docs/SKEPTIC.md)
     statusReason: String,
     fillDate: String,
     fillPrice: Number,
@@ -311,3 +313,24 @@ export const NewsSentimentSchema = new Schema(
 NewsSentimentSchema.index({ symbol: 1, key: 1 }, { unique: true });
 NewsSentimentSchema.index({ symbol: 1, publishedAt: -1 });
 NewsSentimentSchema.index({ firstSeenAt: -1 });
+
+/** Skeptic verdict log (docs/SKEPTIC.md). Append-only: one row per order and stage, never updated or deleted by the app. */
+export const SkepticVerdictSchema = new Schema(
+  {
+    key: { type: String, unique: true }, // account|strategy|symbol|signalDate|signalT|stage
+    account: String, strategyId: String, symbol: String, signalDate: String, signalT: Number, refPrice: Number,
+    stage: { type: String, enum: ['queue', 'fill'] },
+    verdict: { type: String, enum: ['PASS', 'REDUCE', 'VETO'] },
+    mult: Number, mode: String, enforced: Boolean, reasons: [String], asOf: Date, rules: String,
+    stored: Schema.Types.Mixed, // the full verdict with its evidence
+    createdAt: { type: Date, default: Date.now },
+  },
+  { collection: 'lq_skeptic_verdicts' },
+);
+SkepticVerdictSchema.index({ createdAt: -1 });
+SkepticVerdictSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('skeptic verdict log is append-only');
+});
+
+/** Small switches the team flips in the app (no env change). Keyed by name; today: { _id: 'skeptic', mode: 'enforce' | 'shadow' | 'off' }. */
+export const SettingSchema = new Schema({ _id: String, mode: String, by: String, at: Date }, { collection: 'lq_settings' });

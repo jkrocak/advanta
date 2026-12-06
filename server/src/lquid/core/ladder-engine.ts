@@ -63,6 +63,8 @@ export interface LOrder {
   shares?: number;
   context?: any;
   news?: any;
+  /** skeptic_v1 verdict (docs/SKEPTIC.md): only ever shrinks the size or blocks the order */
+  skeptic?: any;
   dirty?: boolean;
 }
 export interface LLedger { date: string; kind: 'buy' | 'sell' | 'note'; symbol?: string; shares?: number; price?: number; amount?: number; cashAfter: number; memo: string }

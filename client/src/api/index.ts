@@ -34,5 +34,9 @@ export const lquidApi = {
   cryptoAdd: (b: any) => api.post('/lquid/crypto/holdings', b),
   cryptoUpdate: (id: string, b: any) => api.patch(`/lquid/crypto/holdings/${encodeURIComponent(id)}`, b),
   cryptoDelete: (id: string) => api.delete(`/lquid/crypto/holdings/${encodeURIComponent(id)}`),
+  // Skeptic pre-trade check: log and kill switch (docs/SKEPTIC.md)
+  skeptic: () => api.get('/lquid/skeptic'),
+  skepticPreview: () => api.get('/lquid/skeptic/preview'),
+  skepticMode: (mode: string) => api.post('/lquid/skeptic/mode', { mode }),
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

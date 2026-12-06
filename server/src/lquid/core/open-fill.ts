@@ -10,6 +10,7 @@ import { Book, Holding, PortfolioAlloc, sizeEntry, skipText } from './portfolio'
 import { openManaged, openPosition, ManagedState, PositionState } from './position';
 import { StrategyConfig } from './strategies';
 import { Quote, quoteIsToday } from './provisional';
+import { capShares } from './skeptic';
 
 /** Where a daily fill's price came from. */
 export type FillSource = 'open-live' | 'nightly-bar';
@@ -37,7 +38,7 @@ export type FillDecision =
  * One pending daily order at a given open: the exact rules of the nightly step 2 (unchanged): stale bar, paused,
  * already holding, above the buy zone, managed stop plan, gap at/below the stop, then sizeEntry and min(reserved, allowed).
  */
-export function decideDailyFill(o: any, cfg: StrategyConfig, open: number | null, book: FillBook, A: PortfolioAlloc, costPerSide: number, missing: 'cancel' | 'wait'): FillDecision {
+export function decideDailyFill(o: any, cfg: StrategyConfig, open: number | null, book: FillBook, A: PortfolioAlloc, costPerSide: number, missing: 'cancel' | 'wait', skeptic?: { mult: number } | null): FillDecision {
   if (open == null || !(open > 0)) return missing === 'wait' ? { kind: 'wait', reason: 'no live open yet (stale, holiday or fetch failed); stays pending for the nightly' } : { kind: 'drop', status: 'cancelled', reason: 'no bar for this session (stale data)' };
   if (book.paused) return { kind: 'drop', status: 'skipped', reason: skipText('portfolio paused', A) };
   if (book.held(o.symbol, cfg.id)) return { kind: 'drop', status: 'cancelled', reason: 'already holding in this sleeve' };
@@ -54,6 +55,15 @@ export function decideDailyFill(o: any, cfg: StrategyConfig, open: number | null
   let shares = sz.shares;
   let binding: string = sz.binding;
   if (o.reserved?.shares > 0 && o.reserved.shares < shares) { shares = o.reserved.shares; binding = 'reserved size'; }
+  // skeptic_v1 (docs/SKEPTIC.md): may only shrink the size the rules just chose; capShares never returns more than it is given
+  if (skeptic && shares >= 1) {
+    const cut = capShares(shares, skeptic);
+    if (cut < shares) {
+      if (cut < 1) return { kind: 'drop', status: 'skipped', reason: `skeptic REDUCE (×${skeptic.mult}) left less than one share of ${shares}` };
+      shares = cut;
+      binding = 'skeptic reduce';
+    }
+  }
   const sizing: FillSizing = { equity: book.equity, binding, limits: sz.limits as Record<string, number>, reserved: o.reserved?.shares ?? 0 };
   if (shares < 1) return { kind: 'drop', status: 'skipped', reason: sz.skip ?? 'no room', sizing };
   if ((st as ManagedState).managed) Object.assign(st, { sharesInitial: shares, sharesOpen: shares });
