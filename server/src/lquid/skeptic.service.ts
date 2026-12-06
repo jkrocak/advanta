@@ -32,6 +32,8 @@ export interface CheckArgs {
   livePrice?: number;
   /** preview: compute and return, write nothing */
   dryRun?: boolean;
+  /** fill stage: when the order was created (epoch ms). An order created before the On switch was set is never enforced (forward-only). */
+  orderCreatedMs?: number;
 }
 
 /**
@@ -42,7 +44,7 @@ export interface CheckArgs {
 @Injectable()
 export class SkepticService {
   private readonly log = new Logger('Skeptic');
-  private modeCache: { at: number; value: { mode: SkepticMode; env: SkepticMode | null; db: SkepticMode | null } } | null = null;
+  private modeCache: { at: number; value: { mode: SkepticMode; env: SkepticMode | null; db: SkepticMode | null; since: number | null } } | null = null;
   private heartbeat = new Map<number, number | null>();
 
   constructor(
@@ -56,13 +58,16 @@ export class SkepticService {
   ) {}
 
   /* ---------------- kill switch ---------------- */
-  async mode(): Promise<{ mode: SkepticMode; env: SkepticMode | null; db: SkepticMode | null }> {
+  async mode(): Promise<{ mode: SkepticMode; env: SkepticMode | null; db: SkepticMode | null; since: number | null }> {
     if (this.modeCache && Date.now() - this.modeCache.at < 10_000) return this.modeCache.value;
     const env = asMode(process.env.LQUID_SKEPTIC);
     let db: SkepticMode | null = null;
-    try { db = asMode((await this.settings.findOne({ _id: SETTING_ID }).lean<any>())?.mode); } catch (e) { this.log.warn(`mode read failed: ${(e as Error).message}`); }
-    const modes = [env ?? 'enforce', db ?? 'enforce'] as SkepticMode[];
-    const value = { mode: modes.sort((a, b) => RANK[a] - RANK[b])[0], env, db };
+    let since: number | null = null;
+    try { const row = await this.settings.findOne({ _id: SETTING_ID }).lean<any>(); db = asMode(row?.mode); since = row?.at ? new Date(row.at).getTime() : null; } catch (e) { this.log.warn(`mode read failed: ${(e as Error).message}`); }
+    // Default is SHADOW (Dec 6, 2026, Jeremy: learn from the check, do not exclude anything): until someone presses On in the app,
+    // verdicts are logged and shown and nothing is changed. An env value only ever makes it stricter (off beats shadow beats on).
+    const modes = [env ?? 'enforce', db ?? 'shadow'] as SkepticMode[];
+    const value = { mode: modes.sort((a, b) => RANK[a] - RANK[b])[0], env, db, since: db === 'enforce' ? since : null };
     this.modeCache = { at: Date.now(), value };
     return value;
   }
@@ -139,11 +144,13 @@ export class SkepticService {
       const have = await this.verdicts.findOne({ key }).lean<any>();
       if (have?.stored) return have.stored as StoredSkeptic;
       const res = await this.evaluate(a.symbol, a.asOfMs, a.stage, a.livePrice);
-      const stored: StoredSkeptic = { ...res, mode: m.mode, enforced: m.mode === 'enforce', key };
+      // On is forward-only: an order created before the switch was pressed is judged (logged) but never changed
+      const enforced = m.mode === 'enforce' && !(m.since != null && a.orderCreatedMs != null && a.orderCreatedMs < m.since);
+      const stored: StoredSkeptic = { ...res, mode: m.mode, enforced, key };
       if (!a.dryRun) {
         await this.verdicts.create({
           key, account: a.account, strategyId: a.strategyId, symbol: a.symbol, signalDate: a.signalDate, signalT: a.signalT ?? null, refPrice: a.refPrice ?? null,
-          stage: a.stage, verdict: res.verdict, mult: res.mult, mode: m.mode, enforced: stored.enforced, reasons: res.reasons, asOf: new Date(a.asOfMs), rules: SKEPTIC_RULES.version, stored,
+          stage: a.stage, verdict: res.verdict, mult: res.mult, mode: m.mode, enforced, reasons: res.reasons, asOf: new Date(a.asOfMs), rules: SKEPTIC_RULES.version, stored,
         });
         if (res.verdict !== 'PASS') this.log.log(`${a.stage} ${a.strategyId} ${a.symbol}: ${res.verdict}${stored.enforced ? '' : ' (shadow, not enforced)'}: ${res.reasons[0]}`);
       }

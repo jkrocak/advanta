@@ -2,12 +2,16 @@
 
 Paper only. Added Dec 6, 2026 (Jeremy agreed via Cappy). **This changes trading behavior**, so the reason, goal and exit are written here first ([CLAUDE.md](../CLAUDE.md) hard rule 3).
 
+## Default is SHADOW (changed Dec 6, 2026, 3:3x PM CT)
+
+Jeremy's direction: the check is for **learning**, not for excluding trades. Until someone presses **On** in the app, every verdict is logged and shown and **nothing is changed**: no veto, no shrink, no order, no position. That covers the six Monday Dec 7 orders (AAPL, AON, DOCU, PYPL, ICE, BNY) and every existing position. **On is forward-only:** the time **On** was pressed is stored, and an order created before it is judged and logged but never enforced. An env value (`LQUID_SKEPTIC`) can only make it stricter than the app setting (off beats shadow beats on); it can no longer turn enforcement on by itself. What the check would have done is measured in [STRATEGY-VARIANTS.md](STRATEGY-VARIANTS.md).
+
 ## Reason, goal, exit
 
 - **Reason:** block or shrink buys into fresh bad news. The case that started it: the NVDA buy on Dec 4 (range_reversion 4h, 1:30 PM ET) came with a DOJ-subpoena headline two days old and the price already down about 11% over three days; a 10-Q delay headline landed an hour later and NVDA closed down 7.81%. The existing news veto let it through ("bad news absorbed").
 - **Goal:** fewer event-driven losers. It never enlarges an order and never changes its direction or ticker; the worst it can do is make a trade smaller or skip it.
 - **Exit:**
-  1. **Kill switch, no env change:** Trades page, **Skeptic** tab, buttons **On / Shadow / Off** (stored in `lq_settings`, `_id: 'skeptic'`; API `POST /api/lquid/skeptic/mode {mode}`, login required). *Shadow* keeps logging and showing verdicts but changes nothing (use it to keep measuring while it is "off"). *Off* does nothing at all.
+  1. **Kill switch, no env change:** Trades page, **Skeptic** tab, buttons **On / Shadow / Off** (stored in `lq_settings`, `_id: 'skeptic'`, with the time it was set; default Shadow when never set; API `POST /api/lquid/skeptic/mode {mode}`, login required). *Shadow* keeps logging and showing verdicts but changes nothing (use it to keep measuring while it is "off"). *Off* does nothing at all.
   2. **Env fallback (Jeremy sets):** `LQUID_SKEPTIC=off` or `shadow` in `server/.env`, then `scripts/lq api`. The stricter of the in-app setting and the env wins (off beats shadow beats on).
   3. **Revert the code:** `git revert -m 1 <merge sha>` (the merge is named in `/workspace/lquid-floor/DEPLOY-NOTES.md`), `scripts/lq deploy --fast`, `scripts/lq push`. Label before the merge: branch `lquid-mvp-pre-skeptic`. Or `scripts/lq rollback api` / `client`. The log collection `lq_skeptic_verdicts` and the `skeptic` field on orders stay (record, harmless).
 - **Review point:** after **20 verdicts that were not PASS, or 2 weeks (Dec 20, 2026), whichever comes first**: for each VETO and REDUCE compare what the order would have done (price path from the signal price / open to now, or to its stop and target) with what happened to the orders that passed. Keep it if vetoed and reduced orders did worse than passed ones; if not, loosen the rule that fired or turn it off. Write the result in [LQUID-DAILY-LOG.md](LQUID-DAILY-LOG.md). The log has what is needed: `lq_skeptic_verdicts` (verdict, size multiplier, reasons, evidence, signal price, time).
