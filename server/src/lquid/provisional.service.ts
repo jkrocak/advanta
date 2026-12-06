@@ -253,9 +253,12 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
     await this.rows.updateOne({ _id: r._id }, { $set: { status: o ? 'confirmed' : 'not_confirmed', confirmed: !!o, settledAt: new Date(), orderId: o ? String(o._id) : null, orderStatus: out.orderStatus, filled: o ? out.filled : false, fillPrice: out.fillPrice, fillDate: out.fillDate, skipReason: out.skipReason, outcome: out.text, missing } });
   }
 
+  /** Insert-only: an existing row is left exactly as it is. timestamps: false stops Mongoose adding $set updatedAt on every
+   *  match (it bumped settled rows each tick and made the floor desks show them as just updated); the times go in on insert. */
   private async addUnseen(key: any, o: any) {
     const out = outcomeOf(o);
-    await this.rows.updateOne(key, { $setOnInsert: { ...key, seenIntraday: false, firstSeen: null, price: o.refPrice, status: 'confirmed', confirmed: true, settledAt: new Date(), orderId: String(o._id), orderStatus: out.orderStatus, filled: out.filled, fillPrice: out.fillPrice, fillDate: out.fillDate, skipReason: out.skipReason, outcome: out.text, trigger: (o.notes ?? [])[0] ?? '' } }, { upsert: true });
+    const at = new Date();
+    await this.rows.updateOne(key, { $setOnInsert: { ...key, createdAt: at, updatedAt: at, seenIntraday: false, firstSeen: null, price: o.refPrice, status: 'confirmed', confirmed: true, settledAt: new Date(), orderId: String(o._id), orderStatus: out.orderStatus, filled: out.filled, fillPrice: out.fillPrice, fillDate: out.fillDate, skipReason: out.skipReason, outcome: out.text, trigger: (o.notes ?? [])[0] ?? '' } }, { upsert: true, timestamps: false });
   }
 
   /** Confirmed rows whose order was still pending: record the fill, skip or cancel once it happens. */

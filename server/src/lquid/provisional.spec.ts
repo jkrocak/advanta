@@ -146,4 +146,22 @@ describe('provisional watch never creates orders (t2339u)', () => {
     expect(b.board).toHaveLength(0);
     expect(b.review.length).toBe(m.rows.docs.length);
   });
+  it('an order the watch never saw gets one insert-only row; later passes leave its times alone (timestamps off)', async () => {
+    const order = { _id: 'o2', account: 'portfolio', strategyId: 'pullback_rsi2', strategyVersion: '1.0.0', symbol: SYM, signalDate: '2026-12-03', status: 'pending', refPrice: 104 };
+    const { svc, m } = setup([order]);
+    const opts: any[] = [];
+    const orig = m.rows.updateOne;
+    m.rows.updateOne = async (q: any, u: any, o: any = {}) => { if (u.$setOnInsert) opts.push(o); return orig(q, u, o); };
+    m.runs.docs.push({ name: 'daily', key: '2026-12-03', status: 'ok', startedAt: new Date() });
+    await svc.settleDaily();
+    const row = m.rows.docs.find((r) => r.strategyId === 'pullback_rsi2');
+    expect(row).toMatchObject({ status: 'confirmed', seenIntraday: false });
+    expect(row.createdAt).toBeInstanceOf(Date);
+    const first = row.updatedAt;
+    await svc.settleDaily();
+    expect(m.rows.docs.filter((r) => r.strategyId === 'pullback_rsi2')).toHaveLength(1);
+    expect(row.updatedAt).toBe(first);
+    expect(opts.length).toBeGreaterThan(0);
+    for (const o of opts) expect(o).toMatchObject({ upsert: true, timestamps: false });
+  });
 });
