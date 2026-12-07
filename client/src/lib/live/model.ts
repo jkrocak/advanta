@@ -3,6 +3,10 @@
  * (/lquid/provisional and /lquid/portfolio). No trading logic lives here.
  * All instants are UTC on the wire and shown in the viewer's own time zone.
  */
+import { etParts, etToMs } from './clock'
+import { extOf, isSessionDay, NYSE_HOLIDAYS, addDay } from './bell'
+export { etParts, etToMs }
+
 export type WaitKind = 'likely' | 'confirmed' | 'order'
 export interface WaitItem { key: string; symbol: string; strategyId: string; short: string; kind: WaitKind; firstSeen: number; tf: string; met: number; of: number; stillMet: boolean; spark: number[]; firstPrice: number | null; price: number | null }
 /** pending: a daily order placed at the close that fills at the next open (no position yet, so no P&L). */
@@ -14,14 +18,6 @@ export interface LiveEvent { key: string; at: number; kind: EventKind; symbol: s
 export interface NodeItem { id: string; short: string; rung: string; likely: number; open: number; usage: number }
 
 const ms = (x: any) => (x == null ? NaN : typeof x === 'number' ? x : Date.parse(x))
-
-/** ET wall-clock parts for an instant. */
-export function etParts(t: number) {
-  const f = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', weekday: 'short', hourCycle: 'h23' })
-  const p: any = {}
-  for (const x of f.formatToParts(new Date(t))) p[x.type] = x.value
-  return { date: `${p.year}-${p.month}-${p.day}`, hour: +p.hour, minute: +p.minute, weekday: p.weekday as string }
-}
 
 const MONTH = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
@@ -40,18 +36,6 @@ export function updatedLabel(markAtTs: string | number | Date, now = Date.now())
   const day = +p.date.slice(8, 10)
   const year = p.date.slice(0, 4) !== n.date.slice(0, 4) ? `, ${p.date.slice(0, 4)}` : ''
   return `updated ${mon} ${day}${year}, ${hm}`
-}
-
-/** Instant for an ET wall-clock time ('YYYY-MM-DD', hour, minute). */
-export function etToMs(ymd: string, hour = 0, minute = 0): number {
-  const [y, m, d] = ymd.split('-').map(Number)
-  let t = Date.UTC(y, m - 1, d, hour + 5, minute)
-  for (let k = 0; k < 2; k++) {
-    const p = etParts(t)
-    const got = Date.UTC(+p.date.slice(0, 4), +p.date.slice(5, 7) - 1, +p.date.slice(8, 10), p.hour, p.minute)
-    t += Date.UTC(y, m - 1, d, hour, minute) - got
-  }
-  return t
 }
 
 /** API time to an instant: ISO instants as-is; 'YYYY-MM-DD HH:MM' are ET bar keys; bare dates mean that session's close. */
@@ -186,20 +170,36 @@ export function deriveNodes(prov: any, pf: any): NodeItem[] {
 }
 
 const WEEKDAY = (w: string) => w !== 'Sat' && w !== 'Sun'
+const dayName = (d: string) => new Date(d + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'long', timeZone: 'UTC' })
 
 /**
- * The Live status pill's closed-market line, by ET wall time: weekend says when the next session is, a weekday
- * before the open says when it opens, otherwise tonight's nightly run settles the list. Display only (US market
- * holidays are not known here and read as a normal closed weekday).
+ * The Live status pill's closed-market line, by ET wall time. Recognizes 23/5 sessions
+ * (overnight, pre-market, after-hours), the 8–9 PM ET pause, weekends and holidays.
+ * Display only; paper fills stay on the core 9:30–4:00 ET session.
  */
 export function closedLine(now = Date.now()): string {
   const p = etParts(now)
-  if (!WEEKDAY(p.weekday)) return 'Weekend, market closed. Next session Monday 9:30 AM ET.'
-  if (p.hour * 60 + p.minute < 9 * 60 + 30) return 'Market closed. Opens at 9:30 AM ET.'
+  const ext = extOf(now)
+  if (ext === 'pre') return 'Pre-market. Regular hours open at 9:30 AM ET.'
+  if (ext === 'overnight') return 'Overnight session (limit orders). Regular hours open at 9:30 AM ET.'
+  if (ext === 'after') return 'After-hours. Tonight’s run settles the list.'
+  if (ext === 'pause') {
+    return isSessionDay(addDay(p.date, 1))
+      ? 'Daily pause (8–9 PM ET). Overnight session starts at 9:00 PM ET.'
+      : 'Daily pause (8–9 PM ET). Next session Sunday 9:00 PM ET.'
+  }
+  if (NYSE_HOLIDAYS.has(p.date)) {
+    let d = p.date
+    do d = addDay(d, 1)
+    while (!isSessionDay(d))
+    return `Market holiday. Next regular session ${dayName(d)} 9:30 AM ET.`
+  }
+  if (!WEEKDAY(p.weekday) || (p.weekday === 'Fri' && p.hour >= 21)) {
+    return 'Weekend, market closed. Overnight session starts Sunday 9:00 PM ET; regular hours Monday 9:30 AM ET.'
+  }
   return 'Market closed. Tonight’s run settles the list.'
 }
 
-/** Calm off-hours milestones (weekday ET): open 9:30, first check 9:45, close 16:00, nightly window 17:00. */
 export function milestones(now: number): number[] {
   const out: number[] = []
   for (let d = -3; d <= 4; d++) {

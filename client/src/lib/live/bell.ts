@@ -3,7 +3,7 @@
  * 9:30 to 16:00, 13:00 on early-close days, no session on weekends and on the full-closure holidays below.
  * The server's own clock and bars decide everything real; this only counts down to the next bell.
  */
-import { etParts, etToMs } from './model'
+import { etParts, etToMs } from './clock'
 
 /** NYSE full closures (published exchange calendar). Display only; extend each year. */
 export const NYSE_HOLIDAYS = new Set([
@@ -14,7 +14,7 @@ export const NYSE_HOLIDAYS = new Set([
 export const NYSE_EARLY = new Set(['2026-11-27', '2026-12-24', '2027-11-26'])
 
 const WEEKEND = (w: string) => w === 'Sat' || w === 'Sun'
-const addDay = (d: string, k: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10) }
+export const addDay = (d: string, k: number) => { const t = new Date(d + 'T12:00:00Z'); t.setUTCDate(t.getUTCDate() + k); return t.toISOString().slice(0, 10) }
 const wdOf = (d: string) => ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(d + 'T12:00:00Z').getUTCDay()]
 export const isSessionDay = (d: string) => !WEEKEND(wdOf(d)) && !NYSE_HOLIDAYS.has(d)
 const closeOf = (d: string) => etToMs(d, NYSE_EARLY.has(d) ? 13 : 16, 0)
@@ -38,15 +38,16 @@ export interface Bell {
 }
 
 /** Extended sessions in ET (display only): overnight 21:00 to 4:00 into a session day, pre-market 4:00 to 9:30, after-hours close to 20:00. */
-export type Ext = 'overnight' | 'pre' | 'after' | null
-export const EXT_LABEL: Record<Exclude<Ext, null>, string> = { overnight: 'Overnight', pre: 'Pre-market', after: 'After-hours' }
-const EXT_HOURS: Record<Exclude<Ext, null>, string> = { overnight: '9:00 PM to 4:00 AM ET', pre: '4:00 to 9:30 AM ET', after: 'close to 8:00 PM ET' }
+export type Ext = 'overnight' | 'pre' | 'after' | 'pause' | null
+export const EXT_LABEL: Record<Exclude<Ext, null>, string> = { overnight: 'Overnight', pre: 'Pre-market', after: 'After-hours', pause: 'Daily pause' }
+const EXT_HOURS: Record<Exclude<Ext, null>, string> = { overnight: '9:00 PM to 4:00 AM ET', pre: '4:00 to 9:30 AM ET', after: 'close to 8:00 PM ET', pause: '8:00 to 9:00 PM ET' }
 
 export function extOf(now: number): Ext {
   const d = etParts(now).date
   if (isSessionDay(d)) {
     if (now >= etToMs(d, 4, 0) && now < etToMs(d, 9, 30)) return 'pre'
     if (now >= closeOf(d) && now < etToMs(d, 20, 0)) return 'after'
+    if (now >= etToMs(d, 20, 0) && now < etToMs(d, 21, 0)) return 'pause'
     if (now < etToMs(d, 4, 0)) return 'overnight'
   }
   if (now >= etToMs(d, 21, 0) && isSessionDay(addDay(d, 1))) return 'overnight'
@@ -81,8 +82,8 @@ export function bellOf(now: number): Bell {
   const at = etToMs(next, 9, 30), last = closeOf(prev)
   const rang = now - last < 60e3 ? 'close' : null
   const when = next === today ? 'today' : next === addDay(today, 1) ? 'tomorrow' : dayName(next)
-  const why = NYSE_HOLIDAYS.has(today) ? 'Market holiday' : WEEKEND(wdOf(today)) ? 'Weekend' : 'Market closed'
   const ext = extOf(now)
-  const extTxt = ext ? ` · ${EXT_LABEL[ext]} session (${EXT_HOURS[ext]})` : ''
+  const why = ext === 'pause' ? 'Daily pause (8–9 PM ET)' : NYSE_HOLIDAYS.has(today) ? 'Market holiday' : WEEKEND(wdOf(today)) ? 'Weekend' : 'Market closed'
+  const extTxt = ext && ext !== 'pause' ? ` · ${EXT_LABEL[ext]} session (${EXT_HOURS[ext]})` : ''
   return { state: 'closed', ext, at, frac: Math.min(1, Math.max(0, (now - last) / (at - last))), left: fmtLeft(at - now), soon: at - now < 600e3, rang, title: `${why} · opening bell ${when} 9:30 AM ET${extTxt}` }
 }

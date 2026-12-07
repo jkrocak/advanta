@@ -4,6 +4,13 @@ The API keeps a **persisted job queue**, so a restart (deploy, `pm2 watch`, cras
 
 Code: `server/src/lquid/jobs/` (`job-queue.service.ts`, `job.schema.ts`, `atomic.ts`).
 
+## 23/5 hours (from Dec 6, 2026)
+
+US stocks trade almost around the clock on weekdays: overnight 9:00 PM–4:00 AM ET (limit orders only), pre-market 4:00–9:30, core 9:30–4:00 (1:00 PM on early-close days), after-hours until 8:00 PM, then a daily pause 8:00–9:00 PM. The week runs Sunday 9:00 PM through Friday 8:00 PM. Holidays are still observed.
+
+Paper jobs stay on the **core session**: the morning open-fill (09:32–10:29 ET, first 1-minute bar at or after 09:30 ET), the hourly/4h ladder, mark refresh (09:30–16:00 ET), and the nightly after 5:00 PM ET. Extended-session prices are shown as information only and never fill or mark a paper position.
+
+
 ## What runs through it
 
 | Type | Trigger | Dedupe key | Atomic unit |

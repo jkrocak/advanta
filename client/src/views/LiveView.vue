@@ -14,7 +14,7 @@
         <svg viewBox="0 0 20 20" class="lf-bring" aria-hidden="true"><circle cx="10" cy="10" r="8" class="tr" /><circle cx="10" cy="10" r="8" class="fg" :style="{ strokeDashoffset: (50.27 * (1 - (bell.rang ? 1 : bell.frac))).toFixed(2) }" /><path class="ic" d="M7.2 12.2h5.6l-.8-1.1V9a2 2 0 00-4 0v2.1zM9.2 13.3a.9.9 0 001.6 0" /></svg>
         <span class="lf-bl">{{ bell.rang === 'open' ? 'Opening bell' : bell.rang === 'close' ? 'Closing bell' : bell.state === 'open' ? 'Close in' : 'Bell in' }}</span><b v-if="!bell.rang" class="tabular-nums">{{ bell.left }}</b><i v-if="bell.ext && !bell.rang" class="lf-ext" :class="bell.ext" data-testid="bell-ext">{{ portrait ? EXT_SHORT[bell.ext] : EXT_LABEL[bell.ext] }}</i>
       </span>
-      <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
+      <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · ${x.extKind ? (EXT_KIND_LABEL[x.extKind] || 'extended session, info only') : 'change on the last daily close'}${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
         <span class="tabular-nums"><b>{{ usd0(pf.equity) }}</b></span>
@@ -237,7 +237,7 @@ import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
-const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH' } as const
+const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -795,7 +795,15 @@ function stepWall() {
 }
 const IDX = Object.fromEntries(WALL_DEFAULTS.indices.map((x) => [x.symbol, x.label]))
 const HEAD_IDX = [{ symbol: 'SPY', label: 'S&P 500' }, { symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: '^DJI', label: 'Dow' }]
-const indices = computed(() => HEAD_IDX.map((x) => { const c = candles[x.symbol]; return { ...x, change: c && typeof c === 'object' ? c.change : null, asOf: c && typeof c === 'object' ? c.asOf : null, missing: c === 'none' } }))
+const EXT_KIND_LABEL: Record<string, string> = { pre: 'Pre-market (info only, not a fill)', post: 'After-hours (info only, not a fill)', regular: 'last daily close' }
+const indices = computed(() => HEAD_IDX.map((x) => {
+  const c = candles[x.symbol]
+  const ext = status.value?.extendedQuotes?.[x.symbol] ?? status.value?.extendedQuotes?.[x.symbol.replace('^', '')]
+  const change = ext?.change ?? (c && typeof c === 'object' ? c.change : null)
+  const asOf = ext?.time ? new Date(ext.time).toISOString() : (c && typeof c === 'object' ? c.asOf : null)
+  const missing = !ext && c === 'none'
+  return { ...x, change, asOf, missing, extKind: ext?.kind ?? null }
+}))
 let lastChart: WallData['chart'] = null, wallNewsSnap: Headline | null = null
 const wallData = computed<WallData>(() => {
   const p = pf.value
@@ -839,7 +847,8 @@ function onDesk() { wallCtl.pause(Date.now()) }
 function schedule() {
   clearTimeout(pollTimer)
   const c = prov.value ? cycleOf(prov.value, now.value) : null
-  const ms = !prov.value?.marketOpen ? 5 * 60e3 : c && c.frac >= 0.97 ? 12e3 : 45e3
+  const extLive = !!bell.value.ext && bell.value.ext !== 'pause'
+  const ms = extLive ? 60e3 : !prov.value?.marketOpen ? 5 * 60e3 : c && c.frac >= 0.97 ? 12e3 : 45e3
   pollTimer = setTimeout(async () => { await load().catch(() => {}); schedule() }, ms)
 }
 
@@ -933,6 +942,7 @@ onBeforeUnmount(() => {
 .lf-ext.pre { color: #9FD8FF; background: rgba(60,140,220,.14); }
 .lf-ext.overnight { color: #C3B5FF; background: rgba(120,100,230,.16); }
 .lf-ext.after { color: #FFC98A; background: rgba(230,150,60,.14); }
+.lf-ext.pause { color: #C9D0D6; background: rgba(140,150,160,.12); }
 .lf-bell.soon .lf-ext, .lf-bell.rang .lf-ext { color: inherit; background: transparent; }
 .portrait .lf-bell .lf-bl { display: none; }
 .portrait .lf-bell { padding: 2px 7px; }

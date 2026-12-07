@@ -62,9 +62,11 @@ describe('bellOf (display only)', () => {
     expect(extOf(at('2026-12-07T15:00:00Z'))).toBe(null) // regular hours
     expect(bellOf(at('2026-12-07T15:00:00Z')).ext).toBe(null)
     expect(extOf(at('2026-12-07T22:00:00Z'))).toBe('after') // Mon 5 PM ET
-    expect(extOf(at('2026-12-08T01:30:00Z'))).toBe(null) // Mon 8:30 PM ET gap
+    expect(extOf(at('2026-12-08T01:30:00Z'))).toBe('pause') // Mon 8:30 PM ET daily pause
     expect(extOf(at('2026-12-05T17:00:00Z'))).toBe(null) // Saturday
-    expect(extOf(at('2026-12-06T01:30:00Z'))).toBe(null) // Fri 8:30 PM ET
+    expect(extOf(at('2026-12-06T01:30:00Z'))).toBe(null) // Sat 8:30 PM ET
+    expect(extOf(at('2026-12-05T01:30:00Z'))).toBe('pause') // Fri Dec 4 8:30 PM ET daily pause
+    expect(extOf(at('2026-12-05T02:30:00Z'))).toBe(null) // Fri Dec 4 9:30 PM ET, week over
     expect(extOf(at('2026-12-25T15:00:00Z'))).toBe(null) // Christmas
     expect(extOf(at('2026-12-24T19:00:00Z'))).toBe('after') // early close 1 PM, 2 PM ET
     const b = bellOf(at('2026-12-07T13:20:00Z'))

@@ -10,11 +10,13 @@ describe('live model', () => {
     expect(new Date(toInstant('2026-12-03 10:30')).toISOString()).toBe('2026-12-03T15:30:00.000Z')
   })
   it('closed-market line follows the ET calendar (weekend, before the open, after the close)', () => {
-    expect(closedLine(Date.parse('2026-12-05T17:20:00Z'))).toBe('Weekend, market closed. Next session Monday 9:30 AM ET.') // Sat 12:20 ET
-    expect(closedLine(Date.parse('2026-12-07T03:00:00Z'))).toMatch(/^Weekend/) // Sun 22:00 ET
-    expect(closedLine(Date.parse('2026-12-07T13:00:00Z'))).toBe('Market closed. Opens at 9:30 AM ET.') // Mon 8:00 ET
-    expect(closedLine(Date.parse('2026-12-07T22:00:00Z'))).toBe('Market closed. Tonight’s run settles the list.') // Mon 17:00 ET
+    expect(closedLine(Date.parse('2026-12-05T17:20:00Z'))).toMatch(/^Weekend/) // Sat 12:20 ET
+    expect(closedLine(Date.parse('2026-12-07T03:00:00Z'))).toMatch(/Overnight session/) // Sun 22:00 ET, 23/5 night session
+    expect(closedLine(Date.parse('2026-12-07T13:00:00Z'))).toBe('Pre-market. Regular hours open at 9:30 AM ET.') // Mon 8:00 ET
+    expect(closedLine(Date.parse('2026-12-07T22:00:00Z'))).toBe('After-hours. Tonight’s run settles the list.') // Mon 17:00 ET
     expect(closedLine(Date.parse('2026-12-04T23:00:00Z'))).toMatch(/Tonight/) // Fri 18:00 ET: Friday's nightly still runs
+    expect(closedLine(Date.parse('2026-12-08T01:30:00Z'))).toMatch(/Daily pause/) // Mon 8:30 PM ET
+    expect(closedLine(Date.parse('2026-12-25T15:00:00Z'))).toMatch(/^Market holiday/)
   })
   it('market cycle is full right when the next result is due', () => {
     const prov = { marketOpen: true, everyMin: 15, lastCheckedAt: '2026-12-03T17:01:40Z', nextCheckAt: '2026-12-03T17:15:00Z' }

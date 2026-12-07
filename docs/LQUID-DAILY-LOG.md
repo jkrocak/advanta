@@ -422,3 +422,9 @@ Dated entries, newest first, in Central Time (CT). Each entry covers what was bu
 - **Journal:** docs/market-journal/2026-12-07.md, 7:20 AM CT update (5a3f620): ES −0.39%, NQ −1.09% at 7:08 AM CT; VIX 22.72; 10-year 5.03%; Nvidia −5.7% pre-market (10-Q delay, control weaknesses), semis weak, hyperscalers up; Tesla −8.5% (SpaceX talks ended); Trump wants a "giant" cut while a Fed hike Wed is ~95% priced; CPI Thu; BTC $46,463, F&G 6. Sourced; record only.
 - **Changed (client only, CC-31, Live view), live 7:21 AM CT:** d4b772f. The bell chip now tags the 23/5 extended session while the regular market is closed: `Pre-market` (blue), `After-hours` (amber), `Overnight` (violet), `PRE`/`AH`/`ON` on phones, hours in the hover text. New `extOf()` in `lib/live/bell.ts`; display only, no trading logic, no API restart. Client vitest 175/175 (1 new test), vue-tsc clean, bundle check ok; headless shot reached the login page only (0 console errors; no signed-in look). DESIGN.md updated.
 - **Next:** Monday's open fills (skeptic shadow verdicts), counterpart 10:30 AM ET, AAPL/AON vs the 15% cap, bell chip at 9:30 ET (the session tag should drop at the open), a signed-in look at the new tag, Live view upgrade until Dec 10.
+
+## 2026-12-07 ~8:50 AM CT: 23/5 session clock (display; paper fills stay core)
+
+- US exchanges moved to 23/5 on Sun Dec 6, 2026 9:00 PM ET (night, pre-market, core, after-hours, daily pause 8–9 PM ET; weekends and holidays still closed).
+- Server `market-time.ts` and the Live bell/closed-market line now name those sessions. Paper fills, open-fill (today already filled 1 order at the 9:30 ET open), the hourly/4h ladder and official position marks stay on the core session. Extended quotes on the Live index chips are information only.
+- Health reports `session` (not part of `ok`). Nightly, journal and news timing unchanged (nightly still after 5 PM ET on a session day).

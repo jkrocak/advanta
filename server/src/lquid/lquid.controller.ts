@@ -17,7 +17,8 @@ import { JobQueueService } from './jobs/job-queue.service';
 import { etDate } from './core/open-fill';
 import { LADDER, ladderKey } from './core/ladder-config';
 import { allocKey, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
-import { lastCompletedSessionDate } from './market-time';
+import { lastCompletedSessionDate, sessionOf } from './market-time';
+import { fetchExtendedQuotes } from './extended-quotes';
 import { NEWS_RULES } from './core/news';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
@@ -79,9 +80,12 @@ export class LquidController {
     const mkt = await this.analysis.market();
     const scan: any = await this.analysis.latestScan();
     const vetoes = scan ? { date: scan.date, stocksFlagged: (scan.rows || []).filter((r: any) => r.news?.veto).length, buysBlocked: await this.paper.vetoedOn(scan.date) } : null;
+    const ext = await fetchExtendedQuotes().catch(() => null);
     return {
       mode: TRADING_MODE,
       vetoes,
+      session: ext?.session ?? sessionOf(),
+      extendedQuotes: ext?.quotes ?? null, // 23/5 last prints, information only — never a fill or mark
       marketContext: await this.analysis.marketContext().catch(() => null),
       liveTradingEnabled: false,
       dataSource: this.data.sourceName,

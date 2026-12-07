@@ -2,7 +2,7 @@ import { Controller, Get, Inject } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
-import { healthExpectedSession } from './market-time';
+import { healthExpectedSession, sessionOf } from './market-time';
 import { MARKET_SYMBOL, TRADING_MODE } from './lquid.config';
 import { transactionsSupported } from './jobs/atomic';
 import { SkepticService } from './skeptic.service';
@@ -95,6 +95,6 @@ export class HealthController {
     } catch (e) {
       jobs = { error: (e as Error).message };
     }
-    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, jobs, info: await this.info(), at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
+    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, session: sessionOf(), jobs, info: await this.info(), at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
   }
 }

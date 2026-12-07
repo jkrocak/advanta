@@ -43,15 +43,29 @@ export const WATCH = Object.freeze({
   quoteCacheMs: 5 * 60e3,
 });
 
-export interface Quote { symbol: string; price: number; high: number; low: number; volume: number; prevClose: number | null; time: number }
+export interface Quote { symbol: string; price: number; high: number; low: number; volume: number; prevClose: number | null; time: number; prePrice?: number | null; preTime?: number | null; postPrice?: number | null; postTime?: number | null }
 
-/** Yahoo v7 spark (batch) → quotes from each symbol's meta (regular session price, day high/low/volume). */
+/** Yahoo v7 spark (batch) → quotes from each symbol's meta. `price`/`time` are the regular session (used by fills and marks); pre/post prints are attached for 23/5 display only. */
 export function parseSpark(json: any): Quote[] {
   const out: Quote[] = [];
   for (const r of json?.spark?.result ?? []) {
     const m = r?.response?.[0]?.meta;
     if (!m || !isFinite(m.regularMarketPrice)) continue;
-    out.push({ symbol: String(r.symbol || m.symbol).toUpperCase(), price: m.regularMarketPrice, high: m.regularMarketDayHigh ?? m.regularMarketPrice, low: m.regularMarketDayLow ?? m.regularMarketPrice, volume: m.regularMarketVolume ?? 0, prevClose: m.chartPreviousClose ?? m.previousClose ?? null, time: (m.regularMarketTime ?? 0) * 1000 });
+    const num = (x: any) => (typeof x === 'number' && isFinite(x) && x > 0 ? x : null);
+    const ts = (x: any) => (typeof x === 'number' && isFinite(x) && x > 0 ? x * 1000 : null);
+    out.push({
+      symbol: String(r.symbol || m.symbol).toUpperCase(),
+      price: m.regularMarketPrice,
+      high: m.regularMarketDayHigh ?? m.regularMarketPrice,
+      low: m.regularMarketDayLow ?? m.regularMarketPrice,
+      volume: m.regularMarketVolume ?? 0,
+      prevClose: m.chartPreviousClose ?? m.previousClose ?? null,
+      time: (m.regularMarketTime ?? 0) * 1000,
+      prePrice: num(m.preMarketPrice),
+      preTime: ts(m.preMarketTime),
+      postPrice: num(m.postMarketPrice),
+      postTime: ts(m.postMarketTime),
+    });
   }
   return out;
 }
