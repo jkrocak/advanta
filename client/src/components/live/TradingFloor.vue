@@ -33,6 +33,7 @@
                 </svg>
                 <div class="tb-v tabular-nums">{{ wall.baro.vix.v.toFixed(1) }}<small v-if="wall.baro.vix.chg != null"> {{ pct(wall.baro.vix.chg, 0) }}</small></div>
                 <div class="tw-lbl">VIX</div><div class="tb-z">{{ wall.baro.vix.zone }}</div>
+                <svg v-if="vixSpark" viewBox="0 0 100 18" preserveAspectRatio="none" class="tb-spark" aria-hidden="true"><polyline :points="vixSpark.pts" pathLength="1" /><circle cx="100" :cy="vixSpark.y" r="2.2" /></svg>
               </div>
               <div v-if="wall.baro.fng" class="tb-g" :class="{ extreme: wall.baro.fng.v <= 25 || wall.baro.fng.v >= 75 }">
                 <svg viewBox="0 0 120 72" class="tb-dial" aria-hidden="true">
@@ -42,6 +43,8 @@
                 </svg>
                 <div class="tb-v tabular-nums">{{ Math.round(wall.baro.fng.v) }}</div>
                 <div class="tw-lbl">Crypto F&amp;G</div><div class="tb-z" :class="{ hot: wall.baro.fng.v <= 25 }">{{ wall.baro.fng.label }}</div>
+                <svg v-if="fngSpark" viewBox="0 0 100 18" preserveAspectRatio="none" class="tb-spark hot" aria-hidden="true"><polyline :points="fngSpark.pts" pathLength="1" /><circle cx="100" :cy="fngSpark.y" r="2.2" /></svg>
+                <div v-if="wall.baro.fearStreak >= 2" class="tb-streak tabular-nums" data-testid="fear-streak">{{ wall.baro.fearStreak }} d in extreme fear</div>
               </div>
               <div class="tb-rows">
                 <div v-if="wall.baro.spx"><span>S&amp;P 500</span><b class="tabular-nums" :class="tone(wall.baro.spx.chg)">{{ wall.baro.spx.chg == null ? Math.round(wall.baro.spx.v).toLocaleString() : pct(wall.baro.spx.chg) }}</b></div>
@@ -123,7 +126,7 @@ import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { roomOptions } from '../../lib/floor/room'
-import { arc, bands, frac, needleDeg, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
+import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
@@ -163,6 +166,9 @@ const vixBands = bands(VIX_BANDS, VIX_RANGE[0], VIX_RANGE[1])
 const fngBands = bands(FNG_BANDS, 0, 100)
 const vixDeg = computed(() => (props.wall.baro?.vix ? needleDeg(frac(props.wall.baro.vix.v, VIX_RANGE[0], VIX_RANGE[1])) : -90))
 const fngDeg = computed(() => (props.wall.baro?.fng ? needleDeg(frac(props.wall.baro.fng.v, 0, 100)) : -90))
+const trailOf = (v: number[] | undefined) => { const pts = sparkPts(v ?? []); return pts ? { pts, y: pts.split(' ').at(-1)!.split(',')[1] } : null } // last ~14 stored values (journal), display only
+const vixSpark = computed(() => trailOf(props.wall.baro?.vixTrail))
+const fngSpark = computed(() => trailOf(props.wall.baro?.fngTrail))
 const baroSub = computed(() => { const b = props.wall.baro; if (!b) return ''; return b.stocksAsOf && b.cryptoAsOf && b.stocksAsOf !== b.cryptoAsOf ? `stocks ${dShort(b.stocksAsOf)} close · crypto ${dShort(b.cryptoAsOf)}` : `as of ${dShort(b.stocksAsOf ?? b.cryptoAsOf)}` })
 const baroLine = computed(() => { const b = props.wall.baro; if (!b) return []; return [{ k: 'S&P', chg: b.spx?.chg ?? null }, { k: 'NDX', chg: b.ndx?.chg ?? null }, { k: 'BTC', chg: b.btc?.chg ?? null }].filter((x) => x.chg != null) })
 const baroNote = computed(() => { const h = props.wall.baro?.halving; return `Market journal · Yahoo, alternative.me${h?.daysToEntry != null ? ` · halving −500 d mark in ${h.daysToEntry} d (est.)` : ''} · watch only, not traded` })
@@ -471,7 +477,13 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tb-rows > div { display: flex; justify-content: space-between; gap: .5em; white-space: nowrap; } .tb-rows span { color: #8FA396; overflow: hidden; text-overflow: ellipsis; } .tb-rows small { font-weight: 400; color: #A9C7B4; }
 .tf:not(.flat) .tb-rows span { color: #A9C7B4; } .tf:not(.flat) .tb-rows b { color: #EDFFF3; } .tf:not(.flat) .tb-rows b.up { color: #5cff98; } .tf:not(.flat) .tb-rows b.down { color: #ff6b78; }
 .swipe .tb-body { gap: .3em; } .swipe .tb-v { font-size: 1.3em; }
-@media (prefers-reduced-motion: reduce) { .tw-baro, .tb-needle, .tb-g.extreme .tb-dial { animation: none; transition: none; } }
+/* mini trails under the dials (last ~14 stored values) and the extreme-fear streak chip; the line draws itself in */
+.tb-spark { width: 78%; height: 1.05em; margin-top: .15em; overflow: visible; } .tb-spark polyline { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; stroke-dasharray: 1; stroke-dashoffset: 1; animation: tbdraw 1.4s .3s ease-out forwards; } .tb-spark circle { fill: #EDF5EF; }
+.tb-spark.hot polyline { stroke: #E8858F; } .tf:not(.flat) .tb-spark polyline { stroke: #9dffc4; filter: drop-shadow(0 0 2px rgba(92,255,152,.5)); } .tf:not(.flat) .tb-spark.hot polyline { stroke: #ff6b78; filter: drop-shadow(0 0 2px rgba(255,107,120,.55)); }
+@keyframes tbdraw { to { stroke-dashoffset: 0; } }
+.tb-streak { margin-top: .2em; padding: .05em .55em; border-radius: 999px; font-size: .68em; font-weight: 600; white-space: nowrap; color: #E8858F; background: rgba(232,133,143,.12); border: 1px solid rgba(232,133,143,.35); } .tf:not(.flat) .tb-streak { color: #ffd0d5; box-shadow: 0 0 .5em rgba(255,107,120,.35); }
+.swipe .tb-spark, .swipe .tb-streak { display: none; }
+@media (prefers-reduced-motion: reduce) { .tw-baro, .tb-needle, .tb-g.extreme .tb-dial, .tb-spark polyline { animation: none; transition: none; stroke-dashoffset: 0; } }
 .tf-tag { position: absolute; z-index: 3; display: flex; padding: 0; background: none; border: 0; font-size: 13px; font-weight: 600; white-space: nowrap; color: #EDF5EF; transform: translate(-50%, -100%); }
 /* the ticker pill: rounded, monitor-wide; logo circle, ticker, sector chip, and how many strategies watch it */
 .tf-stock { flex: 1; min-width: 0; display: flex; align-items: center; gap: .5em; height: 2.05em; padding: 0 .3em 0 .3em; border-radius: 999px; background: linear-gradient(180deg, rgba(10,30,18,.92), rgba(4,14,8,.92)); border: 1px solid rgba(62,214,122,.6); box-shadow: 0 0 0 1px rgba(62,214,122,.12), 0 0 16px rgba(31,166,78,.3); transition: box-shadow .4s, border-color .4s; }

@@ -5,7 +5,8 @@
  */
 type M = { v: number | null; chg?: number | null; prev?: number | null; asOf?: string | null }
 export interface BaroDay { date: string; m?: Record<string, M | undefined>; fng?: { v: number; label: string; asOf?: string } | null; halving?: { daysToNext?: number; daysToEntry?: number; phase?: string } | null }
-export interface BaroList { days?: BaroDay[]; extremes?: { id: string; v: number; d: string }[] }
+export interface BaroTrendPt { d: string; vix?: number | null; fng?: number | null }
+export interface BaroList { days?: BaroDay[]; extremes?: { id: string; v: number; d: string }[]; trend?: BaroTrendPt[] }
 export interface BaroStat { v: number; chg: number | null; prev: number | null; asOf: string | null }
 export interface Baro {
   key: string
@@ -18,6 +19,11 @@ export interface Baro {
   halving: { daysToNext: number; daysToEntry: number | null } | null
   stocksAsOf: string | null
   cryptoAsOf: string | null
+  /** last stored values, oldest first (VIX: market days only; F&G: one per day), for the mini trails under the dials */
+  vixTrail: number[]
+  fngTrail: number[]
+  /** days in a row (newest back) the crypto F&G has read 25 or below (Extreme Fear); 0 when not in it */
+  fearStreak: number
 }
 
 /** The newest day that has the metric with a day change; else the newest day that has a value at all. */
@@ -31,6 +37,24 @@ export function pick(days: BaroDay[], key: string): BaroStat | null {
 }
 /** VIX bands used for the gauge label (a common reading of the index; display only). */
 export const vixZone = (v: number) => (v < 15 ? 'Calm' : v < 20 ? 'Normal' : v < 30 ? 'Elevated' : 'High stress')
+
+const fin = (x: unknown): x is number => typeof x === 'number' && isFinite(x)
+const weekday = (d: string) => { const w = new Date(d + 'T12:00:00Z').getUTCDay(); return w !== 0 && w !== 6 }
+/** Mini trails from the journal trend series (stored values only; gaps are skipped, never filled). */
+export function trails(trend: BaroTrendPt[] | undefined, n = 14) {
+  const t = (trend ?? []).filter((x) => x && typeof x.d === 'string')
+  const vixTrail = t.filter((x) => weekday(x.d) && fin(x.vix)).map((x) => x.vix as number).slice(-n)
+  const fngTrail = t.filter((x) => fin(x.fng)).map((x) => x.fng as number).slice(-n)
+  let fearStreak = 0
+  for (let i = t.length - 1; i >= 0; i--) { const f = t[i].fng; if (!fin(f)) continue; if (f <= 25) fearStreak++; else break }
+  return { vixTrail, fngTrail, fearStreak }
+}
+/** SVG polyline points for a trail in a w x h box (min..max scaled; a flat trail sits in the middle). */
+export function sparkPts(vals: number[], w = 100, h = 18, pad = 2) {
+  if (vals.length < 2) return ''
+  const lo = Math.min(...vals), hi = Math.max(...vals), span = hi - lo
+  return vals.map((v, i) => `${((i / (vals.length - 1)) * w).toFixed(1)},${(span ? pad + (1 - (v - lo) / span) * (h - 2 * pad) : h / 2).toFixed(1)}`).join(' ')
+}
 
 export function buildBaro(list: BaroList | null | undefined): Baro | null {
   const days = (list?.days ?? []).filter((d) => d && typeof d.date === 'string')
@@ -48,6 +72,7 @@ export function buildBaro(list: BaroList | null | undefined): Baro | null {
     halving: h ? { daysToNext: h.daysToNext!, daysToEntry: typeof h.daysToEntry === 'number' && h.daysToEntry >= 0 ? h.daysToEntry : null } : null,
     stocksAsOf: spx?.asOf ?? vix?.asOf ?? null,
     cryptoAsOf: btc?.asOf ?? f?.date ?? null,
+    ...trails(list?.trend),
   }
   return b.vix || b.fng || b.btc || b.spx ? b : null
 }
