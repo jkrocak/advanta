@@ -10,6 +10,10 @@
       </div>
       <ViewSwitch class="lf-vs" />
       <span class="lf-live lf-hudchip"><i />Live</span>
+      <span class="lf-bell lf-hudchip" :class="[bell.state, { soon: bell.soon, rang: !!bell.rang }]" :title="bell.title" data-testid="bell">
+        <svg viewBox="0 0 20 20" class="lf-bring" aria-hidden="true"><circle cx="10" cy="10" r="8" class="tr" /><circle cx="10" cy="10" r="8" class="fg" :style="{ strokeDashoffset: (50.27 * (1 - (bell.rang ? 1 : bell.frac))).toFixed(2) }" /><path class="ic" d="M7.2 12.2h5.6l-.8-1.1V9a2 2 0 00-4 0v2.1zM9.2 13.3a.9.9 0 001.6 0" /></svg>
+        <span class="lf-bl">{{ bell.rang === 'open' ? 'Opening bell' : bell.rang === 'close' ? 'Closing bell' : bell.state === 'open' ? 'Close in' : 'Bell in' }}</span><b v-if="!bell.rang" class="tabular-nums">{{ bell.left }}</b>
+      </span>
       <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
@@ -232,6 +236,7 @@ import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floo
 import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
+import { bellOf } from '../lib/live/bell'
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -407,6 +412,9 @@ const investedPct = computed(() => Math.min(1, (pf.value?.invested ?? 0) / equit
 const reservedPct = computed(() => Math.min(1 - investedPct.value, (pf.value?.reserved ?? 0) / equity.value))
 const capPct = computed(() => pf.value?.alloc?.maxDeployedPct ?? 0.8)
 const ticks = computed(() => { const step = (pf.value?.alloc?.maxPositionPct ?? 0.05) * 100; const out: number[] = []; for (let k = step; k < 100; k += step) out.push(k); return out })
+// opening/closing bell countdown chip (display only); recomputed once a second, not every frame
+const nowSec = computed(() => Math.floor(now.value / 1000))
+const bell = computed(() => bellOf(nowSec.value * 1000))
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 /** mark time of an In trades card, in the viewer's own time zone */
 const stamp = (x: string) => { const d = new Date(x); return d.toDateString() === new Date(now.value).toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
@@ -906,6 +914,23 @@ onBeforeUnmount(() => {
 .lf-brand { display: flex; align-items: center; gap: 8px; font-weight: 600; letter-spacing: -0.02em; }
 .lf-live { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: #8FA396; }
 .lf-live i { width: 6px; height: 6px; border-radius: 50%; background: #3ED67A; box-shadow: 0 0 8px #3ED67A; animation: lfpulse 2.4s ease-in-out infinite; }
+.lf-bell { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; transition: border-color .6s, background .6s, color .6s, box-shadow .6s; }
+.lf-bell b { font-size: 12px; letter-spacing: .02em; text-transform: none; font-weight: 600; }
+.lf-bring { width: 18px; height: 18px; transform: rotate(-90deg); flex: none; }
+.lf-bring circle { fill: none; stroke-width: 2.2; }
+.lf-bring .tr { stroke: rgba(143,163,150,.22); }
+.lf-bring .fg { stroke: currentColor; stroke-dasharray: 50.27; stroke-linecap: round; transition: stroke-dashoffset 1s linear; filter: drop-shadow(0 0 2px currentColor); }
+.lf-bring .ic { fill: currentColor; stroke: none; transform: rotate(90deg); transform-origin: 10px 10px; }
+.lf-bell.closed { color: #A9B8C9; border-color: rgba(120,150,190,.35); background: rgba(12,18,30,.7); box-shadow: 0 0 10px rgba(80,120,190,.14); }
+.lf-bell.open { color: #CFF5DC; }
+.lf-bell.soon { color: #FFD58A; border-color: rgba(255,190,80,.55); background: rgba(40,28,8,.75); box-shadow: 0 0 14px rgba(255,180,60,.3); animation: lfbellsoon 1.6s ease-in-out infinite; }
+.lf-bell.rang { color: #FFE7A8; border-color: rgba(255,210,110,.8); background: rgba(60,42,8,.85); box-shadow: 0 0 22px rgba(255,200,80,.55); }
+.lf-bell.rang .lf-bring { animation: lfbellring .5s ease-in-out infinite; }
+@keyframes lfbellsoon { 50% { box-shadow: 0 0 22px rgba(255,180,60,.5); } }
+@keyframes lfbellring { 0%, 100% { transform: rotate(-90deg); } 25% { transform: rotate(-78deg); } 75% { transform: rotate(-102deg); } }
+.portrait .lf-bell .lf-bl { display: none; }
+.portrait .lf-bell { padding: 2px 7px; }
+@media (prefers-reduced-motion: reduce) { .lf-bell, .lf-bell .lf-bring, .lf-bring .fg { animation: none !important; transition: none !important; } }
 .lf-tag { font-size: 11px; color: #8FA396; border: 1px solid #1C3324; border-radius: 999px; padding: 2px 8px; white-space: nowrap; }
 .lf-clock { font-size: 13px; color: #8FA396; }
 .lf-fs { width: 30px; height: 30px; display: grid; place-items: center; color: #8FA396; border-radius: 8px; }
