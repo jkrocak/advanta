@@ -12,7 +12,7 @@
       <span class="lf-live lf-hudchip"><i />Live</span>
       <span class="lf-bell lf-hudchip" :class="[bell.state, { soon: bell.soon, rang: !!bell.rang }]" :title="bell.title" data-testid="bell">
         <svg viewBox="0 0 20 20" class="lf-bring" aria-hidden="true"><circle cx="10" cy="10" r="8" class="tr" /><circle cx="10" cy="10" r="8" class="fg" :style="{ strokeDashoffset: (50.27 * (1 - (bell.rang ? 1 : bell.frac))).toFixed(2) }" /><path class="ic" d="M7.2 12.2h5.6l-.8-1.1V9a2 2 0 00-4 0v2.1zM9.2 13.3a.9.9 0 001.6 0" /></svg>
-        <span class="lf-bl">{{ bell.rang === 'open' ? 'Opening bell' : bell.rang === 'close' ? 'Closing bell' : bell.state === 'open' ? 'Close in' : 'Bell in' }}</span><b v-if="!bell.rang" class="tabular-nums">{{ bell.left }}</b>
+        <span class="lf-bl">{{ bell.rang === 'open' ? 'Opening bell' : bell.rang === 'close' ? 'Closing bell' : bell.state === 'open' ? 'Close in' : 'Bell in' }}</span><b v-if="!bell.rang" class="tabular-nums">{{ bell.left }}</b><i v-if="bell.ext && !bell.rang" class="lf-ext" :class="bell.ext" data-testid="bell-ext">{{ portrait ? EXT_SHORT[bell.ext] : EXT_LABEL[bell.ext] }}</i>
       </span>
       <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · change on the last daily close${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
@@ -236,7 +236,8 @@ import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floo
 import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
-import { bellOf } from '../lib/live/bell'
+import { bellOf, EXT_LABEL } from '../lib/live/bell'
+const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
@@ -928,6 +929,11 @@ onBeforeUnmount(() => {
 .lf-bell.rang .lf-bring { animation: lfbellring .5s ease-in-out infinite; }
 @keyframes lfbellsoon { 50% { box-shadow: 0 0 22px rgba(255,180,60,.5); } }
 @keyframes lfbellring { 0%, 100% { transform: rotate(-90deg); } 25% { transform: rotate(-78deg); } 75% { transform: rotate(-102deg); } }
+.lf-ext { font-style: normal; font-size: 9.5px; letter-spacing: .1em; font-weight: 600; padding: 1px 6px; border-radius: 999px; margin-left: 2px; border: 1px solid currentColor; opacity: .9; }
+.lf-ext.pre { color: #9FD8FF; background: rgba(60,140,220,.14); }
+.lf-ext.overnight { color: #C3B5FF; background: rgba(120,100,230,.16); }
+.lf-ext.after { color: #FFC98A; background: rgba(230,150,60,.14); }
+.lf-bell.soon .lf-ext, .lf-bell.rang .lf-ext { color: inherit; background: transparent; }
 .portrait .lf-bell .lf-bl { display: none; }
 .portrait .lf-bell { padding: 2px 7px; }
 @media (prefers-reduced-motion: reduce) { .lf-bell, .lf-bell .lf-bring, .lf-bring .fg { animation: none !important; transition: none !important; } }

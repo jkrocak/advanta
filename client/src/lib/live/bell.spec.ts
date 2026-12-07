@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { bellOf, isSessionDay } from './bell'
+import { bellOf, extOf, isSessionDay } from './bell'
 
 const at = (iso: string) => Date.parse(iso)
 
@@ -46,7 +46,7 @@ describe('bellOf (display only)', () => {
     expect(eve.title).toContain('early close')
     const after = bellOf(at('2026-12-24T19:00:00Z')) // 2 PM ET, closed
     expect(after.state).toBe('closed')
-    expect(after.title).toBe('Market closed · opening bell Monday 9:30 AM ET')
+    expect(after.title.startsWith('Market closed · opening bell Monday 9:30 AM ET')).toBe(true)
     const xmas = bellOf(at('2026-12-25T15:00:00Z'))
     expect(xmas.title.startsWith('Market holiday')).toBe(true)
   })
@@ -54,5 +54,21 @@ describe('bellOf (display only)', () => {
     const b = bellOf(at('2027-03-15T13:00:00Z')) // Mon 9:00 EDT
     expect(b.at).toBe(at('2027-03-15T13:30:00Z'))
     expect(b.left).toBe('30m')
+  })
+  it('extended sessions (23/5): overnight, pre-market, after-hours, none on weekends and holidays', () => {
+    expect(extOf(at('2026-12-07T05:20:00Z'))).toBe('overnight') // Mon 12:20 AM ET
+    expect(extOf(at('2026-12-07T02:30:00Z'))).toBe('overnight') // Sun 9:30 PM ET, Monday trades
+    expect(extOf(at('2026-12-07T13:20:00Z'))).toBe('pre') // Mon 8:20 AM ET
+    expect(extOf(at('2026-12-07T15:00:00Z'))).toBe(null) // regular hours
+    expect(bellOf(at('2026-12-07T15:00:00Z')).ext).toBe(null)
+    expect(extOf(at('2026-12-07T22:00:00Z'))).toBe('after') // Mon 5 PM ET
+    expect(extOf(at('2026-12-08T01:30:00Z'))).toBe(null) // Mon 8:30 PM ET gap
+    expect(extOf(at('2026-12-05T17:00:00Z'))).toBe(null) // Saturday
+    expect(extOf(at('2026-12-06T01:30:00Z'))).toBe(null) // Fri 8:30 PM ET
+    expect(extOf(at('2026-12-25T15:00:00Z'))).toBe(null) // Christmas
+    expect(extOf(at('2026-12-24T19:00:00Z'))).toBe('after') // early close 1 PM, 2 PM ET
+    const b = bellOf(at('2026-12-07T13:20:00Z'))
+    expect(b.ext).toBe('pre')
+    expect(b.title).toBe('Market closed · opening bell today 9:30 AM ET · Pre-market session (4:00 to 9:30 AM ET)')
   })
 })
