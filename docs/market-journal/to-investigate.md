@@ -1,0 +1,5 @@
+# To investigate
+
+Short items from the hourly pulses for the 4-hour review. Newest at the bottom.
+
+- 2026-12-07 9:22 AM CT: at today's open, the open risk cap (4% of equity to stops) skipped 5 of 6 signals (AAPL, AON, PYPL, ICE, BNY; only DOCU filled). Look at how often this cap binds during a selloff, whether skipped signals would have helped or hurt (track their prices through the week), and whether the skip is shown clearly in the app. Learning only; no rule change without Jeremy.
