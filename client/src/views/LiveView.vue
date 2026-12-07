@@ -245,6 +245,7 @@ import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
+import { capLine } from '../lib/live/caps'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
@@ -260,7 +261,9 @@ const root = ref<HTMLElement>()
 const prov = shallowRef<any>(null)
 const pf = shallowRef<any>(null)
 // "Today" scorechip (header): the latest session's paper buys / sells / vetoes / skips with reasons on hover; display only
-const tally = computed(() => tallyOf(pf.value?.events, pf.value?.session ? new Date(pf.value.session + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today'))
+const tallyBase = computed(() => tallyOf(pf.value?.events, pf.value?.session ? new Date(pf.value.session + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today'))
+// hover also says how often the caps bound this week (open risk, sleeve full), display only
+const tally = computed(() => { const t = tallyBase.value; const c = capLine(pf.value?.capBinds); return c.has ? { ...t, title: `${t.title}\n\n${c.title}` } : t })
 const status = shallowRef<any>(null)
 const newsRows = shallowRef<Headline[]>([])
 const baro = shallowRef<Baro | null>(null) // market barometer (journal, record only)

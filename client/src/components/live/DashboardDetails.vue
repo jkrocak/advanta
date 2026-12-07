@@ -54,6 +54,7 @@
         </li>
       </ul>
       <p v-else class="mt-1 text-sm muted">Nothing yet{{ pf.pending.length ? ` · ${pf.pending.length} waiting` : '' }}</p>
+      <p v-if="caps.has" class="mt-2 border-t border-white/5 pt-2 text-xs muted" :title="caps.title" data-testid="cap-binds"><span class="uppercase tracking-wide">{{ caps.label }}</span> · <span class="tabular-nums text-lq-soft">{{ caps.text }}</span></p>
     </section>
 
     <!-- details: everything that used to be on this page, one click away -->
@@ -163,6 +164,7 @@ import { METRIC_TIPS as T, PAPER_NOTE } from '../../lib/metrics'
 import { filterRows, type Col } from '../../lib/table'
 import { day, sleeveColor, signed } from '../../lib/sleeves'
 import { usd, pct, r as rr } from '../../format'
+import { capLine } from '../../lib/live/caps'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -193,6 +195,7 @@ const statusLine = computed(() => {
   const n = p.open.length
   return `Paper trading. ${n} trade${n === 1 ? '' : 's'} open, ${Math.round(p.cashPct * 100)}% in cash. ${attention.value.length ? `${attention.value.length} item${attention.value.length === 1 ? ' needs' : 's need'} attention.` : 'Nothing needs attention.'}`
 })
+const caps = computed(() => capLine(pf.value?.capBinds))
 const happened = computed(() => {
   const ev = [...(pf.value?.events || [])]
   const rank: Record<string, number> = { entry: 0, exit: 0, veto: 1, skip: 2 }

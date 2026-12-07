@@ -17,6 +17,7 @@ import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIV
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { atomic } from './jobs/atomic';
 import { etDateOf } from './market-time';
+import { capBinds } from './core/capbinds';
 import { SkepticService } from './skeptic.service';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
@@ -804,7 +805,7 @@ export class PaperService implements OnModuleInit {
     if (!pf) return { ready: false };
     const [openPos, closedPos, pending, skipped, skipAgg, curve, vetoed, ledgerRecent, archived] = await Promise.all([
       this.positions.find({ account: P, status: 'open' }).lean<any[]>(),
-      this.positions.find({ account: P, status: 'closed' }, { symbol: 1, strategyId: 1, entryDate: 1, exitDate: 1, pnl: 1, r: 1, exitReason: 1, shares: 1, entry: 1, exit: 1 }).lean<any[]>(),
+      this.positions.find({ account: P, status: 'closed' }, { symbol: 1, strategyId: 1, entryDate: 1, exitDate: 1, pnl: 1, r: 1, exitReason: 1, shares: 1, entry: 1, exit: 1, 'sizing.binding': 1 }).lean<any[]>(),
       this.orders.find({ account: P, status: 'pending' }).lean<any[]>(),
       this.orders.find({ account: P, status: 'skipped' }).sort({ updatedAt: -1 }).limit(200).lean<any[]>(),
       this.orders.aggregate([{ $match: { account: P, status: 'skipped' } }, { $group: { _id: '$statusReason', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
@@ -863,6 +864,8 @@ export class PaperService implements OnModuleInit {
     for (const l of ledgerRecent) if (String(l.date).slice(0, 10) === session) events.push({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo });
     for (const o of skipped) if (PaperService.skipDay(o) >= session) events.push({ kind: 'skip', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
     for (const o of vetoed) if (String(o.signalDate).slice(0, 10) === session) events.push({ kind: 'veto', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
+    // how often the shared caps bound over the last 5 sessions (blocked = skipped, trimmed = size cut); display only
+    const caps = capBinds(skipped.map((o) => ({ day: PaperService.skipDay(o), symbol: o.symbol, statusReason: o.statusReason })), all, days, 5);
     const controls = [];
     for (const c of LADDER.filter((x) => x.kind === 'random_control')) {
       const s = await this.summary(c.id, true);
@@ -888,7 +891,7 @@ export class PaperService implements OnModuleInit {
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
       sleeves, open, controlOpen, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
-      events, openCounts,
+      events, openCounts, capBinds: caps,
       activity: ledgerRecent.map((l) => ({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo })), equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
       controls, archived, migration: pf.migration ?? null,
     };
