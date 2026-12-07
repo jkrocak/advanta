@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import axios from 'axios';
 import { createHash } from 'crypto';
 import { Bar } from './core/types';
-import { categorize, classify, relevant, closeUtc, NewsItem, newsRead, NewsRead, sentiment } from './core/news';
+import { categorize, classify, relevant, closeUtc, NewsItem, newsRead, NewsRead, sentiment, googleName } from './core/news';
 import {
   withBackoff,
   formatSourceStatus,
@@ -102,7 +102,7 @@ export class NewsService {
   }
 
   private cleanName(name: string) {
-    return name.replace(/\/[A-Za-z]{2,3}\/?/g, ' ').replace(/[,.]/g, ' ').replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ').replace(/\s+/g, ' ').trim();
+    return googleName(name);
   }
 
   private backfilling = false;

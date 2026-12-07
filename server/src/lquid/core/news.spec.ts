@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { categorize, sentiment, cluster, newsRead, closeUtc, NewsItem, relevant, classify, nameWord } from './news';
+import { categorize, sentiment, cluster, newsRead, closeUtc, NewsItem, relevant, classify, nameWord, googleName } from './news';
 import { Bar } from './types';
 
 describe('news categories (keyword rules)', () => {
@@ -117,5 +117,18 @@ describe('relevance and broker check', () => {
     ]);
     expect(st).toHaveLength(1);
     expect(st[0].publishers).toHaveLength(2);
+  });
+});
+
+describe('googleName (Google News query name)', () => {
+  it('drops SEC state suffixes with or without spaces', () => {
+    expect(googleName('Rivian Automotive, Inc. / DE')).toBe('Rivian Automotive');
+    expect(googleName('VERTEX PHARMACEUTICALS INC / MA')).toBe('VERTEX PHARMACEUTICALS');
+    expect(googleName('Foo Corp /DE/')).toBe('Foo');
+  });
+  it('keeps ordinary names as before', () => {
+    expect(googleName('Apple Inc.')).toBe('Apple');
+    expect(googleName('NVIDIA CORP')).toBe('NVIDIA');
+    expect(googleName('AT&T Inc.')).toBe('AT&T');
   });
 });

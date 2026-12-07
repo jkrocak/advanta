@@ -250,3 +250,17 @@ export function newsRead(items: NewsItem[], bars: Bar[], atr14: number[], i: num
     stories: recent.sort((a, c) => c.publishedAt.localeCompare(a.publishedAt)).slice(0, 40),
   };
 }
+
+/**
+ * Company name for the Google News query. SEC names carry a state suffix, with or without spaces
+ * ("Rivian Automotive, Inc. / DE", "VERTEX PHARMACEUTICALS INC / MA", "Foo Corp /DE/"); a quoted
+ * phrase that keeps it matches nothing, which left RIVN and VRTX with no Google history (Dec 7, 2026).
+ */
+export function googleName(name: string): string {
+  return name
+    .replace(/\s*\/\s*[A-Za-z]{2,3}\b\s*\/?/g, ' ')
+    .replace(/[,.]/g, ' ')
+    .replace(/\b(inc|corp|corporation|co|company|holdings?|ltd|plc|group|n\.?v|s\.?a|class [a-z]|\/de|\/md|the)\b/gi, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+}
