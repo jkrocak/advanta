@@ -14,6 +14,13 @@
         <svg viewBox="0 0 20 20" class="lf-bring" aria-hidden="true"><circle cx="10" cy="10" r="8" class="tr" /><circle cx="10" cy="10" r="8" class="fg" :style="{ strokeDashoffset: (50.27 * (1 - (bell.rang ? 1 : bell.frac))).toFixed(2) }" /><path class="ic" d="M7.2 12.2h5.6l-.8-1.1V9a2 2 0 00-4 0v2.1zM9.2 13.3a.9.9 0 001.6 0" /></svg>
         <span class="lf-bl">{{ bell.rang === 'open' ? 'Opening bell' : bell.rang === 'close' ? 'Closing bell' : bell.state === 'open' ? 'Close in' : 'Bell in' }}</span><b v-if="!bell.rang" class="tabular-nums">{{ bell.left }}</b><i v-if="bell.ext && !bell.rang" class="lf-ext" :class="bell.ext" data-testid="bell-ext">{{ portrait ? EXT_SHORT[bell.ext] : EXT_LABEL[bell.ext] }}</i>
       </span>
+      <button v-if="pf?.ready && tally.total" :key="tally.key" class="lf-tally lf-hudchip" :title="tally.title" data-testid="today-tally" @click.stop="openDash">
+        <span class="lf-tl">{{ portrait ? '' : 'Today' }}</span>
+        <span v-if="tally.bought" class="pip in"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg><b class="tabular-nums">{{ tally.bought }}</b></span>
+        <span v-if="tally.sold" class="pip out"><svg viewBox="0 0 16 16"><path d="M4 12l8-8M6 4h6v6" /></svg><b class="tabular-nums">{{ tally.sold }}</b></span>
+        <span v-if="tally.vetoed" class="pip veto"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg><b class="tabular-nums">{{ tally.vetoed }}</b></span>
+        <span v-if="tally.skipped" class="pip skip"><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg><b class="tabular-nums">{{ tally.skipped }}</b></span>
+      </button>
       <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · ${x.extKind ? (EXT_KIND_LABEL[x.extKind] || 'extended session, info only') : 'change on the last daily close'}${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
@@ -237,6 +244,7 @@ import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
+import { tallyOf } from '../lib/live/tally'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
@@ -251,6 +259,8 @@ const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers
 const root = ref<HTMLElement>()
 const prov = shallowRef<any>(null)
 const pf = shallowRef<any>(null)
+// "Today" scorechip (header): the latest session's paper buys / sells / vetoes / skips with reasons on hover; display only
+const tally = computed(() => tallyOf(pf.value?.events, pf.value?.session ? new Date(pf.value.session + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today'))
 const status = shallowRef<any>(null)
 const newsRows = shallowRef<Headline[]>([])
 const baro = shallowRef<Baro | null>(null) // market barometer (journal, record only)
@@ -1113,6 +1123,18 @@ onBeforeUnmount(() => {
 /* ---------- game HUD polish (v5): glowing panel edges, chips, quest bar, vignette; restrained, green only ---------- */
 .lf::after { content: ''; position: absolute; inset: 0; z-index: 1; pointer-events: none; background: radial-gradient(ellipse 85% 75% at 50% 55%, transparent 55%, rgba(0,6,2,.55) 100%); }
 .lf-top { background: linear-gradient(180deg, rgba(10,26,16,.92), rgba(7,17,10,.75)); border-bottom: 1px solid rgba(62,214,122,.2); box-shadow: 0 1px 18px rgba(31,166,78,.12); }
+.lf-tally { display: inline-flex; align-items: center; gap: 7px; font-size: 11px; letter-spacing: .08em; text-transform: uppercase; white-space: nowrap; cursor: pointer; color: #8FA396; animation: lftallypop .6s ease-out; }
+.lf-tally .lf-tl:empty { display: none; }
+.lf-tally .pip { display: inline-flex; align-items: center; gap: 3px; letter-spacing: 0; text-transform: none; }
+.lf-tally .pip svg { width: 13px; height: 13px; padding: 1.5px; border-radius: 50%; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; border: 1px solid currentColor; }
+.lf-tally .pip b { font-size: 12px; font-weight: 600; }
+.lf-tally .pip.in { color: #3ED67A; } .lf-tally .pip.in svg { box-shadow: 0 0 6px rgba(62,214,122,.45); }
+.lf-tally .pip.out { color: #CFF5DC; }
+.lf-tally .pip.veto, .lf-tally .pip.skip { color: #8FA396; } .lf-tally .pip.skip svg, .lf-tally .pip.veto svg { opacity: .8; }
+.lf-tally:hover { border-color: rgba(62,214,122,.6); }
+@keyframes lftallypop { 0% { transform: scale(.85); box-shadow: 0 0 0 rgba(62,214,122,0); } 45% { transform: scale(1.06); box-shadow: 0 0 18px rgba(62,214,122,.45); } 100% { transform: scale(1); } }
+@media (prefers-reduced-motion: reduce) { .lf-tally { animation: none; } }
+@media (max-width: 420px) { .lf-tally { display: none; } }
 .lf-hudchip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(62,214,122,.35); background: rgba(10,30,18,.7); box-shadow: 0 0 10px rgba(31,166,78,.18); color: #CFF5DC; }
 .lf-lane h2 { display: inline-flex; align-items: center; gap: 6px; color: #CFE3D5; text-shadow: 0 0 10px rgba(62,214,122,.25); }
 .lf-lane h2::after { content: ''; flex: 1; min-width: 40px; height: 1px; margin-left: 6px; background: linear-gradient(90deg, rgba(62,214,122,.45), transparent); }

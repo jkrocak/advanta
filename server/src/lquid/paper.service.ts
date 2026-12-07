@@ -16,6 +16,7 @@ import { compareCounterparts } from './core/counterpart';
 import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { atomic } from './jobs/atomic';
+import { etDateOf } from './market-time';
 import { SkepticService } from './skeptic.service';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
@@ -213,6 +214,19 @@ export class PaperService implements OnModuleInit {
   }
 
   /** Allocator view of one open position. */
+  /**
+   * The session day a skipped order was skipped on (for "what happened today"). A skip at the morning open-fill has no
+   * fillDate and an older signalDate (e.g. Friday's signal skipped Monday 9:30 ET), so use the ET date it was settled
+   * (updatedAt) when there is no fillDate; fall back to the signal date. Display only.
+   */
+  static skipDay(o: any): string {
+    if (o?.fillDate) return String(o.fillDate).slice(0, 10);
+    const at = o?.updatedAt ? new Date(o.updatedAt) : null;
+    const d = at && !isNaN(at.getTime()) ? etDateOf(at) : '';
+    const sig = String(o?.signalDate ?? '').slice(0, 10);
+    return d > sig ? d : sig;
+  }
+
   static holdingOf(p: any): Holding {
     const px = p.mark ?? p.lastClose;
     return { sleeve: p.strategyId, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * px, risk: p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry)), intraday: !DAILY_IDS.includes(p.strategyId) };
@@ -847,7 +861,7 @@ export class PaperService implements OnModuleInit {
     // what happened on the latest session: entries, exits, skips, vetoes
     const events: any[] = [];
     for (const l of ledgerRecent) if (String(l.date).slice(0, 10) === session) events.push({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo });
-    for (const o of skipped) if (String(o.fillDate ?? o.signalDate).slice(0, 10) >= session) events.push({ kind: 'skip', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
+    for (const o of skipped) if (PaperService.skipDay(o) >= session) events.push({ kind: 'skip', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
     for (const o of vetoed) if (String(o.signalDate).slice(0, 10) === session) events.push({ kind: 'veto', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
     const controls = [];
     for (const c of LADDER.filter((x) => x.kind === 'random_control')) {
