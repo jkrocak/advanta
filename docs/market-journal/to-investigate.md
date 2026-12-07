@@ -4,3 +4,4 @@ Short items from the hourly pulses for the 4-hour review. Newest at the bottom.
 
 - 2026-12-07 9:22 AM CT: at today's open, the open risk cap (4% of equity to stops) skipped 5 of 6 signals (AAPL, AON, PYPL, ICE, BNY; only DOCU filled). Look at how often this cap binds during a selloff, whether skipped signals would have helped or hurt (track their prices through the week), and whether the skip is shown clearly in the app. Learning only; no rule change without Jeremy.
 - 2026-12-07 11:19 AM CT (pulse): big mover: TSLA 366.82 (−10.67%). Look at what drove it and what LQUID did.
+- 2026-12-07 1:22 PM CT (pulse): new LQUID order activity since 2026-12-07T18:18:01.815Z: ALAB buy vetoed, NVDA buy vetoed. Look at what drove it and what LQUID did.
