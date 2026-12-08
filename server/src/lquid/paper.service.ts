@@ -861,11 +861,13 @@ export class PaperService implements OnModuleInit {
       }
       return { d, total: Object.values(by).reduce((a, n) => a + n, 0), by };
     });
-    // what happened on the latest session: entries, exits, skips, vetoes
+    // what happened on the latest session: entries, exits, skips, vetoes, cancels (e.g. opened above the buy zone)
+    const cancelled = await this.orders.find({ account: P, status: 'cancelled' }).sort({ updatedAt: -1 }).limit(20).lean<any[]>();
     const events: any[] = [];
     for (const l of ledgerRecent) if (String(l.date).slice(0, 10) === session) events.push({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo });
     for (const o of skipped) if (PaperService.skipDay(o) >= session) events.push({ kind: 'skip', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
     for (const o of vetoed) if (String(o.signalDate).slice(0, 10) === session) events.push({ kind: 'veto', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
+    for (const o of cancelled) if (PaperService.skipDay(o) >= session) events.push({ kind: 'cancel', at: o.signalDate, symbol: o.symbol, sleeve: o.strategyId, sleeveName: cfgOf(o.strategyId)?.short ?? o.strategyId, memo: o.statusReason });
     // how often the shared caps bound over the last 5 sessions (blocked = skipped, trimmed = size cut); display only
     const caps = capBinds(skipped.map((o) => ({ day: PaperService.skipDay(o), symbol: o.symbol, statusReason: o.statusReason })), all, days, 5);
     // what those cap-skipped signals did afterwards (skip day open -> latest close); learning only, never a decision

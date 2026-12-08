@@ -19,6 +19,7 @@
         <span v-if="tally.bought" class="pip in"><svg viewBox="0 0 16 16"><path d="M3.5 8.5l3 3 6-7" /></svg><b class="tabular-nums">{{ tally.bought }}</b></span>
         <span v-if="tally.sold" class="pip out"><svg viewBox="0 0 16 16"><path d="M4 12l8-8M6 4h6v6" /></svg><b class="tabular-nums">{{ tally.sold }}</b></span>
         <span v-if="tally.vetoed" class="pip veto"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg><b class="tabular-nums">{{ tally.vetoed }}</b></span>
+        <span v-if="tally.cancelled" class="pip skip cancel"><svg viewBox="0 0 16 16"><path d="M5 11L11 5" /></svg><b class="tabular-nums">{{ tally.cancelled }}</b></span>
         <span v-if="tally.skipped" class="pip skip"><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg><b class="tabular-nums">{{ tally.skipped }}</b></span>
       </button>
       <button v-if="openQ.has" :key="openQ.key" class="lf-openq lf-hudchip" :title="openQ.title" data-testid="open-queue" @click.stop="openDash">
@@ -270,7 +271,7 @@ const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers
 const root = ref<HTMLElement>()
 const prov = shallowRef<any>(null)
 const pf = shallowRef<any>(null)
-// "Today" scorechip (header): the latest session's paper buys / sells / vetoes / skips with reasons on hover; display only
+// "Today" scorechip (header): the latest session's paper buys / sells / vetoes / cancels / skips with reasons on hover; display only
 const tallyBase = computed(() => tallyOf(pf.value?.events, pf.value?.session ? new Date(pf.value.session + 'T12:00:00Z').toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : 'Today'))
 // hover also says how often the caps bound this week (open risk, sleeve full), display only
 // Race chip (header): paper return since the start vs the S&P 500 and Nasdaq-100 closes, three runners on a track; display only

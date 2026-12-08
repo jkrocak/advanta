@@ -24,4 +24,12 @@ describe('tallyOf (Live "Today" chip, display only)', () => {
     expect(tallyOf(undefined).total).toBe(0)
     expect(tallyOf(null).key).toBe('0-0-0-0')
   })
+  it('counts a cancelled order (opened above the buy zone) with its reason', () => {
+    const t = tallyOf([...ev, { kind: 'cancel', symbol: 'CDNS', sleeveName: 'Range 4h', memo: 'opened 293.23, above the buy zone 292.45' }], 'Tue Dec 8')
+    expect(t.cancelled).toBe(1)
+    expect(t.key).toBe('1-0-2-1-1')
+    const lines = t.title.split('\n')
+    expect(lines[0]).toBe('Tue Dec 8 (paper): 1 bought · 0 sold · 2 skipped · 1 vetoed · 1 cancelled')
+    expect(lines[3]).toBe('Cancelled CDNS (Range 4h) · opened 293.23, above the buy zone 292.45')
+  })
 })

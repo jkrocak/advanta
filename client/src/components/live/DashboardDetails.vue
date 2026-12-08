@@ -198,10 +198,10 @@ const statusLine = computed(() => {
 const caps = computed(() => capLine(pf.value?.capBinds))
 const happened = computed(() => {
   const ev = [...(pf.value?.events || [])]
-  const rank: Record<string, number> = { entry: 0, exit: 0, veto: 1, skip: 2 }
+  const rank: Record<string, number> = { entry: 0, exit: 0, veto: 1, cancel: 2, skip: 3 }
   return ev.sort((a, b) => rank[a.kind] - rank[b.kind] || String(b.at).localeCompare(String(a.at))).slice(0, 5)
 })
-const verb = (e: any) => (e.kind === 'entry' ? 'Bought' : e.kind === 'exit' ? 'Sold' : e.kind === 'veto' ? 'News veto' : 'Skipped')
+const verb = (e: any) => (e.kind === 'entry' ? 'Bought' : e.kind === 'exit' ? 'Sold' : e.kind === 'veto' ? 'News veto' : e.kind === 'cancel' ? 'Cancelled' : 'Skipped')
 
 // details (lazy)
 const detailsOpen = ref(route.query.details === '1')
