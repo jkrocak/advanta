@@ -6,3 +6,4 @@ Short items from the hourly pulses for the 4-hour review. Newest at the bottom.
 - 2026-12-07 11:19 AM CT (pulse): big mover: TSLA 366.82 (−10.67%). Look at what drove it and what LQUID did.
 - 2026-12-07 1:22 PM CT (pulse): new LQUID order activity since 2026-12-07T18:18:01.815Z: ALAB buy vetoed, NVDA buy vetoed. Look at what drove it and what LQUID did.
 - 2026-12-07 3:21 PM CT (pulse): new LQUID order activity since 2026-12-07T20:14:43.850Z: ALAB buy vetoed, NVDA buy vetoed, TSM buy pending, ARM buy pending, CDNS buy pending. Look at what drove it and what LQUID did.
+- 2026-12-08 9:14 AM CT (pulse): new LQUID order activity since 2026-12-07T21:21:10.899Z: BLK buy skipped, AMD buy vetoed, VRT buy vetoed, GEV buy vetoed, KKR buy vetoed, TXN buy skipped, WMT buy skipped, HD buy skipped, LIN buy skipped, COP buy skipped, BLK buy skipped, LOW buy skipped, DAL buy vetoed, PTC buy skipped, MDLZ buy skipped, BNY buy skipped. Look at what drove it and what LQUID did.
