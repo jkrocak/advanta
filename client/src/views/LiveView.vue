@@ -21,6 +21,10 @@
         <span v-if="tally.vetoed" class="pip veto"><svg viewBox="0 0 16 16"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7" /></svg><b class="tabular-nums">{{ tally.vetoed }}</b></span>
         <span v-if="tally.skipped" class="pip skip"><svg viewBox="0 0 16 16"><path d="M3 8h10" /></svg><b class="tabular-nums">{{ tally.skipped }}</b></span>
       </button>
+      <button v-if="openQ.has" :key="openQ.key" class="lf-openq lf-hudchip" :title="openQ.title" data-testid="open-queue" @click.stop="openDash">
+        <span class="lf-qstack" aria-hidden="true"><i v-for="(id, i) in openQ.tickets" :key="i" :style="{ background: sleeveColor(id), '--qi': i }" /></span>
+        <b class="tabular-nums">{{ openQ.n }}</b><span v-if="!portrait" class="lf-ql">at the open</span>
+      </button>
       <button v-if="pf?.ready && race.has" :key="race.key" class="lf-race lf-hudchip" :class="{ leads: race.leads }" :title="race.title" data-testid="race" @click.stop="openDash">
         <svg viewBox="0 0 64 16" class="lf-rtrack" aria-hidden="true"><line x1="3" y1="10" x2="61" y2="10" class="ln" /><line x1="61" y1="5" x2="61" y2="13" class="fin" /><g v-for="r in race.runners" :key="r.key" class="rn" :class="{ me: r.self, lead: r.lead }" :style="{ transform: `translateX(${(3 + r.x * 0.58).toFixed(1)}px)` }"><circle cy="10" :r="r.self ? 3.4 : 2.4" /><text v-if="!r.self" y="4.6" text-anchor="middle">{{ r.short[0] }}</text></g></svg>
         <span class="lf-rt tabular-nums">{{ portrait ? (race.gapPp >= 0 ? '+' : '−') + Math.abs(race.gapPp).toFixed(1) : race.text }}</span>
@@ -250,6 +254,7 @@ import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as me
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
 import { raceOf } from '../lib/live/race'
+import { openQueueOf } from '../lib/live/queue'
 import { capLine } from '../lib/live/caps'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
@@ -300,6 +305,8 @@ function swipeTo(i: number) { const el = wTrack.value; if (el) el.scrollTo({ lef
 const trades = computed<TradeItem[]>(() => deriveTrades(pf.value))
 // In Trades panel: real open positions only (the random controls are the strategies' counterpart metric, not trades). Live pending buys for the next open belong on Potential Buys.
 const openTrades = computed(() => trades.value.filter((t) => !t.pending))
+// Header chip: daily orders waiting for the morning open fill (display only, lib/live/queue.ts).
+const openQ = computed(() => openQueueOf(trades.value))
 const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.value, pf.value), openTrades.value))
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
@@ -1145,6 +1152,13 @@ onBeforeUnmount(() => {
 @keyframes lftallypop { 0% { transform: scale(.85); box-shadow: 0 0 0 rgba(62,214,122,0); } 45% { transform: scale(1.06); box-shadow: 0 0 18px rgba(62,214,122,.45); } 100% { transform: scale(1); } }
 @media (prefers-reduced-motion: reduce) { .lf-tally { animation: none; } }
 @media (max-width: 420px) { .lf-tally { display: none; } }
+.lf-openq { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; cursor: pointer; color: #8FA396; animation: lftallypop .6s ease-out; }
+.lf-openq:hover { border-color: rgba(62,214,122,.6); }
+.lf-openq b { font-size: 12px; font-weight: 600; color: #CFF5DC; }
+.lf-qstack { position: relative; display: inline-block; width: 22px; height: 14px; }
+.lf-qstack i { position: absolute; left: calc(var(--qi) * 3px); top: calc(var(--qi) * -1px + 4px); width: 10px; height: 8px; border-radius: 2px; box-shadow: 0 0 0 1px rgba(10,15,12,.85), 0 0 5px rgba(62,214,122,.25); animation: lfqdeal .5s ease-out both; animation-delay: calc(var(--qi) * 80ms); }
+@keyframes lfqdeal { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .lf-openq, .lf-qstack i { animation: none; } }
 .lf-race { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; cursor: pointer; color: #8FA396; animation: lftallypop .6s ease-out; }
 .lf-race:hover { border-color: rgba(62,214,122,.6); }
 .lf-race.leads { color: #CFF5DC; }
