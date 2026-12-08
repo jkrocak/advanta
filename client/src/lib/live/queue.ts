@@ -5,9 +5,15 @@
  */
 export interface QueueTrade { symbol: string; strategyId: string; short: string; pending?: boolean }
 export interface QueueDesk { id: string; short: string; symbols: string[] }
-export interface OpenQueue { has: boolean; n: number; desks: QueueDesk[]; tickets: string[]; text: string; title: string; key: string }
+export interface OpenQueue { has: boolean; n: number; desks: QueueDesk[]; tickets: string[]; text: string; label: string; title: string; key: string }
 
-const EMPTY: OpenQueue = { has: false, n: 0, desks: [], tickets: [], text: '', title: '', key: '' }
+/** When a pending paper order fills: daily desks at the next open, intraday ladder desks (`_1h`, `_4h`) at their next bar. */
+export function fillWhen(strategyId: string | null | undefined): string {
+  const m = /_(1h|4h)$/.exec(String(strategyId ?? ''))
+  return m ? `next ${m[1]} bar` : 'at the open'
+}
+
+const EMPTY: OpenQueue = { has: false, n: 0, desks: [], tickets: [], text: '', label: '', title: '', key: '' }
 /** Most tickets drawn in the stack (the count shows the rest). */
 export const QUEUE_TICKETS = 5
 
@@ -24,10 +30,14 @@ export function openQueueOf(trades: QueueTrade[] | null | undefined): OpenQueue 
   const n = pend.length
   // one ticket per order, desk by desk (largest desk first), capped
   const tickets = desks.flatMap((d) => d.symbols.map(() => d.id)).slice(0, QUEUE_TICKETS)
+  const whens = [...new Set(desks.map((d) => fillWhen(d.id)))]
+  const label = whens.length === 1 ? whens[0] : 'pending'
   const title = [
-    `At the open (paper): ${n} order${n === 1 ? '' : 's'} waiting for the morning fill`,
-    ...desks.map((d) => `${d.short}: ${d.symbols.join(', ')}`),
-    'They fill at the open price; the shared caps may skip some. Display only.',
+    whens.length === 1 && whens[0] === 'at the open'
+      ? `At the open (paper): ${n} order${n === 1 ? '' : 's'} waiting for the morning fill`
+      : `Pending (paper): ${n} order${n === 1 ? '' : 's'} waiting to fill`,
+    ...desks.map((d) => `${d.short}: ${d.symbols.join(', ')}${whens.length > 1 || whens[0] !== 'at the open' ? ` (${fillWhen(d.id)})` : ''}`),
+    'Daily desks fill at the open price, intraday desks at their next bar; the shared caps may skip some. Display only.',
   ].join('\n')
-  return { has: true, n, desks, tickets, text: `${n} at the open`, title, key: `${n}-${desks.map((d) => `${d.id}${d.symbols.length}`).join('.')}` }
+  return { has: true, n, desks, tickets, text: `${n} ${label}`, label, title, key: `${n}-${desks.map((d) => `${d.id}${d.symbols.length}`).join('.')}` }
 }

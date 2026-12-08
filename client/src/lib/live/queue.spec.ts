@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { openQueueOf, QUEUE_TICKETS } from './queue'
+import { fillWhen, openQueueOf, QUEUE_TICKETS } from './queue'
 
 const t = (symbol: string, strategyId: string, short: string, pending = true) => ({ symbol, strategyId, short, pending })
 
@@ -25,5 +25,16 @@ describe('openQueueOf (Live "at the open" chip, display only)', () => {
     expect(q.n).toBe(9)
     expect(q.tickets.length).toBe(QUEUE_TICKETS)
     expect(q.key).toBe('9-d79')
+  })
+  it('labels intraday ladder orders by their next bar, not the open', () => {
+    expect(fillWhen('double7_pullback')).toBe('at the open')
+    expect(fillWhen('range_reversion_4h')).toBe('next 4h bar')
+    expect(fillWhen('range_reversion_1h')).toBe('next 1h bar')
+    const q = openQueueOf([t('TSM', 'range_reversion_4h', 'Range 4h'), t('ARM', 'range_reversion_4h', 'Range 4h')])
+    expect(q.text).toBe('2 next 4h bar')
+    expect(q.title).toContain('Range 4h: ARM, TSM (next 4h bar)')
+    const mix = openQueueOf([t('TSM', 'range_reversion_4h', 'Range 4h'), t('WMT', 'double7_pullback', 'Double 7')])
+    expect(mix.label).toBe('pending')
+    expect(mix.title).toContain('Double 7: WMT (at the open)')
   })
 })

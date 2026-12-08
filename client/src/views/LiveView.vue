@@ -23,7 +23,7 @@
       </button>
       <button v-if="openQ.has" :key="openQ.key" class="lf-openq lf-hudchip" :title="openQ.title" data-testid="open-queue" @click.stop="openDash">
         <span class="lf-qstack" aria-hidden="true"><i v-for="(id, i) in openQ.tickets" :key="i" :style="{ background: sleeveColor(id), '--qi': i }" /></span>
-        <b class="tabular-nums">{{ openQ.n }}</b><span v-if="!portrait" class="lf-ql">at the open</span>
+        <b class="tabular-nums">{{ openQ.n }}</b><span v-if="!portrait" class="lf-ql">{{ openQ.label }}</span>
       </button>
       <button v-if="pf?.ready && race.has" :key="race.key" class="lf-race lf-hudchip" :class="{ leads: race.leads }" :title="race.title" data-testid="race" @click.stop="openDash">
         <svg viewBox="0 0 64 16" class="lf-rtrack" aria-hidden="true"><line x1="3" y1="10" x2="61" y2="10" class="ln" /><line x1="61" y1="5" x2="61" y2="13" class="fin" /><g v-for="r in race.runners" :key="r.key" class="rn" :class="{ me: r.self, lead: r.lead }" :style="{ transform: `translateX(${(3 + r.x * 0.58).toFixed(1)}px)` }"><circle cy="10" :r="r.self ? 3.4 : 2.4" /><text v-if="!r.self" y="4.6" text-anchor="middle">{{ r.short[0] }}</text></g></svg>
@@ -123,7 +123,7 @@
             </template>
             <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
-            <template #sec><template v-if="t.pending">at the open</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
+            <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
           </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
           <p v-if="!shownTradeCards.length && tradeCards.length" class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
@@ -254,7 +254,7 @@ import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as me
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
 import { raceOf } from '../lib/live/race'
-import { openQueueOf } from '../lib/live/queue'
+import { openQueueOf, fillWhen } from '../lib/live/queue'
 import { capLine } from '../lib/live/caps'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
 import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
