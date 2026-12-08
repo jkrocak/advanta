@@ -54,7 +54,7 @@
         </li>
       </ul>
       <p v-else class="mt-1 text-sm muted">Nothing yet{{ pf.pending.length ? ` · ${pf.pending.length} waiting` : '' }}</p>
-      <p v-if="caps.has" class="mt-2 border-t border-white/5 pt-2 text-xs muted" :title="caps.title" data-testid="cap-binds"><span class="uppercase tracking-wide">{{ caps.label }}</span> · <span class="tabular-nums text-lq-soft">{{ caps.text }}</span></p>
+      <p v-if="caps.has" class="mt-2 border-t border-white/5 pt-2 text-xs muted" :title="caps.title" data-testid="cap-binds"><span class="uppercase tracking-wide">{{ caps.label }}</span> · <span class="tabular-nums text-lq-soft">{{ caps.text }}</span><span v-if="caps.since" class="tabular-nums" data-testid="cap-since"> · {{ caps.since }}</span></p>
     </section>
 
     <!-- details: everything that used to be on this page, one click away -->

@@ -29,4 +29,14 @@ describe('capLine (Caps bound, display only)', () => {
   it('is quiet with no data', () => {
     expect(capLine(null)).toMatchObject({ has: false, text: 'none', label: 'Caps bound · last 0 sessions' })
   })
+  it('adds what the skipped signals did since (short text and hover)', () => {
+    const l = capLine({ ...cb, trail: { n: 2, up: 1, down: 1, avgPct: 0.005, rows: [
+      { symbol: 'AAPL', cap: 'open risk cap', day: '2026-12-07', pct: 0.021, lastDay: '2026-12-08' },
+      { symbol: 'AON', cap: 'open risk cap', day: '2026-12-07', pct: -0.011, lastDay: '2026-12-08' },
+    ] } })
+    expect(l.since).toBe('skipped since avg +0.5% (1 up, 1 down)')
+    expect(l.title).toContain('skip day open to 2026-12-08 close')
+    expect(l.title).toContain('AON \u22121.1% · open risk cap on 2026-12-07')
+    expect(capLine(cb).since).toBe('')
+  })
 })
