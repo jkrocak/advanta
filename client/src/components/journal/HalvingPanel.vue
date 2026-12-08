@@ -2,7 +2,7 @@
   <section class="card" data-testid="halving">
     <div class="flex flex-wrap items-baseline justify-between gap-2">
       <div class="card-title !mb-1">Bitcoin halving cycle</div>
-      <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30" title="LQUID trades stocks only. No strategy, account or order uses this.">Watch only · not traded</span>
+      <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30" title="lquid trades stocks only. No strategy, account or order uses this.">Watch only · not traded</span>
     </div>
     <div v-if="err" class="muted text-sm">Could not load the halving tracker: {{ err }}</div>
     <div v-else-if="!h" class="muted text-sm">Loading…</div>

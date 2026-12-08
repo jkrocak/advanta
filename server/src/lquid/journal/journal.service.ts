@@ -148,12 +148,12 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
     const items = [...market, ...pickAi].map((x) => ({ title: x.headline, source: x.source, publisher: x.publisher ?? x.source, url: x.url ?? null, publishedAt: x.publishedAt, symbol: x.symbol, label: x.label }));
     return items.length
       ? { items, src: 'lq_news_sentiment (MarketWatch feeds, Nasdaq and Google News via the news job)', at: new Date().toISOString() }
-      : { items: [], why: d < '2026-12-03' ? 'before LQUID captured market headlines (Dec 3, 2026)' : 'no stored headlines for this date' };
+      : { items: [], why: d < '2026-12-03' ? 'before lquid captured market headlines (Dec 3, 2026)' : 'no stored headlines for this date' };
   }
 
   /** LQUID's own state on date d: portfolio equity, signals, fills, exits (and sleeves when taken that day). */
   private async lquidState(d: string, live: boolean) {
-    if (d < PORTFOLIO_START) return { why: `before the shared LQUID portfolio started (${PORTFOLIO_START})` };
+    if (d < PORTFOLIO_START) return { why: `before the shared lquid portfolio started (${PORTFOLIO_START})` };
     const P = PORTFOLIO_ACCOUNT;
     const re = new RegExp(`^${d}`);
     const [eq, sig, fills, exits] = await Promise.all([
@@ -249,7 +249,7 @@ export class JournalService implements OnModuleInit, OnModuleDestroy {
       days++;
       const { m, equityOpen } = buildMarket(d, series, today);
       const fng = fngFor(f.m, d, f.at, f.err);
-      const [headlines, lquid] = d >= PORTFOLIO_START ? await Promise.all([this.headlines(d), this.lquidState(d, false)]) : [{ items: [], why: 'before LQUID existed' }, { why: 'before LQUID existed' }];
+      const [headlines, lquid] = d >= PORTFOLIO_START ? await Promise.all([this.headlines(d), this.lquidState(d, false)]) : [{ items: [], why: 'before lquid existed' }, { why: 'before lquid existed' }];
       ops.push({ updateOne: { filter: { date: d }, update: { $setOnInsert: { date: d, version: JOURNAL_VERSION, kind: 'backfill', backfilled: true, equityOpen, m, fng, headlines, lquid, sources: { yahoo: status, fng: f.status }, takenAt: new Date(), updatedBy: 'backfill' } }, upsert: true } });
       if (ops.length >= 200) await flush();
     }

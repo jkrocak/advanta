@@ -23,8 +23,9 @@ Two to five sentences. Name the sources, for example ([MarketWatch](https://www.
 - Compared with the extremes so far: ...
 - What to watch next: ...
 
-## LQUID
+## lquid
 - Signals, fills, exits, anything a strategy did (facts only).
+- Write the brand lowercase, `lquid`, in visible copy (Jeremy, Dec 7, 2026).
 ```
 
 Rules:

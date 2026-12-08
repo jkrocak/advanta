@@ -19,7 +19,7 @@ export function raceOf(pf: { returnPct?: number | null; startedOn?: string; benc
   const bench = (pf.benchmarks ?? []).filter((b) => b && NAMES[b.symbol] && fin(b.returnPct))
   if (!bench.length) return EMPTY
   const raw = [
-    { key: 'LQ', label: 'LQUID (paper)', short: 'LQ', ret: pf.returnPct, self: true },
+    { key: 'LQ', label: 'lquid (paper)', short: 'LQ', ret: pf.returnPct, self: true },
     ...bench.map((b) => ({ key: b.symbol, label: NAMES[b.symbol][0], short: NAMES[b.symbol][1], ret: b.returnPct, self: false })),
   ]
   const lo = Math.min(...raw.map((r) => r.ret)), hi = Math.max(...raw.map((r) => r.ret))

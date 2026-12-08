@@ -24,7 +24,7 @@ describe('raceOf (Live race chip, display only)', () => {
     expect(qqq.x).toBeCloseTo(8)
     expect(spy.x).toBeGreaterThan(8)
     expect(spy.x).toBeLessThan(92)
-    expect(r.title).toContain('1. LQUID (paper) −1.55%')
+    expect(r.title).toContain('1. lquid (paper) −1.55%')
     expect(r.title).toContain('(Dec 2 to Dec 7)')
   })
   it('says behind when an index leads, and centres a dead heat', () => {

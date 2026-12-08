@@ -19,7 +19,7 @@
           <h1 class="text-2xl font-semibold tracking-tight sm:text-3xl">You don&apos;t own any Bitcoin yet</h1>
           <p class="muted mt-2 text-sm">Add a holding below to see its live value and P/L.</p>
         </template>
-        <p class="muted mt-3 text-sm">Watch and manual holdings only. LQUID does not trade crypto, and none of this is in the paper stock portfolio.</p>
+        <p class="muted mt-3 text-sm">Watch and manual holdings only. lquid does not trade crypto, and none of this is in the paper stock portfolio.</p>
         <div class="muted mt-1 text-xs tabular-nums">prices refresh every {{ data.priceTtlSec }} s<span v-if="updated"> · updated {{ updated }}</span></div>
       </section>
 

@@ -3,7 +3,7 @@
     <div class="flex flex-wrap items-end justify-between gap-2">
       <div>
         <h1 class="text-xl font-semibold tracking-tight">Market journal</h1>
-        <p class="muted text-sm">A daily record of the market around LQUID: indices, VIX, rates, the dollar, sectors, AI names, crypto, the crypto Fear &amp; Greed index and the Bitcoin halving cycle. Record only; nothing here trades.</p>
+        <p class="muted text-sm">A daily record of the market around lquid: indices, VIX, rates, the dollar, sectors, AI names, crypto, the crypto Fear &amp; Greed index and the Bitcoin halving cycle. Record only; nothing here trades.</p>
       </div>
       <div v-if="data" class="muted text-xs tabular-nums">{{ data.count }} days · {{ data.first }} → {{ data.last }}</div>
     </div>
@@ -128,7 +128,7 @@
                 <div v-else class="muted text-xs">{{ detail.headlines?.why || 'none' }}</div>
               </div>
               <div>
-                <div class="text-[11px] font-semibold uppercase tracking-wider text-lq-muted">LQUID that day</div>
+                <div class="text-[11px] font-semibold uppercase tracking-wider text-lq-muted"><span class="normal-case">lquid</span> that day</div>
                 <div v-if="detail.lquid?.why" class="muted text-xs">{{ detail.lquid.why }}</div>
                 <div v-else class="mt-1 space-y-1">
                   <div>Portfolio equity <b class="tabular-nums">{{ usd(detail.lquid?.equityNow?.v ?? detail.lquid?.equity?.v) }}</b> <span class="muted text-xs">{{ detail.lquid?.equityNow ? 'at the latest marks' : detail.lquid?.equity ? `nightly ${detail.lquid.equity.asOf}` : '' }}</span></div>
