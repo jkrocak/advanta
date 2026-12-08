@@ -86,13 +86,14 @@
     <template v-if="mode === '3d'">
       <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId), deal: dealSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
         :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" :aria-label="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}${d.open ? `, ${d.open} in trades` : ''}${tagC(d) ? `, now showing ${tagC(d)!.symbol}` : ''}`" @click.stop="openDesk(d.strategyId)">
+        <span v-if="lead?.id === d.strategyId" :key="lead.key" class="tf-crown" :title="lead.title" data-testid="desk-crown"><svg class="cr" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L1 4 L7 8.5 L12 1.5 L17 8.5 L23 4 L22 14 Z" /><circle cx="1" cy="4" r="1.4" /><circle cx="12" cy="1.5" r="1.4" /><circle cx="23" cy="4" r="1.4" /></svg></span>
         <span v-if="tagC(d)" class="tf-stock"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b>{{ tagC(d)!.symbol }}</b><em v-if="meta(tagC(d)!.symbol).sector">{{ meta(tagC(d)!.symbol).sector }}</em><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
         <span v-else class="tf-stock none"><i class="lg zero" title="0 potential buys">0</i><b>No stocks</b><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
       </button>
     </template>
     <div v-else class="tf-grid" data-testid="desk-grid" :style="swipe ? {} : { top: flatWallH + 8 + 'px' }">
       <button v-for="d in gridDesks" :key="d.strategyId" class="tf-cell" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" @click.stop="openDesk(d.strategyId)">
-        <div class="flex items-center gap-2"><b>{{ d.name }}</b><span class="ct tabular-nums ml-auto">{{ d.opportunityCount }}</span></div>
+        <div class="flex items-center gap-2"><span v-if="lead?.id === d.strategyId" class="tf-crown flat" :title="lead.title" data-testid="desk-crown"><svg class="cr" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L1 4 L7 8.5 L12 1.5 L17 8.5 L23 4 L22 14 Z" /><circle cx="1" cy="4" r="1.4" /><circle cx="12" cy="1.5" r="1.4" /><circle cx="23" cy="4" r="1.4" /></svg></span><b>{{ d.name }}</b><span class="ct tabular-nums ml-auto">{{ d.opportunityCount }}</span></div>
         <template v-if="cur(d)">
           <div class="flex items-baseline gap-2"><span class="sym">{{ cur(d)!.symbol }}</span><span class="muted text-xs">{{ cur(d)!.met }}/{{ cur(d)!.of }}</span></div>
           <svg viewBox="0 0 100 24" preserveAspectRatio="none" class="sp"><path :d="spark(cur(d)!.spark)" /></svg>
@@ -125,6 +126,7 @@ import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
+import { leaderOf } from '../../lib/live/leader'
 import { roomOptions } from '../../lib/floor/room'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
@@ -189,6 +191,7 @@ function rankedIds() {
   return rankIds
 }
 
+const lead = computed(() => leaderOf(props.deskHealth, props.desks)) // desk leader crown: best open paper P&L, only when up (display only)
 const gridDesks = computed(() => rankedIds().map((id) => props.desks.find((d) => d.strategyId === id)!).filter(Boolean))
 
 /* ---- layout ---- */
@@ -497,6 +500,15 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-tag.error .tf-stock { border-color: rgba(232,133,143,.5); }
 .tf-tag.hit .tf-stock, .tf-cell.hit { border-color: #8dffb8; box-shadow: 0 0 0 2px rgba(62,214,122,.5), 0 0 26px rgba(62,214,122,.55); }
 @media (prefers-reduced-motion: reduce) { .tf-stock { transition: none; } }
+/* desk leader crown (lib/live/leader.ts): gold, above the leading desk's pill; a soft glow breathes, a pop when it moves */
+.tf-crown { position: absolute; left: 50%; top: 0; transform: translate(-50%, -88%); width: 1.9em; height: 1.3em; pointer-events: auto; filter: drop-shadow(0 0 .35em rgba(255,200,60,.75)); animation: crPop .6s ease-out, crGlow 3.2s ease-in-out .6s infinite; }
+.tf-crown .cr { display: block; width: 100%; height: 100%; }
+.tf-crown .cr path { fill: #F7C948; stroke: #FFE9A3; stroke-width: .9; stroke-linejoin: round; }
+.tf-crown .cr circle { fill: #FFF1BF; }
+.tf-crown.flat { position: static; transform: none; width: 18px; height: 12px; flex: none; animation: crGlow 3.2s ease-in-out infinite; }
+@keyframes crPop { 0% { transform: translate(-50%, -40%) scale(.4); opacity: 0; } 70% { transform: translate(-50%, -95%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -88%) scale(1); } }
+@keyframes crGlow { 0%, 100% { filter: drop-shadow(0 0 .25em rgba(255,200,60,.55)); } 50% { filter: drop-shadow(0 0 .6em rgba(255,210,80,.95)); } }
+@media (prefers-reduced-motion: reduce) { .tf-crown, .tf-crown.flat { animation: none; } }
 .tf-tag.deal .tf-stock { border-color: #9DFFC4; box-shadow: 0 0 0 3px rgba(157,255,196,.6), 0 0 34px rgba(92,255,152,.75); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }
 .flat .tw-big { font-size: 1.75em; }
