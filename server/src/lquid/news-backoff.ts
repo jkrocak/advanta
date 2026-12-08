@@ -1,5 +1,5 @@
 /**
- * Google News rate-limit handling for the nightly news pass.
+ * Google News rate-limit handling for the nightly news pass (plus a pause rule for the other sources, below).
  * Fetching only: no change to vetoes or scoring.
  *
  * Target: 250 symbols in a typical nightly window (~25 min baseline,
@@ -148,4 +148,33 @@ export function pickStaleForTopup(
     .sort((a, b) => a.t - b.t || a.i - b.i)
     .slice(0, Math.max(0, n))
     .map((x) => x.s);
+}
+
+/**
+ * Non-Google sources (Nasdaq, SEC, Yahoo, Alpaca) on HTTP 429: retry a couple of times with backoff,
+ * then pause that source for the next OTHER_PAUSE_SYMBOLS stocks and probe again, instead of
+ * stopping it for the whole run on the first 429 (Dec 7 nightly: one Yahoo 429 on the first stock
+ * cost all 250 Yahoo calls). After OTHER_MAX_PAUSES pauses it stops for the rest of the run.
+ * Fetching only: no change to vetoes or scoring.
+ */
+export const OTHER_MAX_RETRIES = 2;
+export const OTHER_PAUSE_SYMBOLS = 25;
+export const OTHER_MAX_PAUSES = 3;
+
+export class SourcePause {
+  private resumeAt = -1;
+  pauses = 0;
+  stopped = false;
+  constructor(private readonly pauseSymbols = OTHER_PAUSE_SYMBOLS, private readonly maxPauses = OTHER_MAX_PAUSES) {}
+  /** True if the stock at universe index i should not be called for this source. */
+  skip(i: number): boolean {
+    return this.stopped || i < this.resumeAt;
+  }
+  /** Call after a 429 that survived the retries, at universe index i. Returns true if the source is now stopped. */
+  exhausted(i: number): boolean {
+    this.pauses++;
+    if (this.pauses > this.maxPauses) this.stopped = true;
+    else this.resumeAt = i + 1 + this.pauseSymbols;
+    return this.stopped;
+  }
 }

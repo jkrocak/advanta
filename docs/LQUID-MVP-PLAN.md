@@ -136,7 +136,7 @@ Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.t
 | Yahoo Finance search API | headlines | **fails (HTTP 429) from both the box and the droplet**; tried once per run then skipped |
 | Alpaca news (Benzinga) | headlines | used automatically when `ALPACA_PAPER_KEY/SECRET` are set |
 | Nasdaq quote summary | market cap (weekly cache) | works |
-Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google), a source returning 401/403/429 is skipped for the rest of the run; everything is cached in Mongo (`lq_news`, `lq_companies`, `lq_news_status`).
+Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google), a source returning 401/403 is skipped for the rest of the run (since Dec 8, 2026, a 429 from Nasdaq, SEC, Yahoo or Alpaca is retried twice with backoff, then that source pauses for 25 stocks and probes again, stopping after 3 pauses; Google has its own backoff, `news-backoff.ts`); everything is cached in Mongo (`lq_news`, `lq_companies`, `lq_news_status`).
 
 **Per stock per session (window = after the close 3 sessions back through the evaluation time, so after-close news counts for a next-open buy):**
 1. Headlines, deduped: same story = title-token Jaccard ≥ 0.5 within 48 h, or same event category (offering, legal, guidance cut/raise, downgrade/upgrade, earnings) within 48 h. Distinct outlets per story are counted. Market round-ups tagged with > 5 tickers are context only. Google headlines must name the company (first word of its SEC name) or tag the ticker explicitly ("(SNAP)", "$SNAP", "NYSE:SNAP").

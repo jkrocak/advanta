@@ -10,6 +10,7 @@ import {
   RETRY_AFTER_CAP_MS,
   pickStaleForTopup,
   GOOGLE_TOPUP_MIN_AGE_MS,
+  SourcePause,
 } from './news-backoff';
 
 describe('parseRetryAfterMs', () => {
@@ -154,5 +155,29 @@ describe('pickStaleForTopup', () => {
     const has = new Set(['X', 'Y', 'Z']);
     expect(pickStaleForTopup(['Z', 'X', 'Y'], new Map(), has, now, 3)).toEqual(['Z', 'X', 'Y']);
     expect(pickStaleForTopup(['Z'], new Map(), has, now, 0)).toEqual([]);
+  });
+});
+
+describe('SourcePause', () => {
+  it('pauses for the next n stocks after an exhausted 429, then probes again', () => {
+    const p = new SourcePause(3, 2);
+    expect(p.skip(0)).toBe(false);
+    expect(p.exhausted(0)).toBe(false);
+    expect([1, 2, 3].map((i) => p.skip(i))).toEqual([true, true, true]);
+    expect(p.skip(4)).toBe(false);
+  });
+  it('stops for the rest of the run after more than maxPauses pauses', () => {
+    const p = new SourcePause(1, 2);
+    p.exhausted(0);
+    p.exhausted(2);
+    expect(p.stopped).toBe(false);
+    expect(p.exhausted(4)).toBe(true);
+    expect(p.skip(100)).toBe(true);
+  });
+  it('a single 429 no longer costs the whole run', () => {
+    const p = new SourcePause();
+    p.exhausted(0);
+    const called = Array.from({ length: 250 }, (_, i) => i).filter((i) => i > 0 && !p.skip(i)).length;
+    expect(called).toBe(250 - 1 - 25);
   });
 });

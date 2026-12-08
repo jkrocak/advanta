@@ -18,6 +18,8 @@ import {
   CONSECUTIVE_EXHAUST_COOLDOWN_MS,
   GOOGLE_NIGHTLY_FRESH_MS,
   pickStaleForTopup,
+  SourcePause,
+  OTHER_MAX_RETRIES,
 } from './news-backoff';
 
 const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
@@ -35,14 +37,14 @@ const SEC_ITEMS: Record<string, [string, string]> = {
   '5.03': ['other', 'bylaws amended'], '5.07': ['other', 'shareholder vote'], '7.01': ['other', 'Reg FD disclosure'], '8.01': ['other', 'other events'], '9.01': ['other', 'exhibits'],
 };
 
-type SrcStat = { ok: number; failed: number; retried429: number; fallbackUsed: number; lastError?: string; skipped?: boolean };
+type SrcStat = { ok: number; failed: number; retried429: number; fallbackUsed: number; lastError?: string; skipped?: boolean; notAttempted?: number };
 
 /**
  * News from free, real sources. Every fetch is cached in Mongo; per-source status is recorded and
  * shown (a failing source is reported, never filled in). Polite: sequential (concurrency 1),
  * ≥350 ms between non-Google calls. Google News: 4 s gap, pause every 10 symbols, retry 429 with
- * exponential backoff + jitter (honors Retry-After). Other sources still stop for the rest of the
- * run on HTTP 429/403/401. Vetoes and scoring are unchanged.
+ * exponential backoff + jitter (honors Retry-After). Other sources retry a 429 twice, then pause for
+ * 25 stocks and probe again (stop after 3 pauses); 403/401 stops them for the run. Vetoes and scoring are unchanged.
  */
 @Injectable()
 export class NewsService {
@@ -295,18 +297,21 @@ export class NewsService {
     let googleAttempts = 0;
     let consecutiveExhausted = 0;
     let freshFromTopup = 0;
-    for (const s of universe) {
+    const pause: Record<string, SourcePause> = Object.fromEntries(sources.filter((x) => x !== 'google').map((x) => [x, new SourcePause()]));
+    const other = <T>(src: string, fn: () => Promise<T>) =>
+      withBackoff(fn, { maxRetries: OTHER_MAX_RETRIES, onRetry: () => { stat[src].retried429++; } }).then((r) => r.value);
+    for (const [i, s] of universe.entries()) {
       const c = await this.company.findOne({ symbol: s }).lean<any>();
       const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
       const googleFresh = Date.now() - ((await this.googleLastAt()).get(s) ?? 0) < GOOGLE_NIGHTLY_FRESH_MS;
       if (hasGoogle && googleFresh) freshFromTopup++;
       const since = Date.now() - 45 * 864e5;
       const jobs: [string, () => Promise<NewsItem[] | null>][] = [
-        ['nasdaq', () => this.nasdaq(s)],
+        ['nasdaq', () => other('nasdaq', () => this.nasdaq(s))],
         ['google', () => (hasGoogle && !googleFresh ? this.googlePolite(s, c?.name ?? null, 3, undefined, stat.google) : Promise.resolve(null))],
-        ['sec', () => (c?.cik ? this.sec(c.cik, since) : Promise.resolve(null))],
-        ['yahoo', () => this.yahoo(s)],
-        ...(this.alpacaConfigured ? ([['alpaca', () => this.alpaca(s, since)]] as [string, () => Promise<NewsItem[] | null>][]) : []),
+        ['sec', () => (c?.cik ? other('sec', () => this.sec(c.cik, since)) : Promise.resolve(null))],
+        ['yahoo', () => other('yahoo', () => this.yahoo(s))],
+        ...(this.alpacaConfigured ? ([['alpaca', () => other('alpaca', () => this.alpaca(s, since))]] as [string, () => Promise<NewsItem[] | null>][]) : []),
       ];
       const succeeded = new Set<string>();
       let googleAttempted = false;
@@ -314,6 +319,7 @@ export class NewsService {
       for (const [src, fn] of jobs) {
         const st = stat[src];
         if (st.skipped) continue;
+        if (src !== 'google' && pause[src].skip(i)) { st.notAttempted = (st.notAttempted ?? 0) + 1; continue; }
         if (src === 'google' && hasGoogle && Date.now() - googleStarted >= GOOGLE_BUDGET_MS) {
           st.skipped = true;
           st.lastError = st.lastError ? `${st.lastError}; time budget reached` : 'time budget reached';
@@ -349,8 +355,11 @@ export class NewsService {
             } else if (code === 403 || code === 401) {
               st.skipped = true;
             }
-          } else if (code === 429 || code === 403 || code === 401) {
-            st.skipped = true; // be polite: stop calling it this run
+          } else if (code === 429) {
+            if (pause[src].exhausted(i)) st.skipped = true; // be polite: pause it, stop after repeated pauses
+            this.log.warn(`${src}: HTTP 429 after ${OTHER_MAX_RETRIES} retries at ${s}; ${st.skipped ? 'stopping for this run' : 'pausing for the next 25 stocks'}`);
+          } else if (code === 403 || code === 401) {
+            st.skipped = true; // stop calling it this run
           }
         }
         if (!attempted) continue;
@@ -365,10 +374,12 @@ export class NewsService {
       if (googleAttempted && googleFailed && [...succeeded].some((x) => x !== 'google')) stat.google.fallbackUsed++;
     }
     for (const [src, st] of Object.entries(stat)) {
-      const leftover = st.skipped ? Math.max(0, universe.length - st.ok - st.failed) : 0;
-      const failed = src === 'google' ? st.failed : st.failed + leftover;
+      const na = st.notAttempted ?? 0;
+      const leftover = st.skipped ? Math.max(0, universe.length - st.ok - st.failed - na) : 0;
+      const failed = src === 'google' ? st.failed : st.failed + leftover + na;
       let lastError = st.lastError ?? null;
       if (src === 'google' && leftover) lastError = `${lastError ? lastError + '; ' : ''}${leftover} not attempted`;
+      if (src !== 'google' && na) lastError = `${lastError ? lastError + '; ' : ''}${na} paused after 429`;
       const status = st.ok && !failed ? 'ok' : st.ok ? 'partial' : 'failed';
       await this.statusModel.updateOne(
         { _id: src },
@@ -377,20 +388,22 @@ export class NewsService {
       );
     }
     const g = stat.google;
-    const other = sources
+    const otherLine = sources
       .filter((s) => s !== 'google')
       .map((s) => {
         const v = stat[s];
-        return `${s} ${v.ok} ok / ${v.failed} failed${v.skipped ? ` (stopped after ${v.lastError})` : ''}`;
+        return `${s} ${v.ok} ok / ${v.failed} failed${v.retried429 ? `, ${v.retried429} retried after 429` : ''}${v.notAttempted ? `, ${v.notAttempted} paused` : ''}${v.skipped ? ` (stopped after ${v.lastError})` : ''}`;
       })
       .join('; ');
-    this.log.log(`news refresh: stored=${stored}; google ${freshFromTopup} fresh from top-up, ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${other}`);
+    this.log.log(`news refresh: stored=${stored}; google ${freshFromTopup} fresh from top-up, ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${otherLine}`);
     const sourcesOut = Object.fromEntries(
       Object.entries(stat).map(([k, v]) => {
-        const leftover = v.skipped ? Math.max(0, universe.length - v.ok - v.failed) : 0;
-        const failed = k === 'google' ? v.failed : v.failed + leftover;
+        const na = v.notAttempted ?? 0;
+        const leftover = v.skipped ? Math.max(0, universe.length - v.ok - v.failed - na) : 0;
+        const failed = k === 'google' ? v.failed : v.failed + leftover + na;
         let lastError = v.lastError ?? null;
         if (k === 'google' && leftover) lastError = `${lastError ? lastError + '; ' : ''}${leftover} not attempted`;
+        if (k !== 'google' && na) lastError = `${lastError ? lastError + '; ' : ''}${na} paused after 429`;
         return [
           k,
           formatSourceStatus({
