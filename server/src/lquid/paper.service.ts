@@ -818,6 +818,16 @@ export class PaperService implements OnModuleInit {
       this.ledger.find({ account: P, kind: { $in: ['buy', 'sell'] } }).sort({ at: -1 }).limit(40).lean<any[]>(),
       this.accounts.find({ archived: true }, { name: 1, strategyId: 1, strategyVersion: 1, startedOn: 1, archivedAt: 1, archiveNote: 1 }).lean<any[]>(),
     ]);
+    // Trades page (display only): closed trades, vetoed / cancelled orders and per-reason counts for every not-taken status
+    const [vetoList, cancelList, vetoAgg, cancelAgg, nVetoed, nCancelled] = await Promise.all([
+      this.orders.find({ account: P, status: 'vetoed' }).sort({ updatedAt: -1 }).limit(100).lean<any[]>(),
+      this.orders.find({ account: P, status: 'cancelled' }).sort({ updatedAt: -1 }).limit(100).lean<any[]>(),
+      this.orders.aggregate([{ $match: { account: P, status: 'vetoed' } }, { $group: { _id: '$statusReason', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+      this.orders.aggregate([{ $match: { account: P, status: 'cancelled' } }, { $group: { _id: '$statusReason', n: { $sum: 1 } } }, { $sort: { n: -1 } }]),
+      this.orders.countDocuments({ account: P, status: 'vetoed' }),
+      this.orders.countDocuments({ account: P, status: 'cancelled' }),
+    ]);
+    const slim = (o: any) => ({ _id: o._id, symbol: o.symbol, strategyId: o.strategyId, signalDate: o.signalDate, refPrice: o.refPrice, statusReason: o.statusReason, updatedAt: o.updatedAt, status: o.status });
     // open positions of the random-control shadow accounts: shown beside the portfolio's (In Trades), never in its totals
     // Retired Dec 4 2026: the controls are frozen read-only history, never shown as trades (counterpart metric instead)
     const controlPos = RETIRE_CONTROLS ? [] : await this.positions.find({ account: { $in: CONTROL_IDS }, status: 'open' }).lean<any[]>();
@@ -825,6 +835,8 @@ export class PaperService implements OnModuleInit {
     const controlOpen = controlPos.map((p) => ({ ...PaperService.openRow(p, ctlOf(p.account)), sleeveName: ctlOf(p.account)?.short ?? p.account, control: true }));
     const cfgOf = (id: string) => SLEEVES.find((c) => c.id === id) as any;
     const open = openPos.map((p) => ({ ...PaperService.openRow(p, cfgOf(p.strategyId)), sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId }));
+    const closedList = [...closedPos].sort((a, b) => String(b.exitDate ?? '').localeCompare(String(a.exitDate ?? ''))).slice(0, 100)
+      .map((p) => ({ _id: p._id, symbol: p.symbol, strategyId: p.strategyId, sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId, entryDate: p.entryDate, exitDate: p.exitDate, shares: p.shares, entry: p.entry, exit: p.exit, pnl: p.pnl, r: p.r ?? null, exitReason: p.exitReason ?? null }));
     const hs = openPos.map(PaperService.holdingOf);
     const equity = bookEquity(pf.cash, hs);
     const invested = hs.reduce((a, h) => a + h.value, 0);
@@ -905,6 +917,9 @@ export class PaperService implements OnModuleInit {
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
       sleeves, open, controlOpen, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
+      closed: closedList, closedTotal: closedPos.length, vetoed: vetoList.map(slim), cancelled: cancelList.map(slim),
+      orderCounts: { skipped: skipAgg.reduce((a: number, x: any) => a + x.n, 0), vetoed: nVetoed, cancelled: nCancelled },
+      vetoReasons: vetoAgg.map((x: any) => ({ reason: x._id, n: x.n })), cancelReasons: cancelAgg.map((x: any) => ({ reason: x._id, n: x.n })),
       events, openCounts, capBinds: { ...caps, trail },
       activity: ledgerRecent.map((l) => ({ kind: l.kind === 'buy' ? 'entry' : 'exit', at: l.date, symbol: l.symbol, sleeve: l.sleeve, sleeveName: cfgOf(l.sleeve)?.short ?? l.sleeve, shares: l.shares, price: l.price, memo: l.memo })), equityCurve: curve.map((c) => ({ d: c.date, equity: c.equity })),
       controls, archived, migration: pf.migration ?? null,
