@@ -133,10 +133,11 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
       book.equity = bookEquity(cash, book.holdings);
       if (this.weighting) await this.weighting.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md)
       const wt = this.weighting?.record(SESSION_ID, sym);
+      const sel = this.weighting?.selection(SESSION_ID, sym, r.rewardRisk); // strict pattern: recorded only, never gates or ranks
       const z = sizeSession(book, sym, r.entry!, r.stop!, wt?.mult);
       if (z.units <= 0) { await decide(`skipped: ${z.skip ?? 'no room'}`, { sizing: { equity: book.equity, binding: z.binding, limits: z.limits } }); continue; }
       const cost = z.units * r.entry!;
-      const sizing = { equity: book.equity, binding: z.binding, limits: z.limits, dollars: z.dollars, alloc: allocKey(), ...(wt ? { weight: wt } : {}) };
+      const sizing = { equity: book.equity, binding: z.binding, limits: z.limits, dollars: z.dollars, alloc: allocKey(), ...(wt ? { weight: wt } : {}), ...(sel ? { selection: sel } : {}) };
       const plan = { stop: r.stop!, target: r.target!, atr: 0, partialFrac: 1, trailAtrMult: 0, timeStopBars: 999, maxBars: 999 };
       const st = { ...openManaged(r.entry!, z.units, plan), entryT: r.entryT!, lastT: r.entryT! - 1 };
       const eb = b.find((x) => x.t === r.entryT)!;

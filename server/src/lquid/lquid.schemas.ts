@@ -120,6 +120,7 @@ export const PaperOrderSchema = new Schema(
     news: Schema.Types.Mixed, // news snapshot at signal time (news_v1)
     context: Schema.Types.Mixed, // ctx_v1 snapshot at signal time (phase, shelf, market arrows); record only
     skeptic: Schema.Types.Mixed, // skeptic_v1 verdict (PASS / REDUCE / VETO, reasons, size multiplier); can only shrink or block (docs/SKEPTIC.md)
+    selection: Schema.Types.Mixed, // strategy_weighting 1.1.0 entry-selection record: { shift, threshold, adjusted, gated, level, sector, score, on, table, key } (docs/strategy-weighting.md)
     statusReason: String,
     fillDate: String,
     fillPrice: Number,
