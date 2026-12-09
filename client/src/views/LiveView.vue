@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, narrowlane: !portrait && laneW < 340 }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -329,7 +329,17 @@ const idleUi = ref(false)
 const slotGlow = ref(false)
 const floor = ref<InstanceType<typeof TradingFloor> | null>(null)
 
-const portrait = computed(() => H.value > W.value * 1.1)
+/** t2925u: tablets (touch screens whose shorter side is at least 768 px: iPad portrait and landscape) get the full desktop
+ *  v9 floor, laid out at 1920x1080 and scaled to fit (letterboxed). Phones (shorter side under 768) keep the mobile layout. */
+const vp = reactive({ w: typeof window === 'undefined' ? 1920 : window.innerWidth, h: typeof window === 'undefined' ? 1080 : window.innerHeight })
+const coarse = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches
+const tabletFit = computed(() => V9 && coarse && Math.min(vp.w, vp.h) >= 768)
+const tabletStyle = computed(() => {
+  if (!tabletFit.value) return undefined
+  const k = Math.min(vp.w / 1920, vp.h / 1080)
+  return { width: '1920px', height: '1080px', inset: 'auto', left: `${(vp.w - 1920 * k) / 2}px`, top: `${(vp.h - 1080 * k) / 2}px`, transform: `scale(${k})`, transformOrigin: '0 0' }
+})
+const portrait = computed(() => !tabletFit.value && H.value > W.value * 1.1)
 /** Phone (narrow portrait): one page that scrolls vertically; strategies and Potential buys swipe side to side. Tablets keep the fitted layout. */
 const phone = computed(() => portrait.value && W.value < 600)
 const PHONE_GROUP = 3
@@ -1059,6 +1069,7 @@ function schedule() {
 /* ---------- screen ---------- */
 let ro: ResizeObserver | null = null
 let wake: any = null
+function onVp() { vp.w = window.innerWidth; vp.h = window.innerHeight }
 function measure() {
   if (!root.value) return
   W.value = root.value.clientWidth; H.value = root.value.clientHeight
@@ -1079,6 +1090,7 @@ onMounted(async () => {
   window.addEventListener('keydown', wdKey)
   if (route.query.details === '1') openDash() // old dashboard deep link (/?details=1) opens the details drill-down
   ro = new ResizeObserver(measure); ro.observe(root.value!)
+  window.addEventListener('resize', onVp); window.visualViewport?.addEventListener('resize', onVp)
   measure()
   if (preview) (window as any).__lfFloor = floor // preview only: lets QA read the frame count and trigger a drop
   ;(window as any).__lfFrames = () => floor.value?.frames() ?? 0 // frame counter (read-only) for performance checks
@@ -1098,6 +1110,7 @@ onMounted(async () => {
   keepAwake(); poke()
 })
 onBeforeUnmount(() => {
+  window.removeEventListener('resize', onVp); window.visualViewport?.removeEventListener('resize', onVp)
   ro?.disconnect()
   for (const t of [pollTimer, exTimer, idleTimer, dashTimer, quietTimer]) clearTimeout(t)
   drips.cancel() // a burst cue still waiting must not play after leaving Live
