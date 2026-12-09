@@ -1050,9 +1050,9 @@ onBeforeUnmount(() => {
 .lf.v9 .lf-ttools { max-width: none; flex-wrap: nowrap; margin: -2px 0 6px; gap: 6px; }
 .lf.v9 .lf-ttools select, .lf.v9 .lf-tdir { height: 26px; font-size: 12px; }
 .lf.v9 .lf-ttools .lf-ttool { flex: 0 1 200px; }
-.lf.v9 .lf-cards { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; overflow: hidden; }
-.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
-.lf.v9 [data-testid=live-trades] .lf-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lf.v9 .lf-cards { --c-near: 1fr; --c-mid: 1.35fr; --c-far: 1.9fr; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; overflow: hidden; }
+.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.lf.v9 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-mid) var(--c-near); }
 .lf.v9 .lf-wc, .lf.v9 .lf-tc, .lf.v9 .lf-slot { height: auto; min-height: 0; }
 .lf.v9 .lf-dots { margin-top: 4px; }
 .lf.v9 .lf-lane .lc-head b { font-size: 20px; }
@@ -1062,6 +1062,37 @@ onBeforeUnmount(() => {
 .lf.v9 .lf-lane .lc-spark { width: 110px; height: 44px; }
 .lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: 12px; }
 .lf.v9 .lf-lane .lf-tpx { font-size: 14px; }
+
+
+/* v9 side-wall cards (Dec 9, Jeremy t2908u): card content scaled to fill the card (container units), deeper columns
+   wider and with bigger type to offset the wall's perspective. 3x3 and paging unchanged. */
+.lf.v9 .lf-lane .lf-wc, .lf.v9 .lf-lane .lf-tc { container-type: size; padding: 0 10px; --k: 1; }
+.lf.v9 .lf-lane :deep(.lc) {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
+  grid-template-areas: 'id num' 'spark spark'; column-gap: 10px; row-gap: 2px; align-items: center;
+  width: 100%; height: 100%; padding: 5px 0 5px; box-sizing: border-box;
+}
+.lf.v9 .lf-lane :deep(.lc-id) { grid-area: id; align-self: center; }
+.lf.v9 .lf-lane :deep(.lc-num) { grid-area: num; align-self: center; }
+.lf.v9 .lf-lane :deep(.lc-spark) { grid-area: spark; width: 100% !important; height: 100% !important; min-height: 0; align-self: stretch; }
+.lf.v9 .lf-lane :deep(.lc-head) { line-height: 1.05; }
+.lf.v9 .lf-lane :deep(.lc-head) b { font-size: min(calc(var(--k) * 36cqh), 15cqw); }
+.lf.v9 .lf-lane :deep(.lc-sub) { font-size: min(calc(var(--k) * 21cqh), 9cqw); margin-top: 2px; }
+.lf.v9 .lf-lane :deep(.lc-id), .lf.v9 .lf-lane :deep(.lc-num) { overflow: hidden; min-width: 0; }
+.lf.v9 .lf-lane :deep(.lc-main) { font-size: min(calc(var(--k) * 30cqh), 13cqw); font-weight: 700; }
+.lf.v9 .lf-lane :deep(.lc-sec) { font-size: calc(var(--k) * 17cqh); }
+.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: calc(var(--k) * 14cqh); }
+.lf.v9 .lf-lane .lf-tpx { font-size: calc(var(--k) * 18cqh); }
+/* depth per column: left wall (Potential Buys) gets deeper to the right; right wall (In Trades) deeper to the left */
+.lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n+1) { --k: 1; }
+.lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n+2) { --k: 1.15; }
+.lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n) { --k: 1.35; }
+.lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+1) { --k: 1.35; }
+.lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+2) { --k: 1.15; }
+.lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n) { --k: 1; }
+/* far columns: drop the secondary sub line (company / strategy) and small chips rather than shrink them */
+.lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n) :deep(.lc-sub),
+.lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+1) :deep(.lc-sub) { display: none; }
 
 .lf.v9 .lf-lane::before { display: none; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
