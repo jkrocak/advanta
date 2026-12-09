@@ -78,6 +78,12 @@ export interface SizeReq {
   stop: number;
   riskPerTrade: number;
   intraday: boolean;
+  /**
+   * strategy_weighting@1.0.0 (core/weighting.ts, docs/strategy-weighting.md): multiplier on the risk-per-trade budget
+   * only (strategy weight x sector tilt). Every cap below still applies unchanged, so it can never size past them.
+   * Missing, non-finite or out of range = 1 (clamped to 0.375..1.875).
+   */
+  weight?: number;
 }
 export type CapName = 'risk per trade' | 'position cap' | 'sleeve full' | 'intraday cap' | 'cash floor' | 'stock cap' | 'open risk cap';
 export interface SizeOut {
@@ -88,6 +94,8 @@ export interface SizeOut {
   limits: Partial<Record<CapName, number>>;
   /** filled in when shares < 1: plain-language skip reason */
   skip?: string;
+  /** the weight multiplier used on the risk budget, present only when the caller passed one (1 = neutral) */
+  weight?: number;
 }
 
 const pct = (x: number) => `${Math.round(x * 1000) / 10}%`;
@@ -111,17 +119,25 @@ export function skipText(b: SizeOut['binding'], A: PortfolioAlloc = PORTFOLIO_AL
  * Shares for one entry: the smallest of every limit. Each limit is the room left after what is already open
  * AND reserved, so caps hold whatever order sleeves trade in.
  */
+export const WEIGHT_BOUNDS: readonly [number, number] = Object.freeze([0.375, 1.875]) as unknown as readonly [number, number];
+export const safeWeight = (w: unknown) => {
+  const x = Number(w);
+  return Number.isFinite(x) && x > 0 ? Math.min(WEIGHT_BOUNDS[1], Math.max(WEIGHT_BOUNDS[0], x)) : 1;
+};
+
 export function sizeEntry(book: Book, q: SizeReq, A: PortfolioAlloc = PORTFOLIO_ALLOC_V1): SizeOut {
-  if (book.paused) return { shares: 0, binding: 'portfolio paused', limits: {}, skip: skipText('portfolio paused', A) };
+  const weight = q.weight == null ? 1 : safeWeight(q.weight);
+  const w = q.weight == null ? {} : { weight };
+  if (book.paused) return { shares: 0, binding: 'portfolio paused', limits: {}, skip: skipText('portfolio paused', A), ...w };
   const rps = q.entry - q.stop;
-  if (!(rps > 0) || !(q.entry > 0)) return { shares: 0, binding: 'bad stop', limits: {}, skip: skipText('bad stop', A) };
+  if (!(rps > 0) || !(q.entry > 0)) return { shares: 0, binding: 'bad stop', limits: {}, skip: skipText('bad stop', A), ...w };
   const E = book.equity;
   const H = book.holdings;
   const sum = (f: (h: Holding) => boolean, g: (h: Holding) => number) => H.filter(f).reduce((s, h) => s + g(h), 0);
   const reservedCost = sum((h) => !!h.reserved, (h) => h.cost);
   const sh = (dollars: number, per: number) => Math.max(0, Math.floor(dollars / per + 1e-9));
   const limits: SizeOut['limits'] = {
-    'risk per trade': sh(E * q.riskPerTrade, rps),
+    'risk per trade': sh(E * q.riskPerTrade * weight, rps),
     'position cap': sh(E * A.maxPositionPct, q.entry),
     'sleeve full': sh(E * A.maxSleevePct - sum((h) => h.sleeve === q.sleeve, (h) => h.cost), q.entry),
     'cash floor': sh(book.cash - reservedCost - E * (1 - A.maxDeployedPct), q.entry),
@@ -137,7 +153,7 @@ export function sizeEntry(book: Book, q: SizeReq, A: PortfolioAlloc = PORTFOLIO_
     const v = limits[k];
     if (v != null && v < shares) { shares = v; binding = k; }
   }
-  const out: SizeOut = { shares, binding, limits };
+  const out: SizeOut = { shares, binding, limits, ...w };
   if (shares < 1) out.skip = skipText(binding, A);
   return out;
 }

@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { dailyOf, waveExitAt } from './core/cipher';
@@ -20,6 +20,7 @@ import { etDateOf } from './market-time';
 import { capBinds, capOfReason } from './core/capbinds';
 import { skipTrail } from './core/skiptrail';
 import { SkepticService } from './skeptic.service';
+import { WeightingService } from './weighting.service';
 import { SESSION_ID, SESSION_V1 } from './core/session-config';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
@@ -85,6 +86,7 @@ export class PaperService implements OnModuleInit {
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
     @Optional() private readonly skeptic?: SkepticService,
     @Optional() @InjectModel('DailyBars') private readonly dailyBars?: Model<any>,
+    @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -412,14 +414,17 @@ export class PaperService implements OnModuleInit {
     const fresh: any[] = [];
     for (const cfg of STRATEGIES) if (!(DAILY_SLEEVE_FROM[cfg.id] && d < DAILY_SLEEVE_FROM[cfg.id])) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
     const book: Book = { equity, cash, holdings: allOpen.filter(isOpen).map(PaperService.holdingOf), paused: false };
+    await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md); 1.0 until there are enough closed trades
     for (const { o } of rankSignals(fresh.map((o) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol })))) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
       const est = o.refPrice * (1 + COST_PER_SIDE);
       const managed = cfg.exit.managed;
       if (managed && !(o.plan?.stop > 0)) continue;
       const stop = managed ? (cfg.exit.waveExitLevel != null ? Math.max(o.plan.stop, est * (1 - cfg.exit.stopLossPct)) : o.plan.stop) : est * (1 - cfg.exit.stopLossPct);
-      const sz = sizeEntry(book, { sleeve: cfg.id, symbol: o.symbol, entry: est, stop, riskPerTrade: cfg.risk.riskPerTrade, intraday: false }, A);
-      const reserved = sz.shares >= 1 ? { shares: sz.shares, cost: sz.shares * est, risk: sz.shares * Math.max(0, est - stop), binding: sz.binding } : { shares: 0, cost: 0, risk: 0, binding: sz.binding, note: `no room reserved: ${sz.skip}; fills at the open only if room appears` };
+      const wt = this.weighting?.record(cfg.id, o.symbol);
+      const sz = sizeEntry(book, { sleeve: cfg.id, symbol: o.symbol, entry: est, stop, riskPerTrade: cfg.risk.riskPerTrade, intraday: false, ...(wt ? { weight: wt.mult } : {}) }, A);
+      const reserved: any = sz.shares >= 1 ? { shares: sz.shares, cost: sz.shares * est, risk: sz.shares * Math.max(0, est - stop), binding: sz.binding } : { shares: 0, cost: 0, risk: 0, binding: sz.binding, note: `no room reserved: ${sz.skip}; fills at the open only if room appears` };
+      if (wt) reserved.weight = wt;
       if (reserved.shares > 0) addHolding(book, { sleeve: cfg.id, symbol: o.symbol, cost: reserved.cost, value: reserved.cost, risk: reserved.risk, intraday: false, reserved: true }, false);
       await this.orders.updateOne({ _id: o._id }, { $set: { reserved } });
       log.push(`${cfg.id} ${d} RESERVE ${o.symbol}: ${reserved.shares} shares (${reserved.binding})`);
@@ -440,6 +445,7 @@ export class PaperService implements OnModuleInit {
     const isOpen = (x: any) => x.status === 'open';
     const out: FillReport[] = [];
     const ranked = rankSignals(f.orders.map((o: any) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol }))).map((x) => x.o);
+    await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md)
     for (const o of ranked) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
       const open = openOf(o.symbol);
@@ -467,6 +473,7 @@ export class PaperService implements OnModuleInit {
       const dec = decideDailyFill(o, cfg, open, {
         equity: f.startEquity, cash: f.wallet.cash, holdings: f.allOpen.filter(isOpen).map(PaperService.holdingOf), paused: !!acct.paused,
         held: (sym, sleeve) => f.open.some((q) => isOpen(q) && q.symbol === sym && q.strategyId === sleeve),
+        ...(this.weighting ? { weight: this.weighting.mult(cfg.id, o.symbol) } : {}),
       }, A, COST_PER_SIDE, f.missing, sk?.enforced ? { mult: sk.mult } : null);
       if (dec.kind === 'wait') {
         out.push({ ...base, action: 'wait', reason: dec.reason });

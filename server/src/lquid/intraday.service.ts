@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
@@ -18,6 +18,7 @@ import { DAILY_IDS, PaperService } from './paper.service';
 import { JobQueueService } from './jobs/job-queue.service';
 import { atomic } from './jobs/atomic';
 import { SkepticService } from './skeptic.service';
+import { WeightingService } from './weighting.service';
 import { skepticSizing } from './core/skeptic';
 import { Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, sizeEntry, withPortfolioLock } from './core/portfolio';
 
@@ -61,6 +62,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('EquitySnapshot') private readonly equity: Model<any>,
     @Optional() private readonly queue?: JobQueueService,
     @Optional() private readonly skeptic?: SkepticService,
+    @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
   ) {}
 
   onModuleInit() {
@@ -216,6 +218,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
       const pf: any = await this.accounts.findOne({ name: P }).lean();
       const wallet = { cash: pf.cash as number };
       const accts = new Map<string, LAccount>();
+      await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md)
       for (const cfg of cfgs) accts.set(cfg.id, cfg.kind === 'range_reversion' ? await this.loadSleeve(cfg, pf, cutoff, series) : await this.loadAccount(cfg, cutoff, series));
       // the rest of the portfolio as the allocator sees it: daily positions, daily reservations, the other rung's sleeves
       const mine = new Set(cfgs.map((c) => c.id));
@@ -250,7 +253,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
             a.cash = wallet.cash;
             a.paused = !!pf.paused;
             const hook = { size: (o: LOrder, entry: number) => {
-              const z = sizeEntry(book(), { sleeve: cfg.id, symbol: o.symbol, entry, stop: o.plan.stop, riskPerTrade: cfg.rules.riskPerTrade, intraday: true }, PORTFOLIO_ALLOC_V1);
+              const z = sizeEntry(book(), { sleeve: cfg.id, symbol: o.symbol, entry, stop: o.plan.stop, riskPerTrade: cfg.rules.riskPerTrade, intraday: true, ...(this.weighting ? { weight: this.weighting.mult(cfg.id, o.symbol) } : {}) }, PORTFOLIO_ALLOC_V1);
               // skeptic_v1 (docs/SKEPTIC.md): an enforced REDUCE can only make the order smaller
               const r = skepticSizing({ shares: z.shares, binding: z.binding, skip: z.skip }, o.skeptic);
               return { shares: r.shares, binding: r.binding, skip: r.skip };

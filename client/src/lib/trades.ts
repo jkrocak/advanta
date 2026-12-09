@@ -102,3 +102,23 @@ export function sleeveChips(pf: any, open: any[]): { id: string; short: string; 
 /** Sleeves added recently get a small NEW tag (until the date shown). */
 export const NEW_SLEEVES: Record<string, string> = { wolfe_wave: '2026-12-23', session_model: '2026-12-23' }
 export const isNewSleeve = (id: string, todayYmd: string) => !!NEW_SLEEVES[id] && todayYmd <= NEW_SLEEVES[id]
+
+/**
+ * One light line for the strategy_weighting@1.0.0 overview (GET /api/lquid/weights; docs/strategy-weighting.md):
+ * what the sizing multipliers are right now. Text plus a hover title with the inputs per strategy.
+ */
+export function weightLine(ov: any, nameOf: (id: string) => string = (x) => x): { text: string; title: string } | null {
+  if (!ov) return null
+  const min = ov.config?.strategy?.minTrades ?? 20
+  const rows: any[] = ov.strategies || []
+  const title = rows.length
+    ? rows.map((s) => `${nameOf(s.family)}: ${s.n} closed, avg ${Number(s.meanR).toFixed(2)}R, win ${Math.round((s.winRate || 0) * 100)}% → x${Number(s.effective ?? s.weight).toFixed(2)}`).join('\n') + (ov.computedAt ? `\nupdated ${String(ov.computedAt).slice(0, 10)}` : '')
+    : 'no closed paper trades yet'
+  if (!ov.on) return { text: 'Strategy weights: off (every strategy x1.00)', title }
+  const moved = rows.filter((s) => Math.abs((s.effective ?? s.weight) - 1) >= 0.005)
+  const tilts = (ov.sectors || []).length
+  if (!moved.length && !tilts) return { text: `Strategy weights: all x1.00 · ${ov.trades ?? 0} closed trades so far; a strategy needs ${min}+ to move`, title }
+  const parts = moved.map((s) => `${nameOf(s.family)} x${Number(s.effective ?? s.weight).toFixed(2)}`)
+  if (tilts) parts.push(`${tilts} sector tilt${tilts === 1 ? '' : 's'}`)
+  return { text: `Strategy weights: ${parts.join(' · ')} · others x1.00`, title }
+}

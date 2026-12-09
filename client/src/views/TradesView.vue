@@ -35,6 +35,9 @@
         </RouterLink>
       </div>
 
+      <!-- strategy_weighting@1.0.0: current size multipliers, one light line (docs/strategy-weighting.md) -->
+      <div v-if="wLine" class="tv-wt" :title="wLine.title" data-testid="weights-line">{{ wLine.text }}</div>
+
       <div class="tv-cols" :class="{ one: tab !== 'all' }">
         <div class="tv-col">
           <!-- OPEN -->
@@ -154,7 +157,7 @@ import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import { usd, pct, r as rr } from '../format'
 import { day, sleeveColor } from '../lib/sleeves'
-import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gauge, isNewSleeve, mergeCounts, notTakenRows, pnlHalf, sleeveChips, type ReasonKey } from '../lib/trades'
+import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gauge, isNewSleeve, mergeCounts, notTakenRows, pnlHalf, sleeveChips, weightLine, type ReasonKey } from '../lib/trades'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -267,6 +270,9 @@ const sparkD = (pts: number[]) => {
   return pts.map((v, i) => `${i ? 'L' : 'M'}${((i / (pts.length - 1)) * 110).toFixed(1)} ${(26 - ((v - lo) / span) * 24).toFixed(1)}`).join(' ')
 }
 
+const weights = ref<any>(null)
+const loadWeights = () => lquidApi.weights().then((r) => (weights.value = r.data)).catch(() => {})
+const wLine = computed(() => weightLine(weights.value, (f) => shortOf(f)))
 const skPreview = ref<Record<string, any>>({})
 const loadSk = () => lquidApi.skepticPreview().then((r) => (skPreview.value = r.data || {})).catch(() => {})
 const prov = ref<any>(null)
@@ -275,6 +281,7 @@ let poll: any
 onMounted(async () => {
   loadProv()
   loadSk()
+  loadWeights()
   poll = setInterval(() => { loadProv(); loadSk() }, 30000)
   try { await store.loadPortfolio() } catch { /* shows Loading */ }
   loadSparks([...new Set<string>((pf.value?.open || []).map((o: any) => o.symbol))])
@@ -293,6 +300,7 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-k i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .tv-n { font-size: 30px; font-weight: 800; line-height: 1.1; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .tv-s { font-size: 12px; color: #8fa396; margin-top: 2px; }
+.tv-wt { font-size: 12px; color: #8fa396; margin-top: -2px; cursor: help; }
 .tv-allbar { display: flex; height: 10px; border-radius: 6px; overflow: hidden; gap: 2px; }
 .tv-allbar i { display: block; min-width: 2px; }
 .tv-strats { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }

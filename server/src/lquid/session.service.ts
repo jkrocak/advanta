@@ -1,9 +1,10 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
 import { ctParts, DayRead, isWeekdayCt, readDay, SBar, SESSION_PARAMS, stepLong, windows } from './core/session';
 import { SESSION_ID, SESSION_V1, sizeSession } from './core/session-config';
+import { WeightingService } from './weighting.service';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, withPortfolioLock } from './core/portfolio';
 import { managedResult, openManaged, ManagedState } from './core/position';
 import { PaperService } from './paper.service';
@@ -39,6 +40,7 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('PaperPosition') private readonly positions: Model<any>,
     @InjectModel('PaperOrder') private readonly orders: Model<any>,
     @InjectModel('Ledger') private readonly ledger: Model<any>,
+    @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
   ) {}
 
   onModuleInit() {
@@ -129,10 +131,12 @@ export class SessionService implements OnModuleInit, OnModuleDestroy {
       const resv = (await this.orders.find({ account: PORTFOLIO_ACCOUNT, status: 'pending', 'reserved.shares': { $gt: 0 } }).lean<any[]>()).map(PaperService.reservationOf).filter(Boolean) as any[];
       const book: Book = { equity: 0, cash, holdings: [...holdings, ...resv], paused: false };
       book.equity = bookEquity(cash, book.holdings);
-      const z = sizeSession(book, sym, r.entry!, r.stop!);
+      if (this.weighting) await this.weighting.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md)
+      const wt = this.weighting?.record(SESSION_ID, sym);
+      const z = sizeSession(book, sym, r.entry!, r.stop!, wt?.mult);
       if (z.units <= 0) { await decide(`skipped: ${z.skip ?? 'no room'}`, { sizing: { equity: book.equity, binding: z.binding, limits: z.limits } }); continue; }
       const cost = z.units * r.entry!;
-      const sizing = { equity: book.equity, binding: z.binding, limits: z.limits, dollars: z.dollars, alloc: allocKey() };
+      const sizing = { equity: book.equity, binding: z.binding, limits: z.limits, dollars: z.dollars, alloc: allocKey(), ...(wt ? { weight: wt } : {}) };
       const plan = { stop: r.stop!, target: r.target!, atr: 0, partialFrac: 1, trailAtrMult: 0, timeStopBars: 999, maxBars: 999 };
       const st = { ...openManaged(r.entry!, z.units, plan), entryT: r.entryT!, lastT: r.entryT! - 1 };
       const eb = b.find((x) => x.t === r.entryT)!;

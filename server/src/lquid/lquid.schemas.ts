@@ -364,3 +364,24 @@ export const SessionDaySchema = new Schema(
   { collection: 'lq_session_days' },
 );
 SessionDaySchema.index({ date: 1, symbol: 1 }, { unique: true });
+
+/** strategy_weighting@1.0.0 (docs/strategy-weighting.md): one row per recompute (weekly or manual) with its inputs and table. Append-only. */
+export const StrategyWeightsSchema = new Schema(
+  {
+    key: String,
+    slot: String,
+    reason: String,
+    computedAt: Date,
+    mode: String,
+    config: Schema.Types.Mixed,
+    inputs: Schema.Types.Mixed, // { trades, since, account, lastExit }
+    table: Schema.Types.Mixed, // WeightTable (core/weighting.ts)
+    changes: [String],
+    prevId: String,
+  },
+  { collection: 'lq_strategy_weights' },
+);
+StrategyWeightsSchema.index({ computedAt: -1 });
+StrategyWeightsSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('strategy weights log is append-only');
+});
