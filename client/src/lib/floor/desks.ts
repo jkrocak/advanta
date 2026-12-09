@@ -3,6 +3,7 @@
  * Presentation only: nothing here creates signals, orders or trades.
  */
 import { shortMap, toInstant } from '../live/model'
+import { strategyFamily } from './strategyCode'
 
 export interface Candidate { symbol: string; status: string; met: number; of: number; price: number | null; firstPrice: number | null; spark: number[]; trigger: string; tf: string }
 export interface DeskState {
@@ -34,7 +35,9 @@ export function scanInfo(prov: any, now: number): ScanInfo {
 /** Strategies added after the 10-desk floor art was baked: no desk on the 3D floor (they show on Strategies, Trades and the portfolio). */
 export const NO_DESK = new Set(['wolfe_wave', 'session_model'])
 
-export function deriveDesks(prov: any, pf: any, now = Date.now()): DeskState[] {
+/** v9 (12-slot dec9e floor): room for the strategies that had no desk on the 10-desk art; session_model still has none. */
+export const NO_DESK_V9 = new Set(['session_model'])
+export function deriveDesks(prov: any, pf: any, now = Date.now(), v9 = false): DeskState[] {
   const short = shortMap(pf)
   const scan = scanInfo(prov, now)
   const rows = (prov?.board || []) as any[]
@@ -42,7 +45,7 @@ export function deriveDesks(prov: any, pf: any, now = Date.now()): DeskState[] {
   for (const r of rows) { if (!by.has(r.strategyId)) by.set(r.strategyId, []); by.get(r.strategyId)!.push(r) }
   const rank: Record<string, number> = { confirmed: 0, likely: 1 }
   // sleeves flagged noDesk (added after the baked 10-desk floor: wolfe_wave, session_model) show everywhere except as a desk
-  return ((pf?.sleeves || []) as any[]).filter((s) => !s.noDesk && !NO_DESK.has(s.id)).map((s) => {
+  return ((pf?.sleeves || []) as any[]).filter((s) => (v9 ? !NO_DESK_V9.has(s.id) && !(s.noDesk && s.id !== 'wolfe_wave') : !s.noDesk && !NO_DESK.has(s.id))).map((s) => {
     const list = (by.get(s.id) || []).filter((r) => r.status === 'likely' || r.status === 'confirmed')
       .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (b.of ? b.met / b.of : 0) - (a.of ? a.met / a.of : 0) || String(a.symbol).localeCompare(String(b.symbol)))
     const candidates: Candidate[] = list.map((r) => ({ symbol: r.symbol, status: r.status, met: r.met ?? 0, of: r.of ?? 0, price: r.price ?? null, firstPrice: r.firstPrice ?? null, spark: Array.isArray(r.spark) ? r.spark : [], trigger: r.trigger ?? '', tf: r.tf ?? s.rung ?? 'daily' }))
@@ -123,4 +126,32 @@ export function applyDeskPanels(
     const status: DeskState['status'] = d.status === 'disabled' || d.status === 'error' ? d.status : opportunityCount ? 'opportunities' : 'idle'
     return { ...d, opportunityCount, candidates, open: holds.length, status }
   })
+}
+
+/**
+ * v9 floor: one desk per strategy FAMILY (versions ignored, see strategyCode): members' lists are merged (In Trades
+ * first, then Potential Buys, each symbol once), counts summed. The desk keeps the first member's id (clicks and
+ * per-desk maps use it; floorDeskId maps any member id to it). Display only.
+ */
+export function mergeDeskFamilies(desks: readonly DeskState[]): DeskState[] {
+  const fam = new Map<string, DeskState[]>()
+  for (const d of desks) { const f = strategyFamily(d.strategyId); const l = fam.get(f) ?? []; l.push(d); fam.set(f, l) }
+  return [...fam.values()].map((g) => {
+    if (g.length === 1) return g[0]
+    const seen = new Set<string>(), candidates: Candidate[] = []
+    const add = (c: Candidate) => { if (seen.has(c.symbol)) return; seen.add(c.symbol); candidates.push(c) }
+    for (const d of g) d.candidates.filter((c) => c.status === 'open').forEach(add)
+    for (const d of g) d.candidates.filter((c) => c.status !== 'open').forEach(add)
+    const opportunityCount = g.reduce((a, d) => a + d.opportunityCount, 0), open = g.reduce((a, d) => a + d.open, 0)
+    const st = g.map((d) => d.status)
+    const status: DeskState['status'] = st.includes('opportunities') ? 'opportunities' : st.includes('error') ? 'error' : st.every((x) => x === 'disabled') ? 'disabled' : st.includes('scanning') ? 'scanning' : 'idle'
+    const lu = g.map((d) => d.lastUpdatedAt).filter((t): t is number => t != null)
+    const name = g[0].name.replace(/\s+v?\d+(?:\.\d+)*$/i, '')
+    return { ...g[0], name, status, opportunityCount, open, candidates, lastUpdatedAt: lu.length ? Math.max(...lu) : g[0].lastUpdatedAt }
+  })
+}
+/** The floor desk id for any strategy id (its family's first desk in `desks`), or the id itself. */
+export function floorDeskId(id: string, desks: readonly DeskState[]): string {
+  const f = strategyFamily(id)
+  return desks.find((d) => strategyFamily(d.strategyId) === f)?.strategyId ?? id
 }

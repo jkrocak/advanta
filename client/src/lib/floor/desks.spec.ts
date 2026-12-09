@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { applyDeskPanels, deriveDesks, scanInfo, tradeDeskId, waitDeskId } from './desks'
+import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo, tradeDeskId, waitDeskId, type DeskState } from './desks'
 
 const pf = { sleeves: [{ id: 'a', short: 'Alpha', name: 'Alpha long', rung: 'daily', open: 1 }, { id: 'b', short: 'Beta', rung: 'weekly' }, { id: 'c', short: 'Gamma', rung: '4h' }] }
 const prov = { lastRun: { status: 'ok', summary: { checked: 250 } }, everyMin: 15, marketOpen: true, lastCheckedAt: '2026-12-03T20:31:00Z', rules: { daily: { active: true }, weekly: { active: false }, '4h': { active: true } },
@@ -71,5 +71,19 @@ describe('applyDeskPanels: bubbles and monitors follow the panel lists', () => {
     expect(d[1].candidates.map((c) => c.symbol)).toEqual(['TGT'])
     expect(d[2].candidates.map((c) => c.symbol)).toEqual(['DUAL'])
     expect(d.every((x) => (x.opportunityCount + x.open === 0) === (x.candidates.length === 0))).toBe(true)
+  })
+})
+
+describe('mergeDeskFamilies (v9)', () => {
+  const mk = (id: string, cands: [string, string][], open: number, opp: number): DeskState => ({ strategyId: id, name: id === 'cipher_confluence_v1_1' ? 'Cipher 1.1' : 'Cipher', long: '', tf: 'daily', status: opp ? 'opportunities' : 'idle', opportunityCount: opp, open, lastUpdatedAt: null, candidates: cands.map(([symbol, status]) => ({ symbol, status, met: 0, of: 0, price: null, firstPrice: null, spark: [], trigger: '', tf: 'daily' })) })
+  it('merges versions of one family into one desk: trades first, counts summed, first id kept', () => {
+    const a = mk('cipher_confluence', [['AAA', 'open'], ['BBB', 'likely']], 1, 1)
+    const b = mk('cipher_confluence_v1_1', [['CCC', 'open'], ['BBB', 'likely'], ['DDD', 'confirmed']], 1, 2)
+    const out = mergeDeskFamilies([a, b, mk('pead', [], 0, 0)])
+    expect(out.map((d) => d.strategyId)).toEqual(['cipher_confluence', 'pead'])
+    expect(out[0].candidates.map((c) => c.symbol)).toEqual(['AAA', 'CCC', 'BBB', 'DDD'])
+    expect(out[0].open).toBe(2); expect(out[0].opportunityCount).toBe(3); expect(out[0].name).toBe('Cipher')
+    expect(floorDeskId('cipher_confluence_v1_1', out)).toBe('cipher_confluence')
+    expect(floorDeskId('wolfe_wave@1.1', out)).toBe('wolfe_wave@1.1')
   })
 })

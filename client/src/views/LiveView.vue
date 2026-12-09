@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, narrowlane: !portrait && laneW < 340 }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, narrowlane: !portrait && laneW < 340 }" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -68,7 +68,7 @@
     <BtcOwnedBar :btc="btcOwned" />
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :style="roomStyle" :desks="desks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="deskPnlMap" :desk-health="deskHealthMap" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <TradingFloor ref="floor" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
@@ -250,7 +250,9 @@ import api from '../api/axios'
 import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
-import { applyDeskPanels, deriveDesks, scanInfo } from '../lib/floor/desks'
+import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
+import { room9 } from '../lib/floor/room'
+import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
@@ -347,7 +349,15 @@ const pnlUsd = (raw: number) => { const v = Math.abs(raw) < 10 ? Math.round(raw 
 const tradeTone = (t: { pnl?: number | null; pnlPct: number }) => { const v = t.pnl != null ? Math.round(t.pnl * 100) / 100 : t.pnlPct; return v > 0 ? 'up' : v < 0 ? 'down' : '' }
 const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
-const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now.value), waitCards.value, tradeCards.value, openTrades.value))
+/** v9 (dec9e floor, default; ?room=v5 = round 7b): 12 desks, one per strategy family, side lanes on the side-wall screens. */
+const V9 = room9()
+const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now.value, V9), waitCards.value, tradeCards.value, openTrades.value))
+/** The desks the floor shows: v9 merges a strategy's versions into one desk (strategyCode family); else as derived. */
+const floorDesks = computed(() => (V9 ? mergeDeskFamilies(desks.value) : desks.value))
+const famOpen = () => (V9 ? (pf.value?.open || []).map((p: any) => (p?.strategyId ? { ...p, strategyId: floorDeskId(p.strategyId, floorDesks.value) } : p)) : pf.value?.open)
+const floorPnl = computed(() => (V9 ? deskPnl(famOpen()) : deskPnlMap.value))
+const floorHealth = computed(() => (V9 ? deskHealth(famOpen()) : deskHealthMap.value))
+const floorIds = (ids: string[]) => (V9 ? [...new Set(ids.map((id) => floorDeskId(id, floorDesks.value)))] : ids)
 const deskPnlMap = computed(() => deskPnl(pf.value?.open)) // each strategy's open P&L, for the desks' resting red/green
 const deskHealthMap = computed(() => deskHealth(pf.value?.open)) // v5: each strategy's net open P&L / its cost, for the desk underglow
 const scan = computed(() => scanInfo(prov.value, now.value))
@@ -372,7 +382,12 @@ const stage = computed(() => ({ top: TOP, bottom: H.value - riverH.value - footH
 const S = computed(() => Math.min(1.25, Math.max(0.55, Math.min(W.value / 1920, H.value / 1080) * (portrait.value ? 1.5 : 1))))
 const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Math.max(300, W.value * 0.185))))
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
+/** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
+const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } | null>(null)
+const LANE9 = { h: 360, aspect: 3.4, cols: 3 }
+const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
 function laneRect(which: 'wait' | 'trades') {
+  if (lane9On.value) return { left: 0, top: 0, width: Math.round(LANE9.h * LANE9.aspect), height: LANE9.h }
   const w = W.value, st = stage.value, sh = st.bottom - st.top
   if (portrait.value) {
     const top = st.top + sh * 0.57, hgt = sh * 0.43
@@ -392,11 +407,18 @@ const roomStyle = computed(() => {
   if (floorFlat.value) { const l = PAD() + laneW.value + 12; return { left: l + 'px', top: ROW - HEAD + 'px', width: W.value - 2 * l + 'px', height: stage.value.bottom - (ROW - HEAD) + 'px' } }
   return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px' } // the room runs behind the framed side panels
 })
-const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
+function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
+  const q = sides9.value?.[k === 'wait' ? 'wait' : 'trades']
+  if (!lane9On.value || !q || q.length !== 4) return null
+  const r = laneRect(k), top = TOP, P = (i: number) => ({ x: q[i].x, y: q[i].y + top })
+  const m = quadMatrix3d(r.width, r.height, [P(3), P(2), P(1), P(0)]) // box tl, tr, br, bl = quad tl, tr, br, bl
+  return m ? { left: '0px', top: '0px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '0 0', transform: m } : null
+}
+const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 = lane9Style(k); if (s9) return s9; if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
-const capOf = (k: 'wait' | 'trades') => Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8)))
+const capOf = (k: 'wait' | 'trades') => (lane9On.value ? LANE9.cols : 1) * Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8)))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
 // Potential buys keep the alphabetical order inside their two groups (confirmed first): hot items no longer jump the queue (they still get the pinned outline)
@@ -648,7 +670,7 @@ const cardEl = (key: string) => root.value?.querySelector(`[data-key="${CSS.esca
 function announce(newKeys: string[], label?: string) {
   if (!newKeys.length) return
   const ids = [...new Set(newKeys.map((k) => k.split('|')[0]))].filter((id) => desks.value.some((d) => d.strategyId === id))
-  floor.value?.flash(ids)
+  floor.value?.flash(floorIds(ids))
   pages.wait = 0
   newKeys.forEach((k, i) => setTimeout(() => { hits.add(k); setTimeout(() => hits.delete(k), 1600) }, 140 * i))
   lastSay.value = label ?? `${newKeys.length} new ${newKeys.length === 1 ? 'potential buy' : 'potential buys'}`
@@ -702,7 +724,7 @@ async function load() {
     announce(nowWait.map((w) => w.key).filter((k) => !prevWait.has(k)))
     for (const k of added(prevOpen, nowOpen)) {
       const b = before.get(k)
-      floor.value?.trade([k.split('|')[0]])
+      floor.value?.trade(floorIds([k.split('|')[0]]))
       const it = nowOpen.find((t) => t.key === k)
       lastSay.value = it?.pending ? `${k.split('|')[1]} order placed · fills at the open` : `${k.split('|')[1]} moved into a trade`
       if (b) { incoming.add(k); slideCard(b.el, b.r, k, () => { incoming.delete(k); hits.add(k); setTimeout(() => hits.delete(k), 1400) }) }
@@ -1021,6 +1043,11 @@ onBeforeUnmount(() => {
 .phone .lf-ttools select, .phone .lf-tdir { height: 36px; font-size: 12px; }
 .phone .lf-tdir { width: 36px; line-height: 36px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
+.lf.v9 .lf-lane { border-radius: 4px; }
+.lf.v9 .lf-lane::before { display: none; }
+.lf.v9 .lf-ttools { max-width: 46%; }
+.lf.v9 .lf-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
 .lf-wc { padding: 0 12px; }

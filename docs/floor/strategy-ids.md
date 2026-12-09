@@ -1,0 +1,30 @@
+# Desk strategy IDs (v9 floor)
+
+Each desk tag on the lquid floor shows a **strategy family ID**: one stable 4-character code per strategy, whatever its
+version. Versions are ignored (`wolfe_wave@1.0.0` and `wolfe_wave@1.1` are both `WLFW`; `cipher_confluence` and
+`cipher_confluence_v1_1` are both `CIPH`). Versions of one family share **one desk** on the floor: their trades and
+potential buys are merged on that desk, and its counts are summed.
+
+The tag reads: `[potential buys]  ID  [in trades]`.
+
+| ID   | Family (strategy id)                          | Short name    |
+|------|-----------------------------------------------|---------------|
+| BRKO | base_breakout                                 | Breakout      |
+| PRSI | pullback_rsi2                                 | Pullback      |
+| PEAD | pead                                          | Earnings drift|
+| CIPH | cipher_confluence, cipher_confluence_v1_1     | Cipher        |
+| RNGR | range_reversion                               | Range         |
+| DBL7 | double7_pullback                              | Double 7s     |
+| HI52 | high52_momentum                               | 52-wk high    |
+| WLFW | wolfe_wave (any version)                      | Wolfe Wave    |
+| SESM | session_model (no desk)                       | Session model |
+| PALC | portfolio_alloc (not a desk)                  | Portfolio     |
+
+Rules (code: `client/src/lib/floor/strategyCode.ts`, tests in `strategyCode.spec.ts`):
+
+- Family = the strategy id in lower case without an `@version` and without a trailing `_v1`, `_v1_1`, `-v2.0`, ...
+- A family in the table always gets its ID. IDs are never reused or changed once shipped; a new strategy gets a new
+  row here (and in `STRATEGY_CODES`).
+- A family not yet in the table gets a stable derived code (first letter + consonants, 4 chars, never one of the
+  mapped codes) until it is added.
+- Display only: nothing here touches signals, orders or trades.

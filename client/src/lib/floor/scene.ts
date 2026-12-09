@@ -352,7 +352,7 @@ const TICKER_BAND_FS = `uniform sampler2D tMap; uniform float uRep, uOff, uDir, 
  * the canvas; the canvas is 2048 wide (twice round) unless the items need 4096 (once round). Returns the repeat count.
  */
 interface FaceDims { r: number; ht: number; h: number }
-function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean, dims: FaceDims = { r: TICKER.r, ht: TICKER.y1 - TICKER.y0, h: TICKER.h }): number {
+export function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boolean, dims: FaceDims = { r: TICKER.r, ht: TICKER.y1 - TICKER.y0, h: TICKER.h }): number {
   const H = dims.h, cond = (H / dims.ht) / (TICKER.track / (2 * Math.PI * dims.r)) // keep the type's shape on the drum (v5: its own size)
   // the inside face is seen on the far side (about twice as far): bigger, slightly tighter type with less glow keeps it crisp
   const font = `700 ${Math.round(H * (inside ? TICKER.inside.size : 0.52))}px Inter, system-ui, sans-serif`, gap = H * 1.0, spacing = inside ? TICKER.inside.spacing : '0px'
@@ -385,7 +385,7 @@ function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside: boole
 }
 
 export interface Rect { left: number; top: number; width: number; height: number }
-export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number } }
+export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number }; sides?: { wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } }
 
 /** The ceiling ring's centre (above the back row, in front of the wall). */
 const BASIN = new THREE.Vector3(0, 0, -6.2)

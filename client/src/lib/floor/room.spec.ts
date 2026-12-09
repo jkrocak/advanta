@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { BAKED_ROOM_DEFAULT, V5_DEFAULT, roomOptions } from './room'
+import { BAKED_ROOM_DEFAULT, V5_DEFAULT, V9_DEFAULT, room9, roomOptions } from './room'
 
 describe('roomOptions', () => {
   it('the default is v5 when V5_DEFAULT is on (else the old default); baked and procedural are escape hatches, v5 off', () => {
@@ -15,5 +15,15 @@ describe('roomOptions', () => {
   it('roomDay is clamped to 0..1', () => {
     expect(roomOptions('?roomDay=3').day).toBe(1)
     expect(roomOptions('?roomDay=-1').day).toBe(0)
+  })
+})
+
+describe('room9', () => {
+  it('v9 is the default when V9_DEFAULT is on; ?room=v5 / baked / procedural turn it off; ?room=v9 always on', () => {
+    expect(room9('')).toBe(V9_DEFAULT)
+    expect(room9('?room=v9')).toBe(true)
+    expect(room9('?room=v5')).toBe(false)
+    expect(room9('?room=baked')).toBe(false)
+    expect(room9('?room=procedural')).toBe(false)
   })
 })
