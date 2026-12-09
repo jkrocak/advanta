@@ -20,6 +20,7 @@
       <b v-if="$slots.main" class="lc-main tabular-nums"><slot name="main" /></b>
       <span v-if="$slots.sec" class="lc-sec tabular-nums"><slot name="sec" /></span>
     </div>
+    <slot name="foot" />
   </article>
 </template>
 

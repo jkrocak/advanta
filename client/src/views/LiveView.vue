@@ -130,6 +130,7 @@
             <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
             <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
+            <template #foot><i v-if="t.strats.length === 1 && runway(t)" class="lf-rw" :class="[runway(t)!.tone, { tgt: runway(t)!.hasTarget }]" :style="{ '--p': runway(t)!.p, '--e': runway(t)!.e }" data-testid="runway" :title="runway(t)!.title"><b /></i></template>
           </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
           <p v-if="!shownTradeCards.length && tradeCards.length" class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
@@ -260,6 +261,7 @@ import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { earnMap } from '../lib/live/earn'
 import { skepFor, skepMap } from '../lib/live/skep'
+import { runway } from '../lib/live/runway'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
@@ -1163,6 +1165,16 @@ onBeforeUnmount(() => {
 .lf-earn.soon { color: #FFE9A3; background: rgba(247,201,72,.16); animation: earnGlow 2.8s ease-in-out infinite; }
 @keyframes earnGlow { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(247,201,72,.35); } 50% { box-shadow: inset 0 0 0 1px rgba(255,233,163,.75), 0 0 8px rgba(255,200,60,.35); } }
 @media (prefers-reduced-motion: reduce) { .lf-earn.soon { animation: none; } }
+/* R runway (CC-31, display only): stop (-1R) at the left, entry tick, target (or +1R) at the right, dot = price */
+.lf-rw { position: absolute; left: 12px; right: 12px; bottom: 3px; height: 9px; display: block; font-style: normal; cursor: help; --p: .5; --e: .5; }
+.lf-rw::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(253,164,175,.42) 0, rgba(253,164,175,.10) calc(var(--e) * 100%), rgba(62,214,122,.10) calc(var(--e) * 100%), rgba(62,214,122,.30) 100%); }
+.lf-rw.tgt::before { background: linear-gradient(90deg, rgba(253,164,175,.42) 0, rgba(253,164,175,.10) calc(var(--e) * 100%), rgba(62,214,122,.10) calc(var(--e) * 100%), rgba(62,214,122,.55) 100%); }
+.lf-rw::after { content: ''; position: absolute; left: calc(var(--e) * 100%); top: 2px; width: 1px; height: 6px; background: rgba(237,245,239,.45); }
+.lf-rw b { position: absolute; top: 2px; left: calc(var(--p) * 100% - 3px); width: 6px; height: 6px; border-radius: 50%; background: #8FA396; transition: left .8s ease; }
+.lf-rw.up b { background: #3ED67A; box-shadow: 0 0 6px rgba(62,214,122,.75); }
+.lf-rw.down b { background: #FDA4AF; box-shadow: 0 0 6px rgba(253,164,175,.6); }
+.portrait .lf-rw { left: 10px; right: 10px; bottom: 1px; }
+@media (prefers-reduced-motion: reduce) { .lf-rw b { transition: none; } }
 .lf-skep { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px 1px 4px; margin-left: 6px; border-radius: 5px; vertical-align: 1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
 .lf-skep svg { width: 9px; height: 9px; fill: currentColor; opacity: .85; }
 .lf-skep.veto { color: #FF8A8A; background: rgba(255,92,92,.10); box-shadow: inset 0 0 0 1px rgba(255,92,92,.35); }
