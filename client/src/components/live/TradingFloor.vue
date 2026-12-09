@@ -78,6 +78,7 @@
         </div>
         <div v-if="!wall.sectors?.length" class="tw-lbl">Sectors unavailable</div>
       </div>
+    <slot name="wall" />
     </section>
 
     <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
@@ -91,6 +92,10 @@
         <span v-else-if="tagC(d)" class="tf-stock"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b>{{ tagC(d)!.symbol }}</b><em v-if="meta(tagC(d)!.symbol).sector">{{ meta(tagC(d)!.symbol).sector }}</em><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
         <span v-else class="tf-stock none"><i class="lg zero" title="0 potential buys">0</i><b>No stocks</b><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
       </button>
+    </template>
+    <!-- v9 (t2916u): the desk monitors themselves are clickable: a transparent hit area laid on each monitor's projected quad -->
+    <template v-if="V9 && mode === '3d'">
+      <button v-for="h in monitorHits" :key="'hit' + h.id" class="tf-mhit" :style="h.style" :aria-label="h.label" :title="h.label" data-testid="desk-monitor-hit" @click.stop="pickDesk(h.id)" />
     </template>
     <div v-else class="tf-grid" data-testid="desk-grid" :style="swipe ? {} : { top: flatWallH + 8 + 'px' }">
       <button v-for="d in gridDesks" :key="d.strategyId" class="tf-cell" :class="[d.status, { hit: hitSet.has(d.strategyId) }]" @click.stop="openDesk(d.strategyId)">
@@ -121,6 +126,7 @@
 
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { quadMatrix3d } from '../../lib/floor/homography'
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
 import { drawDesk, drawDeskV5, drawDeskV9, type DeskChart, type ShownStock } from '../../lib/floor/monitors'
 import type { FloorScene9 } from '../../lib/floor/scene9'
@@ -143,8 +149,8 @@ export interface WallData {
   baro?: Baro | null
   status: string | null
 }
-const props = defineProps<{ feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
-const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void }>()
+const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
+const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
 const scene = shallowRef<FloorScene | FloorScene9 | null>(null)
@@ -158,7 +164,31 @@ const hitSet = ref(new Set<string>())
 const dealSet = ref(new Set<string>())
 const deskId = ref<string | null>(null)
 const deskOpen = computed(() => props.desks.find((d) => d.strategyId === deskId.value) ?? null)
-function openDesk(id: string) { deskId.value = id; emit('desk', id) }
+/** v9 (t2916u): a desk's tag or monitor opens the stock that desk's monitor shows now on the main screen (the desk list pop-over stays for ?room=v5). */
+const deskShown = (id: string): string | null => {
+  const d = props.desks.find((x) => x.strategyId === id)
+  if (!d) return null
+  const sym = shows.value[id]?.stock?.symbol
+  return (sym && d.candidates.some((c) => c.symbol === sym) ? sym : null) ?? cur(d)?.symbol ?? null
+}
+function pickDesk(id: string) {
+  const sym = deskShown(id)
+  if (sym) emit('pick', { symbol: sym, side: 'desk' })
+  else openDesk(id)
+}
+const monitorHits = computed(() => {
+  const sc = proj.value?.screens
+  if (!V9 || !sc) return []
+  return props.desks.flatMap((d) => {
+    const q = sc[d.strategyId]
+    if (!q || q.length !== 4) return []
+    const w = 200, h = 100
+    const m = quadMatrix3d(w, h, [q[3], q[2], q[1], q[0]])
+    const sym = deskShown(d.strategyId)
+    return m ? [{ id: d.strategyId, label: sym ? `${sym} on the ${d.name} desk: show details on the main screen` : `${d.name} desk`, style: { left: '0px', top: '0px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: m } }] : []
+  })
+})
+function openDesk(id: string) { if (props.detail && deskShown(id)) { pickDesk(id); return } deskId.value = id; emit('desk', id) }
 
 /* ---- formatting ---- */
 const usd0 = (v: number | null | undefined) => (v == null ? '—' : `$${Math.round(v).toLocaleString()}`)
@@ -428,6 +458,9 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .swipe .tf-grid::-webkit-scrollbar { display: none; }
 .swipe .tf-cell { flex: 0 0 calc(50% - 4px); scroll-snap-align: start; min-height: 96px; }
 .tf-gl { position: absolute; inset: 0; }
+/* v9 desk-monitor hit areas (t2916u): invisible, laid on each monitor's projected quad by a matrix3d */
+.tf-mhit { position: absolute; z-index: 2; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 4px; }
+.tf-mhit:hover, .tf-mhit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(141,255,184,.55), inset 0 0 1.4em rgba(92,255,152,.18); }
 .tf-gl :deep(.tf-canvas) { display: block; }
 .tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 22% 1fr 21%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
 .flat .tf-wall { border: 1px solid rgba(62,214,122,.28); background: linear-gradient(180deg, rgba(8,26,15,.95), rgba(4,14,8,.95)); box-shadow: 0 0 22px rgba(31,166,78,.15); }

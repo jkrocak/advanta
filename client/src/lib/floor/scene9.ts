@@ -242,7 +242,7 @@ export class FloorScene9 {
       desks[id] = { x: p.x, y: p.y, s: 10 / this.cam.position.distanceTo(c), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
     const ro = m.ticker.outer
-    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P) } }
+    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P) }, screens: Object.fromEntries([...this.slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
   }
 
   /* ---- loop ---- */

@@ -5,7 +5,7 @@
 import { shortMap, toInstant } from '../live/model'
 import { strategyFamily } from './strategyCode'
 
-export interface Candidate { symbol: string; status: string; met: number; of: number; price: number | null; firstPrice: number | null; spark: number[]; trigger: string; tf: string }
+export interface Candidate { symbol: string; status: string; met: number; of: number; price: number | null; firstPrice: number | null; spark: number[]; trigger: string; tf: string; /** open positions: entry time (ms) and $ P&L of the position, for the v9 monitor */ entryAt?: number | null; pnl?: number | null }
 export interface DeskState {
   strategyId: string
   name: string
@@ -83,7 +83,7 @@ export function tradeDeskId(
 }
 
 export type PanelWait = { symbol: string; strategyId: string; strats?: readonly { id: string }[]; kind?: string; met?: number; of?: number; price?: number | null; firstPrice?: number | null; spark?: number[]; tf?: string }
-export type PanelTrade = { symbol: string; strategyId: string; strats?: readonly { id: string }[]; control?: boolean; pending?: boolean; price?: number; entry?: number }
+export type PanelTrade = { symbol: string; strategyId: string; strats?: readonly { id: string }[]; control?: boolean; pending?: boolean; price?: number; entry?: number; entryAt?: number; pnl?: number | null }
 
 /**
  * Overlay the desks with counts and monitor stocks taken from the exact lists the side panels render (waitCards /
@@ -120,7 +120,7 @@ export function applyDeskPanels(
     const seen = new Set<string>()
     const candidates: Candidate[] = []
     const add = (c: Candidate) => { if (!c.symbol || seen.has(c.symbol)) return; seen.add(c.symbol); candidates.push(c) }
-    for (const t of holds) add({ symbol: t.symbol, status: 'open', met: 1, of: 1, price: t.price ?? null, firstPrice: t.entry ?? null, spark: [], trigger: '', tf: d.tf })
+    for (const t of holds) add({ symbol: t.symbol, status: 'open', met: 1, of: 1, price: t.price ?? null, firstPrice: t.entry ?? null, spark: [], trigger: '', tf: d.tf, entryAt: t.entryAt ?? null, pnl: t.pnl ?? null })
     for (const w of buys) add({ symbol: w.symbol, status: w.kind === 'order' ? 'confirmed' : (w.kind ?? 'likely'), met: w.met ?? 0, of: w.of ?? 0, price: w.price ?? null, firstPrice: w.firstPrice ?? null, spark: Array.isArray(w.spark) ? w.spark : [], trigger: '', tf: w.tf ?? d.tf })
     const opportunityCount = buys.length
     const status: DeskState['status'] = d.status === 'disabled' || d.status === 'error' ? d.status : opportunityCount ? 'opportunities' : 'idle'
