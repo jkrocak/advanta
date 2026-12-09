@@ -487,9 +487,10 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tb-z { font-size: .78em; color: #C9D6CD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .tb-z.hot { color: #E8858F; } .tf:not(.flat) .tb-z.hot { color: #ff6b78; }
 .tb-g { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; text-align: center; }
 .tb-g .tw-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tb-dial { width: 100%; max-height: 5.6em; overflow: visible; }
+.tb-dial { width: 100%; max-height: 4.5em; overflow: visible; }
 /* the extreme-fear chip takes the mini trail's place (it overlapped the footnote when both were shown) */
 .tb-g:has(.tb-streak) .tb-spark { display: none; }
+.tb-g .tb-spark { height: .8em; }
 .tb-track { fill: none; stroke: rgba(157,255,196,.07); stroke-width: 12; }
 .tb-band { fill: none; stroke-width: 7; }
 .tb-band.calm2 { stroke: #3ED67A; } .tb-band.calm { stroke: #1FA64E; } .tb-band.mid { stroke: #8FA396; opacity: .7; } .tb-band.warn { stroke: #E8858F; opacity: .55; } .tb-band.hot { stroke: #E8858F; }
