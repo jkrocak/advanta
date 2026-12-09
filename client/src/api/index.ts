@@ -42,6 +42,7 @@ export const lquidApi = {
   variants: () => api.get('/lquid/variants'),
   // Strategy and sector weights (docs/strategy-weighting.md)
   weights: () => api.get('/lquid/weights'),
+  lifecycle: () => api.get('/lquid/lifecycle'), // strategy tiers + bench stats (docs/strategy-lifecycle.md)
   session: (days = 30) => api.get(`/lquid/session?days=${days}`), // session_model day log (read-only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

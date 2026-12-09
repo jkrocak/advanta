@@ -66,3 +66,19 @@ describe('weightLine', () => {
     expect(weightLine({ ...base, selection: { on: false, cells: [] } })!.text).toMatch(/entry selection off$/)
   })
 })
+
+import { benchLine } from './trades'
+describe('benchLine', () => {
+  it('is null without a bench, and one muted line with stats otherwise', () => {
+    expect(benchLine(null)).toBeNull()
+    expect(benchLine({ bench: [] })).toBeNull()
+    const ov = { config: { promote: { minTrades: 30 } }, bench: [
+      { family: 'ibs_reversion', name: 'IBS reversion', closed: 0, open: 0, pending: 2, avgR: 0, shrunkR: 0, winRate: 0, since: '2026-12-09' },
+      { family: 'turtle_breakout', name: 'Turtle', closed: 12, open: 1, pending: 0, avgR: 0.25, shrunkR: 0.11, winRate: 0.58, since: '2026-12-09' },
+    ] }
+    const l = benchLine(ov, (f) => f.slice(0, 4).toUpperCase())!
+    expect(l.text).toBe('Bench (paper, off the floor): IBS_ 0 closed · TURT 12 closed · avg +0.25R · win 58% · 1 open · a desk needs 30+ trades')
+    expect(l.title).toMatch(/IBS reversion \(IBS_\): 0 closed, 0 open, 2 waiting to fill/)
+    expect(l.title).toMatch(/hidden from the floor/)
+  })
+})

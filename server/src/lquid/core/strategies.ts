@@ -28,6 +28,12 @@ export interface ExitRules {
   waveExitLevel?: number;
   /** double7_pullback: sell at the next open after a close that is the highest close of the last N sessions. */
   exitOnCloseNHigh?: number;
+  /** ibs_reversion: sell at the next open after a close with internal bar strength (close - low) / (high - low) above this. */
+  exitOnIbsAbove?: number;
+  /** turtle_breakout: sell at the next open after a close below the lowest low of the prior N sessions. */
+  exitOnCloseBelowNLow?: number;
+  /** rs_line_high: sell at the next open after a close below the 50-day average. */
+  exitOnCloseBelowSma50?: boolean;
   /** Managed exits (range_reversion and later): per-trade stop/target from the signal, partial, trail, time stops. */
   managed?: { partialFrac: number; trailAtrMult: number; timeStopBars: number; maxBars: number };
 }
@@ -96,7 +102,23 @@ export interface WolfeConfig extends ConfigBase {
   rules: { strength: number; window: number; minSpan: number; minLeg: number; stopAtr: number; maxStopPct: number; minRewardRisk: number; minPrice: number };
 }
 
-export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
+/** Bench candidates (docs/strategy-scouting.md): rule-based, published, long-only, daily bars. Start on the bench (paper, hidden). */
+export interface IbsConfig extends ConfigBase {
+  kind: 'ibs_reversion';
+  rules: { trendSma: 200; maxIbs: number; minPrice: number };
+}
+
+export interface TurtleConfig extends ConfigBase {
+  kind: 'turtle_breakout';
+  rules: { entryLookback: number; exitLookback: number; stopAtr: number; maxStopPct: number; minPrice: number };
+}
+
+export interface RsHighConfig extends ConfigBase {
+  kind: 'rs_line_high';
+  rules: { lookback: number; trendSma: 200; minPrice: number };
+}
+
+export type StrategyConfig = IbsConfig | TurtleConfig | RsHighConfig | BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -377,6 +399,78 @@ export const WOLFE_V1: WolfeConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+
+/* ------------------------------------------------------------------------------------------------
+ * Bench candidates (scouted Dec 9, 2026; docs/strategy-scouting.md). Long-only, daily bars, published rules, fixed
+ * before any lquid data was looked at. They start on the BENCH tier: paper traded in the background, hidden from the
+ * floor, and promoted only on forward results (docs/strategy-lifecycle.md). No backtest was used to choose a number.
+ * ---------------------------------------------------------------------------------------------- */
+export const IBS_REVERSION_V1: IbsConfig = deepFreeze({
+  kind: 'ibs_reversion',
+  id: 'ibs_reversion',
+  version: '1.0.0',
+  name: 'Internal bar strength (IBS) reversion in an uptrend',
+  short: 'IBS reversion',
+  locked: true,
+  source: [
+    'Internal Bar Strength IBS = (close - low) / (high - low): a close near the low of the day tends to be followed by a higher close. QuantifiedStrategies.com, "Internal Bar Strength (IBS) Indicator Strategies": buy when IBS < 0.2, sell when IBS > 0.8.',
+    'Quantpedia, "Internal Bar Strength (IBS) Mean Reversion Strategy"; "The IBS Effect: Mean Reversion in Equity ETFs", QUSMA working paper (Sep 2013); Alvarez Quant Trading, "Internal Bar Strength for Mean Reversion" (2022, Closing Range at Larry Connors\' firm).',
+    'Project additions (not in the IBS write-ups, fixed before any data was looked at): close above the 200-day average (the Connors & Alvarez trend filter used by pullback_rsi2 and double7_pullback), price above $5, 8% protective stop, 7-session time stop.',
+  ],
+  rulesText: {
+    entry: ['Close above the 200-day average.', 'Internal bar strength (close - low) / (high - low) below 0.2: the close is in the bottom fifth of the day\'s range.', 'Price above $5.', 'Buy at the next open.'],
+    exit: ['Sell at the next open after a close with IBS above 0.8.', 'Protective stop 8% below the fill.', 'Time stop: sell at the next open after 7 sessions held.'],
+  },
+  rules: { trendSma: 200, maxIbs: 0.2, minPrice: 5 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 7, exitOnIbsAbove: 0.8 },
+  risk: RISK_RAILS,
+});
+
+export const TURTLE_V1: TurtleConfig = deepFreeze({
+  kind: 'turtle_breakout',
+  id: 'turtle_breakout',
+  version: '1.0.0',
+  name: 'Turtle System 2 (55-day channel breakout)',
+  short: 'Turtle',
+  locked: true,
+  source: [
+    'Curtis M. Faith, Way of the Turtle (2007) and "The Original Turtle Trading Rules": System 2 buys a breakout above the highest high of the preceding 55 days, takes every signal, and exits when price falls below the lowest low of the preceding 20 days; every trade carries a 2N stop (N = average true range). Channel breakouts after Richard Donchian.',
+    'Restated for daily bars with next-open fills: the close must break the 55-day high (the Turtles bought on the intraday touch), the exit is a close below the 20-day low, sold at the next open. Long side only (the paper portfolio is long-only).',
+    'Project rails: the stop is 2 x ATR(14) below the signal close, never more than 8% below it (the published N is a 20-day ATR); price above $5; 60-session time stop (the Turtles had none).',
+  ],
+  rulesText: {
+    entry: ['Close above the highest high of the prior 55 sessions.', 'Price above $5.', 'Buy at the next open; every signal is taken.'],
+    exit: ['Sell at the next open after a close below the lowest low of the prior 20 sessions.', 'Stop: 2 x ATR(14) below the signal close, at most 8% below it (a gap through it fills at the open).', 'Time stop: sell at the next open after 60 sessions held.'],
+  },
+  rules: { entryLookback: 55, exitLookback: 20, stopAtr: 2, maxStopPct: STOP, minPrice: 5 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 60, exitOnCloseBelowNLow: 20, managed: { partialFrac: 1, trailAtrMult: 0, timeStopBars: 60, maxBars: 60 } },
+  risk: RISK_RAILS,
+});
+
+export const RS_HIGH_V1: RsHighConfig = deepFreeze({
+  kind: 'rs_line_high',
+  id: 'rs_line_high',
+  version: '1.0.0',
+  name: 'Relative-strength line at a 52-week high',
+  short: 'RS high',
+  locked: true,
+  source: [
+    "William J. O'Neil, How to Make Money in Stocks: the relative strength (RS) line, the stock's close divided by the market's close, rising to a new high marks a leader, even before the price itself breaks out (Investor's Business Daily, \"Use The Relative Strength Line To Identify Emerging Leadership\", Oct 2015).",
+    'Stan Weinstein, Secrets for Profiting in Bull and Bear Markets (1988): relative strength against the market (the Mansfield RS) separates leaders from laggards. Rule restated as in Clear Tape\'s "RS Line New High": the RS line against SPY closes above its highest value of the previous 252 sessions.',
+    'Project additions (fixed before any data was looked at; the published signal has no exit of its own): close above the 200-day average, price above $5, sell at the next open after a close below the 50-day average, 8% protective stop, 126-session time stop.',
+  ],
+  rulesText: {
+    entry: ['RS line (stock close / SPY close) closes above its highest value of the prior 251 sessions. Needs 252 sessions of history.', 'Close above the 200-day average.', 'Price above $5.', 'Buy at the next open.'],
+    exit: ['Sell at the next open after a close below the 50-day average.', 'Protective stop 8% below the fill.', 'Time stop: sell at the next open after 126 sessions held.'],
+  },
+  rules: { lookback: 252, trendSma: 200, minPrice: 5 },
+  exit: { stopLossPct: STOP, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: 126, exitOnCloseBelowSma50: true },
+  risk: RISK_RAILS,
+});
+
+/** First signal session of the bench candidates (forward only: signals count from this close). */
+export const BENCH_CANDIDATE_FROM = '2026-12-09';
+
 /** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
 export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03', wolfe_wave: '2026-12-09', session_model: '2026-12-09' }) as Record<string, string>;
 
@@ -435,6 +529,9 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'double7_pullback') return evalDouble7(ctx, i, cfg);
   if (cfg.kind === 'high52_momentum') return evalHigh52(ctx, i, cfg);
   if (cfg.kind === 'wolfe_wave') return evalWolfe(ctx, i, cfg);
+  if (cfg.kind === 'ibs_reversion') return evalIbs(ctx, i, cfg);
+  if (cfg.kind === 'turtle_breakout') return evalTurtle(ctx, i, cfg);
+  if (cfg.kind === 'rs_line_high') return evalRsHigh(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
@@ -442,6 +539,9 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
 export function exitSignalAt(ctx: SignalContext, i: number, cfg: StrategyConfig): boolean {
   if (cfg.exit.exitOnCloseAboveSma5 && isFinite(ctx.ind.sma5[i]) && ctx.bars[i].c > ctx.ind.sma5[i]) return true;
   if (cfg.exit.exitOnCloseNHigh != null && i >= cfg.exit.exitOnCloseNHigh - 1 && ctx.bars[i].c >= maxClose(ctx.bars, i - cfg.exit.exitOnCloseNHigh + 1, i)) return true;
+  if (cfg.exit.exitOnIbsAbove != null) { const b = ctx.bars[i]; const rg = b.h - b.l; if (rg > 0 && (b.c - b.l) / rg > cfg.exit.exitOnIbsAbove) return true; }
+  if (cfg.exit.exitOnCloseBelowNLow != null && i >= cfg.exit.exitOnCloseBelowNLow && ctx.bars[i].c < minLow(ctx.bars, i - cfg.exit.exitOnCloseBelowNLow, i - 1)) return true;
+  if (cfg.exit.exitOnCloseBelowSma50 && isFinite(ctx.ind.sma50[i]) && ctx.bars[i].c < ctx.ind.sma50[i]) return true;
   if (cfg.exit.cipherExit && cfg.kind === 'cipher_confluence') {
     const D = dailyOf(ctx.bars);
     const x = exitPieces(D.highs, D.w, i, cfg.rules.setupWindow, cfg.rules.legBars);
@@ -677,6 +777,84 @@ function evalHigh52(ctx: SignalContext, i: number, cfg: High52Config): CheckResu
     allPass,
     extra: { priorHigh: prior, momentum: mom },
     setup: allPass ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: isFinite(mom) ? mom : 0, notes: [`new 52-week closing high ${f2(b.c)} (prior ${f2(prior)})`, `6-month return ${pctS(mom)}`] } : null,
+  };
+}
+
+
+const maxHigh = (bars: Bar[], from: number, to: number) => { let m = -Infinity; for (let k = Math.max(0, from); k <= to; k++) m = Math.max(m, bars[k].h); return m; };
+const minLow = (bars: Bar[], from: number, to: number) => { let m = Infinity; for (let k = Math.max(0, from); k <= to; k++) m = Math.min(m, bars[k].l); return m; };
+
+/** Internal bar strength of one bar: where the close sits in the day's range (0 = the low, 1 = the high); NaN on a zero-range bar. */
+export const ibsOf = (b: Bar) => (b.h > b.l ? (b.c - b.l) / (b.h - b.l) : NaN);
+
+function evalIbs(ctx: SignalContext, i: number, cfg: IbsConfig): CheckResult {
+  const r = cfg.rules;
+  const { bars, ind } = ctx;
+  const b = bars[i];
+  const ibs = ibsOf(b);
+  const items: CheckItem[] = [
+    { rule: 'Close above the 200-day average', pass: b.c > ind.sma200[i], value: `${f2(b.c)} vs ${f2(ind.sma200[i])}` },
+    { rule: `Internal bar strength (close - low) / (high - low) below ${r.maxIbs}`, pass: isFinite(ibs) && ibs < r.maxIbs, value: f2(ibs) },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+  ];
+  const allPass = ind.sma200[i] > 0 && items.every((x) => x.pass);
+  return {
+    items,
+    allPass,
+    extra: { ibs },
+    setup: allPass ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: -ibs, notes: [`IBS ${f2(ibs)} < ${r.maxIbs} (close in the bottom of the day's range)`, `close ${f2(b.c)} above 200-day ${f2(ind.sma200[i])}`] } : null,
+  };
+}
+
+function evalTurtle(ctx: SignalContext, i: number, cfg: TurtleConfig): CheckResult {
+  const r = cfg.rules;
+  const { bars, ind } = ctx;
+  const b = bars[i];
+  const n = r.entryLookback;
+  const ready = i >= n;
+  const prior = ready ? maxHigh(bars, i - n, i - 1) : NaN;
+  const atr = ind.atr14[i];
+  const stop = isFinite(atr) ? b.c - Math.min(r.stopAtr * atr, r.maxStopPct * b.c) : NaN;
+  const items: CheckItem[] = [
+    { rule: `Close above the highest high of the prior ${n} sessions`, pass: ready && b.c > prior, value: ready ? `${f2(b.c)} vs ${f2(prior)}` : `only ${i + 1} sessions of history (needs ${n + 1})` },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+    { rule: 'ATR(14) available for the 2N stop', pass: isFinite(atr) && atr > 0, value: f2(atr) },
+  ];
+  const allPass = items.every((x) => x.pass) && stop < b.c;
+  return {
+    items,
+    allPass,
+    extra: { priorHigh: prior, stop },
+    setup: allPass
+      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: prior, maxEntry: null, score: (b.c - prior) / atr, plan: { stop, target: NaN, atr, rewardRisk: NaN },
+          notes: [`close ${f2(b.c)} cleared the ${n}-session high ${f2(prior)}`, `stop ${f2(stop)} (${f1(((b.c - stop) / b.c) * 100)}% below the close; 2 x ATR capped at ${f1(r.maxStopPct * 100)}%)`] }
+      : null,
+  };
+}
+
+function evalRsHigh(ctx: SignalContext, i: number, cfg: RsHighConfig): CheckResult {
+  const r = cfg.rules;
+  const { bars, ind } = ctx;
+  const b = bars[i];
+  const n = r.lookback;
+  const rs = (k: number) => bars[k].c / ctx.marketClose(bars[k].d);
+  const ready = i >= n - 1;
+  let prior = -Infinity;
+  let bad = false;
+  if (ready) for (let k = i - n + 1; k < i; k++) { const v = rs(k); if (!isFinite(v)) { bad = true; break; } prior = Math.max(prior, v); }
+  const now = rs(i);
+  const hit = ready && !bad && isFinite(now) && now > prior;
+  const items: CheckItem[] = [
+    { rule: 'RS line (close / SPY close) above its highest value of the prior 251 sessions', pass: hit, value: ready && !bad && isFinite(now) ? `${now.toFixed(4)} vs ${prior.toFixed(4)} (${pctS(now / prior - 1)})` : ready ? 'SPY history incomplete' : `only ${i + 1} sessions of history (needs ${n})` },
+    { rule: 'Close above the 200-day average', pass: b.c > ind.sma200[i], value: `${f2(b.c)} vs ${f2(ind.sma200[i])}` },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+  ];
+  const allPass = ind.sma200[i] > 0 && items.every((x) => x.pass);
+  return {
+    items,
+    allPass,
+    extra: { rs: now, priorRs: prior },
+    setup: allPass ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: now / prior - 1, notes: [`RS line ${now.toFixed(4)} is a new 52-week high (prior ${prior.toFixed(4)})`, `close ${f2(b.c)} above 200-day ${f2(ind.sma200[i])}`] } : null,
   };
 }
 

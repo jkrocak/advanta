@@ -17,6 +17,9 @@ The tag reads: `[potential buys]  ID  [in trades]`.
 | DBL7 | double7_pullback                              | Double 7s     |
 | HI52 | high52_momentum                               | 52-wk high    |
 | WLFW | wolfe_wave (any version)                      | Wolfe Wave    |
+| IBSR | ibs_reversion (bench candidate)               | IBS reversion |
+| TRTL | turtle_breakout (bench candidate)             | Turtle        |
+| RSHI | rs_line_high (bench candidate)                | RS high       |
 | SESM | session_model (no desk)                       | Session model |
 | PALC | portfolio_alloc (not a desk)                  | Portfolio     |
 
@@ -28,3 +31,5 @@ Rules (code: `client/src/lib/floor/strategyCode.ts`, tests in `strategyCode.spec
 - A family not yet in the table gets a stable derived code (first letter + consonants, 4 chars, never one of the
   mapped codes) until it is added.
 - Display only: nothing here touches signals, orders or trades.
+
+Bench candidates (IBSR, TRTL, RSHI; `docs/strategy-scouting.md`) run in the background and have **no desk** until the weekly lifecycle review promotes them (`docs/strategy-lifecycle.md`); then they take a free desk with the ID above.

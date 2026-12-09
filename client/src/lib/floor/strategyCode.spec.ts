@@ -25,3 +25,14 @@ describe('strategyCode', () => {
     expect(Object.values(STRATEGY_CODES)).not.toContain(a)
   })
 })
+
+describe('bench candidate IDs', () => {
+  it('are mapped, 4 characters and unique', () => {
+    expect(strategyCode('ibs_reversion@1.0.0')).toBe('IBSR')
+    expect(strategyCode('turtle_breakout')).toBe('TRTL')
+    expect(strategyCode('rs_line_high')).toBe('RSHI')
+    const codes = Object.values(STRATEGY_CODES)
+    expect(new Set(codes).size).toBe(codes.length)
+    expect(codes.every((c) => c.length === 4)).toBe(true)
+  })
+})

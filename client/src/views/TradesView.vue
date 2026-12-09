@@ -37,6 +37,8 @@
 
       <!-- strategy_weighting@1.0.0: current size multipliers, one light line (docs/strategy-weighting.md) -->
       <div v-if="wLine" class="tv-wt" :title="wLine.title" data-testid="weights-line">{{ wLine.text }}</div>
+      <!-- strategy_lifecycle: bench strategies and their forward stats, one muted line (docs/strategy-lifecycle.md) -->
+      <div v-if="bLine" class="tv-wt" :title="bLine.title" data-testid="bench-line">{{ bLine.text }}</div>
 
       <div class="tv-cols" :class="{ one: tab !== 'all' }">
         <div class="tv-col">
@@ -157,7 +159,8 @@ import { useRoute } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import { usd, pct, r as rr } from '../format'
 import { day, sleeveColor } from '../lib/sleeves'
-import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gauge, isNewSleeve, mergeCounts, notTakenRows, pnlHalf, sleeveChips, weightLine, type ReasonKey } from '../lib/trades'
+import { strategyCode } from '../lib/floor/strategyCode'
+import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gauge, isNewSleeve, mergeCounts, notTakenRows, pnlHalf, sleeveChips, weightLine, benchLine, type ReasonKey } from '../lib/trades'
 
 const store = useLquidStore()
 const route = useRoute()
@@ -273,6 +276,9 @@ const sparkD = (pts: number[]) => {
 const weights = ref<any>(null)
 const loadWeights = () => lquidApi.weights().then((r) => (weights.value = r.data)).catch(() => {})
 const wLine = computed(() => weightLine(weights.value, (f) => shortOf(f)))
+const life = ref<any>(null)
+const loadLife = () => lquidApi.lifecycle().then((r) => (life.value = r.data)).catch(() => {})
+const bLine = computed(() => benchLine(life.value, (f) => strategyCode(f)))
 const skPreview = ref<Record<string, any>>({})
 const loadSk = () => lquidApi.skepticPreview().then((r) => (skPreview.value = r.data || {})).catch(() => {})
 const prov = ref<any>(null)
@@ -282,6 +288,7 @@ onMounted(async () => {
   loadProv()
   loadSk()
   loadWeights()
+  loadLife()
   poll = setInterval(() => { loadProv(); loadSk() }, 30000)
   try { await store.loadPortfolio() } catch { /* shows Loading */ }
   loadSparks([...new Set<string>((pf.value?.open || []).map((o: any) => o.symbol))])

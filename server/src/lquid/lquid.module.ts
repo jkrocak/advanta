@@ -38,6 +38,11 @@ import { SessionService } from './session.service';
 import { SessionController } from './session.controller';
 import { WeightingService } from './weighting.service';
 import { WeightingController } from './weighting.controller';
+import { StrategyTierSchema, TierLogSchema, BenchTradeSchema, BenchStateSchema, LifecycleReportSchema } from './lquid.schemas';
+import { TierService } from './tiers.service';
+import { BenchService } from './bench.service';
+import { LifecycleService } from './lifecycle.service';
+import { LifecycleController } from './lifecycle.controller';
 
 @Module({
   imports: [
@@ -71,9 +76,14 @@ import { WeightingController } from './weighting.controller';
       { name: 'Setting', schema: SettingSchema },
       { name: 'SessionDay', schema: SessionDaySchema },
       { name: 'StrategyWeights', schema: StrategyWeightsSchema },
+      { name: 'StrategyTier', schema: StrategyTierSchema },
+      { name: 'TierLog', schema: TierLogSchema },
+      { name: 'BenchTrade', schema: BenchTradeSchema },
+      { name: 'BenchState', schema: BenchStateSchema },
+      { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SessionController, WeightingController],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

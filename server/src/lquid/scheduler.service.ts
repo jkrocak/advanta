@@ -4,6 +4,7 @@ import { Model } from 'mongoose';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
+import { BenchService } from './bench.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { GOOGLE_TOPUP_PER_TICK, YAHOO_TOPUP_PER_TICK } from './news-backoff';
@@ -37,6 +38,7 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap, O
     private readonly phase: PhaseService,
     @InjectModel('JobRun') private readonly runs: Model<any>,
     @Optional() private readonly queue?: JobQueueService,
+    @Optional() private readonly bench?: BenchService,
   ) {}
 
   /** Job type 'nightly' (docs/JOBS.md): one per session key and attempt; the run itself is recorded in lq_job_runs as before. */
@@ -109,6 +111,8 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap, O
       // phase state machine + block ledger first, so ctx_v1 snapshots carry today's phase history (record only)
       summary.phases = await this.phase.updateAll(UNIVERSE).catch((e) => ({ error: (e as Error).message }));
       summary.paper = await this.paper.processAll(key);
+      // bench ledger (docs/strategy-lifecycle.md): background paper trades of bench strategies; its own ledger, never the portfolio. A failure here never fails the nightly job.
+      if (this.bench) summary.bench = await this.bench.processAll(key).then((r: any) => ({ processed: r.processed, log: r.log })).catch((e) => { this.log.warn(`bench: ${(e as Error).message}`); return { error: (e as Error).message }; });
       const scan = await this.analysis.scan();
       summary.scan = { date: scan.date, signals: scan.rows.filter((r: any) => r.signals.length).map((r: any) => `${r.symbol}:${r.signals.join('+')}`) };
       run.status = fresh ? 'ok' : 'stale'; // stale = retried on later ticks (max attempts)
