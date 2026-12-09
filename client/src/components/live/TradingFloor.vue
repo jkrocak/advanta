@@ -491,6 +491,9 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 /* the extreme-fear chip takes the mini trail's place (it overlapped the footnote when both were shown) */
 .tb-g:has(.tb-streak) .tb-spark { display: none; }
 .tb-g .tb-spark { height: .8em; }
+/* extreme-fear day: the chip needs the footnote's line and both mini trails give way (they overlapped each other on the barometer) */
+.tw-baro:has(.tb-streak) .tb-spark { display: none; }
+.tw-baro:has(.tb-streak) .tw-note { visibility: hidden; }
 .tb-track { fill: none; stroke: rgba(157,255,196,.07); stroke-width: 12; }
 .tb-band { fill: none; stroke-width: 7; }
 .tb-band.calm2 { stroke: #3ED67A; } .tb-band.calm { stroke: #1FA64E; } .tb-band.mid { stroke: #8FA396; opacity: .7; } .tb-band.warn { stroke: #E8858F; opacity: .55; } .tb-band.hot { stroke: #E8858F; }
