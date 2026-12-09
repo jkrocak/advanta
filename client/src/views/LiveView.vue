@@ -73,7 +73,7 @@
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
           <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <template #head>
-              <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
+              <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
             </template>
             <template #sub><span class="lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span></template>
             <template v-if="w.price" #main>{{ w.price.toFixed(2) }}</template>
@@ -120,7 +120,7 @@
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
           <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
-              <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
+              <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
             <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
@@ -252,6 +252,7 @@ import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floo
 import { buildBaro, type Baro } from '../lib/live/baro'
 import { Drips, type Cue } from '../lib/live/sound'
 import { earnMap } from '../lib/live/earn'
+import { skepFor, skepMap } from '../lib/live/skep'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
@@ -287,6 +288,8 @@ const now = ref(Date.now())
 // earnings flag on cards (display only): stocks reporting within a week, from the stored Nasdaq calendar; rechecked each minute
 const earnMin = computed(() => Math.floor(now.value / 60000))
 const earn = computed(() => (earnMin.value, earnMap(pf.value?.earningsAhead, Date.now())))
+// skeptic badge on pending buys (display only): the stored queue verdict, VETO / REDUCE only; dashed while in shadow
+const skep = computed(() => { const m = new Map<string, string>((pf.value?.sleeves || []).map((x: any) => [x.id, x.short])); return skepMap(pf.value?.pending, (id) => m.get(id) ?? id) })
 const skew = ref(0)
 const hits = reactive(new Set<string>())
 const incoming = reactive(new Set<string>())
@@ -1076,6 +1079,11 @@ onBeforeUnmount(() => {
 .lf-earn.soon { color: #FFE9A3; background: rgba(247,201,72,.16); animation: earnGlow 2.8s ease-in-out infinite; }
 @keyframes earnGlow { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(247,201,72,.35); } 50% { box-shadow: inset 0 0 0 1px rgba(255,233,163,.75), 0 0 8px rgba(255,200,60,.35); } }
 @media (prefers-reduced-motion: reduce) { .lf-earn.soon { animation: none; } }
+.lf-skep { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px 1px 4px; margin-left: 6px; border-radius: 5px; vertical-align: 1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; }
+.lf-skep svg { width: 9px; height: 9px; fill: currentColor; opacity: .85; }
+.lf-skep.veto { color: #FF8A8A; background: rgba(255,92,92,.10); box-shadow: inset 0 0 0 1px rgba(255,92,92,.35); }
+.lf-skep.reduce { color: #F5B85C; background: rgba(245,166,35,.09); box-shadow: inset 0 0 0 1px rgba(245,166,35,.30); }
+.lf-skep.shadow { background: transparent; box-shadow: none; outline: 1px dashed currentColor; outline-offset: -1px; opacity: .8; }
 .lf-sx.up { color: #6EE7A0; background: rgba(62,214,122,.08); } .lf-sx.down { color: #F2B8BF; background: rgba(232,160,168,.08); }
 .lf-fi.bullish, .lf-fi.bearish { padding-left: 8px; border-left: 2px solid; } .lf-fi.bullish { border-color: rgba(62,214,122,.6); } .lf-fi.bearish { border-color: rgba(232,160,168,.6); }
 .lf-fi .lf-dir { width: 12px; height: 12px; margin-top: 2px; }
