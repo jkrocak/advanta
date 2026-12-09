@@ -170,8 +170,8 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
       selection: {
         on: this.selOn(), mode: this.selDb ?? 'on', config: WEIGHTING_V1.selection,
         cells: Object.entries(t?.selection ?? {}).flatMap(([family, f]) => [
-          ...Object.entries(f.sector).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'sector', key, ...c })),
-          ...Object.entries(f.stock).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'stock', key, ...c })),
+          ...Object.entries(f.sector ?? {}).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'sector', key, ...c })),
+          ...Object.entries(f.stock ?? {}).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'stock', key, ...c })),
         ]),
       },
     };

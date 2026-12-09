@@ -273,3 +273,15 @@ describe('ranking with the selection tilt', () => {
     expect(rankSignals(tilted).map((x) => x.symbol)).toEqual(['C', 'B', 'A']);
   });
 });
+
+describe('stored tables lose empty objects (mongoose minimize)', () => {
+  it('selectionFor and diffWeights cope with missing sector / stock maps', () => {
+    const t: any = JSON.parse(JSON.stringify(computeWeights([...many(30, () => T('pead', -1, 'Technology', 'A')), ...many(30, () => T('pead', 1, 'Energy', 'B'))])));
+    delete t.selection.pead.stock;
+    expect(() => selectionFor(t, 'pead', 'Technology', 'A', 0.01)).not.toThrow();
+    delete t.selection.pead.sector;
+    expect(selectionFor(t, 'pead', 'Technology', 'A', 0.01).level).toBe('neutral');
+    expect(() => diffWeights(t, t)).not.toThrow();
+    expect(() => selectionFor({ ...t, selection: undefined }, 'pead', 'Technology', 'A', 0.01)).not.toThrow();
+  });
+});
