@@ -177,3 +177,71 @@ export function drawReadout(R: HTMLCanvasElement, d: DeskState) {
   let px = 0; for (const ch of name) { x.fillText(ch, px, 0); px += x.measureText(ch).width + h * 0.06 }
   x.restore(); x.shadowBlur = 0
 }
+
+/*
+ * v9 (dec9e floor): 2:1 desk monitors. Each desk rotates through its strategy's charts, In Trades first, then Potential
+ * Buys (the desk's list order). A chart is an open trade by default; a potential buy carries a small hollow target
+ * glyph in the upper-left corner above the chart and a cool blue "potential" tint, so it never reads as a trade.
+ * The tag under the monitor names the strategy (strategyCode), so the monitor shows the stock's ticker itself.
+ */
+export const V9_MON = { w: 1120, h: 560 } as const
+const V9_BG = { up: '#04110B', down: '#110607', pot: '#061420' }
+const POT = '#8FD3FF'
+export const isPotential = (c: Candidate) => c.status !== 'open'
+/** The potential-buy glyph: a hollow target (two rings and an open centre). */
+function potGlyph(x: CanvasRenderingContext2D, cx: number, cy: number, r: number) {
+  x.save(); x.strokeStyle = POT; x.lineWidth = Math.max(2, r * 0.16); x.shadowColor = 'rgba(143,211,255,0.6)'; x.shadowBlur = r * 0.5
+  x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.stroke()
+  x.beginPath(); x.arc(cx, cy, r * 0.52, 0, Math.PI * 2); x.stroke()
+  for (const [dx, dy] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { x.beginPath(); x.moveTo(cx + dx * r * 1.05, cy + dy * r * 1.05); x.lineTo(cx + dx * r * 1.38, cy + dy * r * 1.38); x.stroke() }
+  x.restore()
+}
+function drawShown9(P: HTMLCanvasElement, s: ShownStock) {
+  const x = P.getContext('2d')!, w = P.width, h = P.height, { c, day, chart } = s, down = day != null && Math.round(day * 10000) < 0
+  const pot = isPotential(c)
+  x.fillStyle = pot ? V9_BG.pot : down ? V9_BG.down : V9_BG.up; x.fillRect(0, 0, w, h)
+  if (pot) { x.strokeStyle = 'rgba(143,211,255,0.35)'; x.lineWidth = Math.max(3, h * 0.008); x.setLineDash([h * 0.04, h * 0.03]); x.strokeRect(h * 0.012, h * 0.012, w - h * 0.024, h * 0.976 - h * 0.012); x.setLineDash([]) }
+  const head = 0.27, col = down ? DOWN : UP
+  const cy = h * head, ch = h * (1 - head) - h * 0.05
+  line(x, chart && chart.bars.length > 1 ? chart.bars.map((b) => b.c) : c.spark, w * 0.03, cy + ch * 0.04, w * 0.94, ch * 0.92, col, true, pot ? c.firstPrice : null, pot ? '55' : '8C')
+  const pad = w * 0.03, base = h * 0.2
+  x.textBaseline = 'alphabetic'
+  // right side first (day change, then price if it fits), then the left side fitted into what is left
+  x.textAlign = 'right'
+  let rx = w - pad
+  if (day != null) {
+    const z = Math.round(day * 10000) === 0
+    x.fillStyle = z ? MUTED : col; x.font = `800 ${Math.round(h * 0.13)}px ${F}`
+    const t = `${z ? '' : down ? '▼ −' : '▲ +'}${Math.abs(Math.round(day * 10000) / 100).toFixed(2)}%`
+    x.fillText(t, rx, base); rx -= x.measureText(t).width + w * 0.025
+  }
+  let lx = pad
+  if (pot) { const r = h * 0.07; potGlyph(x, lx + r * 1.4, base - h * 0.055, r); lx += r * 3.1 }
+  x.font = `800 ${Math.round(h * 0.16)}px ${F}`
+  const symW = x.measureText(c.symbol).width
+  x.font = `700 ${Math.round(h * 0.07)}px ${F}`
+  const tf = tfShort(c.tf), tfW = x.measureText(tf).width
+  const price = c.price ?? chart?.last ?? null
+  x.font = `700 ${Math.round(h * 0.1)}px ${F}`
+  const pt = price != null ? price.toFixed(2) : '', pW = pt ? x.measureText(pt).width : 0
+  const leftEnd = lx + symW + w * 0.012 + tfW
+  if (pt && leftEnd + w * 0.03 + pW <= rx) { x.fillStyle = INK; x.fillText(pt, rx, base) }
+  x.textAlign = 'left'
+  const room = Math.max(10, rx - lx - w * 0.02), k = Math.min(1, room / (symW + w * 0.012 + tfW))
+  x.save(); x.translate(lx, base); x.scale(k, 1)
+  x.fillStyle = pot ? '#DDF1FF' : INK; x.font = `800 ${Math.round(h * 0.16)}px ${F}`; x.fillText(c.symbol, 0, 0)
+  x.fillStyle = pot ? POT : MUTED; x.font = `700 ${Math.round(h * 0.07)}px ${F}`; x.fillText(tf, symW + w * 0.012, 0)
+  x.restore()
+}
+let fade9: HTMLCanvasElement | null = null
+/** v9: a desk monitor for the stock it shows now (cross-fading from the previous one). No stock: exactly as drawDesk. */
+export function drawDeskV9(P: HTMLCanvasElement, d: DeskState | null, scan: ScanInfo, cur: ShownStock | null, prev: ShownStock | null, fade: number) {
+  if (!d || !cur) { drawDesk([P], d ? { ...d, candidates: [] } : { strategyId: '', name: '', long: '', tf: 'daily', status: 'idle', opportunityCount: 0, candidates: [], open: 0, lastUpdatedAt: null }, 0, scan, null); return }
+  if (!prev || fade >= 1) { drawShown9(P, cur); return }
+  drawShown9(P, prev)
+  if (fade <= 0) return
+  const o = (fade9 ??= document.createElement('canvas'))
+  if (o.width !== P.width || o.height !== P.height) { o.width = P.width; o.height = P.height }
+  drawShown9(o, cur)
+  const x = P.getContext('2d')!; x.globalAlpha = fade; x.drawImage(o, 0, 0); x.globalAlpha = 1
+}

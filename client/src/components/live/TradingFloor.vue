@@ -1,5 +1,5 @@
 <template>
-  <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe }">
+  <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe, v9: V9 && mode === '3d' }">
     <div v-show="mode === '3d'" ref="gl" class="tf-gl" />
 
     <!-- the market wall: Portfolio left, rotating chart centre, Sectors right (live HTML over the wall screen) -->
@@ -87,7 +87,8 @@
       <button v-for="d in desks" :key="d.strategyId" class="tf-tag" :class="[d.status, { hit: hitSet.has(d.strategyId), deal: dealSet.has(d.strategyId) }]" :style="tagStyle(d.strategyId)"
         :title="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`" :aria-label="`${d.name}: ${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}${d.open ? `, ${d.open} in trades` : ''}${tagC(d) ? `, now showing ${tagC(d)!.symbol}` : ''}`" @click.stop="openDesk(d.strategyId)">
         <span v-if="lead?.id === d.strategyId" :key="lead.key" class="tf-crown" :title="lead.title" data-testid="desk-crown"><svg class="cr" viewBox="0 0 24 16" aria-hidden="true"><path d="M2 14 L1 4 L7 8.5 L12 1.5 L17 8.5 L23 4 L22 14 Z" /><circle cx="1" cy="4" r="1.4" /><circle cx="12" cy="1.5" r="1.4" /><circle cx="23" cy="4" r="1.4" /></svg></span>
-        <span v-if="tagC(d)" class="tf-stock"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b>{{ tagC(d)!.symbol }}</b><em v-if="meta(tagC(d)!.symbol).sector">{{ meta(tagC(d)!.symbol).sector }}</em><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
+        <span v-if="V9" class="tf-stock v9" data-testid="desk-code"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b :title="`${d.name} (${d.strategyId})`">{{ strategyCode(d.strategyId) }}</b><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
+        <span v-else-if="tagC(d)" class="tf-stock"><i class="lg" :class="{ zero: !d.opportunityCount }" :title="`${d.opportunityCount} potential ${d.opportunityCount === 1 ? 'buy' : 'buys'}`">{{ d.opportunityCount }}</i><b>{{ tagC(d)!.symbol }}</b><em v-if="meta(tagC(d)!.symbol).sector">{{ meta(tagC(d)!.symbol).sector }}</em><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
         <span v-else class="tf-stock none"><i class="lg zero" title="0 potential buys">0</i><b>No stocks</b><i class="lg rt" :class="{ zero: !d.open }" :title="`${d.open} in ${d.open === 1 ? 'trade' : 'trades'}`">{{ d.open }}</i></span>
       </button>
     </template>
@@ -121,13 +122,15 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
-import { drawDesk, drawDeskV5, type DeskChart, type ShownStock } from '../../lib/floor/monitors'
+import { drawDesk, drawDeskV5, drawDeskV9, type DeskChart, type ShownStock } from '../../lib/floor/monitors'
+import type { FloorScene9 } from '../../lib/floor/scene9'
+import { strategyCode } from '../../lib/floor/strategyCode'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
-import { roomOptions } from '../../lib/floor/room'
+import { room9, roomOptions } from '../../lib/floor/room'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
@@ -141,14 +144,15 @@ export interface WallData {
   status: string | null
 }
 const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
-const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void }>()
+const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
-const scene = shallowRef<FloorScene | null>(null)
+const scene = shallowRef<FloorScene | FloorScene9 | null>(null)
 const failed = ref(false)
 const mode = computed(() => (props.flat || failed.value ? '2d' : '3d'))
 watch(failed, (v) => emit('fallback', v), { immediate: true })
 const proj = shallowRef<Projected | null>(null)
+watch(proj, (p) => emit('sides', mode.value === '3d' && p?.sides ? p.sides : null))
 const size = ref({ w: 1, h: 1 })
 const hitSet = ref(new Set<string>())
 const dealSet = ref(new Set<string>())
@@ -200,7 +204,7 @@ const WALL_V5_SCALE = 0.9
 const wallStyle = computed(() => {
   if (mode.value === '3d' && proj.value) {
     // v5: the 3D overlay about 10% smaller, centred on the projected screen (box and type scale together; same text)
-    const p = proj.value.wall, k = V5 ? WALL_V5_SCALE : 1
+    const p = proj.value.wall, k = V9 ? 1 : V5 ? WALL_V5_SCALE : 1
     const r = k === 1 ? p : { left: p.left + (p.width * (1 - k)) / 2, top: p.top + (p.height * (1 - k)) / 2, width: p.width * k, height: p.height * k }
     return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', fontSize: Math.max(9, r.height / 15.5) + 'px' }
   }
@@ -213,6 +217,7 @@ const flatWallH = computed(() => (props.swipe ? 200 : Math.min(220, Math.max(150
 function tagStyle(id: string) {
   const p = proj.value?.desks[id]
   if (!p) return { display: 'none' }
+  if (V9) { const f9 = Math.max(10, Math.min(18, p.w / 7.5)); return { left: p.x + 'px', top: p.y + 'px', width: Math.max(84, p.w) + 'px', fontSize: f9.toFixed(1) + 'px' } }
   const fs = Math.max(10, Math.min(17, p.w / 17))
   return { left: p.x + 'px', top: p.y + 'px', width: Math.max(120, p.w) + 'px', fontSize: fs.toFixed(1) + 'px' }
 }
@@ -258,6 +263,8 @@ function paint() {
  * Flag off: none of this runs. ----
  */
 const V5 = roomOptions().v5
+/** v9 (the dec9e floor, default; ?room=v5 for the round-7b floor): FloorScene9, 2:1 monitors, strategy-ID tags. */
+const V9 = room9()
 const shows = shallowRef<Record<string, DeskShow>>({})
 /** A stock's day change as the monitor shows it: its chart's 1-day change, else the sector map's day value. */
 const dayOf = (sym: string) => props.charts[sym]?.change ?? props.bySymbol?.[sym]?.day ?? null
@@ -274,6 +281,7 @@ function paintShow(d: DeskState) {
   const x = shows.value[d.strategyId], ids = rankedIds()
   const shown = (sym: string | undefined): ShownStock | null => { const c = sym ? d.candidates.find((k) => k.symbol === sym) : undefined; return c ? { c, day: dayOf(c.symbol), chart: props.charts[c.symbol] ?? null } : null }
   const up = deskUpCount(deskShowStocks(d.candidates, dayOf))
+  if (V9) { drawDeskV9(cv[0], d, props.scan, shown(x?.stock?.symbol), shown(x?.prev?.symbol), x?.fade ?? 0); s.markScreens(d.strategyId); return }
   drawDeskV5(cv, d, props.scan, shown(x?.stock?.symbol), shown(x?.prev?.symbol), x?.fade ?? 0, { tier: deskTier(Math.max(0, ids.indexOf(d.strategyId)), ids.length), pnl: props.deskPnl?.[d.strategyId] ?? null, ...up })
   s.markScreens(d.strategyId)
 }
@@ -326,10 +334,21 @@ function measure() {
 async function boot() {
   if (scene.value || mode.value !== '3d' || !gl.value) return
   try {
-    const mod = await import('../../lib/floor/scene')
-    if (!mod.FloorScene.supported()) { failed.value = true; return }
-    if (scene.value || mode.value !== '3d' || !gl.value) return // the floor went flat (tablet/phone) while the scene code loaded: no hidden 3D
-    const s = new mod.FloorScene(gl.value, props.reduced)
+    let s: FloorScene | FloorScene9
+    if (V9) {
+      const mod = await import('../../lib/floor/scene9')
+      if (!mod.FloorScene9.supported()) { failed.value = true; return }
+      if (scene.value || mode.value !== '3d' || !gl.value) return
+      const s9 = new mod.FloorScene9(gl.value, props.reduced)
+      try { await s9.ready } catch (e) { s9.dispose(); throw e }
+      if (scene.value || mode.value !== '3d' || !gl.value) { s9.dispose(); return }
+      s = s9
+    } else {
+      const mod = await import('../../lib/floor/scene')
+      if (!mod.FloorScene.supported()) { failed.value = true; return }
+      if (scene.value || mode.value !== '3d' || !gl.value) return // the floor went flat (tablet/phone) while the scene code loaded: no hidden 3D
+      s = new mod.FloorScene(gl.value, props.reduced)
+    }
     s.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed.value = true; s.stop() })
     scene.value = s
     s.setDesks(rankedIds())
@@ -494,6 +513,11 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-stock .lg { flex: none; width: 1.5em; height: 1.5em; border-radius: 999px; display: grid; place-items: center; font-style: normal; font-size: .9em; font-weight: 800; color: #04120A; background: linear-gradient(180deg, #8dffb8, #2fbf68); }
 .tf-stock em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: .78em; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: rgba(62,214,122,.14); color: #9fe9bd; }
 .tf-stock .lg.rt { margin-left: auto; }
+.tf.v9 .tf-wall { background: linear-gradient(180deg, rgba(6,20,12,.9), rgba(3,10,6,.9)); box-shadow: inset 0 0 2.4em rgba(62,214,122,.12); border-radius: 0; }
+.tf.v9 .tf-tag { transform: translate(-50%, -50%); }
+.tf-stock.v9 { justify-content: space-between; height: 1.7em; padding: 0 .18em; }
+.tf-stock.v9 b { font-family: ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace; letter-spacing: .08em; font-size: 1em; }
+.tf-stock.v9 .lg.rt { margin-left: 0; }
 .tf-stock .lg.zero { background: rgba(143,163,150,.22); color: #C9D6CD; }
 .tf-tag .ct { flex: none; margin-left: auto; min-width: 1.6em; height: 1.5em; line-height: 1.5em; padding: 0 .45em; border-radius: 999px; text-align: center; background: rgba(31,166,78,.9); color: #04120A; font-weight: 800; }
 .tf-stock.none { border-color: rgba(143,163,150,.28); box-shadow: none; color: #8FA396; } .tf-stock.none b { font-size: .95em; font-weight: 600; } .tf-stock.none .lg { background: rgba(143,163,150,.22); color: #C9D6CD; }

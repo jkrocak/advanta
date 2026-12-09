@@ -20,3 +20,15 @@ export function roomOptions(search = typeof location === 'undefined' ? '' : loca
   const v5 = room === 'v5' || (V5_DEFAULT && room !== 'baked' && room !== 'procedural')
   return { baked: room === 'baked' || v5 ? true : room === 'procedural' ? false : BAKED_ROOM_DEFAULT, day: Number.isFinite(day) ? Math.max(0, Math.min(1, day)) : 1, v5 }
 }
+
+/**
+ * v9 (the dec9e floor, Dec 9): a camera-baked room (one Blender plate rendered from the fixed camera, TV9b) with the
+ * live surfaces drawn over it in place (12 desk monitors at 2:1, the ticker ring, the main screen and the two side-wall
+ * screens). Default when V9_DEFAULT is true. `?room=v9` always turns it on; `?room=v5` (the round-7b floor, kept with
+ * its assets), `?room=baked` and `?room=procedural` turn it off. To roll the default back: V9_DEFAULT = false.
+ */
+export const V9_DEFAULT = true
+export function room9(search = typeof location === 'undefined' ? '' : location.search): boolean {
+  const room = new URLSearchParams(search).get('room')
+  return room === 'v9' || (V9_DEFAULT && room !== 'v5' && room !== 'baked' && room !== 'procedural')
+}
