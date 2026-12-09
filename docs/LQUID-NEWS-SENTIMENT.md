@@ -10,7 +10,7 @@
 |---|---|---|
 | Nasdaq per-stock RSS (`nasdaq.com/feed/rssoutbound?symbol=`) | per-stock headlines, via the existing daily news job and its cache (`lq_news`) | **works**: 250 / 250 ok, 0 failed |
 | Google News RSS (existing history backfill, paced, stops on 429) | extra per-stock headlines and ~45 days of history already cached | partial: 20 ok / 230 HTTP 429 in the last daily run; the paced backfill keeps filling it; we do not retry past a 429 |
-| Yahoo Finance news | not used | **HTTP 429 on all 250**; skipped for the run, not worked around |
+| Yahoo Finance news | not used here | was **HTTP 429 on all 250** (cause: the Chrome-style User-Agent; the news layer has used the plain lquid UA since Dec 8, 2026, see MVP-PLAN). This capture is unchanged |
 | SEC EDGAR filings | not scored (form-type titles, no headline) | works, excluded |
 | Market feeds, one GET each, at most every 3 hours, 12 h back-off after a 429/403: MarketWatch Top Stories RSS and MarketWatch Markets RSS (`feeds.content.dowjones.io`), items older than 3 days are ignored as stale | the `MARKET` series | **works** (HTTP 200, fresh items). Tried and not used: CNBC RSS (HTTP 403 from the server), Nasdaq "Markets" RSS (timeouts from the server), MarketWatch MarketPulse and realtime-headlines (stale, items dated 2025), Yahoo RSS (404) |
 

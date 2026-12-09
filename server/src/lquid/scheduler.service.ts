@@ -6,7 +6,7 @@ import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
 import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
-import { GOOGLE_TOPUP_PER_TICK } from './news-backoff';
+import { GOOGLE_TOPUP_PER_TICK, YAHOO_TOPUP_PER_TICK } from './news-backoff';
 import { SentimentService } from './sentiment.service';
 import { PhaseService } from './phase.service';
 import { isAfterCloseWindow, lastCompletedSessionDate } from './market-time';
@@ -63,6 +63,8 @@ export class SchedulerService implements OnModuleInit, OnApplicationBootstrap, O
     if (!this.running) await this.news.backfillSome(UNIVERSE, 3).catch(() => null);
     // Rolling Google News top-up for stocks with history (spreads the nightly burst; fetching only)
     if (!this.running) await this.news.topUpGoogle(UNIVERSE, GOOGLE_TOPUP_PER_TICK).catch(() => null);
+    // Rolling Yahoo news top-up (the nightly Yahoo burst gets HTTP 429; fetching only)
+    if (!this.running) await this.news.topUpYahoo(UNIVERSE, YAHOO_TOPUP_PER_TICK).catch(() => null);
     // record-only headline direction capture (own 3-hour gate; never touches trading)
     await this.sentiment.tick(UNIVERSE).catch((e) => this.log.warn(`sentiment: ${e.message}`));
     const stored = await this.data.storedSymbols();

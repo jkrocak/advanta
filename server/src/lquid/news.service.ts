@@ -20,9 +20,18 @@ import {
   pickStaleForTopup,
   SourcePause,
   OTHER_MAX_RETRIES,
+  YAHOO_TOPUP_MIN_AGE_MS,
+  YAHOO_NIGHTLY_FRESH_MS,
+  YAHOO_TOPUP_COOLDOWN_MS,
 } from './news-backoff';
 
 const BROWSER_UA = 'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36';
+/**
+ * Yahoo's search endpoint answers HTTP 429 to a Chrome-style User-Agent without browser cookies (every call, any rate;
+ * tested Dec 8, 2026: 12/12 429 vs 12/12 200), which is why Yahoo news had stored 0 headlines ever. Use the same plain
+ * UA as the Yahoo chart provider (data.providers.ts).
+ */
+export const YAHOO_UA = 'Mozilla/5.0 (lquid research)';
 const sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms));
 const unxml = (s: string) =>
   s.replace(/<!\[CDATA\[([\s\S]*?)\]\]>/g, '$1').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;|&apos;/g, "'").replace(/&#(\d+);/g, (_, n) => String.fromCharCode(+n)).trim();
@@ -181,6 +190,45 @@ export class NewsService {
     return { done };
   }
 
+  /** Last Yahoo news fetch per stock (ms). Seeded once from stored Yahoo headlines, then kept in memory. */
+  private yahooAt: Map<string, number> | null = null;
+  private yahooToppingUp = false;
+  private yahooCooldownUntil = 0;
+  private async yahooLastAt(): Promise<Map<string, number>> {
+    if (this.yahooAt) return this.yahooAt;
+    const rows = await this.news.aggregate([{ $match: { source: 'yahoo' } }, { $group: { _id: '$symbol', at: { $max: '$fetchedAt' } } }]);
+    this.yahooAt = new Map(rows.map((r: any) => [String(r._id), r.at ? +new Date(r.at) : 0] as [string, number]));
+    return this.yahooAt;
+  }
+
+  /**
+   * Rolling Yahoo news top-up (scheduler: YAHOO_TOPUP_PER_TICK per 10-minute tick), stalest stocks first.
+   * The nightly Yahoo burst has hit HTTP 429 from the first stock (Dec 7 and Dec 8), so this spreads it
+   * across the day. On a 429 the tick stops and top-ups wait YAHOO_TOPUP_COOLDOWN_MS. Fetching only.
+   */
+  async topUpYahoo(universe: string[], n: number) {
+    if (this.yahooToppingUp || Date.now() < this.yahooCooldownUntil) return { done: 0 };
+    this.yahooToppingUp = true;
+    let done = 0;
+    try {
+      const lastAt = await this.yahooLastAt();
+      for (const s of pickStaleForTopup(universe, lastAt, new Set(universe), Date.now(), n, YAHOO_TOPUP_MIN_AGE_MS)) {
+        const items = await this.yahoo(s);
+        await this.store(s, items);
+        lastAt.set(s, Date.now());
+        done++;
+        await sleep(1500);
+      }
+    } catch (e: any) {
+      const code = httpStatusOf(e);
+      if (isRateLimited(code)) this.yahooCooldownUntil = Date.now() + YAHOO_TOPUP_COOLDOWN_MS;
+      this.log.warn(`yahoo top-up stopped after ${done}: ${code ? `HTTP ${code}` : e.message}${isRateLimited(code) ? `; next try in ${YAHOO_TOPUP_COOLDOWN_MS / 60000} min` : ''}`);
+    } finally {
+      this.yahooToppingUp = false;
+    }
+    return { done };
+  }
+
   private async googleBackfill(symbol: string, name: string | null): Promise<NewsItem[]> {
     const out: NewsItem[] = [];
     for (let k = 0; k < 7; k++) {
@@ -239,7 +287,7 @@ export class NewsService {
   }
 
   private async yahoo(symbol: string): Promise<NewsItem[]> {
-    const r = await axios.get('https://query2.finance.yahoo.com/v1/finance/search', { params: { q: symbol, newsCount: 20, quotesCount: 0 }, timeout: 20000, headers: { 'User-Agent': BROWSER_UA } });
+    const r = await axios.get('https://query2.finance.yahoo.com/v1/finance/search', { params: { q: symbol, newsCount: 20, quotesCount: 0 }, timeout: 20000, headers: { 'User-Agent': YAHOO_UA } });
     return (r.data?.news || []).filter((n: any) => !n.relatedTickers || n.relatedTickers.includes(symbol)).map((n: any) => ({ source: 'yahoo', publisher: n.publisher || 'Yahoo Finance', title: n.title, url: n.link, publishedAt: new Date(n.providerPublishTime * 1000).toISOString() }));
   }
 
@@ -297,6 +345,7 @@ export class NewsService {
     let googleAttempts = 0;
     let consecutiveExhausted = 0;
     let freshFromTopup = 0;
+    let yahooFromTopup = 0;
     const pause: Record<string, SourcePause> = Object.fromEntries(sources.filter((x) => x !== 'google').map((x) => [x, new SourcePause()]));
     const other = <T>(src: string, fn: () => Promise<T>) =>
       withBackoff(fn, { maxRetries: OTHER_MAX_RETRIES, onRetry: () => { stat[src].retried429++; } }).then((r) => r.value);
@@ -305,12 +354,14 @@ export class NewsService {
       const hasGoogle = await this.news.exists({ symbol: s, source: 'google' });
       const googleFresh = Date.now() - ((await this.googleLastAt()).get(s) ?? 0) < GOOGLE_NIGHTLY_FRESH_MS;
       if (hasGoogle && googleFresh) freshFromTopup++;
+      const yahooFresh = Date.now() - ((await this.yahooLastAt()).get(s) ?? 0) < YAHOO_NIGHTLY_FRESH_MS;
+      if (yahooFresh) yahooFromTopup++;
       const since = Date.now() - 45 * 864e5;
       const jobs: [string, () => Promise<NewsItem[] | null>][] = [
         ['nasdaq', () => other('nasdaq', () => this.nasdaq(s))],
         ['google', () => (hasGoogle && !googleFresh ? this.googlePolite(s, c?.name ?? null, 3, undefined, stat.google) : Promise.resolve(null))],
         ['sec', () => (c?.cik ? other('sec', () => this.sec(c.cik, since)) : Promise.resolve(null))],
-        ['yahoo', () => other('yahoo', () => this.yahoo(s))],
+        ['yahoo', () => (yahooFresh ? Promise.resolve(null) : other('yahoo', () => this.yahoo(s)))],
         ...(this.alpacaConfigured ? ([['alpaca', () => other('alpaca', () => this.alpaca(s, since))]] as [string, () => Promise<NewsItem[] | null>][]) : []),
       ];
       const succeeded = new Set<string>();
@@ -334,6 +385,7 @@ export class NewsService {
           if (src === 'google') googleAttempted = true;
           stored += await this.store(s, got);
           if (src === 'google') (await this.googleLastAt()).set(s, Date.now());
+          if (src === 'yahoo') (await this.yahooLastAt()).set(s, Date.now());
           st.ok++;
           succeeded.add(src);
           if (src === 'google') consecutiveExhausted = 0;
@@ -395,7 +447,7 @@ export class NewsService {
         return `${s} ${v.ok} ok / ${v.failed} failed${v.retried429 ? `, ${v.retried429} retried after 429` : ''}${v.notAttempted ? `, ${v.notAttempted} paused` : ''}${v.skipped ? ` (stopped after ${v.lastError})` : ''}`;
       })
       .join('; ');
-    this.log.log(`news refresh: stored=${stored}; google ${freshFromTopup} fresh from top-up, ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${otherLine}`);
+    this.log.log(`news refresh: stored=${stored}; yahoo ${yahooFromTopup} fresh from top-up; google ${freshFromTopup} fresh from top-up, ${g.ok} ok, ${g.retried429} retried after 429, ${g.failed} failed, ${g.fallbackUsed} fallback used; ${otherLine}`);
     const sourcesOut = Object.fromEntries(
       Object.entries(stat).map(([k, v]) => {
         const na = v.notAttempted ?? 0;

@@ -11,6 +11,9 @@ import {
   pickStaleForTopup,
   GOOGLE_TOPUP_MIN_AGE_MS,
   SourcePause,
+  YAHOO_TOPUP_PER_TICK,
+  YAHOO_TOPUP_MIN_AGE_MS,
+  YAHOO_NIGHTLY_FRESH_MS,
 } from './news-backoff';
 
 describe('parseRetryAfterMs', () => {
@@ -179,5 +182,22 @@ describe('SourcePause', () => {
     p.exhausted(0);
     const called = Array.from({ length: 250 }, (_, i) => i).filter((i) => i > 0 && !p.skip(i)).length;
     expect(called).toBe(250 - 1 - 25);
+  });
+});
+
+describe('Yahoo top-up', () => {
+  it('covers the whole universe within a day at 4 per 10-minute tick and stays gentle', () => {
+    const perHour = YAHOO_TOPUP_PER_TICK * 6;
+    expect(perHour).toBeLessThanOrEqual(30);
+    expect(250 / perHour).toBeLessThan(24 - YAHOO_TOPUP_MIN_AGE_MS / 3600e3);
+  });
+  it('a stock fetched by the top-up is skipped by the nightly until it is stale again', () => {
+    expect(YAHOO_NIGHTLY_FRESH_MS).toBeLessThanOrEqual(YAHOO_TOPUP_MIN_AGE_MS);
+  });
+  it('picks never-fetched stocks first, then the stalest, for any stock (no history needed)', () => {
+    const u = ['A', 'B', 'C', 'D'];
+    const now = 100 * 3600e3;
+    const last = new Map([['A', now - 7 * 3600e3], ['B', now - 1 * 3600e3], ['D', now - 20 * 3600e3]]);
+    expect(pickStaleForTopup(u, last, new Set(u), now, 3, YAHOO_TOPUP_MIN_AGE_MS)).toEqual(['C', 'D', 'A']);
   });
 });

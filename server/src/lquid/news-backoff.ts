@@ -178,3 +178,16 @@ export class SourcePause {
     return this.stopped;
   }
 }
+
+/**
+ * Rolling Yahoo news top-up (scheduler ticks), Dec 8, 2026. Yahoo news had stored 0 headlines ever: its
+ * search endpoint 429s a Chrome-style User-Agent (fixed with YAHOO_UA in news.service.ts). On top of that,
+ * Yahoo news is fetched a few stocks per 10-minute tick (about 24 an hour, all 250 in roughly 10.5 hours) so
+ * headlines stay fresh during the day and the nightly pass skips Yahoo for a stock fetched within
+ * YAHOO_NIGHTLY_FRESH_MS (smaller burst). Fetching only: same query and store; vetoes and scoring unchanged.
+ */
+export const YAHOO_TOPUP_PER_TICK = 4;
+export const YAHOO_TOPUP_MIN_AGE_MS = 6 * 3600e3;
+export const YAHOO_NIGHTLY_FRESH_MS = 6 * 3600e3;
+/** After a 429 in a top-up tick, Yahoo top-ups wait this long. */
+export const YAHOO_TOPUP_COOLDOWN_MS = 30 * 60_000;
