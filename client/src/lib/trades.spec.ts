@@ -49,3 +49,16 @@ describe('closed + misc', () => {
     expect(isNewSleeve('wolfe_wave', '2026-12-10')).toBe(true); expect(isNewSleeve('wolfe_wave', '2027-01-01')).toBe(false)
   })
 })
+
+import { weightLine } from './trades'
+describe('weightLine', () => {
+  it('neutral, off, and moved', () => {
+    expect(weightLine(null)).toBeNull()
+    const base = { on: true, trades: 5, config: { strategy: { minTrades: 20 } }, strategies: [{ family: 'pead', n: 3, meanR: 0.2, winRate: 0.66, weight: 1, effective: 1 }], sectors: [] }
+    expect(weightLine(base)!.text).toBe('Strategy weights: all x1.00 · 5 closed trades so far; a strategy needs 20+ to move')
+    expect(weightLine(base)!.title).toMatch(/pead: 3 closed, avg 0.20R, win 66% → x1.00/)
+    expect(weightLine({ ...base, on: false })!.text).toMatch(/off/)
+    const moved = { ...base, strategies: [{ family: 'pead', n: 60, meanR: 0.3, winRate: 0.6, weight: 1.3, effective: 1.3 }], sectors: [{ family: 'pead', sector: 'Energy', tilt: 0.9 }] }
+    expect(weightLine(moved, (x) => x.toUpperCase())!.text).toBe('Strategy weights: PEAD x1.30 · 1 sector tilt · others x1.00')
+  })
+})

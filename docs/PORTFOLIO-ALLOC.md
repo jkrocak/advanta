@@ -36,7 +36,7 @@ Code: `server/src/lquid/core/portfolio.ts` (`PORTFOLIO_ALLOC_V1` is the only pla
 | Risk per trade | unchanged: **0.5%** for daily strategies, **0.25%** for the 1h / 4h rungs | |
 | Stops | unchanged: each strategy's own (8% rail; range uses its floor stop) | |
 
-**How one trade is sized:** shares are the smallest of:
+**How one trade is sized:** shares are the smallest of (since 2026-12-09 the risk budget is multiplied by the strategy_weighting@1.0.0 weight, 1.0 until a strategy has 20+ closed forward trades; caps unchanged; see [strategy-weighting.md](strategy-weighting.md)):
 - risk per trade ÷ (entry − stop);
 - the position cap;
 - the room left in the sleeve;

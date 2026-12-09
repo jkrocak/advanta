@@ -40,6 +40,8 @@ export const lquidApi = {
   skepticMode: (mode: string) => api.post('/lquid/skeptic/mode', { mode }),
   // Strategy variants roll-up under the skeptic: read only (docs/STRATEGY-VARIANTS.md)
   variants: () => api.get('/lquid/variants'),
+  // Strategy and sector weights (docs/strategy-weighting.md)
+  weights: () => api.get('/lquid/weights'),
   session: (days = 30) => api.get(`/lquid/session?days=${days}`), // session_model day log (read-only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
 }

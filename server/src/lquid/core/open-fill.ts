@@ -25,9 +25,11 @@ export interface FillBook {
   paused: boolean;
   /** an open position in this sleeve already holds the stock */
   held: (symbol: string, sleeve: string) => boolean;
+  /** strategy_weighting@1.0.0 multiplier for this order (core/weighting.ts); missing = no weighting (exactly the old sizing) */
+  weight?: number;
 }
 
-export interface FillSizing { equity: number; binding: string; limits: Record<string, number>; reserved: number }
+export interface FillSizing { equity: number; binding: string; limits: Record<string, number>; reserved: number; weight?: number }
 export type FillDecision =
   | { kind: 'fill'; open: number; entry: number; shares: number; binding: string; sizing: FillSizing; st: PositionState }
   | { kind: 'drop'; status: 'cancelled' | 'skipped'; reason: string; sizing?: FillSizing }
@@ -51,7 +53,7 @@ export function decideDailyFill(o: any, cfg: StrategyConfig, open: number | null
   if (managed && open <= planStop) return { kind: 'drop', status: 'cancelled', reason: `opened ${open.toFixed(2)}, at or below the stop ${planStop.toFixed(2)}` };
   const st: PositionState = managed ? openManaged(entry, 0, { stop: planStop, target: o.plan.target ?? null, atr: o.plan.atr, ...managed }) : openPosition(entry, cfg.exit);
   const b: Book = { equity: book.equity, cash: book.cash, holdings: book.holdings, paused: false };
-  const sz = sizeEntry(b, { sleeve: cfg.id, symbol: o.symbol, entry, stop: st.stop, riskPerTrade: cfg.risk.riskPerTrade, intraday: false }, A);
+  const sz = sizeEntry(b, { sleeve: cfg.id, symbol: o.symbol, entry, stop: st.stop, riskPerTrade: cfg.risk.riskPerTrade, intraday: false, ...(book.weight != null ? { weight: book.weight } : {}) }, A);
   let shares = sz.shares;
   let binding: string = sz.binding;
   if (o.reserved?.shares > 0 && o.reserved.shares < shares) { shares = o.reserved.shares; binding = 'reserved size'; }
@@ -64,7 +66,7 @@ export function decideDailyFill(o: any, cfg: StrategyConfig, open: number | null
       binding = 'skeptic reduce';
     }
   }
-  const sizing: FillSizing = { equity: book.equity, binding, limits: sz.limits as Record<string, number>, reserved: o.reserved?.shares ?? 0 };
+  const sizing: FillSizing = { equity: book.equity, binding, limits: sz.limits as Record<string, number>, reserved: o.reserved?.shares ?? 0, ...(sz.weight != null ? { weight: sz.weight } : {}) };
   if (shares < 1) return { kind: 'drop', status: 'skipped', reason: sz.skip ?? 'no room', sizing };
   if ((st as ManagedState).managed) Object.assign(st, { sharesInitial: shares, sharesOpen: shares });
   return { kind: 'fill', open, entry, shares, binding, sizing, st };

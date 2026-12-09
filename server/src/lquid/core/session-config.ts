@@ -57,8 +57,8 @@ export interface SessionSize { units: number; dollars: number; binding: string; 
  * allocator is asked in dollars of notional (price 1, stop scaled to the same fraction); every cap applies unchanged
  * (0.5% risk, 5% per trade, 20% per strategy, cash floor, per-instrument and open-risk caps). Under $10 = no trade.
  */
-export function sizeSession(book: Book, symbol: string, entry: number, stop: number): SessionSize {
-  const z = sizeEntry(book, { sleeve: SESSION_ID, symbol, entry: 1, stop: 1 - (entry - stop) / entry, riskPerTrade: SESSION_PARAMS.riskPerTrade, intraday: false }, PORTFOLIO_ALLOC_V1);
+export function sizeSession(book: Book, symbol: string, entry: number, stop: number, weight?: number): SessionSize {
+  const z = sizeEntry(book, { sleeve: SESSION_ID, symbol, entry: 1, stop: 1 - (entry - stop) / entry, riskPerTrade: SESSION_PARAMS.riskPerTrade, intraday: false, ...(weight != null ? { weight } : {}) }, PORTFOLIO_ALLOC_V1);
   const dollars = z.shares;
   if (!(dollars >= 10)) return { units: 0, dollars: 0, binding: z.binding, skip: z.skip ?? 'under $10 of room', limits: z.limits as Record<string, number> };
   const units = Math.floor((dollars / entry) * 1e4) / 1e4;
