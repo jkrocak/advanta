@@ -37,7 +37,7 @@ export class TierService {
     @InjectModel('StrategyTier') private readonly tiers: Model<any>,
     @InjectModel('TierLog') private readonly logs: Model<any>,
     /** read-only reports (scripts/lifecycle-report.ts): never creates the registry rows; uses the code defaults for a family with no row yet */
-    private readonly readOnly = false,
+    @Optional() private readonly readOnly: boolean = false,
   ) {}
 
   /** Load (at most once a minute) and make sure every managed family has a row and a logged first placement. */
