@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ClosedTrade, computeWeights, diffWeights, multiplierFor, ramp, strategyFamily, WEIGHTING_V1, WeightingConfig } from './weighting';
+import { ClosedTrade, computeWeights, diffWeights, multiplierFor, ramp, selectionFor, strategyFamily, WEIGHTING_V1, WeightingConfig } from './weighting';
 import { Book, sizeEntry } from './portfolio';
 import { decideDailyFill } from './open-fill';
 import { sizeSession } from './session-config';
@@ -168,5 +168,108 @@ describe('WeightingService wiring', () => {
     for (const f of ['paper.service.ts', 'intraday.service.ts', 'session.service.ts']) {
       expect(readFileSync(__dirname + '/../' + f, 'utf8')).toMatch(/@Optional\(\) @Inject\(WeightingService\) private readonly weighting\?: WeightingService/);
     }
+  });
+});
+
+describe('entry-selection tilt (strategy_weighting 1.1.0)', () => {
+  const tech = (n: number, r: number, strat = 'pullback_rsi2', sym = 'AAA', sec = 'Technology') => many(n, () => T(strat, r, sec, sym));
+  const mixed = () => computeWeights([...tech(30, -0.8, 'pullback_rsi2', 'AAA', 'Technology'), ...tech(30, 0.8, 'pullback_rsi2', 'BBB', 'Energy')]);
+
+  it('neutral until there is enough data: today, 19 trades, no table, off, unknown strategy', () => {
+    const today = computeWeights([T('high52_momentum', 0.8), T('range_reversion', -1), T('range_reversion_4h', -1.01, 'Finance', 'COIN'), T('range_reversion_4h', 0.5), T('range_reversion_4h', -0.3)]);
+    for (const [f, sec] of [['high52_momentum', 'Technology'], ['range_reversion', 'Consumer Discretionary'], ['range_reversion_4h', 'Finance']]) {
+      const x = selectionFor(today, f, sec, 'X', 2);
+      expect(x).toMatchObject({ level: 'neutral', shift: 0, gated: false, threshold: null, adjusted: 2 });
+    }
+    expect(selectionFor(computeWeights([...tech(9, -2, 'pead'), ...tech(10, 2, 'pead', 'B', 'Energy')]), 'pead', 'Technology', 'A', 0.01).shift).toBe(0); // strategy has 19
+    expect(selectionFor(null, 'pead', 'Technology', 'A', 1).shift).toBe(0);
+    expect(selectionFor(mixed(), 'pullback_rsi2', 'Technology', 'AAA', -4, false).gated).toBe(false);
+    expect(selectionFor(mixed(), 'mystery_strategy', 'Technology', 'AAA', 1).level).toBe('neutral');
+  });
+
+  it('weak sector: stricter bar, capped; borderline setups are gated, strong ones pass; strong sector ranks higher', () => {
+    const t = mixed();
+    const weak = selectionFor(t, 'pullback_rsi2', 'Technology', 'ZZZ', -4.9);
+    expect(weak.level).toBe('sector');
+    expect(weak.shift).toBeGreaterThan(0);
+    expect(weak.shift).toBeLessThanOrEqual(0.25);
+    expect(weak.threshold).toBeCloseTo(-5 + weak.shift * 5, 5);
+    expect(weak.gated).toBe(true); // RSI(2) 4.9 is borderline
+    const strongSetup = selectionFor(t, 'pullback_rsi2', 'Technology', 'ZZZ', -0.5);
+    expect(strongSetup.gated).toBe(false); // RSI(2) 0.5 always passes: never an exclusion
+    const hot = selectionFor(t, 'pullback_rsi2', 'Energy', 'ZZZ', -4.9);
+    expect(hot.shift).toBeLessThan(0);
+    expect(hot.shift).toBeGreaterThanOrEqual(-0.15);
+    expect(hot.gated).toBe(false);
+    expect(hot.adjusted!).toBeGreaterThan(-4.9);
+    expect(weak.adjusted!).toBeLessThan(-4.9);
+    expect(selectionFor(t, 'pullback_rsi2', 'Finance', 'ZZZ', -4.9).level).toBe('neutral'); // no cell
+  });
+
+  it('bounds: the shift never passes 0.25 stricter or 0.15 easier, even for extreme results', () => {
+    const t = computeWeights([...tech(100, -2, 'pead', 'A', 'Technology'), ...tech(100, 3, 'pead', 'B', 'Energy')]);
+    expect(t.selection!.pead.sector.Technology.shift).toBeLessThanOrEqual(0.25);
+    expect(t.selection!.pead.sector.Energy.shift).toBeGreaterThanOrEqual(-0.15);
+    expect(selectionFor(t, 'pead', 'Technology', 'A', 0.0).threshold).toBeLessThanOrEqual(0 + 0.25 * 0.1 + 1e-9);
+  });
+
+  it('stock cell needs 25+ trades, shrinks toward its sector, then the strategy', () => {
+    const base = [...tech(30, 0.5, 'pead', 'A', 'Technology'), ...tech(30, 0.5, 'pead', 'B', 'Energy')];
+    const few = computeWeights([...base, ...tech(24, -2, 'pead', 'CCC', 'Technology')]);
+    expect(few.selection!.pead.stock.CCC.lambda).toBe(0);
+    const thirty = computeWeights([...base, ...tech(30, -2, 'pead', 'CCC', 'Technology')]);
+    const c = thirty.selection!.pead.stock.CCC;
+    expect(c.lambda).toBeGreaterThan(0);
+    expect(c.lambda).toBeLessThan(1);
+    expect(c.shift).toBeGreaterThan(thirty.selection!.pead.sector.Technology.shift - 1e-9); // worse than its sector => at least as strict
+    const full = computeWeights([...base, ...tech(120, -2, 'pead', 'CCC', 'Technology')]);
+    expect(full.selection!.pead.stock.CCC.lambda).toBe(1);
+    expect(selectionFor(full, 'pead', 'Technology', 'CCC', 0.0).level).toBe('stock');
+  });
+
+  it('strict patterns are never gated: wolfe ranks only, the session model is recorded only', () => {
+    const t = computeWeights([...tech(40, -1.5, 'wolfe_wave', 'A', 'Technology'), ...tech(40, 1, 'wolfe_wave', 'B', 'Energy'), ...tech(40, -1.5, 'session_model', 'ES=F', 'Other'), ...tech(40, 1, 'session_model', 'NQ=F', 'Energy')]);
+    const w = selectionFor(t, 'wolfe_wave', 'Technology', 'A', 1.5);
+    expect(w.shift).toBeGreaterThan(0);
+    expect(w.gated).toBe(false);
+    expect(w.threshold).toBeNull();
+    expect(w.adjusted!).toBeLessThan(1.5);
+    expect(w.strict).toBe(true);
+    const s = selectionFor(t, 'session_model', 'Energy', 'NQ=F', 2);
+    expect(s.gated).toBe(false);
+    expect(s.adjusted).toBe(2);
+    expect(selectionFor(t, 'wolfe_wave@1.0.0', 'Technology', 'A', 99).gated).toBe(false);
+  });
+
+  it('cipher reads the wave part (shelf bonus aside) and only ranks; 1h/4h range rungs share the range reading', () => {
+    const t = computeWeights([...tech(30, -1, 'cipher_confluence_v1_1', 'A', 'Technology'), ...tech(30, 1, 'cipher_confluence_v1_1', 'B', 'Energy')]);
+    const c = selectionFor(t, 'cipher_confluence_v1_1', 'Technology', 'A', 1005);
+    expect(c.gated).toBe(false);
+    expect(c.adjusted!).toBeLessThan(1005);
+    const r = computeWeights([...tech(30, -1, 'range_reversion_4h', 'A', 'Technology'), ...tech(30, 1, 'range_reversion_4h', 'B', 'Energy')]);
+    const x = selectionFor(r, 'range_reversion_4h', 'Technology', 'A', 1.55);
+    expect(x.threshold).toBeCloseTo(1.5 + x.shift * 1.5, 5);
+    expect(x.gated).toBe(true);
+  });
+
+  it('kill switch (config) makes it neutral; the table is deterministic and diffWeights reports selection moves', () => {
+    const t = mixed();
+    const off: WeightingConfig = { ...WEIGHTING_V1, selection: { ...WEIGHTING_V1.selection, enabled: false } };
+    expect(selectionFor(t, 'pullback_rsi2', 'Technology', 'Z', -4.9, true, off).shift).toBe(0);
+    expect(multiplierFor(t, 'pullback_rsi2', 'Technology').strategy).toBeGreaterThan(0); // size part is separate
+    const xs = [...tech(30, -0.8), ...tech(30, 0.8, 'pullback_rsi2', 'B', 'Energy')];
+    expect(computeWeights(xs)).toEqual(computeWeights([...xs].reverse()));
+    expect(diffWeights(null, t).join('\n')).toMatch(/pullback_rsi2 selection \/ Technology: bar \+0\.0\d -> \+0\.\d+ \(stricter, 30 trades\)|pullback_rsi2 selection \/ Technology: bar 0\.00 -> \+0\.\d+ \(stricter, 30 trades\)/);
+  });
+});
+
+describe('ranking with the selection tilt', () => {
+  it('no tilt = identical order; a tilted rank key reorders only within the sleeve', async () => {
+    const { rankSignals } = await import('./portfolio');
+    const xs = [{ sleeve: 'pead', symbol: 'B', score: 0.05 }, { sleeve: 'pead', symbol: 'A', score: 0.06 }, { sleeve: 'base_breakout', symbol: 'C', score: 9 }];
+    expect(rankSignals(xs).map((x) => x.symbol)).toEqual(rankSignals(xs.map((x) => ({ ...x, rank: undefined }))).map((x) => x.symbol));
+    expect(rankSignals(xs).map((x) => x.symbol)).toEqual(['C', 'A', 'B']); // sleeve order first (base_breakout before pead), then score
+    const tilted = [{ ...xs[0], rank: 0.07 }, { ...xs[1], rank: 0.04 }, xs[2]];
+    expect(rankSignals(tilted).map((x) => x.symbol)).toEqual(['C', 'B', 'A']);
   });
 });

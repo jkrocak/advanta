@@ -274,6 +274,13 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
           }
           const accepted: Omit<LOrder, 'status'>[] = [];
           for (const o of sigs) {
+            // entry-selection tilt (strategy_weighting 1.1.0): only the real range sleeves; the random controls mirror their leader
+            const sel = cfg.kind === 'range_reversion' ? this.weighting?.selection(cfg.id, o.symbol, o.score) : undefined;
+            if (sel?.gated) {
+              a.orders.push({ ...o, status: 'skipped', statusReason: `selection tilt: reward:risk ${o.score.toFixed(2)} is under the ${sel.threshold!.toFixed(2)} this strategy needs in ${sel.sector}${sel.level === 'stock' ? ` / ${o.symbol}` : ''} while its forward results there are weak`, selection: sel, dirty: true });
+              a.log.push(`${a.name} ${o.signalDate} SKIP ${o.symbol}: selection tilt (${sel.level} ${sel.sector}, bar +${sel.shift})`);
+              continue;
+            }
             const veto = await this.newsVeto(o.symbol, atT.get(o.symbol)!.bar);
             const context = { v: 'ladder_ctx_v1', rung, bar: o.signalDate, phases: await this.phase.snapshot(o.symbol) };
             if (cfg.kind === 'range_reversion' && veto?.veto) {
@@ -292,7 +299,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
                 continue;
               }
             }
-            a.orders.push({ ...o, status: 'pending', news: veto, context, ...(skeptic ? { skeptic } : {}), notes: [...o.notes, veto ? `news: ${veto.vetoReason}` : 'news: unavailable'], dirty: true });
+            a.orders.push({ ...o, status: 'pending', news: veto, context, ...(skeptic ? { skeptic } : {}), ...(sel ? { selection: sel } : {}), notes: [...o.notes, veto ? `news: ${veto.vetoReason}` : 'news: unavailable'], dirty: true });
             accepted.push(o);
             a.log.push(`${a.name} ${o.signalDate} SIGNAL ${o.symbol} close ${o.refPrice.toFixed(2)} stop ${o.plan.stop.toFixed(2)}`);
           }

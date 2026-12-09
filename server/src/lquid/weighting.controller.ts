@@ -14,8 +14,8 @@ export class WeightingController {
   @Post('recompute') recompute(@CurrentUser() u: any, @Body() b: { reason?: string }) {
     return this.svc.recompute(`manual by ${String(u?.email ?? u?.sub ?? 'user')}${b?.reason ? `: ${String(b.reason).slice(0, 200)}` : ''}`);
   }
-  /** kill switch, body { mode: 'on' | 'off' }; off = every multiplier 1.0 */
-  @Post('mode') async mode(@CurrentUser() u: any, @Body() b: { mode?: string }) {
-    try { return await this.svc.setMode(String(b?.mode ?? ''), String(u?.email ?? u?.sub ?? 'user')); } catch (e) { throw new BadRequestException((e as Error).message); }
+  /** kill switch, body { mode: 'on' | 'off', part?: 'all' | 'selection' }; off = every multiplier 1.0 and no selection shift ('selection' turns only the entry-selection tilt off) */
+  @Post('mode') async mode(@CurrentUser() u: any, @Body() b: { mode?: string; part?: string }) {
+    try { return await this.svc.setMode(String(b?.mode ?? ''), String(u?.email ?? u?.sub ?? 'user'), String(b?.part ?? 'all')); } catch (e) { throw new BadRequestException((e as Error).message); }
   }
 }

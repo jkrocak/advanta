@@ -65,6 +65,8 @@ export interface LOrder {
   news?: any;
   /** skeptic_v1 verdict (docs/SKEPTIC.md): only ever shrinks the size or blocks the order */
   skeptic?: any;
+  /** strategy_weighting 1.1.0 entry-selection record (adjusted = the ranking score); absent = raw score */
+  selection?: any;
   dirty?: boolean;
 }
 export interface LLedger { date: string; kind: 'buy' | 'sell' | 'note'; symbol?: string; shares?: number; price?: number; amount?: number; cashAfter: number; memo: string }
@@ -131,7 +133,7 @@ export function stepAccount(a: LAccount, T: number, bars: Map<string, { bar: IBa
   }
   // 2) pending entries fill at this bar's open (highest score first)
   const eqStart = R.startingEquity;
-  for (const o of a.orders.filter((o) => o.status === 'pending').sort((x, y) => y.score - x.score)) {
+  for (const o of a.orders.filter((o) => o.status === 'pending').sort((x, y) => (y.selection?.adjusted ?? y.score) - (x.selection?.adjusted ?? x.score))) {
     const x = bars.get(o.symbol);
     if (!x || !(x.bar.t > o.signalT)) continue;
     const cancel = (why: string) => { Object.assign(o, { status: 'cancelled', statusReason: why, dirty: true }); a.log.push(`${a.name} ${x.bar.d} skip ${o.symbol}: ${why}`); };

@@ -158,7 +158,7 @@ export function sizeEntry(book: Book, q: SizeReq, A: PortfolioAlloc = PORTFOLIO_
   return out;
 }
 
-export interface Rankable { sleeve: string; score?: number | null; symbol: string }
+export interface Rankable { sleeve: string; score?: number | null; symbol: string; /** selection tilt (strategy_weighting 1.1.0): score minus the bar shift; missing = the raw score (identical order) */ rank?: number | null }
 /**
  * Fixed ranking when signals compete for room (portfolio_alloc@1.0.0): sleeve priority first (older sleeve first,
  * PORTFOLIO_ALLOC_V1.sleeveOrder), then the strategy's own signal score (higher first, as each strategy already
@@ -167,7 +167,7 @@ export interface Rankable { sleeve: string; score?: number | null; symbol: strin
  */
 export function rankSignals<T extends Rankable>(xs: T[], A: PortfolioAlloc = PORTFOLIO_ALLOC_V1): T[] {
   const pri = (s: string) => { const i = A.sleeveOrder.indexOf(s); return i < 0 ? 999 : i; };
-  return [...xs].sort((a, b) => pri(a.sleeve) - pri(b.sleeve) || (b.score ?? -Infinity) - (a.score ?? -Infinity) || a.symbol.localeCompare(b.symbol));
+  return [...xs].sort((a, b) => pri(a.sleeve) - pri(b.sleeve) || (b.rank ?? b.score ?? -Infinity) - (a.rank ?? a.score ?? -Infinity) || a.symbol.localeCompare(b.symbol));
 }
 
 export function bookEquity(cash: number, holdings: Holding[]) {

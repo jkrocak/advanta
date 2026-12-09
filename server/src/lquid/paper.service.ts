@@ -415,7 +415,7 @@ export class PaperService implements OnModuleInit {
     for (const cfg of STRATEGIES) if (!(DAILY_SLEEVE_FROM[cfg.id] && d < DAILY_SLEEVE_FROM[cfg.id])) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
     const book: Book = { equity, cash, holdings: allOpen.filter(isOpen).map(PaperService.holdingOf), paused: false };
     await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md); 1.0 until there are enough closed trades
-    for (const { o } of rankSignals(fresh.map((o) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol })))) {
+    for (const { o } of rankSignals(fresh.map((o) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol, rank: o.selection?.adjusted })))) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
       const est = o.refPrice * (1 + COST_PER_SIDE);
       const managed = cfg.exit.managed;
@@ -444,7 +444,7 @@ export class PaperService implements OnModuleInit {
     const A = PORTFOLIO_ALLOC_V1;
     const isOpen = (x: any) => x.status === 'open';
     const out: FillReport[] = [];
-    const ranked = rankSignals(f.orders.map((o: any) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol }))).map((x) => x.o);
+    const ranked = rankSignals(f.orders.map((o: any) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol, rank: o.selection?.adjusted }))).map((x) => x.o);
     await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md)
     for (const o of ranked) {
       const cfg = DAILY_CFG.get(o.strategyId)!;
@@ -562,6 +562,7 @@ export class PaperService implements OnModuleInit {
     const held = new Set((await this.positions.find({ account: P, strategyId: cfg.id, status: 'open' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
     const pend = new Set((await this.orders.find({ account: P, strategyId: cfg.id, status: 'pending' }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
     const out: any[] = [];
+    await this.weighting?.ready(); // strategy_weighting 1.1.0 entry-selection tilt (docs/strategy-weighting.md); neutral until there is enough data
     for (const [s, ctx] of ctxs) {
       const i = ctx.idx.get(d);
       if (i == null || held.has(s) || pend.has(s)) continue;
@@ -575,6 +576,14 @@ export class PaperService implements OnModuleInit {
       if (young) {
         await this.orders.create({ ...base, status: 'vetoed', statusReason: young });
         log.push(`${cfg.id} ${d} VETO ${s}: ${young}`);
+        continue;
+      }
+      // entry-selection tilt: a weak (strategy, sector or stock) cell needs a stronger score; a strong one ranks higher. Never for strict patterns; capped, so a strong enough setup always passes.
+      const sel = this.weighting?.selection(cfg.id, s, sig.score);
+      if (sel) base.selection = sel;
+      if (sel?.gated) {
+        await this.orders.create({ ...base, status: 'skipped', statusReason: `selection tilt: score ${Number(sig.score).toFixed(2)} is under the ${sel.threshold!.toFixed(2)} this strategy needs in ${sel.sector}${sel.level === 'stock' ? ` / ${s}` : ''} while its forward results there are weak` });
+        log.push(`${cfg.id} ${d} SKIP ${s}: selection tilt (${sel.level} ${sel.sector}, bar +${sel.shift})`);
         continue;
       }
       // skeptic_v1 (docs/SKEPTIC.md): before the order is queued. It can only block or shrink; a news-vetoed order is already blocked.

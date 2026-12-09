@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import { JobQueueService } from './jobs/job-queue.service';
 import { etParts } from './market-time';
 import { PORTFOLIO_ACCOUNT } from './core/portfolio';
-import { ClosedTrade, computeWeights, diffWeights, Multiplier, multiplierFor, NO_SECTOR, WEIGHTING_V1, weightingKey, WeightTable } from './core/weighting';
+import { ClosedTrade, computeWeights, diffWeights, Multiplier, multiplierFor, NO_SECTOR, Selection, selectionFor, WEIGHTING_V1, weightingKey, WeightTable } from './core/weighting';
 
 const TICK_MS = 10 * 60e3;
 export const WEIGHTING_SETTING = 'weighting';
@@ -42,6 +42,7 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
   private tableMeta: { id?: string; computedAt?: Date; slot?: string } = {};
   private sectorOf = new Map<string, string>();
   private modeDb: WeightingMode | null = null;
+  private selDb: WeightingMode | null = null;
   private loading: Promise<void> | null = null;
 
   constructor(
@@ -81,6 +82,7 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
     ]);
     this.sectorOf = new Map((comps ?? []).filter((c) => c?.symbol && c?.sector).map((c) => [String(c.symbol), String(c.sector)]));
     this.modeDb = set?.mode === 'off' ? 'off' : set?.mode === 'on' ? 'on' : null;
+    this.selDb = set?.selection === 'off' ? 'off' : set?.selection === 'on' ? 'on' : null;
     if (doc?.table) { this.table = doc.table; this.tableMeta = { id: String(doc._id), computedAt: doc.computedAt, slot: doc.slot }; }
   }
 
@@ -90,17 +92,26 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
     await this.ready();
     if (!this.queue) return;
     if (!(await this.weights.exists({}))) { await this.queue.enqueue('weights_recompute', { slot: 'init', reason: 'first table' }, 'weights:init'); return; }
+    // a new config version (for example 1.1.0 adding the selection tilt) gets its own audited table right away
+    if (this.table && this.table.key !== weightingKey()) { await this.queue.enqueue('weights_recompute', { slot: `v${WEIGHTING_V1.version}`, reason: `config ${weightingKey()}` }, `weights:key:${weightingKey()}`); return; }
     const slot = dueSlot(now);
     if (slot) await this.queue.enqueue('weights_recompute', { slot }, `weights:${slot}`);
   }
 
   /** Whether multipliers are live: config switch AND the in-app switch (off wins). */
   on(): boolean { return WEIGHTING_V1.enabled && this.modeDb !== 'off'; }
+  /** Whether the entry-selection tilt is live: the size switch AND the selection switch AND config (off wins). */
+  selOn(): boolean { return this.on() && WEIGHTING_V1.selection.enabled && this.selDb !== 'off'; }
   sector(symbol: string): string { return this.sectorOf.get(symbol) ?? NO_SECTOR; }
 
   /** Synchronous lookup for sizing (call ready() once before a pass). 1.0 until a table with enough trades exists. */
   multiplier(sleeveId: string, symbol: string): Multiplier { return multiplierFor(this.table, sleeveId, this.sector(symbol), this.on()); }
   mult(sleeveId: string, symbol: string): number { return this.multiplier(sleeveId, symbol).mult; }
+  /** Entry-selection decision for one candidate (neutral until there is enough data). Call ready() once before a pass. */
+  selection(sleeveId: string, symbol: string, score: number | null | undefined): Selection & { on: boolean; table: string | null; key: string } {
+    const x = selectionFor(this.table, sleeveId, this.sector(symbol), symbol, score, this.selOn());
+    return { ...x, on: this.selOn(), table: this.tableMeta.id ?? null, key: weightingKey() };
+  }
   /** compact record stored on the order / position sizing */
   record(sleeveId: string, symbol: string) {
     const m = this.multiplier(sleeveId, symbol);
@@ -133,11 +144,15 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
     return { ...doc, _id: String(saved._id) };
   }
 
-  async setMode(mode: string, by: string) {
+  /** part: 'all' (size and selection), or 'selection' (only the entry-selection tilt; size stays as it is) */
+  async setMode(mode: string, by: string, part: string = 'all') {
     if (mode !== 'on' && mode !== 'off') throw new Error('mode must be on or off');
-    await this.settings.updateOne({ _id: WEIGHTING_SETTING }, { $set: { mode, by, at: new Date() } }, { upsert: true });
-    this.modeDb = mode;
-    this.log.warn(`weighting set to ${mode} by ${by}`);
+    if (part !== 'all' && part !== 'selection') throw new Error("part must be all or selection");
+    const set = part === 'selection' ? { selection: mode } : { mode, selection: mode };
+    await this.settings.updateOne({ _id: WEIGHTING_SETTING }, { $set: { ...set, by, at: new Date() } }, { upsert: true });
+    if (part !== 'selection') this.modeDb = mode;
+    this.selDb = mode;
+    this.log.warn(`weighting ${part} set to ${mode} by ${by}`);
     return this.overview();
   }
 
@@ -152,6 +167,13 @@ export class WeightingService implements OnModuleInit, OnModuleDestroy {
       trades: t?.trades ?? 0,
       strategies: Object.entries(t?.strategies ?? {}).map(([family, s]) => ({ family, ...s, effective: this.on() ? s.weight : 1 })),
       sectors: Object.entries(t?.sectors ?? {}).flatMap(([family, m]) => Object.entries(m).filter(([, c]) => c.tilt !== 1).map(([sector, c]) => ({ family, sector, ...c }))),
+      selection: {
+        on: this.selOn(), mode: this.selDb ?? 'on', config: WEIGHTING_V1.selection,
+        cells: Object.entries(t?.selection ?? {}).flatMap(([family, f]) => [
+          ...Object.entries(f.sector).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'sector', key, ...c })),
+          ...Object.entries(f.stock).filter(([, c]) => c.shift !== 0).map(([key, c]) => ({ family, level: 'stock', key, ...c })),
+        ]),
+      },
     };
   }
 
