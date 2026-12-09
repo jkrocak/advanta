@@ -88,6 +88,17 @@ export class EarningsService {
     return this.model.find({ symbol }, { _id: 0, fetchedAt: 0, __v: 0 }).sort({ date: 1 }).lean<EarningsEvent[]>();
   }
 
+  /**
+   * Universe reports dated from `from` (YYYY-MM-DD, ET) through `days` calendar days later, as stored from the Nasdaq
+   * calendar. For the Live floor's earnings flag (display only; never a trading input).
+   */
+  async upcoming(from: string, days = 8): Promise<{ symbol: string; date: string; time: string | null }[]> {
+    const t = new Date(from + 'T12:00:00Z');
+    t.setUTCDate(t.getUTCDate() + days);
+    const to = t.toISOString().slice(0, 10);
+    return this.model.find({ date: { $gte: from, $lte: to } }, { _id: 0, symbol: 1, date: 1, time: 1 }).sort({ date: 1 }).limit(400).lean<any[]>();
+  }
+
   async count() {
     return this.model.countDocuments({});
   }

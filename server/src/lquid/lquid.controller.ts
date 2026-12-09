@@ -126,8 +126,12 @@ export class LquidController {
 
   /** The shared portfolio, high level first (Overview). */
   @Get('portfolio')
-  portfolio() {
-    return this.paper.portfolio();
+  async portfolio() {
+    const pf: any = await this.paper.portfolio();
+    // Live floor earnings flag (display only): upcoming universe reports from the stored Nasdaq calendar
+    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(new Date());
+    const earningsAhead = await this.earnings.upcoming(today, 8).catch(() => []);
+    return { ...pf, earningsAhead };
   }
 
   /** Clear the portfolio's drawdown pause. */
