@@ -8,7 +8,8 @@
 import * as THREE from 'three'
 import type { TickerItems } from './ticker'
 import { tickerKey } from './ticker'
-import { drawTickerFace, type Projected } from './scene'
+import type { Projected } from './scene'
+import { drawStrip } from './tickerStrip'
 import type { DeskTone } from './deskTone'
 import { V9_MON, drawDeskV9 } from './monitors'
 
@@ -29,6 +30,10 @@ interface Ring { c: V3; r: number; y0: number; y1: number }
 export const SLOT_ORDER = [9, 8, 10, 7, 11, 3, 2, 4, 1, 5, 0, 6]
 const IDLE_SCAN = { ok: true, stale: false, checked: null, lastAt: null, nextAt: null, marketOpen: false }
 interface Mon { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; canvas: HTMLCanvasElement; tex: THREE.CanvasTexture; flash: number; lit: number }
+interface TickFace { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; mesh: THREE.Mesh; inside: boolean; vw: number; W: number }
+interface TickSet { faces: TickFace[] }
+/** Ticker scroll speed in strip px per second (type is ~40 px: about 8 characters a second) and the dissolve time of a content change. */
+const TICK = { speed: 260, fade: 1.4, h: 128 }
 export type Projected9 = Projected & { sides?: { wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } }
 
 export class FloorScene9 {
@@ -46,7 +51,8 @@ export class FloorScene9 {
   private mons: Mon[] = []
   private slotOf = new Map<string, number>()
   private plate: THREE.Mesh | null = null
-  private tick: { key: string; items: TickerItems; faces: { tex: THREE.CanvasTexture; canvas: HTMLCanvasElement; inside: boolean; r: number; ht: number }[] } = { key: '', items: { up: [], down: [] }, faces: [] }
+  /** The ticker: set 0 is the live (opaque) strip; set 1 only overlays it while new content dissolves in. `pos` = canvas px scrolled (time based, never reset). */
+  private tick: { key: string; items: TickerItems; pending: TickerItems | null; sets: TickSet[]; pos: [number, number]; loop: number; fade: number; ready: boolean } = { key: '', items: { up: [], down: [] }, pending: null, sets: [], pos: [0, 0], loop: 0, fade: -1, ready: false }
   private w = 1
   private h = 1
   private running = false
@@ -102,33 +108,77 @@ export class FloorScene9 {
   }
 
   private buildTicker(man: Manifest9) {
-    const mk = (r: Ring, inside: boolean) => {
-      const ht = r.y1 - r.y0
-      const geo = new THREE.CylinderGeometry(r.r, r.r, ht, 160, 1, true)
-      const canvas = document.createElement('canvas')
-      const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
-      const mesh = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: inside ? THREE.BackSide : THREE.FrontSide }))
-      mesh.position.set(r.c[0], (r.y0 + r.y1) / 2, r.c[2]); this.scene.add(mesh)
-      this.tick.faces.push({ tex, canvas, inside, r: r.r, ht })
+    const maxW = Math.min(16384, this.renderer.capabilities.maxTextureSize || 4096)
+    this.tickMaxW = maxW
+    for (let k = 0; k < 2; k++) {
+      const set: TickSet = { faces: [] }
+      const mk = (r: Ring, inside: boolean) => {
+        const ht = r.y1 - r.y0
+        const geo = new THREE.CylinderGeometry(r.r, r.r, ht, 160, 1, true)
+        const canvas = document.createElement('canvas')
+        const tex = new THREE.CanvasTexture(canvas); tex.colorSpace = THREE.SRGBColorSpace; tex.wrapS = THREE.RepeatWrapping; tex.anisotropy = this.renderer.capabilities.getMaxAnisotropy()
+        const mat = new THREE.MeshBasicMaterial({ map: tex, toneMapped: false, side: inside ? THREE.BackSide : THREE.FrontSide })
+        if (k === 1) { mat.transparent = true; mat.opacity = 0; mat.depthWrite = false }
+        const mesh = new THREE.Mesh(geo, mat)
+        mesh.position.set(r.c[0], (r.y0 + r.y1) / 2, r.c[2]); mesh.visible = k === 0; mesh.renderOrder = k === 1 ? 5 : 0; this.scene.add(mesh)
+        set.faces.push({ tex, canvas, mesh, inside, vw: (2 * Math.PI * r.r) / ht * TICK.h, W: 1 })
+      }
+      mk(man.ticker.outer, false); mk(man.ticker.inner, true)
+      this.tick.sets.push(set)
     }
-    mk(man.ticker.outer, false); mk(man.ticker.inner, true)
-    this.drawTicker()
-    document.fonts?.ready.then(() => { if (!this.disposed) this.drawTicker() })
+    this.drawSet(0, this.tick.items)
+    document.fonts?.ready.then(() => { if (!this.disposed) this.drawSet(0, this.tick.items) })
   }
-  private drawTicker() {
-    for (const f of this.tick.faces) {
-      drawTickerFace(f.canvas, f.inside ? this.tick.items.down : this.tick.items.up, f.inside, { r: f.r, ht: f.ht, h: 128 })
-      const rep = (2 * Math.PI * f.r) / f.ht / (f.canvas.width / f.canvas.height)
+  private tickMaxW = 4096
+  /** Draw `items` into a set's two faces (outer = up list, inner = down list). The strip keeps its own pixel density; only the repeat changes. */
+  private drawSet(i: number, items: TickerItems) {
+    const set = this.tick.sets[i]
+    if (!set) return
+    for (const f of set.faces) {
+      const { W } = drawStrip(f.canvas, f.inside ? items.down : items.up, { H: TICK.h, vw: f.vw, maxW: this.tickMaxW, inside: f.inside })
+      f.W = W
+      const rep = f.vw / W
       f.tex.repeat.x = f.inside ? -rep : rep
       f.tex.dispose(); f.tex.needsUpdate = true
     }
+    this.placeTicker(set)
     if (!this.running) this.renderOnce()
   }
+  private placeTicker(set: TickSet) { set.faces.forEach((f, k) => { f.tex.offset.x = (this.tick.pos[k] / f.W) % 1 }) }
+  /** New ticker content. The first set is drawn at once; later changes wait for the strip to come round (loop boundary) and then dissolve in over the same scroll position: no jump, no reset. */
   setTicker(items: TickerItems) {
     const key = tickerKey(items)
     if (key === this.tick.key) return
-    this.tick.key = key; this.tick.items = items
-    this.drawTicker()
+    this.tick.key = key
+    if (!this.tick.ready || this.reduced) { this.tick.items = items; this.tick.pending = null; this.tick.ready = items.up.length + items.down.length > 0; this.drawSet(0, items); return }
+    this.tick.pending = items
+  }
+  private tickStep(dt: number) {
+    const t = this.tick, live = t.sets[0], over = t.sets[1]
+    if (!live || !over) return
+    if (!this.reduced) {
+      t.pos[0] += dt * TICK.speed; t.pos[1] -= dt * TICK.speed
+      this.placeTicker(live); if (t.fade >= 0) this.placeTicker(over)
+    }
+    const W = live.faces[0].W
+    const loop = Math.floor(t.pos[0] / W)
+    if (t.fade < 0 && t.pending && loop !== t.loop) { // the strip has come round: bring the new content in
+      t.items = t.pending; t.pending = null
+      this.drawSet(1, t.items)
+      over.faces.forEach((f) => { f.mesh.visible = true; (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0 })
+      t.fade = 0
+    }
+    t.loop = Math.floor(t.pos[0] / live.faces[0].W)
+    if (t.fade >= 0) {
+      t.fade += dt / TICK.fade
+      const o = Math.min(1, t.fade), e = o * o * (3 - 2 * o)
+      over.faces.forEach((f) => { (f.mesh.material as THREE.MeshBasicMaterial).opacity = e })
+      if (t.fade >= 1) { // same pixels underneath now, hide the overlay
+        this.drawSet(0, t.items)
+        over.faces.forEach((f) => { f.mesh.visible = false; (f.mesh.material as THREE.MeshBasicMaterial).opacity = 0 })
+        t.fade = -1; t.loop = Math.floor(t.pos[0] / live.faces[0].W)
+      }
+    }
   }
 
   /* ---- desks ---- */
@@ -206,7 +256,7 @@ export class FloorScene9 {
     if (gap < 31) return
     this.last = now
     const dt = Math.min(0.1, gap / 1000)
-    if (!this.reduced) for (const f of this.tick.faces) f.tex.offset.x = (f.tex.offset.x + dt * 0.012 * (f.inside ? -1 : 1)) % 1
+    this.tickStep(dt)
     for (const m of this.mons) {
       if (m.flash > 0) m.flash = Math.max(0, m.flash - dt / 1.6)
       if (this.slotOf.size && [...this.slotOf.values()].includes(this.mons.indexOf(m))) m.mat.color.setScalar(1 + 0.45 * Math.sin(Math.min(1, m.flash) * Math.PI))
