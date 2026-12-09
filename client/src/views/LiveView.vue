@@ -30,6 +30,11 @@
         <svg viewBox="0 0 64 16" class="lf-rtrack" aria-hidden="true"><line x1="3" y1="10" x2="61" y2="10" class="ln" /><line x1="61" y1="5" x2="61" y2="13" class="fin" /><g v-for="r in race.runners" :key="r.key" class="rn" :class="{ me: r.self, lead: r.lead }" :style="{ transform: `translateX(${(3 + r.x * 0.58).toFixed(1)}px)` }"><circle cy="10" :r="r.self ? 3.4 : 2.4" /><text v-if="!r.self" y="4.6" text-anchor="middle">{{ r.short[0] }}</text></g></svg>
         <span class="lf-rt tabular-nums">{{ portrait ? (race.gapPp >= 0 ? '+' : '−') + Math.abs(race.gapPp).toFixed(1) : race.text }}</span>
       </button>
+      <span v-if="pf?.ready && p3.has" :key="p3.key" class="lf-p3 lf-hudchip" :title="p3.title" data-testid="p3">
+        <svg viewBox="0 0 54 10" class="lf-p3bar" aria-hidden="true"><g v-for="(sg, i) in p3.segs" :key="sg.k" class="sg" :class="{ live: sg.live }"><rect :x="i * 18 + 0.5" y="3" width="17" height="4" rx="2" class="tr" /><rect v-if="sg.fill > 0" :x="i * 18 + 0.5" y="3" :width="(17 * sg.fill).toFixed(2)" height="4" rx="2" class="fl" /></g></svg>
+        <span v-if="!portrait" class="lf-p3t tabular-nums">{{ p3.text }}</span>
+        <span v-for="x in p3.pips" :key="x.symbol" class="lf-p3p" :class="x.tone"><i>{{ x.glyph }}</i>{{ x.short }}</span>
+      </span>
       <span v-for="x in indices" :key="x.symbol" class="lf-idx" :title="x.missing ? `${x.label}: data unavailable right now` : `${x.label} (${x.symbol}) · ${x.extKind ? (EXT_KIND_LABEL[x.extKind] || 'extended session, info only') : 'change on the last daily close'}${x.asOf ? ' ' + x.asOf : ''}`">{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }} <b class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pct(x.change, 2, true) }}</b></span>
       <span v-if="preview" class="lf-tag">{{ portrait ? 'Preview' : 'Preview motion · real data' }}</span>
       <div v-if="pf?.ready" class="lf-hk ml-auto" data-testid="header-kpis" @click.stop="openDash">
@@ -257,6 +262,7 @@ import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as me
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
 import { raceOf } from '../lib/live/race'
+import { p3Of, type SessionSummary } from '../lib/live/p3'
 import { openQueueOf, fillWhen } from '../lib/live/queue'
 import { capLine } from '../lib/live/caps'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
@@ -287,6 +293,9 @@ const W = ref(1920), H = ref(1080)
 const now = ref(Date.now())
 // earnings flag on cards (display only): stocks reporting within a week, from the stored Nasdaq calendar; rechecked each minute
 const earnMin = computed(() => Math.floor(now.value / 60000))
+// Power of Three chip (header): today's session_model read (Asia / London / New York) from GET /lquid/session; display only
+const sessionDay = shallowRef<SessionSummary | null>(null)
+const p3 = computed(() => p3Of(sessionDay.value, earnMin.value * 60000))
 const earn = computed(() => (earnMin.value, earnMap(pf.value?.earningsAhead, Date.now())))
 // skeptic badge on pending buys (display only): the stored queue verdict, VETO / REDUCE only; dashed while in shadow
 const skep = computed(() => { const m = new Map<string, string>((pf.value?.sleeves || []).map((x: any) => [x.id, x.short])); return skepMap(pf.value?.pending, (id) => m.get(id) ?? id) })
@@ -731,6 +740,7 @@ async function loadSlow() {
   const [n, s, x] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live')])
   if (x.status === 'fulfilled') sec.value = x.value.data
   lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
+  lquidApi.session(1).then((r) => (sessionDay.value = r.data)).catch(() => {}) // keeps the last read on an error
   if (BARO_ON) lquidApi.journal(3).then((r) => (baro.value = buildBaro(r.data))).catch(() => {}) // keeps the last one on an error
   if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); secSector.value = n.value.data.sectors || {}
     names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
@@ -1191,6 +1201,22 @@ onBeforeUnmount(() => {
 @keyframes lfracepulse { 0%, 100% { filter: drop-shadow(0 0 2px rgba(62,214,122,.6)); } 50% { filter: drop-shadow(0 0 5px rgba(62,214,122,1)); } }
 @media (prefers-reduced-motion: reduce) { .lf-race, .lf-race.leads .lf-rtrack .rn.me circle { animation: none; } .lf-rtrack .rn { transition: none; } }
 @media (max-width: 560px) { .lf-race { display: none; } }
+.lf-p3 { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; color: #8FA396; cursor: default; animation: lftallypop .6s ease-out; }
+.lf-p3:hover { border-color: rgba(62,214,122,.6); }
+.lf-p3bar { width: 54px; height: 10px; overflow: visible; }
+.lf-p3bar .tr { fill: rgba(143,163,150,.18); stroke: rgba(143,163,150,.35); stroke-width: .5; }
+.lf-p3bar .fl { fill: #1FA64E; opacity: .7; }
+.lf-p3bar .sg.live .fl { fill: #3ED67A; opacity: 1; animation: lfp3glow 2.4s ease-in-out infinite; }
+@keyframes lfp3glow { 0%, 100% { filter: drop-shadow(0 0 1px rgba(62,214,122,.5)); } 50% { filter: drop-shadow(0 0 4px rgba(62,214,122,1)); } }
+.lf-p3t { color: #CFF5DC; }
+.lf-p3p { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; letter-spacing: .04em; }
+.lf-p3p i { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; border: 1px solid currentColor; font-style: normal; font-size: 9px; line-height: 1; }
+.lf-p3p.in { color: #3ED67A; } .lf-p3p.in i { box-shadow: 0 0 6px rgba(62,214,122,.45); }
+.lf-p3p.watch { color: #FCD34D; } .lf-p3p.watch i { animation: lfp3watch 1.8s ease-in-out infinite; }
+@keyframes lfp3watch { 0%, 100% { box-shadow: 0 0 0 rgba(252,211,77,0); } 50% { box-shadow: 0 0 6px rgba(252,211,77,.6); } }
+.lf-p3p.obs, .lf-p3p.none, .lf-p3p.wait { color: #8FA396; } .lf-p3p.wait i { border-style: dashed; opacity: .8; }
+@media (prefers-reduced-motion: reduce) { .lf-p3, .lf-p3bar .sg.live .fl, .lf-p3p.watch i { animation: none; } }
+@media (max-width: 700px) { .lf-p3 { display: none; } }
 .lf-hudchip { padding: 3px 9px; border-radius: 999px; border: 1px solid rgba(62,214,122,.35); background: rgba(10,30,18,.7); box-shadow: 0 0 10px rgba(31,166,78,.18); color: #CFF5DC; }
 .lf-lane h2 { display: inline-flex; align-items: center; gap: 6px; color: #CFE3D5; text-shadow: 0 0 10px rgba(62,214,122,.25); }
 .lf-lane h2::after { content: ''; flex: 1; min-width: 40px; height: 1px; margin-left: 6px; background: linear-gradient(90deg, rgba(62,214,122,.45), transparent); }
