@@ -42,7 +42,7 @@
                   <g class="tb-needle" :style="{ transform: `rotate(${fngDeg}deg)` }"><line x1="60" y1="60" x2="60" y2="20" /><circle cx="60" cy="60" r="4" /></g>
                 </svg>
                 <div class="tb-v tabular-nums">{{ Math.round(wall.baro.fng.v) }}</div>
-                <div class="tw-lbl">Crypto F&amp;G</div><div class="tb-z" :class="{ hot: wall.baro.fng.v <= 25 }">{{ wall.baro.fng.label }}</div>
+                <div class="tw-lbl" title="Crypto Fear &amp; Greed index">F/G</div><div class="tb-z" :class="{ hot: wall.baro.fng.v <= 25 }">{{ wall.baro.fng.label }}</div>
                 <svg v-if="fngSpark" viewBox="0 0 100 18" preserveAspectRatio="none" class="tb-spark hot" aria-hidden="true"><polyline :points="fngSpark.pts" pathLength="1" /><circle cx="100" :cy="fngSpark.y" r="2.2" /></svg>
                 <div v-if="wall.baro.fearStreak >= 2" class="tb-streak tabular-nums" data-testid="fear-streak">{{ wall.baro.fearStreak }} d in extreme fear</div>
               </div>
@@ -126,7 +126,7 @@ import { drawDesk, drawDeskV5, drawDeskV9, type DeskChart, type ShownStock } fro
 import type { FloorScene9 } from '../../lib/floor/scene9'
 import { strategyCode } from '../../lib/floor/strategyCode'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
-import { TICKER_INDICES, tickerItems, tickerKey } from '../../lib/floor/ticker'
+import { TICKER_INDICES, tickerItems, tickerFeed, tickerKey, type FeedHeadline, type FeedEvent } from '../../lib/floor/ticker'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
@@ -143,7 +143,7 @@ export interface WallData {
   baro?: Baro | null
   status: string | null
 }
-const props = defineProps<{ desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
+const props = defineProps<{ feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
@@ -363,7 +363,11 @@ async function boot() {
   } catch (e) { console.warn('[floor] 3D scene failed to start, using the 2D layout', e); failed.value = true }
 }
 /* ---- the ceiling ticker: indices (header), breadth and sectors, all from data already here (closed market: a LAST CLOSE tag, from scan.marketOpen, the same state as the 'Market closed' line); redrawn only on change ---- */
-const ticker = computed(() => tickerItems({ indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol, closed: !props.scan.marketOpen }))
+const ticker = computed(() => {
+  const base = { indices: TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change })), sectors: props.wall.sectors, bySymbol: props.bySymbol, closed: !props.scan.marketOpen }
+  // v9 (Dec 9, t2914u): real headlines + key events first, index levels a small minority; the older generic list for ?room=v5 and when there is no feed
+  return V9 && props.feed ? tickerFeed({ ...base, ...props.feed }) : tickerItems(base)
+})
 watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
@@ -483,7 +487,9 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tb-z { font-size: .78em; color: #C9D6CD; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; } .tb-z.hot { color: #E8858F; } .tf:not(.flat) .tb-z.hot { color: #ff6b78; }
 .tb-g { display: flex; flex-direction: column; align-items: center; min-width: 0; min-height: 0; text-align: center; }
 .tb-g .tw-lbl { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
-.tb-dial { width: 100%; max-height: 6.4em; overflow: visible; }
+.tb-dial { width: 100%; max-height: 5.6em; overflow: visible; }
+/* the extreme-fear chip takes the mini trail's place (it overlapped the footnote when both were shown) */
+.tb-g:has(.tb-streak) .tb-spark { display: none; }
 .tb-track { fill: none; stroke: rgba(157,255,196,.07); stroke-width: 12; }
 .tb-band { fill: none; stroke-width: 7; }
 .tb-band.calm2 { stroke: #3ED67A; } .tb-band.calm { stroke: #1FA64E; } .tb-band.mid { stroke: #8FA396; opacity: .7; } .tb-band.warn { stroke: #E8858F; opacity: .55; } .tb-band.hot { stroke: #E8858F; }

@@ -68,11 +68,11 @@
     <BtcOwnedBar :btc="btcOwned" />
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <TradingFloor ref="floor" :feed="tickFeed" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
-      <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span></h2>
+      <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
@@ -92,7 +92,8 @@
 
     <!-- RIGHT: trades we are in -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
-      <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
+      <div class="lf-lhead">
+        <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
       <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
         <label class="lf-ttool">
           <span class="lf-vh">Sort by</span>
@@ -120,6 +121,7 @@
             <option value="losers">Losses</option>
           </select>
         </label>
+      </div>
       </div>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
@@ -258,6 +260,7 @@ import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
 import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
 import { buildBaro, type Baro } from '../lib/live/baro'
+import type { FeedEvent } from '../lib/floor/ticker'
 import { Drips, type Cue } from '../lib/live/sound'
 import { earnMap } from '../lib/live/earn'
 import { skepFor, skepMap } from '../lib/live/skep'
@@ -270,7 +273,7 @@ import { p3Of, type SessionSummary } from '../lib/live/p3'
 import { openQueueOf, fillWhen } from '../lib/live/queue'
 import { capLine } from '../lib/live/caps'
 const EXT_SHORT = { overnight: 'ON', pre: 'PRE', after: 'AH', pause: 'PAUSE' } as const
-import { added, bySymbol, closedLine, closeness, cycleOf, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
+import { added, bySymbol, closedLine, closeness, cycleOf, deriveEvents, deriveTrades, deriveWaiting, moveOf, newsDrops, pageOf, withoutPending, type Headline, type TradeItem, type WaitItem } from '../lib/live/model'
 
 /** Easy knobs. */
 const BARO_ON = true // market wall: the barometer card once per pass (VIX, crypto Fear & Greed, S&P, Nasdaq, 10y, BTC; from the market journal, display only). false turns it off
@@ -386,7 +389,7 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Ma
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } | null>(null)
-const LANE9 = { h: 360, aspect: 3.4, cols: 3, rows: 3 } // 3x3 cards per page on the side-wall screens (Dec 9)
+const LANE9 = { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
 const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
 function laneRect(which: 'wait' | 'trades') {
   if (lane9On.value) return { left: 0, top: 0, width: Math.round(LANE9.h * LANE9.aspect), height: LANE9.h }
@@ -412,9 +415,13 @@ const roomStyle = computed(() => {
 function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
   const q = sides9.value?.[k === 'wait' ? 'wait' : 'trades']
   if (!lane9On.value || !q || q.length !== 4) return null
-  const r = laneRect(k), top = TOP, P = (i: number) => ({ x: q[i].x, y: q[i].y + top })
-  const m = quadMatrix3d(r.width, r.height, [P(3), P(2), P(1), P(0)]) // box tl, tr, br, bl = quad tl, tr, br, bl
-  return m ? { left: '0px', top: '0px', width: r.width + 'px', height: r.height + 'px', transformOrigin: '0 0', transform: m } : null
+  // The lane is laid out at (about) its on-screen size: Chrome rasterises a perspective-transformed layer at 1:1 layout
+  // pixels and minifies it without mip-maps, so a 1224 px layout shrunk 2.6x came out grainy. u = layout px per design px.
+  const len = (a: { x: number; y: number }, b: { x: number; y: number }) => Math.hypot(a.x - b.x, a.y - b.y)
+  const u = Math.min(1.6, Math.max(0.3, Math.round(((Math.max(len(q[0], q[1]), len(q[3], q[2])) * LANE9.fit) / (LANE9.h * LANE9.aspect)) * 100) / 100))
+  const w = Math.round(LANE9.h * LANE9.aspect * u), h = Math.round(LANE9.h * u), top = TOP, P = (i: number) => ({ x: q[i].x, y: q[i].y + top })
+  const m = quadMatrix3d(w, h, [P(3), P(2), P(1), P(0)]) // box tl, tr, br, bl = quad tl, tr, br, bl
+  return m ? { left: '0px', top: '0px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: m, '--u': u + 'px' } : null
 }
 const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 = lane9Style(k); if (s9) return s9; if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
@@ -531,7 +538,26 @@ function pushAlert(a: Alert) {
   alerts.value = [a, ...alerts.value]
   drips.play(a.kind === 'buy' ? 'buy' : a.kind)
   arm(a.id, 30000)
+  if (a.kind !== 'buy') { // the ceiling ticker keeps closed trades and stops hit for the rest of the session
+    const stop = a.stop != null && a.price != null && a.price <= a.stop * 1.002
+    const text = stop ? `stop hit at ${a.price!.toFixed(2)} · ${a.short}` : `closed ${a.pnlPct != null ? (a.pnlPct >= 0 ? '+' : '−') + Math.abs(a.pnlPct * 100).toFixed(1) + '%' : ''} · ${a.short}`.replace('closed  ·', 'closed ·')
+    tickEvents.value = [{ id: a.id, sym: a.symbol, text, tone: stop || a.kind === 'loss' ? 'down' as const : 'up' as const, at: a.at }, ...tickEvents.value].slice(0, 12)
+  }
 }
+const tickEvents = ref<FeedEvent[]>([])
+// the ceiling ticker's feed (v9): the app's own headlines for In trades / Potential buys and the market, fills and stops, notable moves; minute resolution
+const tickMin = computed(() => Math.floor(now.value / 60000))
+const tickFeed = computed(() => {
+  if (!V9) return null
+  const t = tickMin.value * 60000, short = (k: string) => k
+  const ev: FeedEvent[] = [...tickEvents.value]
+  for (const e of deriveEvents(prov.value, pf.value, 30)) {
+    if (e.kind !== 'entry' && e.kind !== 'exit') continue
+    if (t - e.at > 36 * 36e5) continue
+    ev.push({ id: e.key, sym: e.symbol, text: `${e.kind === 'entry' ? 'bought' : 'position closed'} · ${short(e.short)}`, tone: e.kind === 'entry' ? 'up' : 'flat', at: e.at })
+  }
+  return { news: newsRows.value, market: marketRows.value, events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t }
+})
 // while a card is expanded (and covers the pop-ups) their 30 s clock waits
 function arm(id: string, ms: number) { clearTimeout(alertTimers.get(id)); alertTimers.set(id, setTimeout(() => (ex.value ? arm(id, 5000) : dismiss(id)), ms)) }
 function dismiss(id: string) { clearTimeout(alertTimers.get(id)); alertTimers.delete(id); alerts.value = alerts.value.filter((x) => x.id !== id) }
@@ -1045,46 +1071,54 @@ onBeforeUnmount(() => {
 .phone .lf-ttools select, .phone .lf-tdir { height: 36px; font-size: 12px; }
 .phone .lf-tdir { width: 36px; line-height: 36px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
-.lf.v9 .lf-lane { border-radius: 4px; }
+.lf.v9 .lf-lane { border-radius: calc(4 * var(--u)); }
 /* v9 side-wall screens (Dec 9, Jeremy t2907u): 3x3 cards per page, rows stretched to fill the wall screen, bigger type. */
-.lf.v9 .lf-lane { padding: 8px 10px 8px; overflow: hidden; }
-.lf.v9 .lf-lane h2 { font-size: 14px; height: 18px; line-height: 18px; margin-bottom: 6px; }
-.lf.v9 .lf-ttools { max-width: none; flex-wrap: nowrap; margin: -2px 0 6px; gap: 6px; }
-.lf.v9 .lf-ttools select, .lf.v9 .lf-tdir { height: 26px; font-size: 12px; }
-.lf.v9 .lf-ttools .lf-ttool { flex: 0 1 200px; }
-.lf.v9 .lf-cards { --c-near: 1fr; --c-mid: 1.35fr; --c-far: 1.9fr; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; overflow: hidden; }
-.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.lf.v9 .lf-lane { padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u)); overflow: hidden; }
+.lf-lhead { display: contents; }
+.lf.v9 .lf-lane h2 { font-size: calc(15 * var(--u)); height: calc(22 * var(--u)); line-height: calc(22 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+.lf.v9 .lf-tgt { width: calc(20 * var(--u)); height: calc(20 * var(--u)); flex: none; margin-left: calc(2 * var(--u)); filter: drop-shadow(0 0 calc(3 * var(--u)) rgba(143,211,255,.6)); }
+/* In trades: title + sort/filter controls sit on the near (right) side of the wall, title at the near edge */
+.lf.v9 .lf-lhead { display: flex; flex-direction: row-reverse; align-items: center; gap: calc(14 * var(--u)); margin-bottom: calc(8 * var(--u)); }
+.lf.v9 .lf-lhead h2 { margin: 0; flex: none; }
+.lf.v9 .lf-lhead h2::after { display: none; }
+.lf.v9 .lf-ttools { max-width: none; flex-wrap: nowrap; margin: 0; gap: calc(6 * var(--u)); }
+.lf.v9 .lf-ttools select, .lf.v9 .lf-tdir { height: calc(26 * var(--u)); font-size: calc(13 * var(--u)); line-height: calc(26 * var(--u)); }
+.lf.v9 .lf-tdir { width: calc(26 * var(--u)); line-height: calc(24 * var(--u)); }
+.lf.v9 .lf-ttools .lf-ttool { flex: 0 1 calc(150 * var(--u)); }
+.lf.v9 .lf-cards { --c-near: 1fr; --c-mid: 1.35fr; --c-far: 1.9fr; flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--u)) calc(10 * var(--u)); overflow: hidden; }
+.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-columns: var(--c-near) var(--c-mid) var(--c-far); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: calc(8 * var(--u)) calc(10 * var(--u)); }
 .lf.v9 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-mid) var(--c-near); }
 .lf.v9 .lf-wc, .lf.v9 .lf-tc, .lf.v9 .lf-slot { height: auto; min-height: 0; }
-.lf.v9 .lf-dots { margin-top: 4px; }
-.lf.v9 .lf-lane .lc-head b { font-size: 20px; }
-.lf.v9 .lf-lane .lc-sub { font-size: 14px; }
-.lf.v9 .lf-lane .lc-main { font-size: 20px; font-weight: 600; }
-.lf.v9 .lf-lane .lc-sec { font-size: 14px; }
-.lf.v9 .lf-lane .lc-spark { width: 110px; height: 44px; }
-.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: 12px; }
-.lf.v9 .lf-lane .lf-tpx { font-size: 14px; }
+.lf.v9 .lf-dots { margin-top: calc(4 * var(--u)); }
+.lf.v9 .lf-lane .lc-head b { font-size: calc(20 * var(--u)); }
+.lf.v9 .lf-lane .lc-sub { font-size: calc(14 * var(--u)); }
+.lf.v9 .lf-lane .lc-main { font-size: calc(20 * var(--u)); font-weight: 600; }
+.lf.v9 .lf-lane .lc-sec { font-size: calc(14 * var(--u)); }
+.lf.v9 .lf-lane .lc-spark { width: calc(110 * var(--u)); height: calc(44 * var(--u)); }
+.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: calc(12 * var(--u)); }
+.lf.v9 .lf-lane .lf-tpx { font-size: calc(14 * var(--u)); }
 
 
 /* v9 side-wall cards (Dec 9, Jeremy t2908u): card content scaled to fill the card (container units), deeper columns
    wider and with bigger type to offset the wall's perspective. 3x3 and paging unchanged. */
-.lf.v9 .lf-lane .lf-wc, .lf.v9 .lf-lane .lf-tc { container-type: size; padding: 0 10px; --k: 1; }
+.lf.v9 .lf-lane .lf-wc, .lf.v9 .lf-lane .lf-tc { container-type: size; padding: 0 calc(16 * var(--u)); border-radius: calc(10 * var(--u)); --k: 1; }
 .lf.v9 .lf-lane :deep(.lc) {
-  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: minmax(0, 1.25fr) minmax(0, 1fr);
-  grid-template-areas: 'id num' 'spark spark'; column-gap: 10px; row-gap: 2px; align-items: center;
-  width: 100%; height: 100%; padding: 5px 0 5px; box-sizing: border-box;
+  display: grid; grid-template-columns: minmax(0, 1fr) auto; grid-template-rows: auto minmax(0, 1fr);
+  grid-template-areas: 'id num' 'spark spark'; column-gap: calc(12 * var(--u)); row-gap: calc(4 * var(--u)); align-items: start;
+  width: 100%; height: 100%; padding: calc(8 * var(--u)) 0 calc(8 * var(--u)); box-sizing: border-box;
 }
-.lf.v9 .lf-lane :deep(.lc-id) { grid-area: id; align-self: center; }
-.lf.v9 .lf-lane :deep(.lc-num) { grid-area: num; align-self: center; }
-.lf.v9 .lf-lane :deep(.lc-spark) { grid-area: spark; width: 100% !important; height: 100% !important; min-height: 0; align-self: stretch; }
-.lf.v9 .lf-lane :deep(.lc-head) { line-height: 1.05; }
-.lf.v9 .lf-lane :deep(.lc-head) b { font-size: min(calc(var(--k) * 36cqh), 15cqw); }
-.lf.v9 .lf-lane :deep(.lc-sub) { font-size: min(calc(var(--k) * 21cqh), 9cqw); margin-top: 2px; }
+.lf.v9 .lf-lane :deep(.lc-id) { grid-area: id; align-self: start; }
+.lf.v9 .lf-lane :deep(.lc-num) { grid-area: num; align-self: start; }
+.lf.v9 .lf-lane :deep(.lc-spark) { grid-area: spark; width: 100% !important; height: 100% !important; min-height: 0; align-self: stretch; overflow: hidden; }
+.lf.v9 .lf-lane :deep(.lc-head) { font-size: min(calc(var(--k) * 36cqh), 14cqw); line-height: 1; height: 1em; display: flex; flex-wrap: wrap; align-items: baseline; column-gap: .22em; overflow: hidden; text-overflow: clip; }
+.lf.v9 .lf-lane :deep(.lc-head) > * { flex: none; margin: 0; }
+.lf.v9 .lf-lane :deep(.lc-head) b { font-size: 1em; }
+.lf.v9 .lf-lane :deep(.lc-sub) { font-size: calc(min(var(--k), 1.1) * 18cqh); line-height: 1.15; margin-top: calc(3 * var(--u)); }
 .lf.v9 .lf-lane :deep(.lc-id), .lf.v9 .lf-lane :deep(.lc-num) { overflow: hidden; min-width: 0; }
-.lf.v9 .lf-lane :deep(.lc-main) { font-size: min(calc(var(--k) * 30cqh), 13cqw); font-weight: 700; }
-.lf.v9 .lf-lane :deep(.lc-sec) { font-size: calc(var(--k) * 17cqh); }
-.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: calc(var(--k) * 14cqh); }
-.lf.v9 .lf-lane .lf-tpx { font-size: calc(var(--k) * 18cqh); }
+.lf.v9 .lf-lane :deep(.lc-main) { font-size: min(calc(var(--k) * 32cqh), 12cqw); font-weight: 700; line-height: 1.05; }
+.lf.v9 .lf-lane :deep(.lc-sec) { font-size: calc(var(--k) * 17cqh); line-height: 1.15; margin-top: calc(2 * var(--u)); }
+.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: calc(var(--k) * 13cqh); line-height: 1.25; margin-left: 0; padding: 0 .4em; vertical-align: baseline; }
+.lf.v9 .lf-lane .lf-tpx { font-size: calc(var(--k) * 16cqh); }
 /* depth per column: left wall (Potential Buys) gets deeper to the right; right wall (In Trades) deeper to the left */
 .lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n+1) { --k: 1; }
 .lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n+2) { --k: 1.15; }
@@ -1092,10 +1126,18 @@ onBeforeUnmount(() => {
 .lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+1) { --k: 1.35; }
 .lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+2) { --k: 1.15; }
 .lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n) { --k: 1; }
-/* far columns: drop the secondary sub line (company / strategy) and small chips rather than shrink them */
+/* far columns: drop the secondary sub line (company / strategy) rather than shrink it */
 .lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n) :deep(.lc-sub),
 .lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+1) :deep(.lc-sub) { display: none; }
 
+/* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
+.lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }
+.lf.v9 .lf-lane .lf-tdir { padding: 0; }
+.lf.v9 .lf-lane .lf-sd { gap: calc(3 * var(--u)); margin: 0; } .lf.v9 .lf-lane .lf-sd i { width: calc(7 * var(--u)); height: calc(7 * var(--u)); }
+.lf.v9 .lf-lane .lf-ok { width: 1em; height: 1em; margin: 0; }
+.lf.v9 .lf-lane .lf-skep { gap: .25em; } .lf.v9 .lf-lane .lf-skep svg { width: .8em; height: .8em; }
+.lf.v9 .lf-lane .lf-dots { gap: calc(6 * var(--u)); } .lf.v9 .lf-lane .lf-dots button { width: calc(8 * var(--u)); height: calc(8 * var(--u)); }
+.lf.v9 .lf-lane .lf-tempty { margin: calc(8 * var(--u)) 0 0; font-size: calc(13 * var(--u)); }
 .lf.v9 .lf-lane::before { display: none; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
