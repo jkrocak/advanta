@@ -384,7 +384,7 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Ma
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } | null>(null)
-const LANE9 = { h: 360, aspect: 3.4, cols: 3 }
+const LANE9 = { h: 360, aspect: 3.4, cols: 3, rows: 3 } // 3x3 cards per page on the side-wall screens (Dec 9)
 const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
 function laneRect(which: 'wait' | 'trades') {
   if (lane9On.value) return { left: 0, top: 0, width: Math.round(LANE9.h * LANE9.aspect), height: LANE9.h }
@@ -418,7 +418,7 @@ const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 =
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
-const capOf = (k: 'wait' | 'trades') => (lane9On.value ? LANE9.cols : 1) * Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8)))
+const capOf = (k: 'wait' | 'trades') => (lane9On.value ? LANE9.cols * LANE9.rows : Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8))))
 // pinned = genuinely hot: an order for the next open or strong news (closeness already orders page one)
 const isPinnedW = (w: WaitItem) => w.kind === 'order' || (news.value[w.symbol]?.heat ?? 0) >= 2
 // Potential buys keep the alphabetical order inside their two groups (confirmed first): hot items no longer jump the queue (they still get the pinned outline)
@@ -431,7 +431,7 @@ const wGroups = computed(() => {
   return Array.from({ length: n }, (_, i) => pageOf(waitCards.value, PHONE_GROUP, i, noPin).shown)
 })
 const tPage = computed(() => pageOf(shownTradeCards.value, capOf('trades'), pages.trades, noPin)) // the filtered, user-sorted list (desks still use tradeCards)
-const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : Math.min(3, capOf('trades'))))
+const emptySlots = computed(() => (trades.value.length ? 0 : phone.value ? 1 : lane9On.value ? 0 : Math.min(3, capOf('trades'))))
 const tfLabel = (tf: string) => ({ daily: '1D', weekly: '1W', '1h': '1H', '4h': '4H' } as Record<string, string>)[tf] ?? tf
 
 /* ---------- side panels: KPIs and sectors ---------- */
@@ -1044,10 +1044,26 @@ onBeforeUnmount(() => {
 .phone .lf-tdir { width: 36px; line-height: 36px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
 .lf.v9 .lf-lane { border-radius: 4px; }
+/* v9 side-wall screens (Dec 9, Jeremy t2907u): 3x3 cards per page, rows stretched to fill the wall screen, bigger type. */
+.lf.v9 .lf-lane { padding: 8px 10px 8px; overflow: hidden; }
+.lf.v9 .lf-lane h2 { font-size: 14px; height: 18px; line-height: 18px; margin-bottom: 6px; }
+.lf.v9 .lf-ttools { max-width: none; flex-wrap: nowrap; margin: -2px 0 6px; gap: 6px; }
+.lf.v9 .lf-ttools select, .lf.v9 .lf-tdir { height: 26px; font-size: 12px; }
+.lf.v9 .lf-ttools .lf-ttool { flex: 0 1 200px; }
+.lf.v9 .lf-cards { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; overflow: hidden; }
+.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; grid-row: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); grid-template-rows: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
+.lf.v9 [data-testid=live-trades] .lf-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.lf.v9 .lf-wc, .lf.v9 .lf-tc, .lf.v9 .lf-slot { height: auto; min-height: 0; }
+.lf.v9 .lf-dots { margin-top: 4px; }
+.lf.v9 .lf-lane .lc-head b { font-size: 20px; }
+.lf.v9 .lf-lane .lc-sub { font-size: 14px; }
+.lf.v9 .lf-lane .lc-main { font-size: 20px; font-weight: 600; }
+.lf.v9 .lf-lane .lc-sec { font-size: 14px; }
+.lf.v9 .lf-lane .lc-spark { width: 110px; height: 44px; }
+.lf.v9 .lf-lane .lf-sx, .lf.v9 .lf-lane .lf-tf, .lf.v9 .lf-lane .lf-met, .lf.v9 .lf-lane .lf-earn, .lf.v9 .lf-lane .lf-skep { font-size: 12px; }
+.lf.v9 .lf-lane .lf-tpx { font-size: 14px; }
+
 .lf.v9 .lf-lane::before { display: none; }
-.lf.v9 .lf-ttools { max-width: 46%; }
-.lf.v9 .lf-cards { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
-.lf.v9 .lf-cards > .lf-grp { grid-column: 1 / -1; display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 10px; }
 .lf-wc, .lf-tc { position: relative; height: 62px; background: rgba(16,31,21,.82); border: 1px solid #1C3324; border-radius: 14px; transition: opacity .6s, box-shadow .6s, border-color .6s; }
 .portrait .lf-wc, .portrait .lf-tc { height: 50px; border-radius: 12px; }
 .lf-wc { padding: 0 12px; }
