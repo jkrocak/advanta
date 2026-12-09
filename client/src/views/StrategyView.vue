@@ -2,7 +2,7 @@
   <div class="space-y-4">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 class="text-2xl font-semibold">Strategies</h1>
-      <span class="text-sm muted">{{ strategies.length }} daily · 2 intraday · rules locked</span>
+      <span class="text-sm muted">{{ strategies.filter((x: any) => !x.rung || x.rung === 'daily').length }} daily · 2 intraday (1h, 4h) · 1 session (15m) · rules locked</span>
     </div>
 
     <!-- shared limits as chips -->

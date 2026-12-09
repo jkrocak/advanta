@@ -31,6 +31,9 @@ export function scanInfo(prov: any, now: number): ScanInfo {
   return { ok, stale, checked: prov?.lastRun?.summary?.checked ?? null, lastAt, nextAt, marketOpen: !!prov?.marketOpen }
 }
 
+/** Strategies added after the 10-desk floor art was baked: no desk on the 3D floor (they show on Strategies, Trades and the portfolio). */
+export const NO_DESK = new Set(['wolfe_wave', 'session_model'])
+
 export function deriveDesks(prov: any, pf: any, now = Date.now()): DeskState[] {
   const short = shortMap(pf)
   const scan = scanInfo(prov, now)
@@ -38,7 +41,8 @@ export function deriveDesks(prov: any, pf: any, now = Date.now()): DeskState[] {
   const by = new Map<string, any[]>()
   for (const r of rows) { if (!by.has(r.strategyId)) by.set(r.strategyId, []); by.get(r.strategyId)!.push(r) }
   const rank: Record<string, number> = { confirmed: 0, likely: 1 }
-  return ((pf?.sleeves || []) as any[]).map((s) => {
+  // sleeves flagged noDesk (added after the baked 10-desk floor: wolfe_wave, session_model) show everywhere except as a desk
+  return ((pf?.sleeves || []) as any[]).filter((s) => !s.noDesk && !NO_DESK.has(s.id)).map((s) => {
     const list = (by.get(s.id) || []).filter((r) => r.status === 'likely' || r.status === 'confirmed')
       .sort((a, b) => (rank[a.status] ?? 9) - (rank[b.status] ?? 9) || (b.of ? b.met / b.of : 0) - (a.of ? a.met / a.of : 0) || String(a.symbol).localeCompare(String(b.symbol)))
     const candidates: Candidate[] = list.map((r) => ({ symbol: r.symbol, status: r.status, met: r.met ?? 0, of: r.of ?? 0, price: r.price ?? null, firstPrice: r.firstPrice ?? null, spark: Array.isArray(r.spark) ? r.spark : [], trigger: r.trigger ?? '', tf: r.tf ?? s.rung ?? 'daily' }))

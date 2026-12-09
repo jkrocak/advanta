@@ -54,7 +54,7 @@ With an 8% stop and 0.5% risk a trade wants 6.25% of equity, so the 5% position 
 
 ## When signals compete for room
 The ranking is fixed and never discretionary:
-1. Older sleeve first, in the order the sleeves joined: pullback_rsi2, base_breakout, pead, cipher_confluence, range_reversion, cipher_confluence v1.1, range_reversion_1h, range_reversion_4h, then double7_pullback and high52_momentum (added 2026-12-03, t2335u; appending a new sleeve at the end follows the same rule, so the version stays 1.0.0).
+1. Older sleeve first, in the order the sleeves joined: pullback_rsi2, base_breakout, pead, cipher_confluence, range_reversion, cipher_confluence v1.1, range_reversion_1h, range_reversion_4h, then double7_pullback and high52_momentum (added 2026-12-03, t2335u; appending a new sleeve at the end follows the same rule, so the version stays 1.0.0), then `wolfe_wave` and `session_model` (added 2026-12-09, t2880u; see [WOLFE-WAVE.md](WOLFE-WAVE.md) and [SESSION-MODEL.md](SESSION-MODEL.md)).
 2. Then the strategy's own signal score.
 3. Then the symbol, A→Z.
 

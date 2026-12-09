@@ -3,6 +3,7 @@ import { IndicatorSet, priorHigh, priorLow } from './indicators';
 import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher';
 import { RANGE_PARAMS, RangeParams, readRange } from './range';
 import { volumeShelf } from './shelf';
+import { readWolfe, WOLFE_PARAMS } from './wolfe';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -90,7 +91,12 @@ export interface High52Config extends ConfigBase {
   rules: { highLookback: number; momentumBars: number; minPrice: number; requireMarketUptrend: boolean };
 }
 
-export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config;
+export interface WolfeConfig extends ConfigBase {
+  kind: 'wolfe_wave';
+  rules: { strength: number; window: number; minSpan: number; minLeg: number; stopAtr: number; maxStopPct: number; minRewardRisk: number; minPrice: number };
+}
+
+export type StrategyConfig = BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -333,8 +339,46 @@ export const HIGH52_V1: High52Config = deepFreeze({
   risk: RISK_RAILS,
 });
 
+export const WOLFE_V1: WolfeConfig = deepFreeze({
+  kind: 'wolfe_wave',
+  id: 'wolfe_wave',
+  version: '1.0.0',
+  name: 'Wolfe Wave (5-point wedge)',
+  short: 'Wolfe Wave',
+  locked: true,
+  source: [
+    "Bill Wolfe's Wolfe Wave: a five-point wedge. Points 1, 3 and 5 are swing lows on a falling line; points 2 and 4 are swing highs on a second line that closes on the first. Point 5 overshoots the 1–3 line, the entry is there, and price is expected to travel back to the line drawn from point 1 through point 4 (the 'EPA' line).",
+    'Published pattern rules from Wolfe and later write-ups; author and community results are unverified, and nothing here was fitted to past data. Rules frozen on 2026-12-09 as v1; any change is a new version, tested separately.',
+    'Bullish side only (the shared paper portfolio is long-only). Project rails: price above $5, a stop no more than 8% below the close, 20-session time stop.',
+  ],
+  rulesText: {
+    entry: [
+      'Daily bars. A swing point is a bar whose low (or high) is the extreme of the 3 bars on each side, so it is confirmed 3 sessions later.',
+      'The last five alternating swing points inside the last 120 sessions are low, high, low, high, low: points 1 to 5. Point 5 is confirmed on today\'s close (the signal fires once, on that day).',
+      'Point 3 is below point 1. Point 4 is below point 2 and above point 1.',
+      'The wedge closes in: the gap between the 2–4 line and the 1–3 line is smaller at point 4 than at point 2.',
+      'Point 5 is below point 3 and below the 1–3 line (the overshoot).',
+      'Point 1 to point 5 spans at least 20 sessions; every leg is at least 3 sessions.',
+      'Stop = point 5 low minus 0.25 × ATR(14), at most 8% below the close. Target = the line through points 1 and 4 at the next session; it must be at least 1.5 × the risk above the close. Price above $5.',
+      'Buy at the next open, only if reward to risk from that open is still at least 1:1 (the open is no higher than the midpoint of target and stop).',
+    ],
+    exit: [
+      'Stop: the stop price (a gap through it fills at the open). Stop wins when a bar touches both.',
+      'Target: sell everything at the target (a gap above fills at the open).',
+      'Time stop: sell at the next open after 20 sessions held.',
+    ],
+    notes: [
+      'Sizing: shared $10,000 paper portfolio. Risk 0.5% of equity to the stop, at most 5% of equity per trade, at most 20% of equity in this strategy, plus the portfolio caps. 5 bp cost per side.',
+      'Instruments: the lquid universe (daily bars, free Yahoo data). Forward paper results only: signals count from the 2026-12-09 close. No backtest was used to choose or tune any number.',
+    ],
+  },
+  rules: { strength: WOLFE_PARAMS.strength, window: WOLFE_PARAMS.window, minSpan: WOLFE_PARAMS.minSpan, minLeg: WOLFE_PARAMS.minLeg, stopAtr: WOLFE_PARAMS.stopAtr, maxStopPct: WOLFE_PARAMS.maxStopPct, minRewardRisk: WOLFE_PARAMS.minRewardRisk, minPrice: WOLFE_PARAMS.minPrice },
+  exit: { stopLossPct: WOLFE_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: WOLFE_PARAMS.timeStopBars, managed: { partialFrac: 1, trailAtrMult: 0, timeStopBars: WOLFE_PARAMS.timeStopBars, maxBars: WOLFE_PARAMS.timeStopBars } },
+  risk: RISK_RAILS,
+});
+
 /** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
-export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03' }) as Record<string, string>;
+export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03', wolfe_wave: '2026-12-09', session_model: '2026-12-09' }) as Record<string, string>;
 
 export const strategyKey = (s: StrategyConfig) => `${s.family ?? s.id}@${s.version}`;
 
@@ -390,6 +434,7 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'range_reversion') return evalRange(ctx, i, cfg);
   if (cfg.kind === 'double7_pullback') return evalDouble7(ctx, i, cfg);
   if (cfg.kind === 'high52_momentum') return evalHigh52(ctx, i, cfg);
+  if (cfg.kind === 'wolfe_wave') return evalWolfe(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
@@ -511,6 +556,36 @@ function evalRange(ctx: SignalContext, i: number, cfg: RangeConfig): CheckResult
           plan: { stop: rd.stop!, target: rd.target!, atr, rewardRisk: rd.rewardRisk! },
           notes: [`range ${f2(rd.range!.lo)}–${f2(rd.range!.hi)} (${f1(rd.range!.widthAtr)}× ATR)`, `floor ${f2(rd.profile!.floorLow)}, stop ${f2(rd.stop!)} (${f1(((b.c - rd.stop!) / b.c) * 100)}%)`, `target VAH ${f2(rd.target!)} · ${f2(rd.rewardRisk!)}:1`],
         }
+      : null,
+  };
+}
+
+function evalWolfe(ctx: SignalContext, i: number, cfg: WolfeConfig): CheckResult {
+  const r = cfg.rules;
+  const b = ctx.bars[i];
+  const w = readWolfe(ctx.bars, i, ctx.ind.atr14[i]);
+  const has = !!w.pts && w.shape;
+  const P = w.pts;
+  const pd = (k: number) => (P ? ctx.bars[P[k].i].d.slice(5) : '');
+  const items: CheckItem[] = [
+    { rule: 'Five alternating swing points (low, high, low, high, low) in the last 120 sessions; point 5 confirmed today', pass: has && w.fresh, value: has ? `${pd(0)} ${f2(P![0].p)} · ${pd(1)} ${f2(P![1].p)} · ${pd(2)} ${f2(P![2].p)} · ${pd(3)} ${f2(P![3].p)} · ${pd(4)} ${f2(P![4].p)}${w.fresh ? '' : ' (point 5 is older)'}` : 'none' },
+    { rule: 'Point 3 below point 1; point 4 below point 2 and above point 1', pass: has && w.order, value: has ? `3 ${f2(P![2].p)} vs 1 ${f2(P![0].p)}; 4 ${f2(P![3].p)} vs 2 ${f2(P![1].p)}` : 'n/a' },
+    { rule: 'Wedge closes in (the 2–4 line closes on the 1–3 line)', pass: has && w.converging, value: has ? (w.converging ? 'yes' : 'no') : 'n/a' },
+    { rule: 'Point 5 below point 3 and below the 1–3 line (overshoot)', pass: has && w.overshoot, value: has && w.line13AtP5 != null ? `5 ${f2(P![4].p)} vs line ${f2(w.line13AtP5)}` : 'n/a' },
+    { rule: 'Point 1 to 5 spans 20+ sessions, every leg 3+', pass: has && w.spans, value: has ? `${P![4].i - P![0].i} sessions` : 'n/a' },
+    { rule: 'Stop (point 5 − 0.25 ATR) within 8% of the close', pass: has && w.stopPct != null && w.stopPct > 0 && w.stopPct <= r.maxStopPct, value: has && w.stop != null && w.stopPct != null ? `${f2(w.stop)} (${f1(w.stopPct * 100)}% below)` : 'n/a' },
+    { rule: `Reward to risk at least ${r.minRewardRisk}:1 to the 1–4 line`, pass: has && w.rewardRisk != null && w.rewardRisk >= r.minRewardRisk, value: has && w.target != null && w.rewardRisk != null ? `target ${f2(w.target)} · ${f2(w.rewardRisk)}:1` : 'n/a' },
+    { rule: `Price above $${r.minPrice}`, pass: b.c > r.minPrice, value: f2(b.c) },
+  ];
+  const allPass = items.every((x) => x.pass);
+  const plan = allPass && w.stop != null && w.target != null && w.rewardRisk != null ? { stop: w.stop, target: w.target, atr: ctx.ind.atr14[i], rewardRisk: w.rewardRisk } : undefined;
+  return {
+    items,
+    allPass,
+    extra: { ...(plan ? { plan } : {}), ...(P ? { points: P.map((x) => ({ d: ctx.bars[x.i].d, p: x.p, kind: x.kind })) } : {}) },
+    setup: allPass && plan
+      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: (plan.target + plan.stop) / 2, score: plan.rewardRisk, plan,
+          notes: [`points ${P!.map((x) => `${ctx.bars[x.i].d.slice(5)} ${f2(x.p)}`).join(' · ')}`, `stop ${f2(plan.stop)} (${f1(w.stopPct! * 100)}% below the close)`, `target ${f2(plan.target)} (1–4 line) · ${f2(plan.rewardRisk)}:1`] }
       : null,
   };
 }

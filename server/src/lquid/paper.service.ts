@@ -20,10 +20,11 @@ import { etDateOf } from './market-time';
 import { capBinds, capOfReason } from './core/capbinds';
 import { skipTrail } from './core/skiptrail';
 import { SkepticService } from './skeptic.service';
+import { SESSION_ID, SESSION_V1 } from './core/session-config';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
-export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...STRATEGIES, ...LADDER.filter((c) => c.kind === 'range_reversion')];
+export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...STRATEGIES, ...LADDER.filter((c) => c.kind === 'range_reversion'), SESSION_V1 as unknown as StrategyConfig];
 export const DAILY_IDS = STRATEGIES.map((c) => c.id);
 const DAILY_CFG = new Map(STRATEGIES.map((c) => [c.id, c]));
 export const CONTROL_IDS = LADDER.filter((c) => c.kind === 'random_control').map((c) => c.id);
@@ -148,6 +149,7 @@ export class PaperService implements OnModuleInit {
   anyConfig(id: string): { cfg: StrategyConfig | LadderConfig; ladder: boolean; key: string; account: string } | null {
     const d = this.strategy(id);
     if (d) return { cfg: d, ladder: false, key: strategyKey(d), account: accountFor(d) };
+    if (id === SESSION_ID) return { cfg: SESSION_V1 as unknown as StrategyConfig, ladder: false, key: `${SESSION_ID}@${SESSION_V1.version}`, account: SESSION_ID };
     const l = LADDER.find((c) => c.id === id);
     return l ? { cfg: l, ladder: true, key: ladderKey(l), account: l.id } : null;
   }
@@ -232,7 +234,7 @@ export class PaperService implements OnModuleInit {
 
   static holdingOf(p: any): Holding {
     const px = p.mark ?? p.lastClose;
-    return { sleeve: p.strategyId, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * px, risk: p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry)), intraday: !DAILY_IDS.includes(p.strategyId) };
+    return { sleeve: p.strategyId, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * px, risk: p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry)), intraday: !DAILY_IDS.includes(p.strategyId) && p.strategyId !== SESSION_ID };
   }
   static reservationOf(o: any): Holding | null {
     const r = o.reserved;
@@ -629,7 +631,7 @@ export class PaperService implements OnModuleInit {
       const rung = (cfg as LadderConfig).rung ?? 'daily';
       rows.push({
         id: cfg.id, sleeve: true, control: false, rung,
-        key: (cfg as LadderConfig).rung ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
+        key: cfg.id === SESSION_ID ? `${SESSION_ID}@${SESSION_V1.version}` : (cfg as LadderConfig).rung ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
         name: cfg.name, short: cfg.short,
         startedOn: rung === 'daily' ? DAILY_SLEEVE_FROM[cfg.id] ?? pf?.startedOn ?? null : pf?.sleeveStart?.[cfg.id] ?? null,
         inUse: s.cost, inUsePct: eq ? s.cost / eq : 0, value: s.value, capPct: PORTFOLIO_ALLOC_V1.maxSleevePct,
@@ -718,7 +720,7 @@ export class PaperService implements OnModuleInit {
     const x = this.anyConfig(id);
     if (!x) return null;
     const cfg: any = x.cfg;
-    const strategy = { ...cfg, key: x.key, rung: x.ladder ? cfg.rung : 'daily' };
+    const strategy = { ...cfg, key: x.key, rung: x.ladder || cfg.rung ? cfg.rung : 'daily' };
     if (archive || CONTROL_IDS.includes(id)) return this.accountSummary(x.account, strategy, cfg, light);
     const P = PORTFOLIO_ACCOUNT;
     const pf = await this.accounts.findOne({ name: P }).lean<any>();
@@ -844,7 +846,7 @@ export class PaperService implements OnModuleInit {
       const value = mine.reduce((a, p) => a + p.shares * (p.mark ?? p.lastClose), 0);
       const closedMine = closedPos.filter((p) => p.strategyId === c.id);
       return {
-        id: c.id, name: c.name, short: c.short, rung: (c as any).rung ?? 'daily', cost, value, pctOfEquity: equity ? cost / equity : 0,
+        id: c.id, name: c.name, short: c.short, rung: (c as any).rung ?? 'daily', ...((c as any).noDesk ? { noDesk: true } : {}), cost, value, pctOfEquity: equity ? cost / equity : 0,
         open: mine.length, pending: pending.filter((o) => o.strategyId === c.id).length, skipped: skipped.filter((o) => o.strategyId === c.id).length,
         realized: closedMine.reduce((a, p) => a + (p.pnl ?? 0), 0), unrealized: mine.reduce((a, p) => a + p.shares * ((p.mark ?? p.lastClose) - p.entry), 0), closed: closedMine.length,
       };

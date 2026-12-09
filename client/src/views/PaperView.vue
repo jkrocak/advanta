@@ -5,7 +5,8 @@
       <label class="my-3 block sm:hidden">
         <span class="sr-only">Strategy</span>
         <select class="inp w-full" :value="archive || frozen ? '' : id" data-testid="sleeve-select" @change="(e: any) => e.target.value && router.push(`/paper?s=${e.target.value}`)">
-          <optgroup label="Daily strategies"><option v-for="x in store.strategies" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
+          <optgroup label="Daily strategies"><option v-for="x in dailyStrategies" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
+          <optgroup v-if="sessionStrategies.length" label="Session strategy (15m)"><option v-for="x in sessionStrategies" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
           <optgroup label="1h / 4h strategies"><option v-for="x in ladderSleeves" :key="x.id" :value="x.id">{{ x.name }}</option></optgroup>
           <option v-if="archive || frozen" value="">{{ p?.control ? `${id} (retired, read-only)` : 'Archived account (read-only)' }}</option>
         </select>
@@ -13,7 +14,11 @@
       <div class="my-3 hidden space-y-2 sm:block">
         <div class="flex flex-wrap gap-2">
           <span class="muted basis-full text-xs">Daily strategies (sleeves of the one portfolio):</span>
-          <RouterLink v-for="x in store.strategies" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
+          <RouterLink v-for="x in dailyStrategies" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
+        </div>
+        <div v-if="sessionStrategies.length" class="flex flex-wrap gap-2">
+          <span class="muted basis-full text-xs" data-testid="session-tabs">Session strategy (15-minute bars on ES and NQ futures, counts toward the same caps):</span>
+          <RouterLink v-for="x in sessionStrategies" :key="x.id" :to="`/paper?s=${x.id}`" class="inline-flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="x.id === id && !archive ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(x.id) }" />{{ x.name }}</RouterLink>
         </div>
         <div v-if="ladderSleeves.length" class="flex flex-wrap gap-2">
           <span class="muted basis-full text-xs" data-testid="ladder-tabs">1h / 4h strategies (sleeves, 15% of equity together):</span>
@@ -39,6 +44,25 @@
       <div class="card"><div class="card-title">Closed trades</div><div class="text-xl font-semibold">{{ p.scorecard.trades }}</div><div class="text-sm muted">{{ p.scorecard.wins }} wins · win rate {{ p.scorecard.winRate == null ? '—' : pct(p.scorecard.winRate, 0) }}</div></div>
       <div class="card"><div class="card-title">Average R</div><div class="text-xl font-semibold">{{ rr(p.scorecard.avgR) }}</div><div class="text-sm muted">total {{ rr(p.scorecard.totalR) }}</div></div>
       <RouterLink :to="`/trades?tab=skipped&sleeve=${id}`" class="card hover:bg-white/5"><div class="card-title">Skipped</div><div class="text-xl font-semibold">{{ p.skippedTotal ?? 0 }}</div><div class="text-sm muted">signals with no room</div></RouterLink>
+    </div>
+    <div v-if="id === 'session_model' && sess" class="card space-y-3" data-testid="session-log">
+      <div class="card-title">Session log (forward only, from {{ sess.startedOn }})</div>
+      <p class="text-xs muted">Sessions in US Central time: Asia {{ sess.sessionsCt.asia }}, London {{ sess.sessionsCt.london }}, New York {{ sess.sessionsCt.newYork }}; the trigger bar must close by 11:00 CT. One row per day and instrument; the long side is traded on paper, the short mirror is only recorded. Counts below are setups seen, not results.</p>
+      <div class="grid grid-cols-2 gap-3 md:grid-cols-5">
+        <div><div class="text-xs muted">Days read</div><div class="text-lg font-semibold tabular-nums">{{ sess.counts.daysRead }}</div></div>
+        <div><div class="text-xs muted">Setups (long + short)</div><div class="text-lg font-semibold tabular-nums">{{ sess.counts.setups }}</div></div>
+        <div><div class="text-xs muted">Long entered</div><div class="text-lg font-semibold tabular-nums">{{ sess.counts.longEntered }}</div></div>
+        <div><div class="text-xs muted">Long not entered</div><div class="text-lg font-semibold tabular-nums">{{ sess.counts.longSkipped }}</div></div>
+        <div><div class="text-xs muted">Short observed</div><div class="text-lg font-semibold tabular-nums">{{ sess.counts.shortObserved }}</div></div>
+      </div>
+      <div v-if="!sess.days.length" class="text-sm muted">No session read yet. The first read is today's New York session after 08:30 CT.</div>
+      <ul v-else class="space-y-1.5 text-sm">
+        <li v-for="d in sess.days" :key="d.date + d.symbol" class="flex flex-wrap items-baseline gap-x-2">
+          <span class="w-24 tabular-nums muted">{{ d.date }}</span><b class="w-14">{{ d.symbol }}</b>
+          <span class="rounded-full bg-white/5 px-2 py-0.5 text-[11px] ring-1 ring-white/10">{{ d.status }}{{ d.status === 'signal' ? ' · ' + d.side : '' }}</span>
+          <span class="min-w-0 flex-1 text-xs muted">{{ d.tradeNote || d.note }}</span>
+        </li>
+      </ul>
     </div>
     <div v-if="p?.counterpart" class="card" data-testid="counterpart-card">
       <div class="card-title">Versus its random counterpart</div>
@@ -249,6 +273,9 @@ const archDate = computed(() => {
   const d = a ? new Date(a) : null
   return d && !isNaN(+d) ? d.toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/Chicago' }) : null
 })
+const dailyStrategies = computed(() => (store.strategies as any[]).filter((x) => !x.rung || x.rung === 'daily'))
+const sessionStrategies = computed(() => (store.strategies as any[]).filter((x) => x.rung === '15m'))
+const sess = ref<any>(null)
 const ladderSleeves = computed(() => (store.status?.ladder || []).filter((x: any) => x.kind === 'range_reversion'))
 const p = ref<any>(null)
 if (!store.status) store.loadStatus().catch(() => {})
@@ -256,6 +283,8 @@ watch(
   [id, archive],
   async ([v, a]) => {
     p.value = null
+    sess.value = null
+    if (v === 'session_model') lquidApi.session().then((r) => (sess.value = r.data)).catch(() => {})
     try {
       p.value = (await lquidApi.paper(v, a)).data
     } catch {

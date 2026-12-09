@@ -20,6 +20,7 @@ import { allocKey, PORTFOLIO_ALLOC_V1 } from './core/portfolio';
 import { lastCompletedSessionDate, sessionOf } from './market-time';
 import { fetchExtendedQuotes } from './extended-quotes';
 import { NEWS_RULES } from './core/news';
+import { SESSION_V1 } from './core/session-config';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE, UNIVERSE_SCREEN, UNIVERSE_VERSION } from './universe';
@@ -96,7 +97,7 @@ export class LquidController {
       alpacaConfigured: this.data.alpacaConfigured,
       market: mkt.summary,
       headline: HEADLINE.id,
-      strategies: STRATEGIES.map((s) => ({ ...s, key: strategyKey(s), startsOn: DAILY_SLEEVE_FROM[s.id] ?? null })),
+      strategies: [...STRATEGIES.map((s) => ({ ...s, key: strategyKey(s), startsOn: DAILY_SLEEVE_FROM[s.id] ?? null })), { ...SESSION_V1, key: `${SESSION_V1.id}@${SESSION_V1.version}`, startsOn: DAILY_SLEEVE_FROM[SESSION_V1.id] ?? null }],
       alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       ladder: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), name: c.name, short: c.short, rung: c.rung, kind: c.kind, rulesText: c.rulesText, source: c.source, rules: c.rules, leader: c.leader ?? null })),
       universeSize: UNIVERSE.length,

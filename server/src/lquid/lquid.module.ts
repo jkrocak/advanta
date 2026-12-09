@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LabCandidateSchema, LabRunSchema, LabTradeSchema } from './lab/lab.schemas';
 import { LabService } from './lab/lab.service';
 import { LabController } from './lab/lab.controller';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -34,6 +34,8 @@ import { SkepticService } from './skeptic.service';
 import { SkepticController } from './skeptic.controller';
 import { VariantsService } from './variants.service';
 import { VariantsController } from './variants.controller';
+import { SessionService } from './session.service';
+import { SessionController } from './session.controller';
 
 @Module({
   imports: [
@@ -65,9 +67,10 @@ import { VariantsController } from './variants.controller';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
       { name: 'SkepticVerdict', schema: SkepticVerdictSchema },
       { name: 'Setting', schema: SettingSchema },
+      { name: 'SessionDay', schema: SessionDaySchema },
     ]),
   ],
-  providers: [JobQueueService, SkepticService, VariantsService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController],
+  providers: [JobQueueService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SessionController],
 })
 export class LquidModule {}

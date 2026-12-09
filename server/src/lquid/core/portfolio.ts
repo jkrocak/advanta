@@ -42,7 +42,7 @@ export const PORTFOLIO_ALLOC_V1: PortfolioAlloc = Object.freeze({
   maxStockPct: 0.15,
   drawdownPause: 0.1,
   rank: 'sleeve_then_score',
-  sleeveOrder: Object.freeze(['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'range_reversion', 'cipher_confluence_v1_1', 'range_reversion_1h', 'range_reversion_4h', 'double7_pullback', 'high52_momentum']) as unknown as string[],
+  sleeveOrder: Object.freeze(['pullback_rsi2', 'base_breakout', 'pead', 'cipher_confluence', 'range_reversion', 'cipher_confluence_v1_1', 'range_reversion_1h', 'range_reversion_4h', 'double7_pullback', 'high52_momentum', 'wolfe_wave', 'session_model']) as unknown as string[],
 }) as PortfolioAlloc;
 
 export const PORTFOLIO_ACCOUNT = 'portfolio';

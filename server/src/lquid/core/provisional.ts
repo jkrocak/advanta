@@ -144,6 +144,7 @@ const TRIGGER: Record<string, RegExp> = {
   range_reversion: /Entry zone/,
   double7_pullback: /lowest close/,
   high52_momentum: /52-week/,
+  wolfe_wave: /Five alternating/,
 };
 export function triggerText(kind: string, items: CheckItem[]): string {
   const re = TRIGGER[kind];

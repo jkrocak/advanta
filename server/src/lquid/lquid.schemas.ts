@@ -334,3 +334,33 @@ SkepticVerdictSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'delete
 
 /** Small switches the team flips in the app (no env change). Keyed by name; today: { _id: 'skeptic', mode: 'enforce' | 'shadow' | 'off' }. */
 export const SettingSchema = new Schema({ _id: String, mode: String, by: String, at: Date }, { collection: 'lq_settings' });
+
+/** session_model@1.0.0: one row per New York session date and instrument: the day's read (Asia range, London sweep, trigger) and what the paper rule did. Forward only; written by SessionService. */
+export const SessionDaySchema = new Schema(
+  {
+    date: String, // New York session date (CT)
+    symbol: String,
+    version: String,
+    status: String, // no-sweep | both-swept | watching | invalidated | no-trigger | entry-pending | bad-reward | signal | no-data
+    note: String,
+    side: String, // long | short (short is observed only)
+    sweep: String,
+    asia: Schema.Types.Mixed,
+    london: Schema.Types.Mixed,
+    reclaim: Number,
+    triggerT: Number,
+    entryT: Number,
+    entry: Number,
+    stop: Number,
+    target: Number,
+    rewardRisk: Number,
+    decided: Boolean, // the entry decision is final for this instrument-day
+    traded: Boolean,
+    tradeNote: String,
+    positionId: String,
+    sizing: Schema.Types.Mixed,
+    readAt: Date,
+  },
+  { collection: 'lq_session_days' },
+);
+SessionDaySchema.index({ date: 1, symbol: 1 }, { unique: true });
