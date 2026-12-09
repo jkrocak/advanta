@@ -1,5 +1,5 @@
 <template>
-  <div class="mx-auto max-w-[1500px] space-y-4 tv">
+  <div class="mx-auto max-w-7xl space-y-4 tv">
     <div class="flex flex-wrap items-baseline gap-x-3">
       <h1 class="text-2xl font-semibold">Trades</h1>
       <span v-if="pf" class="text-xs muted">as of {{ day(pf.session) }} · paper · live from the portfolio</span>
@@ -41,20 +41,20 @@
           <section v-if="show('open')" class="tv-sec" data-testid="sec-open">
             <header class="tv-sh"><i :style="{ background: C.open }" /><h2 :style="{ color: C.open }">Open</h2><span class="cnt">{{ openRows.length }} {{ openRows.length === 1 ? 'position' : 'positions' }}</span></header>
             <div v-if="!openRows.length" class="tv-empty">No open trades{{ sleeve ? ' for this strategy' : '' }}.</div>
-            <article v-for="o in openShown" :key="o._id" class="tv-row tv-open" :class="o.unrealized >= 0 ? 'up' : 'down'" data-testid="open-row">
+            <article v-for="o in openShown" :key="o._id" class="tv-row tv-open" :class="o.unrealized >= 0 ? 'rup' : 'rdn'" data-testid="open-row">
               <span class="tv-pill open"><i />Open</span>
               <div class="tv-sym">
                 <RouterLink :to="`/stocks/${o.symbol}`" class="tv-tk">{{ o.symbol }}</RouterLink>
-                <span class="tv-co">{{ o.shares }} sh · since {{ day(o.entryDate) }}</span>
+                <span class="tv-co" :title="`since ${day(o.entryDate)}`">{{ o.shares }} sh · {{ usd(o.entry) }} → {{ usd(o.price) }}</span>
               </div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(o.strategyId) }" />{{ o.sleeveName || shortOf(o.strategyId) }}</span>
               <div class="tv-gauge" :title="gaugeTitle(o)">
                 <div class="tv-pb" :style="{ '--e': gaugeOf(o).e + '%', '--n': gaugeOf(o).n + '%' }"><span class="e" /><span class="n" /></div>
-                <div class="tv-pbl"><span class="r">{{ o.stop != null ? 'stop ' + usd(o.stop) : 'no stop' }}</span><span>entry {{ usd(o.entry) }} → now {{ usd(o.price) }}</span><span class="g">{{ gaugeOf(o).hasTarget ? 'target ' + usd(o.target) : o.partials?.length ? 'half sold' : 'no fixed target' }}</span></div>
+                <div class="tv-pbl"><span class="r">{{ o.stop != null ? 'stop ' + usd(o.stop) : 'no stop' }}</span><span class="g">{{ gaugeOf(o).hasTarget ? 'target ' + usd(o.target) : o.partials?.length ? 'half sold' : 'no fixed target' }}</span></div>
               </div>
               <svg v-if="(sparks[o.symbol] || []).length > 2" class="tv-spark" viewBox="0 0 110 28" preserveAspectRatio="none" aria-hidden="true"><path :d="sparkD([...(sparks[o.symbol] || []), o.price])" :stroke="o.unrealized >= 0 ? C.up : C.down" /></svg>
               <span v-else class="tv-spark" />
-              <div class="tv-pnl" :class="o.unrealized >= 0 ? 'up' : 'down'">{{ usd(o.unrealized) }}<small>{{ pct(o.unrealizedPct, 1, true) }}<template v-if="o.openR != null"> · {{ rr(o.openR) }}</template></small></div>
+              <div class="tv-pnl" :class="o.unrealized >= 0 ? 'up' : 'down'">{{ signed(o.unrealized) }}<small>{{ pct(o.unrealizedPct, 1, true) }}<template v-if="o.openR != null"> · {{ rr(o.openR) }}</template></small></div>
             </article>
             <button v-if="openRows.length > LIM.open" class="tv-more" @click="more.open = !more.open">{{ more.open ? 'show fewer' : `+ ${openRows.length - LIM.open} more open` }}</button>
           </section>
@@ -78,14 +78,14 @@
         <div class="tv-col">
           <!-- CLOSED -->
           <section v-if="show('closed')" class="tv-sec" data-testid="sec-closed">
-            <header class="tv-sh"><i :style="{ background: closedColor }" /><h2 :style="{ color: closedColor }">Closed</h2><span class="cnt">{{ closedCount }}<template v-if="closedCount"> · realized <b :class="realized >= 0 ? 'up' : 'down'">{{ usd(realized) }}</b></template></span></header>
+            <header class="tv-sh"><i :style="{ background: closedColor }" /><h2 :style="{ color: closedColor }">Closed</h2><span class="cnt">{{ closedCount }}<template v-if="closedCount"> · realized <b :class="realized >= 0 ? 'up' : 'down'">{{ signed(realized) }}</b></template></span></header>
             <div v-if="!closedRows.length" class="tv-empty">No closed trades yet{{ sleeve ? ' for this strategy' : '' }}.</div>
-            <article v-for="c in closedShown" :key="c._id" class="tv-row tv-closed" :class="c.pnl >= 0 ? 'up' : 'down'" data-testid="closed-row">
+            <article v-for="c in closedShown" :key="c._id" class="tv-row tv-closed" :class="c.pnl >= 0 ? 'rup' : 'rdn'" data-testid="closed-row">
               <span class="tv-pill" :class="c.pnl >= 0 ? 'win' : 'loss'">{{ c.pnl >= 0 ? '▲ Win' : '▼ Loss' }}</span>
               <div class="tv-sym"><RouterLink :to="`/stocks/${c.symbol}`" class="tv-tk">{{ c.symbol }}</RouterLink><span class="tv-co">{{ c.shares }} sh · {{ usd(c.entry) }} → {{ usd(c.exit) }}</span></div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(c.strategyId) }" />{{ c.sleeveName || shortOf(c.strategyId) }}</span>
               <div class="tv-dv"><i :class="c.pnl >= 0 ? 'up' : 'down'" :style="c.pnl >= 0 ? { left: '50%', width: pnlHalf(c.pnl, closedRows, floor) + '%' } : { right: '50%', width: pnlHalf(c.pnl, closedRows, floor) + '%' }" /></div>
-              <div class="tv-pnl" :class="c.pnl >= 0 ? 'up' : 'down'">{{ usd(c.pnl) }}<small><template v-if="c.r != null">{{ rr(c.r) }} · </template>{{ exitLabel(c.exitReason) }}<template v-if="held(c) != null"> · {{ held(c) }}d</template></small></div>
+              <div class="tv-pnl" :class="c.pnl >= 0 ? 'up' : 'down'">{{ signed(c.pnl) }}<small><template v-if="c.r != null">{{ rr(c.r) }} · </template>{{ exitLabel(c.exitReason) }}<template v-if="held(c) != null"> · {{ held(c) }}d</template></small></div>
             </article>
             <button v-if="closedRows.length > LIM.closed" class="tv-more" @click="more.closed = !more.closed">{{ more.closed ? 'show fewer' : `+ ${closedRows.length - LIM.closed} more closed` }}</button>
             <p v-if="closedCount > closedRows.length && !sleeve" class="tv-note">showing the newest {{ closedRows.length }} of {{ closedCount }}</p>
@@ -318,10 +318,10 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-more:hover { color: #edf5ef; }
 .tv-row { position: relative; overflow: hidden; display: grid; align-items: center; gap: 14px; border: 1px solid #1c3324; background: #101f15; border-radius: 12px; padding: 8px 14px 8px 18px; margin-bottom: 6px; }
 .tv-row:before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c, #7dd3fc); }
-.tv-row.up { --c: #3ed67a; } .tv-row.down { --c: #fb7185; }
-.tv-open { grid-template-columns: 78px 150px 130px minmax(0, 1fr) 100px 104px; }
+.tv-row.rup { --c: #3ed67a; } .tv-row.rdn { --c: #fb7185; }
+.tv-open { grid-template-columns: 78px 140px 120px minmax(190px, 1fr) 90px 100px; }
 .tv-closed { grid-template-columns: 78px 170px 130px minmax(0, 1fr) 150px; }
-.tv-pend { grid-template-columns: 90px 160px 130px minmax(0, 1fr) auto; --c: #fbbf24; }
+.tv-pend { grid-template-columns: 90px 160px 120px minmax(0, 1fr) auto; --c: #fbbf24; }
 .tv-nt { grid-template-columns: 90px 130px 130px minmax(0, 1fr); }
 .tv-tk { font-size: 18px; font-weight: 800; display: block; line-height: 1.15; }
 .tv-tk:hover { text-decoration: underline; }
@@ -340,7 +340,7 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-pb .n { position: absolute; top: -4px; width: 16px; height: 16px; margin-left: -8px; border-radius: 50%; left: var(--n); background: var(--c); border: 2px solid #07110a; box-shadow: 0 0 8px var(--c); }
 .tv-pbl { display: flex; justify-content: space-between; gap: 6px; font-size: 10px; color: #8fa396; margin-top: 6px; white-space: nowrap; }
 .tv-pbl .r { color: #fb7185; } .tv-pbl .g { color: #3ed67a; }
-.tv-spark { width: 100px; height: 28px; }
+.tv-spark { width: 90px; height: 28px; }
 .tv-spark path { fill: none; stroke-width: 2; vector-effect: non-scaling-stroke; }
 .tv-pnl { font-size: 19px; font-weight: 800; text-align: right; font-variant-numeric: tabular-nums; }
 .tv-pnl small { display: block; font-size: 11px; font-weight: 600; }
@@ -368,7 +368,8 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-legend b { color: #edf5ef; }
 .tv-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; }
 
-@media (max-width: 1100px) { .tv-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 1559px) { .tv-cols { grid-template-columns: minmax(0, 1fr); } }
+@media (min-width: 1300px) { .tv { width: min(1760px, calc(100vw - 64px)); max-width: none; margin-left: 50%; transform: translateX(-50%); } }
 @media (max-width: 720px) {
   .tv-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .tv-tile { grid-column: span 2; padding: 10px 12px; }
