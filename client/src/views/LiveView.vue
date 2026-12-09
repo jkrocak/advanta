@@ -133,7 +133,7 @@
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
           <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template #head>
-              <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
+              <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
             <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
@@ -276,6 +276,7 @@ import { Drips, type Cue } from '../lib/live/sound'
 import { earnMap } from '../lib/live/earn'
 import { skepFor, skepMap } from '../lib/live/skep'
 import { runway } from '../lib/live/runway'
+import { hotHand } from '../lib/live/hot'
 import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as mergeTrades, arrangeTradeCards, parseTradeView, tradeFilterOn, TRADE_VIEW_DEFAULTS, type Alert } from '../lib/live/model'
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
@@ -356,6 +357,8 @@ const waiting = computed<WaitItem[]>(() => withoutPending(deriveWaiting(prov.val
 // cards: one per stock (a stock under several strategies shows a dot per strategy, closest first)
 const waitCards = computed(() => sortWaitCards(bySymbol(waiting.value, (w) => ({ id: w.strategyId, short: w.short, kind: w.kind, met: w.met, of: w.of, tf: w.tf }))))
 const tradeCards = computed(() => sortTradeCards(mergeTrades(openTrades.value, (t) => ({ id: t.strategyId, short: t.short, kind: 'open', met: 1, of: 1, tf: '' }))))
+/** Hot hand flame (display only): the open trade furthest along its R runway, from +0.5R (lib/live/hot.ts) */
+const hot = computed(() => hotHand(tradeCards.value as any))
 // display-only: sort/filter the In Trades list; desks and bubbles keep using tradeCards (the full list)
 const LS_TRADES = 'lquid.live.intrades'
 function readTradeView() {
@@ -1334,6 +1337,11 @@ onBeforeUnmount(() => {
 .lf-earn.soon { color: #FFE9A3; background: rgba(247,201,72,.16); animation: earnGlow 2.8s ease-in-out infinite; }
 @keyframes earnGlow { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(247,201,72,.35); } 50% { box-shadow: inset 0 0 0 1px rgba(255,233,163,.75), 0 0 8px rgba(255,200,60,.35); } }
 @media (prefers-reduced-motion: reduce) { .lf-earn.soon { animation: none; } }
+/* Hot hand flame (CC-31, display only): the open trade furthest along its runway, from +0.5R */
+.lf-hot { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px 1px 4px; margin-left: 6px; border-radius: 5px; vertical-align: 1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; color: #FFB45C; background: linear-gradient(180deg, rgba(255,140,40,.16), rgba(255,80,40,.08)); box-shadow: inset 0 0 0 1px rgba(255,150,60,.35); cursor: help; }
+.lf-hot svg { width: 9px; height: 10px; fill: #FF9A3C; filter: drop-shadow(0 0 3px rgba(255,140,40,.8)); transform-origin: 50% 90%; animation: hotFlick 1.6s ease-in-out infinite; }
+@keyframes hotFlick { 0%, 100% { transform: scale(1, 1); opacity: .95; } 30% { transform: scale(.94, 1.08); opacity: 1; } 60% { transform: scale(1.04, .95); opacity: .88; } }
+@media (prefers-reduced-motion: reduce) { .lf-hot svg { animation: none; } }
 /* R runway (CC-31, display only): stop (-1R) at the left, entry tick, target (or +1R) at the right, dot = price */
 .lf-rw { position: absolute; left: 12px; right: 12px; bottom: 3px; height: 9px; display: block; font-style: normal; cursor: help; --p: .5; --e: .5; }
 .lf-rw::before { content: ''; position: absolute; left: 0; right: 0; top: 4px; height: 2px; border-radius: 2px; background: linear-gradient(90deg, rgba(253,164,175,.42) 0, rgba(253,164,175,.10) calc(var(--e) * 100%), rgba(62,214,122,.10) calc(var(--e) * 100%), rgba(62,214,122,.30) 100%); }
