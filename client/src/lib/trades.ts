@@ -130,3 +130,17 @@ export function weightLine(ov: any, nameOf: (id: string) => string = (x) => x): 
   if (tilts) parts.push(`${tilts} sector tilt${tilts === 1 ? '' : 's'}`)
   return { text: `Strategy weights: ${parts.join(' · ')} · others x1.00 · ${selText}`, title }
 }
+
+/**
+ * One muted line on the Trades page: the strategies on the bench (paper traded in the background, not on the floor) and their
+ * forward stats. Title = the details. Null when there is no bench or the data has not loaded. Display only.
+ */
+export function benchLine(ov: any, codeOf: (id: string) => string = (x) => x): { text: string; title: string } | null {
+  const rows: any[] = ov?.bench || []
+  if (!rows.length) return null
+  const need = ov?.config?.promote?.minTrades ?? 30
+  const one = (r: any) => `${codeOf(r.family)} ${r.closed} closed${r.closed ? ` · avg ${Number(r.avgR) >= 0 ? '+' : ''}${Number(r.avgR).toFixed(2)}R · win ${Math.round((r.winRate || 0) * 100)}%` : ''}${r.open ? ` · ${r.open} open` : ''}`
+  const title = rows.map((r) => `${r.name || r.family} (${codeOf(r.family)}): ${r.closed} closed, ${r.open} open, ${r.pending} waiting to fill; average ${Number(r.avgR).toFixed(2)}R, shrunk ${Number(r.shrunkR).toFixed(2)}R since ${r.since}`).join('\n')
+    + `\nBench strategies run on paper in their own ledger (no shared caps), counted in the stats, hidden from the floor. A desk needs ${need}+ closed trades and a clearly positive shrunk average; the Friday review decides.`
+  return { text: `Bench (paper, off the floor): ${rows.map(one).join(' · ')} · a desk needs ${need}+ trades`, title }
+}
