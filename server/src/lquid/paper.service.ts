@@ -13,7 +13,8 @@ import { BreadthRow, contextSnapshot, marketSnapshot, stockSnapshot } from './co
 import { phaseModel } from './core/phase-model';
 import { LADDER, LadderConfig, ladderKey, RETIRE_CONTROLS } from './core/ladder-config';
 import { compareCounterparts } from './core/counterpart';
-import { accountFor, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { accountFor, ALL_DAILY, COST_PER_SIDE, eligibleFrom, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
+import { TierService } from './tiers.service';
 import { decideDailyFill, etInstant, FillSource, openFillPlan } from './core/open-fill';
 import { atomic } from './jobs/atomic';
 import { etDateOf } from './market-time';
@@ -25,9 +26,9 @@ import { SESSION_ID, SESSION_V1 } from './core/session-config';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
-export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...STRATEGIES, ...LADDER.filter((c) => c.kind === 'range_reversion'), SESSION_V1 as unknown as StrategyConfig];
-export const DAILY_IDS = STRATEGIES.map((c) => c.id);
-const DAILY_CFG = new Map(STRATEGIES.map((c) => [c.id, c]));
+export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...ALL_DAILY, ...LADDER.filter((c) => c.kind === 'range_reversion'), SESSION_V1 as unknown as StrategyConfig];
+export const DAILY_IDS = ALL_DAILY.map((c) => c.id);
+const DAILY_CFG = new Map(ALL_DAILY.map((c) => [c.id, c]));
 export const CONTROL_IDS = LADDER.filter((c) => c.kind === 'random_control').map((c) => c.id);
 
 type Ctxs = Map<string, SignalContext>;
@@ -87,6 +88,7 @@ export class PaperService implements OnModuleInit {
     @Optional() private readonly skeptic?: SkepticService,
     @Optional() @InjectModel('DailyBars') private readonly dailyBars?: Model<any>,
     @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
+    @Optional() @Inject(TierService) private readonly tiers?: TierService,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -144,7 +146,7 @@ export class PaperService implements OnModuleInit {
   }
 
   strategy(id: string) {
-    return STRATEGIES.find((s) => s.id === id) || null;
+    return ALL_DAILY.find((s) => s.id === id) || null;
   }
 
   /** Daily strategy or ladder (1h / 4h) account config by id. */
@@ -412,7 +414,9 @@ export class PaperService implements OnModuleInit {
     // 4) signals for the next open, then reserve room for them in the fixed ranking order
     if (acct.paused) { log.push(`portfolio ${d}: paused, no new signals`); return log; }
     const fresh: any[] = [];
-    for (const cfg of STRATEGIES) if (!(DAILY_SLEEVE_FROM[cfg.id] && d < DAILY_SLEEVE_FROM[cfg.id])) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
+    // strategy_lifecycle (docs/strategy-lifecycle.md): only ACTIVE families generate portfolio signals; bench ones run in the bench ledger, retired ones stop. Open positions of a stepped-back family still exit by their own rules (step 1 above).
+    await this.tiers?.ready();
+    for (const cfg of this.tiers?.activeDaily() ?? STRATEGIES) if (!(DAILY_SLEEVE_FROM[cfg.id] && d < DAILY_SLEEVE_FROM[cfg.id])) fresh.push(...(await this.generateSignals(cfg, d, ctxs, log)));
     const book: Book = { equity, cash, holdings: allOpen.filter(isOpen).map(PaperService.holdingOf), paused: false };
     await this.weighting?.ready(); // strategy_weighting@1.0.0 (docs/strategy-weighting.md); 1.0 until there are enough closed trades
     for (const { o } of rankSignals(fresh.map((o) => ({ o, sleeve: o.strategyId, score: o.score, symbol: o.symbol, rank: o.selection?.adjusted })))) {
@@ -620,6 +624,12 @@ export class PaperService implements OnModuleInit {
     return name === PORTFOLIO_ACCOUNT ? this.portfolio() : this.summary(id);
   }
 
+  /** A sleeve shows (floor, Strategy page, walls) when its family is active, or while it still has open positions or pending orders to finish. Bench and retired families are hidden; candidates not yet promoted never show. */
+  private shown(id: string, open: number, pending: number): boolean {
+    if (!this.tiers) return !ALL_DAILY.some((c) => c.id === id) || STRATEGIES.some((c) => c.id === id);
+    return this.tiers.isActive(id) || open > 0 || pending > 0;
+  }
+
   /** Per-sleeve stats from the shared portfolio's positions and orders. */
   private async sleeveStats(id: string) {
     const P = PORTFOLIO_ACCOUNT;
@@ -644,6 +654,7 @@ export class PaperService implements OnModuleInit {
     const rows: any[] = [];
     for (const cfg of SLEEVES) {
       const s = await this.sleeveStats(cfg.id);
+      if (!this.shown(cfg.id, s.openPos.length, s.pending.length)) continue;
       const rung = (cfg as LadderConfig).rung ?? 'daily';
       rows.push({
         id: cfg.id, sleeve: true, control: false, rung,
@@ -868,7 +879,7 @@ export class PaperService implements OnModuleInit {
       const b1 = bars[bars.length - 1];
       return b0 && b1 ? { symbol: label, from: b0.d, to: b1.d, returnPct: b1.c / b0.c - 1 } : null;
     };
-    const sleeves = SLEEVES.map((c) => {
+    const sleeves = SLEEVES.filter((c) => this.shown(c.id, openPos.filter((p) => p.strategyId === c.id).length, pending.filter((o) => o.strategyId === c.id).length)).map((c) => {
       const mine = openPos.filter((p) => p.strategyId === c.id);
       const cost = mine.reduce((a, p) => a + p.shares * p.entry, 0);
       const value = mine.reduce((a, p) => a + p.shares * (p.mark ?? p.lastClose), 0);

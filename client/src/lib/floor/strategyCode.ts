@@ -13,6 +13,10 @@ export const STRATEGY_CODES: Readonly<Record<string, string>> = {
   double7_pullback: 'DBL7',
   high52_momentum: 'HI52',
   wolfe_wave: 'WLFW',
+  // bench candidates (docs/strategy-scouting.md): hidden until promoted to a desk
+  ibs_reversion: 'IBSR',
+  turtle_breakout: 'TRTL',
+  rs_line_high: 'RSHI',
   session_model: 'SESM',
   portfolio_alloc: 'PALC',
 }

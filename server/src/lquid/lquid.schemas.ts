@@ -386,3 +386,97 @@ StrategyWeightsSchema.index({ computedAt: -1 });
 StrategyWeightsSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
   throw new Error('strategy weights log is append-only');
 });
+
+/* ---------------- strategy lifecycle (docs/strategy-lifecycle.md) ---------------- */
+
+/** Current tier of each strategy family. One row per family; every change is also appended to lq_strategy_tier_log. */
+export const StrategyTierSchema = new Schema(
+  {
+    family: { type: String, unique: true },
+    tier: { type: String, enum: ['active', 'bench', 'retired'] },
+    since: String, // YYYY-MM-DD the family entered this tier
+    lastChange: String, // YYYY-MM-DD of the last logged change (null for the initial placement)
+    reason: String,
+    by: String,
+    at: Date,
+  },
+  { collection: 'lq_strategy_tiers' },
+);
+
+/** Append-only audit trail: every placement and tier change with its reason, who or what made it, and the evidence. */
+export const TierLogSchema = new Schema(
+  {
+    family: String,
+    from: String, // null for the first placement
+    to: String,
+    kind: String, // init | scouted | demote_rare | demote_perf | retire | retire_rare | promote | swap_out | manual
+    reason: String,
+    by: String, // 'lifecycle review' or the signed-in user
+    slot: String,
+    at: Date,
+    evidence: Schema.Types.Mixed,
+  },
+  { collection: 'lq_strategy_tier_log' },
+);
+TierLogSchema.index({ at: -1 });
+TierLogSchema.index({ family: 1, at: -1 });
+const appendOnly = (s: Schema, what: string) =>
+  s.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+    throw new Error(`${what} is append-only`);
+  });
+appendOnly(TierLogSchema, 'strategy tier log');
+
+/** Bench ledger: paper trades of bench strategies, kept apart from the shared portfolio (core/bench.ts). */
+export const BenchTradeSchema = new Schema(
+  {
+    family: String,
+    strategyId: String,
+    strategyVersion: String,
+    symbol: String,
+    status: { type: String, enum: ['pending', 'open', 'closed', 'cancelled'] },
+    statusReason: String,
+    signalDate: String,
+    refPrice: Number,
+    pivot: Number,
+    maxEntry: Number,
+    score: Number,
+    plan: Schema.Types.Mixed,
+    notes: [String],
+    entryDate: String,
+    entry: Number,
+    shares: Number,
+    state: Schema.Types.Mixed,
+    partials: Schema.Types.Mixed,
+    lastClose: Number,
+    mark: Number,
+    exitDate: String,
+    exit: Number,
+    exitReason: String,
+    pnl: Number,
+    r: Number,
+  },
+  { collection: 'lq_bench_trades', timestamps: true },
+);
+BenchTradeSchema.index({ strategyId: 1, symbol: 1, status: 1 });
+BenchTradeSchema.index({ family: 1, status: 1, exitDate: -1 });
+
+/** The bench engine's cursor: the last session it processed (so a restart or a re-run never repeats one). */
+export const BenchStateSchema = new Schema({ _id: String, lastProcessedDate: String, at: Date }, { collection: 'lq_bench_state' });
+
+/** The weekly lifecycle report, as computed (append-only). */
+export const LifecycleReportSchema = new Schema(
+  {
+    key: String,
+    date: String,
+    slot: String,
+    reason: String,
+    computedAt: Date,
+    applied: Boolean,
+    review: Schema.Types.Mixed,
+    markdown: String,
+    file: String,
+  },
+  { collection: 'lq_lifecycle_reports' },
+);
+LifecycleReportSchema.index({ computedAt: -1 });
+appendOnly(LifecycleReportSchema, 'lifecycle report log');

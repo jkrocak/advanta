@@ -1,0 +1,40 @@
+# Strategy scouting
+
+How lquid looks for new strategies, and what is queued. Scouting feeds the **bench** (`strategy-lifecycle.md`): a scouted idea is built as a locked strategy version, starts on the bench with its own paper ledger, and is promoted to a desk only on forward results. Nothing here is advice; paper only.
+
+## Process (weekly)
+1. The Friday lifecycle review (docs/strategy-reviews/) lists the bench, its stats, any scouting additions since the last report, and the **next queued idea** while the bench has room (at most 8 families on the bench).
+2. If the bench has room and an idea is queued, build it as a new strategy version: config in `core/strategies.ts` with sources and `rulesText`, tests, a 4-character ID in `client/src/lib/floor/strategyCode.ts` and `docs/floor/strategy-ids.md`, an entry in `CANDIDATES` (`lquid.config.ts`), and the first placement on the bench (the registry logs it as `scouted`). Rules are fixed before any lquid data is looked at.
+3. New ideas come from published sources only: books and papers, widely documented trading rules, and the lquid weekly journal's own questions. Add them to the queue below with their source.
+4. A candidate that never trades (12 weeks, under 3 entries) or stays poor after an adjusted version is retired by the review; one that earns it is promoted. No candidate is ever tuned on a backtest.
+
+## Criteria for a candidate
+- **Rule-based and complete:** entry and exit can be written as exact rules with no discretion, deterministic from the daily bars we already have (Yahoo daily OHLCV, SPY for the market series). Intraday bars (1h, 15m) are available too; the first three candidates use daily bars, intraday ideas wait for a second round.
+- **Published or widely known, with sources noted:** an author, book, paper or well-known write-up we can cite. Where our restatement differs (next-open fills, a project stop), say so in the config.
+- **Fits our data and universe:** the 250-stock lquid universe, daily bars, fills at the next open, 5 bp cost per side. No fundamentals feed, no options, no order book.
+- **Long only for now.** Short sides are not built (the short flag in the review is a note, not a strategy).
+- **Distinct enough to learn something:** a different driver or holding period from the active set (mean reversion, trend following, relative strength, event drift), not a re-skin of one already running.
+- **Enough trades to judge:** it should produce a few signals a week on 250 stocks, so 30 closed trades arrive in months, not years.
+- **Fixed risk rails:** the same 8% protective stop family, time stop and sizing rule as the rest (or the published stop where it can be expressed), stated in the config.
+
+## Built now (on the bench since the 2026-12-09 close)
+| ID | Strategy id | Idea | Source |
+|---|---|---|---|
+| **IBSR** | `ibs_reversion@1.0.0` | Internal bar strength reversion. Buy at the next open after a close in the bottom fifth of the day's range (IBS = (close - low) / (high - low) below 0.2) while above the 200-day average and over $5. Sell at the next open after IBS closes above 0.8; 8% stop; 7-session time stop. | QuantifiedStrategies.com, "Internal Bar Strength (IBS) Indicator Strategies" (buy IBS < 0.2, sell IBS > 0.8); Quantpedia, "Internal Bar Strength (IBS) Mean Reversion Strategy"; "The IBS Effect: Mean Reversion in Equity ETFs", QUSMA working paper (2013); Alvarez Quant Trading, "Internal Bar Strength for Mean Reversion" (2022). The 200-day filter, stop and time stop are project rails in the Connors and Alvarez style, fixed in advance. |
+| **TRTL** | `turtle_breakout@1.0.0` | Turtle System 2. Buy at the next open after a close above the highest high of the prior 55 sessions (price over $5; every signal taken). Sell at the next open after a close below the lowest low of the prior 20 sessions. Stop 2 x ATR(14) below the signal close, capped at 8%; 60-session time stop. | Curtis M. Faith, *Way of the Turtle* (2007) and "The Original Turtle Trading Rules": System 2 enters on a 55-day breakout, exits on a 20-day low, 2N stop; channel breakouts after Richard Donchian. Restated for daily bars and next-open fills (the Turtles bought on the intraday touch); the 2N uses ATR(14), the cap and time stop are project rails. |
+| **RSHI** | `rs_line_high@1.0.0` | Relative-strength line at a 52-week high. Buy at the next open when the stock's close divided by SPY's close is above its highest value of the prior 251 sessions, the close is above the 200-day average and over $5. Sell at the next open after a close below the 50-day average; 8% stop; 126-session time stop. | William J. O'Neil, *How to Make Money in Stocks* (the RS line making a new high marks a leader); Investor's Business Daily, "Use The Relative Strength Line To Identify Emerging Leadership" (2015); Stan Weinstein, *Secrets for Profiting in Bull and Bear Markets* (1988; Mansfield relative strength); rule restated as in Clear Tape's "RS Line New High" (RS line against SPY above its prior 252-session high). The published signal has no exit; the 200-day filter, 50-day exit, stop and time stop are project rails. |
+
+Unverified claims: the sources describe the rules and their authors' results. Nothing here was fitted to lquid data, and none of it is verified on our data until the forward record says so.
+
+## Queue (not built; next first)
+| Idea | Source | Driver |
+|---|---|---|
+| Bollinger band (20, 2) lower-band close above the 200-day average, exit above the 20-day average | John Bollinger, *Bollinger on Bollinger Bands* (2001) | mean reversion |
+| NR7 narrow-range day, buy a close above its high next day | Toby Crabel, *Day Trading with Short Term Price Patterns and Opening Range Breakout* (1990) | volatility contraction |
+| 50-day over 200-day average crossover (golden cross) with a market filter | widely published trend rule (Faber, "A Quantitative Approach to Tactical Asset Allocation", 2007, for the 10-month average variant) | slow trend |
+| Intraday: first-hour opening range breakout on the 15-minute bars we already store | Toby Crabel (1990) | intraday momentum (second round) |
+
+## Log
+| Date | Added | Note |
+|---|---|---|
+| 2026-12-09 | IBSR, TRTL, RSHI | first scouting round, on the bench from the 2026-12-09 close |

@@ -1,4 +1,5 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
+import { TierService } from './tiers.service';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
@@ -12,11 +13,11 @@ import { DAILY_SLEEVE_FROM, evaluate, makeContext } from './core/strategies';
 import { Bar } from './core/types';
 import { EarningsService } from './earnings.service';
 import { LquidDataService } from './lquid-data.service';
-import { eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
+import { ALL_DAILY, eligibleFrom, MARKET_SYMBOL, STRATEGIES, UNIVERSE } from './lquid.config';
 import { etParts } from './market-time';
 
 const TICK_MS = 60e3;
-const DAILY_IDS = STRATEGIES.map((c) => c.id);
+const DAILY_IDS = ALL_DAILY.map((c) => c.id);
 const RANGE_RUNGS = LADDER.filter((c) => c.kind === 'range_reversion');
 const yieldNow = () => new Promise((r) => setImmediate(r));
 
@@ -49,6 +50,7 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
     @InjectModel('JobRun') private readonly runs: Model<any>,
     @InjectModel('IntradayBars') private readonly hourBars: Model<any>,
     @InjectModel('Scan') private readonly scans: Model<any>,
+    @Optional() @Inject(TierService) private readonly tiers?: TierService,
   ) {}
 
   onModuleInit() {
@@ -136,6 +138,9 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
       for (const p of await this.positions.find({ account: PORTFOLIO_ACCOUNT, status: 'open' }, { strategyId: 1, symbol: 1 }).lean<any[]>()) busy.add(`${p.strategyId}|${p.symbol}`);
       for (const o of await this.orders.find({ account: PORTFOLIO_ACCOUNT, status: 'pending' }, { strategyId: 1, symbol: 1 }).lean<any[]>()) busy.add(`${o.strategyId}|${o.symbol}`);
       const slots = formingSlots(now);
+      // strategy_lifecycle: only active families are watched for potential buys (bench and retired ones never reach the board)
+      await this.tiers?.ready();
+      const activeCfgs = this.tiers?.activeDaily() ?? STRATEGIES;
       const h1docs = new Map<string, IBar[]>((await this.hourBars.find({ tf: '1h' }, { symbol: 1, bars: 1 }).lean<any[]>()).map((d) => [d.symbol, d.bars as IBar[]]));
       for (const s of UNIVERSE) {
         const q = map.get(s);
@@ -148,7 +153,7 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
         const all = [...daily, provisionalDailyBar(date, q, h1.filter((b) => b.s === date), daily[daily.length - 1].c)];
         const ctx = makeContext(s, all, computeIndicators(all), marketUp, marketClose, earnings);
         const i = all.length - 1;
-        for (const cfg of STRATEGIES) {
+        for (const cfg of activeCfgs) {
           if (DAILY_SLEEVE_FROM[cfg.id] && date < DAILY_SLEEVE_FROM[cfg.id]) continue;
           if (date < eligibleFrom(s) || busy.has(`${cfg.id}|${s}`)) continue;
           const ev = evaluate(ctx, i, cfg);
