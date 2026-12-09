@@ -7,6 +7,7 @@ import { MARKET_SYMBOL, TRADING_MODE } from './lquid.config';
 import { transactionsSupported } from './jobs/atomic';
 import { SkepticService } from './skeptic.service';
 import { SKEPTIC_RULES } from './core/skeptic';
+import { ctParts, isWeekdayCt } from './core/session';
 
 /** A job still marked running counts as ok until it has run this long (health/display only). */
 export const INTRADAY_RUNNING_LIMIT_MS = 20 * 60e3;
@@ -33,9 +34,33 @@ export function feedInfo(newest: Date | string | null | undefined, now = Date.no
   return { newestFetchedAt: new Date(t).toISOString(), ageHours, staleHours, stale: ageHours > staleHours };
 }
 
+/** A session_model read older than this inside its weekday window (after a 20-minute grace from 08:30 CT) is stale. */
+export const SESSION_STALE_MIN = 20;
+
+/**
+ * session_model@1.0.0 heartbeat (docs/SESSION-MODEL.md): the service reads ES=F / NQ=F every 5 minutes on weekdays from
+ * 08:30 to 15:10 CT and stamps `readAt` on today's lq_session_days rows. stale = inside the window (from 08:50 CT) with no
+ * read today or the newest read older than SESSION_STALE_MIN. `off` mirrors the LQUID_SESSION / LQUID_SCHEDULER switches.
+ * Info only, never part of `ok`.
+ */
+export function sessionInfo(rows: { symbol?: string; date?: string; status?: string; readAt?: Date | string | null }[] | null | undefined, now = Date.now(), off = false) {
+  const P = ctParts(now);
+  const mins = P.hour * 60 + P.minute;
+  const weekday = isWeekdayCt(P.date);
+  const inWindow = weekday && mins >= 8 * 60 + 30 && mins <= 15 * 60 + 10;
+  const today = (rows || []).filter((r) => r && r.date === P.date);
+  const times = today.map((r) => (r.readAt ? new Date(r.readAt).getTime() : NaN)).filter((t) => isFinite(t));
+  const last = times.length ? Math.max(...times) : null;
+  const ageMin = last == null ? null : Math.round(Math.max(0, now - last) / 60e3);
+  const graceOver = weekday && mins >= 8 * 60 + 50 && mins <= 15 * 60 + 10;
+  const stale = !off && graceOver && (ageMin == null || ageMin > SESSION_STALE_MIN);
+  const reads = Object.fromEntries(today.filter((r) => r.symbol).map((r) => [r.symbol as string, r.status ?? 'unknown']));
+  return { off, inWindow, date: P.date, lastReadAt: last == null ? null : new Date(last).toISOString(), ageMin, staleMin: SESSION_STALE_MIN, stale, reads };
+}
+
 /**
  * Minimal health check for monitoring (no auth; the site gate still applies from outside).
- * Exposes no account values, only freshness and job status. `info` (skeptic mode, news feed age) is context for checks, not part of `ok`.
+ * Exposes no account values, only freshness and job status. `info` (skeptic mode, news feed age, session_model heartbeat) is context for checks, not part of `ok`.
  */
 @Controller('lquid/health')
 export class HealthController {
@@ -46,6 +71,7 @@ export class HealthController {
     @InjectModel('Job') private readonly jobs: Model<any>,
     @InjectModel('News') private readonly news: Model<any>,
     @Inject(SkepticService) private readonly skeptic: Pick<SkepticService, 'mode'>,
+    @InjectModel('SessionDay') private readonly sessionDays: Model<any>,
   ) {}
 
   private infoCache: { at: number; value: any } | null = null;
@@ -59,6 +85,11 @@ export class HealthController {
       const row: any = await this.news.findOne({}, { fetchedAt: 1 }).sort({ fetchedAt: -1 }).lean();
       value.newsFeed = feedInfo(row?.fetchedAt);
     } catch (e) { value.newsFeed = { error: (e as Error).message }; }
+    try {
+      const date = ctParts(Date.now()).date;
+      const rows = await this.sessionDays.find({ date }, { symbol: 1, date: 1, status: 1, readAt: 1 }).lean<any[]>();
+      value.sessionModel = sessionInfo(rows, Date.now(), process.env.LQUID_SESSION === 'off' || process.env.LQUID_SCHEDULER === 'off');
+    } catch (e) { value.sessionModel = { error: (e as Error).message }; }
     this.infoCache = { at: Date.now(), value };
     return value;
   }

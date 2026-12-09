@@ -52,7 +52,7 @@ pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
 
 `ok:false` before the nightly job runs for the new session (after 4 PM CT) is normal.
 
-`info` in the health answer is context, never part of `ok` (cached 60 s): `info.skeptic` = the skeptic's effective mode (`enforce`, `shadow` or `off`, with the `env` and `db` sources; [SKEPTIC.md](SKEPTIC.md)), and `info.newsFeed` = the newest stored story's `fetchedAt` and age. `stale: true` (older than 36 h, the skeptic's `staleFeedHours`) means every buy at the next open gets the "no news evidence" trim (x0.75): check the 10-minute Google top-up and the nightly news. `lq status` / `lq check` print both on the health line.
+`info` in the health answer is context, never part of `ok` (cached 60 s): `info.skeptic` = the skeptic's effective mode (`enforce`, `shadow` or `off`, with the `env` and `db` sources; [SKEPTIC.md](SKEPTIC.md)), and `info.newsFeed` = the newest stored story's `fetchedAt` and age. `stale: true` (older than 36 h, the skeptic's `staleFeedHours`) means every buy at the next open gets the "no news evidence" trim (x0.75): check the 10-minute Google top-up and the nightly news. `info.sessionModel` = the session_model@1.0.0 heartbeat ([SESSION-MODEL.md](SESSION-MODEL.md)): today's newest `readAt` from `lq_session_days`, its age in minutes, each instrument's read (`reads`), `inWindow` (weekdays 08:30 to 15:10 CT) and `off` (LQUID_SESSION / LQUID_SCHEDULER off); `stale: true` = from 08:50 CT inside the window with no read today or the newest older than 20 min (Yahoo 15-minute bars failing or the service not ticking): check `lq logs` for `[Session]` warnings. `lq status` / `lq check` print all three on the health line.
 
 ## Rollback
 

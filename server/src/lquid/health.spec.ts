@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobOk, feedInfo, INTRADAY_RUNNING_LIMIT_MS } from "./health.controller";
+import { jobOk, feedInfo, sessionInfo, INTRADAY_RUNNING_LIMIT_MS } from "./health.controller";
 import { healthExpectedSession } from "./market-time";
 
 // Fri 2026-12-04; ET = UTC-5
@@ -55,5 +55,26 @@ describe("HealthController wiring", () => {
     expect(m).toBeTruthy();
     const params = m![1].split("\n").map((l) => l.trim()).filter(Boolean);
     for (const l of params.filter((l) => /Pick<|Model</.test(l))) expect(l).toMatch(/^@Inject(Model)?\(/);
+  });
+});
+
+describe("sessionInfo (session_model heartbeat, info only)", () => {
+  // Wed Dec 9, 2026 11:30 AM CT = 17:30Z
+  const now = Date.parse("2026-12-09T17:30:00Z");
+  const row = (symbol: string, readAt: string | null, date = "2026-12-09", status = "no-sweep") => ({ symbol, date, status, readAt });
+  it("fresh read inside the window", () => {
+    const s = sessionInfo([row("ES=F", "2026-12-09T17:25:00Z", "2026-12-09", "invalidated"), row("NQ=F", "2026-12-09T17:25:00Z")], now);
+    expect(s).toMatchObject({ inWindow: true, ageMin: 5, stale: false, reads: { "ES=F": "invalidated", "NQ=F": "no-sweep" } });
+  });
+  it("stale when the newest read is too old, or none today after the grace", () => {
+    expect(sessionInfo([row("ES=F", "2026-12-09T16:50:00Z")], now).stale).toBe(true);
+    expect(sessionInfo([], now).stale).toBe(true);
+    expect(sessionInfo([row("ES=F", "2026-12-08T20:00:00Z", "2026-12-08")], now)).toMatchObject({ stale: true, lastReadAt: null });
+  });
+  it("not stale in the 08:30-08:50 CT grace, outside the window, on weekends or when switched off", () => {
+    expect(sessionInfo([], Date.parse("2026-12-09T14:40:00Z")).stale).toBe(false);
+    expect(sessionInfo([], Date.parse("2026-12-09T23:00:00Z"))).toMatchObject({ inWindow: false, stale: false });
+    expect(sessionInfo([], Date.parse("2026-12-12T17:30:00Z")).stale).toBe(false);
+    expect(sessionInfo([], now, true)).toMatchObject({ off: true, stale: false });
   });
 });
