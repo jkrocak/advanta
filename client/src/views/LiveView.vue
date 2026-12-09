@@ -68,7 +68,13 @@
     <BtcOwnedBar :btc="btcOwned" />
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :feed="tickFeed" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" />
+    <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk">
+      <template #wall>
+        <Transition name="wdf">
+          <WallDetail v-if="wd && wdData" :d="wdData" :news-open="newsOpen" @news="openNews" @close="closeWd" />
+        </Transition>
+      </template>
+    </TradingFloor>
 
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
@@ -174,6 +180,8 @@
     </TransitionGroup>
 
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
+    <NewsView v-if="newsOpen && wd" :symbol="wd.symbol" :name="names[wd.symbol]" :rows="newsViewRows" @close="newsOpen = false" />
+
     <svg v-if="ex && exJoin" class="lf-join" :class="{ open: ex.open }" :width="W" :height="H" aria-hidden="true">
       <path class="fill" :d="exJoin.fill" /><path class="edge" :d="exJoin.edge" />
     </svg>
@@ -247,6 +255,9 @@ import ViewSwitch from '../components/layout/ViewSwitch.vue'
 import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
+import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
+import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
+import { strategyCode } from '../lib/floor/strategyCode'
 import { lquidApi } from '../api'
 import api from '../api/axios'
 import { pct } from '../format'
@@ -584,10 +595,13 @@ let prevOpenRaw: any[] | null = null, prevConfirmed: Set<string> | null = null, 
 /* ---------- in-place expansion ---------- */
 const names = ref<Record<string, string>>({})
 const bigCharts = reactive<Record<string, number[]>>({})
+/** t2920u: each big-chart point's trading day ('YYYY-MM-DD'), to place the entry dot on the in-trade overlay chart */
+const bigDates = reactive<Record<string, string[]>>({})
 const ex = ref<{ kind: 'stock' | 'news'; symbol: string; side: string; headline?: string; from: { left: number; top: number; width: number; height: number }; open: boolean; cardGone?: boolean } | null>(null)
 let exTimer: any
 const shortOf = (id: string) => pf.value?.sleeves?.find((x: any) => x.id === id)?.short ?? id
 function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headline?: string }, e: MouseEvent | null) {
+  if (wallDetailOn.value && o.kind === 'stock') { openWd(o.symbol, o.side === 'right' ? 'trade' : 'buy'); return } // v9 (t2916u): details go on the main screen
   const el = (e?.currentTarget as HTMLElement | undefined)?.closest('.lf-wc, .lf-tc, .lf-fi') as HTMLElement | null
   const r0 = root.value!.getBoundingClientRect(), r = el?.getBoundingClientRect()
   const from = r ? { left: r.left - r0.left, top: r.top - r0.top, width: r.width, height: r.height } : { left: W.value / 2, top: H.value / 2, width: 1, height: 1 }
@@ -598,6 +612,101 @@ function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headl
   if (o.symbol !== 'MARKET' && !bigCharts[o.symbol]) lquidApi.stock(o.symbol).then((x) => (bigCharts[o.symbol] = (x.data.chart || []).slice(-90).map((b: any) => b.c))).catch(() => {})
   clearTimeout(exTimer); exTimer = setTimeout(closeEx, 120000) // an unattended screen never stays frozen
 }
+/* ---- v9 main-screen detail (Dec 9, Jeremy t2916u) ---- */
+const wallDetailOn = computed(() => V9 && !floorFlat.value)
+const wd = ref<{ symbol: string; side: 'buy' | 'trade' | 'desk' } | null>(null)
+const newsOpen = ref(false)
+const WD_IDLE_MS = 60_000
+let wdTimer: any
+function wdArm() { clearTimeout(wdTimer); if (wd.value) wdTimer = setTimeout(closeWd, WD_IDLE_MS) }
+function openWd(symbol: string, side: 'buy' | 'trade' | 'desk') {
+  wd.value = { symbol, side }; newsOpen.value = false
+  wallCtl.pause(Date.now())
+  if (!bigCharts[symbol]) lquidApi.stock(symbol).then((x) => { const bs = (x.data.chart || []).slice(-90); bigDates[symbol] = bs.map((b: any) => String(b.d ?? '')); bigCharts[symbol] = bs.map((b: any) => b.c) }).catch(() => {})
+  wdArm()
+}
+function closeWd() { clearTimeout(wdTimer); wd.value = null; newsOpen.value = false; wallCtl.resume() }
+function onPick(p: { symbol: string; side: 'buy' | 'trade' | 'desk' }) { if (wallDetailOn.value) openWd(p.symbol, p.side) }
+function openNews() { newsOpen.value = true; wdArm() }
+function wdActivity() { if (wd.value) wdArm() }
+function wdKey(e: KeyboardEvent) { if (e.key === 'Escape') { if (newsOpen.value) newsOpen.value = false; else if (wd.value) closeWd() } else wdActivity() }
+const wdKind = computed<'buy' | 'trade'>(() => {
+  const w = wd.value
+  if (!w) return 'buy'
+  if (w.side === 'trade') return 'trade'
+  if (w.side === 'buy') return 'buy'
+  return trades.value.some((t) => t.symbol === w.symbol && !t.pending) ? 'trade' : 'buy'
+})
+const wdRows = computed(() => (wd.value ? waiting.value.filter((w) => w.symbol === wd.value!.symbol) : []))
+const wdTrade = computed(() => (wd.value ? trades.value.find((t) => t.symbol === wd.value!.symbol) ?? null : null))
+const wdBoard = computed(() => (wd.value ? (prov.value?.board || []).filter((r: any) => r.symbol === wd.value!.symbol && (r.status === 'likely' || r.status === 'confirmed')) : []))
+const wdSeries = computed(() => { const sym = wd.value?.symbol ?? ''; const b = bigCharts[sym] || wdRows.value[0]?.spark || (sparks[sym] ?? []); const px = wdTrade.value?.price ?? wdRows.value[0]?.price; return px ? [...b, px] : b })
+/** t2920u: trading day for each wdSeries point (null for the appended live price / spark points, which carry no date) */
+const wdDates = computed<(string | null)[]>(() => { const sym = wd.value?.symbol ?? ''; const b = bigCharts[sym]; const s = wdSeries.value; if (!b || !bigDates[sym]) return s.map(() => null); return s.map((_, i) => (i < b.length && bigDates[sym][i] ? bigDates[sym][i] : null)) })
+const wdNews = computed<Headline[]>(() => { const sym = wd.value?.symbol; if (!sym) return []; return newsRows.value.filter((r) => r.symbol === sym) })
+const newsViewRows = computed<NewsRow[]>(() => {
+  const sym = wd.value?.symbol ?? ''
+  const mk = (h: Headline, market = false): NewsRow => ({ symbol: h.symbol, headline: h.headline, source: h.source, when: stamp(h.publishedAt), label: h.label, score: h.score ?? 0, market })
+  return [...wdNews.value.map((h) => mk(h)), ...marketRows.value.slice(0, 6).map((h) => mk(h, h.symbol !== sym))].slice(0, 14)
+})
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+const wdMoney = (v: number) => `$${Math.abs(v).toLocaleString(undefined, { maximumFractionDigits: Math.abs(v) < 100 ? 2 : 0 })}`
+const wdData = computed<WallDetailData | null>(() => {
+  const w = wd.value
+  if (!w) return null
+  const kind = wdKind.value, sym = w.symbol
+  const price = wdTrade.value?.price ?? wdRows.value[0]?.price ?? null
+  const dayPct = sec.value?.bySymbol?.[sym]?.day ?? null
+  const base = { kind, symbol: sym, name: names.value[sym] ? niceName(names.value[sym]) : '', sector: sectorOf(sym), price, dayPct: fin(dayPct) ? dayPct : null, series: wdSeries.value, seriesD: wdDates.value, newsCount: wdNews.value.length }
+  if (kind === 'trade' && wdTrade.value) {
+    const t = wdTrade.value
+    const risk = t.stop != null && t.entry > t.stop ? t.entry - t.stop : null
+    const r = risk && fin(t.price) ? (t.price - t.entry) / risk : null
+    const shares = fin(t.cost) && t.entry ? t.cost / t.entry : null
+    const held = fin(t.entryAt) ? heldLabel(now.value - t.entryAt) : '—'
+    const pos = t.stop != null && t.target != null && t.target > t.stop ? Math.min(1, Math.max(0, (t.price - t.stop) / (t.target - t.stop))) : null
+    const levels: WallDetailData['levels'] = [{ label: 'entry', v: t.entry, cls: 'entry' }]
+    if (t.stop) levels.push({ label: 'stop', v: t.stop, cls: 'stop' })
+    if (t.target) levels.push({ label: 'target', v: t.target, cls: 'target' })
+    const tone = (v: number | null | undefined) => (v == null || Math.round(v * 10000) === 0 ? '' : v > 0 ? 'up' : 'down') as 'up' | 'down' | ''
+    return {
+      ...base, badge: t.pending ? 'Pending order' : 'In trades', levels, entry: t.pending ? null : { price: t.entry, at: fin(t.entryAt) ? t.entryAt! : null },
+      stats: [
+        { k: 'Entry', v: t.entry.toFixed(2) },
+        { k: 'P&L', v: t.pending ? '—' : pct(t.pnlPct, 1, true), sub: !t.pending && fin(t.pnl) ? pnlUsd(t.pnl) : undefined, tone: t.pending ? '' : tone(t.pnlPct) },
+        { k: 'R multiple', v: r == null ? '—' : `${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(2)}R`, tone: tone(r) },
+        { k: 'Stop', v: t.stop != null ? t.stop.toFixed(2) : '—' },
+        { k: 'Target', v: t.target != null ? t.target.toFixed(2) : '—' },
+        { k: 'Held', v: held },
+        { k: 'Strategy', v: strategyCode(t.strategyId), sub: t.short },
+        { k: 'Size', v: shares != null ? `${+shares.toFixed(2)} sh` : '—', sub: fin(t.cost) ? wdMoney(t.cost) : undefined },
+      ],
+      track: { stop: t.stop != null ? t.stop.toFixed(2) : '—', now: t.price.toFixed(2), target: t.target != null ? t.target.toFixed(2) : '—', pos },
+    }
+  }
+  const b = wdBoard.value[0], wr = wdRows.value[0]
+  const sid = b?.strategyId ?? wr?.strategyId ?? ''
+  const met = b?.met ?? wr?.met, of = b?.of ?? wr?.of
+  const missing: string[] = Array.isArray(b?.missingNow) ? b.missingNow : []
+  const conds: { text: string; ok: boolean }[] = []
+  if (b?.trigger) conds.push({ text: b.trigger, ok: true })
+  for (const m of missing) conds.push({ text: m, ok: false })
+  const shown = conds.slice(0, 5)
+  const levels: WallDetailData['levels'] = []
+  if (wr?.firstPrice) levels.push({ label: 'flagged at', v: wr.firstPrice, cls: 'flag' })
+  const since = wr?.firstPrice && price ? price / wr.firstPrice - 1 : null
+  const status = b?.status === 'confirmed' || wr?.kind === 'order' ? 'Confirmed' : 'Likely'
+  return {
+    ...base, badge: 'Potential buy', levels,
+    stats: [
+      { k: 'Strategy', v: sid ? strategyCode(sid) : '—', sub: wr?.short ?? (sid ? shortOf(sid) : undefined) },
+      { k: 'Conditions', v: met != null && of != null ? `${met} of ${of}` : '—', sub: status },
+      { k: 'Price', v: price != null ? price.toFixed(2) : '—' },
+      { k: 'Since flagged', v: since == null ? '—' : pct(since, 1, true), sub: wr?.firstPrice ? `flagged at ${wr.firstPrice.toFixed(2)}` : undefined, tone: since == null ? '' : since >= 0 ? 'up' : 'down' },
+    ],
+    setup: { title: `Setup · ${status}${met != null && of != null ? ` · ${met} of ${of} conditions` : ''}`, trigger: '', conds: shown, more: conds.length > shown.length ? `+${conds.length - shown.length} more` : '' },
+  }
+})
 function closeEx() { clearTimeout(exTimer); if (!ex.value) return; ex.value.open = false; setTimeout(() => { if (ex.value && !ex.value.open) { ex.value = null } }, 300) }
 /** The detail pops out beside its card: to the right of a Potential buy, to the left of a trade; lists stay visible. */
 const exBox = computed(() => {
@@ -964,6 +1073,8 @@ function onVis() {
 
 onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
+  for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, wdActivity, { passive: true })
+  window.addEventListener('keydown', wdKey)
   if (route.query.details === '1') openDash() // old dashboard deep link (/?details=1) opens the details drill-down
   ro = new ResizeObserver(measure); ro.observe(root.value!)
   measure()
@@ -990,6 +1101,9 @@ onBeforeUnmount(() => {
   drips.cancel() // a burst cue still waiting must not play after leaving Live
   for (const t of alertTimers.values()) clearTimeout(t)
   window.removeEventListener('pointerdown', unlockOnce)
+  for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.removeEventListener(ev, wdActivity)
+  window.removeEventListener('keydown', wdKey)
+  clearTimeout(wdTimer)
   for (const t of [slowTimer, tickTimer, sayTimer, verTimer, btcTimer]) clearInterval(t)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.removeEventListener(ev, markInput)
   document.removeEventListener('visibilitychange', onVis)
@@ -1360,4 +1474,7 @@ onBeforeUnmount(() => {
 .lf-wc.onwall, .lf-tc.onwall { border-color: rgba(110,231,160,.7); box-shadow: inset 0 1px 0 rgba(190,255,215,.1), 0 0 0 1px rgba(62,214,122,.35), 0 0 18px rgba(31,166,78,.3); }
 @media (max-width: 1100px) { .lf-idx { display: none; } }
 .narrowlane .lf-wc .lf-sx, .narrowlane .lf-tc .lf-sx { display: none; }
+/* v9 main-screen detail fade (t2916u) */
+.wdf-enter-active, .wdf-leave-active { transition: opacity .6s ease; }
+.wdf-enter-from, .wdf-leave-to { opacity: 0; }
 </style>

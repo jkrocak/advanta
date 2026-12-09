@@ -4,6 +4,7 @@
  */
 import type { Candidate, DeskState, ScanInfo } from './desks'
 import { tfShort } from './desks'
+import { etParts } from '../live/clock'
 
 const F = 'Inter, ui-sans-serif, system-ui, sans-serif'
 const UP = '#3ED67A', DOWN = '#E8858F', INK = '#EDF5EF', MUTED = '#8FA396'
@@ -25,7 +26,7 @@ function line(x: CanvasRenderingContext2D, v: number[], X: number, Y: number, w:
 }
 const chg = (c: Candidate) => (c.price != null && c.firstPrice ? c.price / c.firstPrice - 1 : null)
 
-export interface Bar { o: number; h: number; l: number; c: number; v?: number }
+export interface Bar { o: number; h: number; l: number; c: number; v?: number; d?: string }
 export interface DeskChart { bars: Bar[]; change: number | null; last: number | null }
 
 /** Candles (and volume along the bottom) across the whole box; head = the share kept clear at the top for the overlay. */
@@ -204,6 +205,7 @@ function drawShown9(P: HTMLCanvasElement, s: ShownStock) {
   const head = 0.27, col = down ? DOWN : UP
   const cy = h * head, ch = h * (1 - head) - h * 0.05
   line(x, chart && chart.bars.length > 1 ? chart.bars.map((b) => b.c) : c.spark, w * 0.03, cy + ch * 0.04, w * 0.94, ch * 0.92, col, true, pot ? c.firstPrice : null, pot ? '55' : '8C')
+  if (!pot) entryMark9(x, s, w * 0.03, cy + ch * 0.04, w * 0.94, ch * 0.92)
   const pad = w * 0.03, base = h * 0.2
   x.textBaseline = 'alphabetic'
   // right side first (day change, then price if it fits), then the left side fitted into what is left
@@ -232,6 +234,49 @@ function drawShown9(P: HTMLCanvasElement, s: ShownStock) {
   x.fillStyle = pot ? '#DDF1FF' : INK; x.font = `800 ${Math.round(h * 0.16)}px ${F}`; x.fillText(c.symbol, 0, 0)
   x.fillStyle = pot ? POT : MUTED; x.font = `700 ${Math.round(h * 0.07)}px ${F}`; x.fillText(tf, symW + w * 0.012, 0)
   x.restore()
+  if (!pot) pnlUnder9(x, c, lx, w, h)
+
+}
+const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
+/** v9 in-trade monitors (t2919u): the position's gain/loss since entry, bold % then smaller $ P&L, under the ticker. */
+function pnlUnder9(x: CanvasRenderingContext2D, c: Candidate, lx: number, w: number, h: number) {
+  const entry = c.firstPrice
+  if (!fin(entry) || !entry || !fin(c.price)) return
+  const pct = c.price / entry - 1, r = Math.round(pct * 1000) / 10
+  const col = r === 0 ? INK : r > 0 ? UP : DOWN
+  const t1 = `${r > 0 ? '+' : r < 0 ? '−' : ''}${Math.abs(r).toFixed(1)}%`
+  const usd = fin(c.pnl) ? `${c.pnl > 0.005 ? '+' : c.pnl < -0.005 ? '−' : ''}$${Math.abs(c.pnl).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}` : ''
+  const p1 = Math.round(h * 0.078), p2 = Math.round(h * 0.056), by = h * 0.305
+  x.font = `800 ${p1}px ${F}`; const w1 = x.measureText(t1).width
+  x.font = `600 ${p2}px ${F}`; const w2 = usd ? x.measureText(usd).width : 0
+  const padx = h * 0.03, gap = usd ? h * 0.035 : 0, bw = w1 + gap + w2 + padx * 2, bh = h * 0.105
+  x.fillStyle = 'rgba(2,10,6,0.62)'; x.beginPath(); x.roundRect(lx, by - p1 * 0.82 - bh * 0.12, bw, bh, bh * 0.22); x.fill()
+  x.textAlign = 'left'; x.textBaseline = 'alphabetic'
+  x.fillStyle = col; x.font = `800 ${p1}px ${F}`; x.fillText(t1, lx + padx, by)
+  if (usd) { x.font = `600 ${p2}px ${F}`; x.globalAlpha = 0.92; x.fillText(usd, lx + padx + w1 + gap, by); x.globalAlpha = 1 }
+}
+/** v9 in-trade monitors (t2920u): faint dashed horizontal line at the entry price (only if inside the chart's own
+ *  y-range) and a small dot where the entry was made (only if the entry day is inside the chart window). No vertical line. */
+function entryMark9(x: CanvasRenderingContext2D, s: ShownStock, X: number, Y: number, w: number, h: number) {
+  const { c, chart } = s, entry = c.firstPrice
+  if (!fin(entry) || !entry) return
+  const bars = chart && chart.bars.length > 1 ? chart.bars.filter((b) => isFinite(b.c)) : []
+  const v = bars.length > 1 ? bars.map((b) => b.c) : c.spark.filter((a) => isFinite(a))
+  if (v.length < 2) return
+  const lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1
+  const px = (i: number) => X + (i / (v.length - 1)) * w, py = (a: number) => Y + h - ((a - lo) / sp) * h
+  if (entry >= lo && entry <= hi) {
+    x.save(); x.setLineDash([h * 0.035, h * 0.03]); x.strokeStyle = 'rgba(237,245,239,0.34)'; x.lineWidth = Math.max(1.5, h * 0.007)
+    x.beginPath(); x.moveTo(X, py(entry)); x.lineTo(X + w, py(entry)); x.stroke(); x.restore()
+  }
+  if (bars.length !== v.length || !fin(c.entryAt) || !bars[0].d) return
+  const ed = etParts(c.entryAt).date
+  if (ed < bars[0].d!) return
+  let i = bars.findIndex((b) => b.d != null && b.d >= ed)
+  if (i < 0) i = bars.length - 1
+  const cx = px(i), cy = py(entry), r = Math.max(3.5, h * 0.028)
+  x.save(); x.beginPath(); x.arc(cx, cy, r, 0, Math.PI * 2); x.fillStyle = '#F4FBF6'; x.fill()
+  x.lineWidth = Math.max(1.5, r * 0.45); x.strokeStyle = 'rgba(2,10,6,0.85)'; x.stroke(); x.restore()
 }
 let fade9: HTMLCanvasElement | null = null
 /** v9: a desk monitor for the stock it shows now (cross-fading from the previous one). No stock: exactly as drawDesk. */
