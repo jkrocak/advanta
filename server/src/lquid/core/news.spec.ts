@@ -19,6 +19,18 @@ describe('news categories (keyword rules)', () => {
     ['Astera Labs shares drop 11% after disclosure of 150,000-share sale by board chairman', 'insider'],
     ['Caprock Group LLC Sells 10,351 Shares of Advanced Micro Devices', 'institutional'],
     ['Is XYZ a good stock to own?', 'other'],
+    // news_classifier 1.1: holder sales are not offerings (real Dec 3-9, 2026 headlines that vetoed buys)
+    ['Brady Brewer sells 2,229 Starbucks shares at $110.00 and hands me a ruler', 'insider'],
+    ['Rep. Harriet M. Hageman Sells Shares of Union Pacific Corporation (NYSE:UNP)', 'insider'],
+    ['CANADA LIFE ASSURANCE Co Sells 15,526 Shares of Xcel Energy Inc. $XEL', 'insider'],
+    ['Boone Boone Sells 5,518 eBay Shares at $114.77', 'insider'],
+    ["O'Reilly Automotive (NASDAQ:ORLY) SVP Sells 7,995 Shares of Company Stock", 'insider'],
+    ['Dyckerhoff Sells 12,499 Astera Labs Shares on Dec. 2', 'insider'],
+    // real offerings still veto
+    ['Keurig Dr Pepper Commences $2B Stock Offering To Reduce Debt', 'offering'],
+    ['KKR stock: BrightView prices secondary share sale', 'offering'],
+    ['Xcel Energy Inc. Prices Upsized $2,200,000,000 Offering of 2.625% Convertible Senior Notes', 'offering'],
+    ['XYZ files shelf registration for mixed securities', 'offering'],
   ])('%s → %s', (t, c) => expect(categorize(t)).toBe(c));
 });
 
