@@ -30,6 +30,10 @@
         <svg viewBox="0 0 64 16" class="lf-rtrack" aria-hidden="true"><line x1="3" y1="10" x2="61" y2="10" class="ln" /><line x1="61" y1="5" x2="61" y2="13" class="fin" /><g v-for="r in race.runners" :key="r.key" class="rn" :class="{ me: r.self, lead: r.lead }" :style="{ transform: `translateX(${(3 + r.x * 0.58).toFixed(1)}px)` }"><circle cy="10" :r="r.self ? 3.4 : 2.4" /><text v-if="!r.self" y="4.6" text-anchor="middle">{{ r.short[0] }}</text></g></svg>
         <span class="lf-rt tabular-nums">{{ portrait ? (race.gapPp >= 0 ? '+' : '−') + Math.abs(race.gapPp).toFixed(1) : race.text }}</span>
       </button>
+      <button v-if="pf?.ready && form.has" :key="form.key" class="lf-form lf-hudchip" :class="{ hot: form.hot }" :title="form.title" data-testid="form-guide" @click.stop="openDash">
+        <span class="lf-fpips" aria-hidden="true"><i v-for="(x, i) in form.pips" :key="x.key" :class="[x.tone, { last: i === form.pips.length - 1 }]" /></span>
+        <b class="tabular-nums">{{ form.text }}</b>
+      </button>
       <span v-if="pf?.ready && p3.has" :key="p3.key" class="lf-p3 lf-hudchip" :title="p3.title" data-testid="p3">
         <svg viewBox="0 0 54 10" class="lf-p3bar" aria-hidden="true"><g v-for="(sg, i) in p3.segs" :key="sg.k" class="sg" :class="{ live: sg.live }"><rect :x="i * 18 + 0.5" y="3" width="17" height="4" rx="2" class="tr" /><rect v-if="sg.fill > 0" :x="i * 18 + 0.5" y="3" :width="(17 * sg.fill).toFixed(2)" height="4" rx="2" class="fl" /></g></svg>
         <span v-if="!portrait" class="lf-p3t tabular-nums">{{ p3.text }}</span>
@@ -281,6 +285,7 @@ import { tradeAlerts, heldLabel, sortTradeCards, sortWaitCards, tradeCards as me
 import { bellOf, EXT_LABEL } from '../lib/live/bell'
 import { tallyOf } from '../lib/live/tally'
 import { raceOf } from '../lib/live/race'
+import { formOf } from '../lib/live/form'
 import { p3Of, type SessionSummary } from '../lib/live/p3'
 import { openQueueOf, fillWhen } from '../lib/live/queue'
 import { capLine } from '../lib/live/caps'
@@ -303,6 +308,8 @@ const tallyBase = computed(() => tallyOf(pf.value?.events, pf.value?.session ? n
 // hover also says how often the caps bound this week (open risk, sleeve full), display only
 // Race chip (header): paper return since the start vs the S&P 500 and Nasdaq-100 closes, three runners on a track; display only
 const race = computed(() => raceOf(pf.value))
+// Form guide chip (header): last five closed paper trades as win/loss pips, newest right, won-lost count; display only
+const form = computed(() => formOf(pf.value))
 const tally = computed(() => { const t = tallyBase.value; const c = capLine(pf.value?.capBinds); return c.has ? { ...t, title: `${t.title}\n\n${c.title}` } : t })
 const status = shallowRef<any>(null)
 const newsRows = shallowRef<Headline[]>([])
@@ -1464,6 +1471,21 @@ onBeforeUnmount(() => {
 @keyframes lfracepulse { 0%, 100% { filter: drop-shadow(0 0 2px rgba(62,214,122,.6)); } 50% { filter: drop-shadow(0 0 5px rgba(62,214,122,1)); } }
 @media (prefers-reduced-motion: reduce) { .lf-race, .lf-race.leads .lf-rtrack .rn.me circle { animation: none; } .lf-rtrack .rn { transition: none; } }
 @media (max-width: 560px) { .lf-race { display: none; } }
+.lf-form { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; cursor: pointer; color: #8FA396; animation: lftallypop .6s ease-out; }
+.lf-form b { font-size: 12px; font-weight: 600; color: #CFF5DC; }
+.lf-form:hover { border-color: rgba(62,214,122,.6); }
+.lf-fpips { display: inline-flex; align-items: center; gap: 3px; }
+.lf-fpips i { display: block; width: 7px; height: 7px; border-radius: 50%; border: 1px solid currentColor; }
+.lf-fpips i.w { color: #3ED67A; background: #3ED67A; box-shadow: 0 0 5px rgba(62,214,122,.5); }
+.lf-fpips i.l { color: #FDA4AF; background: rgba(253,164,175,.25); }
+.lf-fpips i.e { color: #8FA396; background: transparent; }
+.lf-fpips i.last { width: 9px; height: 9px; }
+.lf-fpips i.last.w { animation: lfformlast 2.4s ease-in-out infinite; }
+.lf-form.hot { color: #FCD34D; border-color: rgba(252,211,77,.55); box-shadow: 0 0 12px rgba(252,211,77,.28); }
+.lf-form.hot b { color: #FDE68A; }
+@keyframes lfformlast { 0%, 100% { box-shadow: 0 0 3px rgba(62,214,122,.5); } 50% { box-shadow: 0 0 8px rgba(62,214,122,1); } }
+@media (prefers-reduced-motion: reduce) { .lf-form, .lf-fpips i.last.w { animation: none; } }
+@media (max-width: 620px) { .lf-form { display: none; } }
 .lf-p3 { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; color: #8FA396; cursor: default; animation: lftallypop .6s ease-out; }
 .lf-p3:hover { border-color: rgba(62,214,122,.6); }
 .lf-p3bar { width: 54px; height: 10px; overflow: visible; }
