@@ -505,8 +505,8 @@ const bandItems = computed<BandItem[]>(() => {
 })
 const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
 /**
- * The curved half ticker (CSS 3D, the room's own camera): the band is a cylinder strip centred on the viewer, so every
- * card is the same distance away. 1 m = B3.k CSS px; the section's perspective is the camera's focal length and its
+ * The curved half ticker (CSS 3D, the room's own camera): the band is the near side of a cylinder whose axis stands
+ * beyond the viewer, so it bulges toward the viewer like the ring's front and follows the old desk arc. 1 m = B3.k CSS px; the section's perspective is the camera's focal length and its
  * perspective origin the camera's principal point, so the band lands where the room's 3D band will. Cards slide right
  * to left at B3.speed m/s (about 5 s per card), pause under the pointer, and are moved by transform only (one rAF).
  */
@@ -519,9 +519,11 @@ const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {
 const bandSegs = computed(() => {
   const a = sides9.value?.arc
   if (!a) return []
-  const n = 40, d = (a.a1 - a.a0) / n, R = (a.r + 0.03) * B3.k, w = 2 * R * Math.sin(d / 2) + 1.5, top = (a.eye - a.y1 - 0.06) * B3.k
-  return Array.from({ length: n }, (_, i) => ({ width: w + 'px', height: (a.y1 - a.y0 + 0.12) * B3.k + 'px', transform: `translateZ(${a.f}px) rotateY(${-(a.a0 + d * (i + 0.5))}rad) translate3d(-50%, ${top}px, ${-R}px)` }))
+  const n = 40, d = (a.a1 - a.a0) / n, R = (a.r - 0.03) * B3.k, w = 2 * R * Math.sin(d / 2) + 1.5, top = (a.eye - a.y1 - 0.06) * B3.k
+  return Array.from({ length: n }, (_, i) => ({ width: w + 'px', height: (a.y1 - a.y0 + 0.12) * B3.k + 'px', transform: `${bandAxis(a)} rotateY(${a.a0 + d * (i + 0.5)}rad) translate3d(-50%, ${top}px, ${R}px)` }))
 })
+/** from the perspective origin to the eye (translateZ f), then out to the band's axis beyond the viewer */
+const bandAxis = (a: { f: number; c: [number, number] }) => `translateZ(${a.f}px) translate3d(${a.c[0] * B3.k}px, 0px, ${a.c[1] * B3.k}px)`
 let bandT = 0, bandLast = 0, bandRaf = 0
 function bandTick(now: number) {
   bandRaf = requestAnimationFrame(bandTick)
@@ -540,7 +542,7 @@ function bandTick(now: number) {
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
     if (el.style.visibility) el.style.visibility = ''
-    el.style.transform = `translateZ(${a.f}px) rotateY(${-ang}rad) translate3d(-50%, ${top}px, ${-R}px)`
+    el.style.transform = `${bandAxis(a)} rotateY(${ang}rad) translate3d(-50%, ${top}px, ${R}px)`
   })
 }
 if (R10) { onMounted(() => { bandRaf = requestAnimationFrame(bandTick) }); onBeforeUnmount(() => cancelAnimationFrame(bandRaf)) }

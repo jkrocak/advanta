@@ -35,8 +35,8 @@ export interface Manifest9 {
   ticker: { outer: Ring; inner: Ring }
   /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
   band?: [V3, V3, V3, V3]
-  /** v10 test: the curved half ticker, a cylinder strip around the camera's foot (radius, heights; angles from straight ahead, + right) */
-  arc?: { r: number; y0: number; y1: number; a0: number; a1: number }
+  /** v10 test: the curved half ticker, the near side of a cylinder (axis at c = [x, z] beyond the viewer; radius, heights; angles from the axis toward the viewer, + right), bulging toward the viewer like the ring's front */
+  arc?: { c: [number, number]; r: number; y0: number; y1: number; a0: number; a1: number }
 }
 interface Ring { c: V3; r: number; y0: number; y1: number }
 /** Desks fill the slots in this order: the front (inner) row centre-out, then the back (outer) row centre-out. */
@@ -99,7 +99,7 @@ export class Cam9 {
   }
   private fr = { l: -1, r: 1, T: 0.3 }
   /** the curved band for CSS 3D: the principal point (px), the focal length (px) and the band in metres */
-  private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, eye: this.man!.camera.pos[1] } }
+  private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, c: [a.c[0] - p[0], a.c[1] - p[2]] as [number, number], eye: p[1] } }
   project(slotOf: Map<string, number>): Projected9 {
     const m = this.man
     if (!m) return { wall: { left: 0, top: 0, width: 0, height: 0 }, desks: {}, ring: { x: this.w / 2, y: 0 } }
