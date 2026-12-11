@@ -92,6 +92,7 @@
             </template>
             <template #sub><span class="lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span></template>
             <template v-if="w.price" #main>{{ w.price.toFixed(2) }}</template>
+            <template v-if="R10 && dayOf(w.spark) != null" #sec><span :class="dayOf(w.spark)! > 0.00005 ? 'up' : dayOf(w.spark)! < -0.00005 ? 'down' : ''">{{ dayOf(w.spark)! > 0.00005 ? '▲' : dayOf(w.spark)! < -0.00005 ? '▼' : '' }}{{ (Math.abs(dayOf(w.spark)!) * 100).toFixed(1) }}%</span></template>
           </LiveCard>
           </div>
         </div>
@@ -151,27 +152,27 @@
       <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
-    <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy (best open P&L first), then its open trades -->
+    <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <template v-for="(it, i) in bandItems" :key="it.key">
-        <div v-if="it.kind === 'desk'" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bdesk" :class="{ idle: !it.n }" :style="{ '--sc': it.color, width: bandW(it) * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop>
-          <b class="nm">{{ it.name }}</b>
-          <span v-if="it.n" class="pl tabular-nums" :class="it.pnl > 0 ? 'up' : it.pnl < 0 ? 'down' : ''">{{ pnlUsd(it.pnl) }}</span>
-          <span class="ct">{{ it.n ? `${it.n} open trade${it.n === 1 ? '' : 's'}` : 'No open trades' }}</span>
-        </div>
-        <div v-else :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-btrade" :style="{ '--sc': it.color, width: bandW(it) * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
-          <div class="hd"><b>{{ it.t.symbol }}</b><span class="pc tabular-nums" :class="tradeTone(it.t)">{{ pct(it.t.pnlPct, 1, true) }}</span></div>
-          <div class="sb"><span class="nm">{{ names[it.t.symbol] || it.t.symbol }}</span><span v-if="it.t.pnl != null" class="usd tabular-nums" :class="tradeTone(it.t)">{{ pnlUsd(it.t.pnl) }}</span></div>
-          <svg v-if="hasSpark([...(sparks[it.t.symbol] || []), it.t.price])" class="sp" viewBox="0 0 100 28" preserveAspectRatio="none"><path :d="sparkD([...(sparks[it.t.symbol] || []), it.t.price], 100, 28)" :class="tradeTone(it.t)" /></svg>
-        </div>
-      </template>
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ first: it.first }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
+        <BandCard :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
+      </div>
     </section>
 
     <!-- slim footer: how many potential buys meet every condition right now -->
     <footer class="lf-foot" :style="footStyle">
+      <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
+      <div v-if="bandOn && bandNowDesk" class="lf-now" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now">
+        <i class="bar" />
+        <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
+        <div class="kv"><span>Open trades</span><b class="tabular-nums">{{ bandNowDesk.n }}<small v-if="bandNowDesk.n > 1"> · {{ bandNowDesk.up }} up</small></b></div>
+        <div class="kv"><span>Open P&amp;L</span><b class="tabular-nums" :class="bandNowDesk.pnl > 0.005 ? 'up' : bandNowDesk.pnl < -0.005 ? 'down' : ''">{{ pnlUsd(bandNowDesk.pnl) }}</b></div>
+        <div class="kv"><span>Return</span><b class="tabular-nums" :class="(bandNowDesk.pct ?? 0) > 0.0005 ? 'up' : (bandNowDesk.pct ?? 0) < -0.0005 ? 'down' : ''">{{ bandNowDesk.pct == null ? '—' : pct(bandNowDesk.pct, 1, true) }}</b></div>
+        <div class="dots" :title="`Strategy ${bandNowDesk.ix + 1} of ${bandDesks.length} with open trades`"><i v-for="(d, k) in bandDesks" :key="d.id" :class="{ on: k === bandNowDesk.ix }" :style="{ background: d.color }" /></div>
+      </div>
       <!-- quest bar: how many of the potential buys meet every condition right now -->
-      <div class="lf-quest" :title="`${readyStocks} of ${waitCards.length} stocks meet every condition`">
+      <div v-else class="lf-quest" :title="`${readyStocks} of ${waitCards.length} stocks meet every condition`">
         <span class="q"><i :style="{ width: `${waitCards.length ? (readyStocks / waitCards.length) * 100 : 0}%` }" /></span>
         <Transition name="lfn" mode="out-in"><p :key="line" class="lf-say">{{ line }}</p></Transition>
       </div>
@@ -278,6 +279,7 @@ import ViewSwitch from '../components/layout/ViewSwitch.vue'
 import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
+import BandCard from '../components/live/BandCard.vue'
 import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
 import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
 import { strategyCode } from '../lib/floor/strategyCode'
@@ -483,26 +485,29 @@ function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
   return m ? { left: '0px', top: '0px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: m, '--u': u + 'px' } : null
 }
 const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 = lane9Style(k); if (s9) return s9; if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
-/** v10 test: the half ticker's items: strategies with open trades by open P&L (best first), each followed by its trades; then the strategies with none. */
-type BandItem = { kind: 'desk'; key: string; name: string; pnl: number; n: number; color: string } | { kind: 'trade'; key: string; t: (typeof tradeCards.value)[number]; color: string }
-const bandItems = computed<BandItem[]>(() => {
+/** v10 test: the half ticker's strategies (with open trades, best open P&L first) and their trades in order. */
+type BandItem = { key: string; t: (typeof tradeCards.value)[number]; desk: string; short: string; color: string; first: boolean }
+const bandDesks = computed(() => {
   if (!R10) return []
   const ds = floorDesks.value, by = new Map<string, (typeof tradeCards.value)[number][]>()
   for (const t of tradeCards.value) {
     if (t.pending) continue
     for (const id of new Set(t.strats.map((x) => floorDeskId(x.id, ds)))) { const a = by.get(id) ?? []; a.push(t); by.set(id, a) }
   }
-  const rows = ds.map((d) => { const ts = by.get(d.strategyId) ?? []; return { d, ts, pnl: ts.reduce((s, t) => s + (t.pnl ?? 0), 0) } })
-  const live = rows.filter((r) => r.ts.length).sort((a, b) => b.pnl - a.pnl || a.d.name.localeCompare(b.d.name, 'en'))
-  const idle = rows.filter((r) => !r.ts.length).sort((a, b) => a.d.name.localeCompare(b.d.name, 'en'))
-  const out: BandItem[] = []
-  for (const r of [...live, ...idle]) {
-    const color = sleeveColor(r.d.strategyId)
-    out.push({ kind: 'desk', key: 'd:' + r.d.strategyId, name: r.d.name, pnl: r.pnl, n: r.ts.length, color })
-    for (const t of r.ts) out.push({ kind: 'trade', key: r.d.strategyId + ':' + t.key, t, color })
-  }
-  return out
+  return ds.map((d) => {
+    const ts = by.get(d.strategyId) ?? [], pnl = ts.reduce((s, t) => s + (t.pnl ?? 0), 0), cost = ts.reduce((s, t) => s + (t.cost ?? 0), 0)
+    return { id: d.strategyId, name: d.name, long: d.long, color: sleeveColor(d.strategyId), ts: [...ts].sort((a, b) => (b.pnl ?? 0) - (a.pnl ?? 0)), n: ts.length, up: ts.filter((t) => t.pnlPct > 0).length, pnl, pct: cost > 0 ? pnl / cost : null as number | null }
+  }).filter((d) => d.n).sort((a, b) => b.pnl - a.pnl || a.name.localeCompare(b.name, 'en'))
 })
+const bandItems = computed<BandItem[]>(() => bandDesks.value.flatMap((d) => d.ts.map((t, i) => ({ key: d.id + ':' + t.key, t, desk: d.id, short: d.name, color: d.color, first: i === 0 }))))
+/** the strategy passing the middle of the band (set by the band's frame loop when it changes) */
+const bandNow = ref('')
+const bandNowDesk = computed(() => { const ix = bandDesks.value.findIndex((d) => d.id === bandNow.value); const i = ix >= 0 ? ix : 0, d = bandDesks.value[i]; return d ? { ...d, ix: i } : null })
+const bandBars = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' ? (c.bars as any[]) : null }
+const bandDay = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' && typeof c.change === 'number' ? c.change : null }
+if (R10) onMounted(() => watch(() => bandItems.value.map((x) => x.t.symbol).join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
+/** the last day's move from a daily close series (the card's spark) */
+const dayOf = (v: number[] | undefined) => { const a = (v || []).filter((x) => Number.isFinite(x)); return a.length > 1 && a[a.length - 2] ? a[a.length - 1] / a[a.length - 2] - 1 : null }
 const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
 /**
  * The curved half ticker (CSS 3D, the room's own camera): the band is the near side of a cylinder whose axis stands
@@ -510,8 +515,8 @@ const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
  * perspective origin the camera's principal point, so the band lands where the room's 3D band will. Cards slide right
  * to left at B3.speed m/s (about 5 s per card), pause under the pointer, and are moved by transform only (one rAF).
  */
-const B3 = { k: 100, speed: 0.34, gap: 0.08, trade: 1.7, desk: 1.4, idle: 1.15 }
-const bandW = (it: BandItem) => (it.kind === 'trade' ? B3.trade : it.n ? B3.desk : B3.idle)
+const B3 = { k: 100, speed: 0.36, gap: 0.1, card: 2.15, deskGap: 0.5 }
+const bandW = (it: BandItem) => B3.card + (it.first ? B3.deskGap : 0)
 const bandEls: HTMLElement[] = []
 const bandHover = ref(false)
 const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / 9 + 'px' } })
@@ -534,16 +539,19 @@ function bandTick(now: number) {
   if (!bandHover.value && !reduced) bandT += dt
   const items = bandItems.value, pos: number[] = []
   let s = 0
-  for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
+  for (const it of items) { const w = bandW(it); pos.push(s + w - B3.card / 2); s += w + B3.gap }
   const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
-  items.forEach((_, i) => {
+  let mid = '', best = Infinity
+  items.forEach((it, i) => {
     const el = bandEls[i]
     if (!el) return
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
+    if (Math.abs(ang) < best && ang <= a.a1 - 0.02) { best = Math.abs(ang); mid = it.desk }
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
     if (el.style.visibility) el.style.visibility = ''
     el.style.transform = `${bandAxis(a)} rotateY(${ang}rad) translate3d(-50%, ${top}px, ${R}px)`
   })
+  if (mid && mid !== bandNow.value) bandNow.value = mid
 }
 if (R10) { onMounted(() => { bandRaf = requestAnimationFrame(bandTick) }); onBeforeUnmount(() => cancelAnimationFrame(bandRaf)) }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
@@ -1390,28 +1398,28 @@ onBeforeUnmount(() => {
 
 /* v10 test: no sort/filter on In Trades (more room for the cards) */
 .lf.v9.r10 .lf-ttools { display: none; }
+.lf.v9.r10 .lf-lane h2 { font-size: calc(24 * var(--u)); height: calc(34 * var(--u)); line-height: calc(34 * var(--u)); margin-bottom: calc(12 * var(--u)); letter-spacing: .12em; }
+.lf.v9.r10 .lf-lane h2 .muted { font-size: .8em; margin-left: .35em; }
+.lf.v9.r10 .lf-tgt { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
+/* v10: the footer names the strategy passing the middle of the half ticker */
+.lf-now { position: relative; display: flex; align-items: center; gap: 28px; padding: 8px 22px 8px 0; border-radius: 12px; border: 1px solid #1C3324; background: rgba(8,20,13,.9); box-shadow: 0 0 22px rgba(0,0,0,.35); overflow: hidden; max-width: 94vw; transition: border-color .6s; }
+.lf-now .bar { align-self: stretch; width: 6px; background: var(--sc); box-shadow: 0 0 12px var(--sc); }
+.lf-now .who { display: flex; flex-direction: column; min-width: 0; }
+.lf-now .who b { font-size: 20px; font-weight: 700; color: #EDF5EF; line-height: 1.1; white-space: nowrap; }
+.lf-now .who span { font-size: 12px; color: #8FA396; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 260px; }
+.lf-now .kv { display: flex; flex-direction: column; align-items: flex-end; }
+.lf-now .kv span { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: #8FA396; }
+.lf-now .kv b { font-size: 20px; font-weight: 700; color: #EDF5EF; line-height: 1.15; }
+.lf-now .kv b small { font-size: 13px; font-weight: 500; color: #8FA396; }
+.lf-now .up { color: #3ED67A; } .lf-now .down { color: #FDA4AF; }
+.lf-now .dots { display: flex; gap: 5px; align-items: center; }
+.lf-now .dots i { width: 7px; height: 7px; border-radius: 50%; opacity: .3; transition: opacity .4s, transform .4s; }
+.lf-now .dots i.on { opacity: 1; transform: scale(1.35); box-shadow: 0 0 8px currentColor; }
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
 .lf-band { position: absolute; z-index: 4; pointer-events: none; overflow: hidden; }
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; }
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
-.lf-bdesk, .lf-btrade { pointer-events: auto; will-change: transform; }
-.lf-bdesk, .lf-btrade { flex: none; border-radius: .35em; overflow: hidden; }
-.lf-bdesk { width: 11em; padding: .55em .8em .55em 1.1em; display: flex; flex-direction: column; justify-content: center; gap: .25em; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 30%, #06100b), #06100b); border: 1px solid color-mix(in srgb, var(--sc) 60%, transparent); }
-.lf-bdesk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: .38em; background: var(--sc); }
-.lf-bdesk .nm { font-size: 1.45em; line-height: 1.05; color: #E8F5EC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lf-bdesk .pl { font-size: 1.9em; font-weight: 700; line-height: 1; }
-.lf-bdesk .ct { font-size: .95em; color: #8FA396; }
-.lf-bdesk.idle { opacity: .7; }
-.lf-btrade { padding: .5em .75em .4em; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: #08130d; border: 1px solid rgba(143,163,150,.22); border-top: .22em solid var(--sc); cursor: pointer; }
-.lf-btrade .hd { display: flex; justify-content: space-between; align-items: baseline; gap: .4em; }
-.lf-btrade .hd b { font-size: 1.7em; line-height: 1; color: #fff; }
-.lf-btrade .pc { font-size: 1.7em; font-weight: 700; line-height: 1; }
-.lf-btrade .sb { display: flex; justify-content: space-between; gap: .5em; font-size: .95em; color: #8FA396; margin-top: .2em; }
-.lf-btrade .sb .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
-.lf-btrade .sp { width: 100%; height: 100%; min-height: 0; margin-top: .25em; }
-.lf-btrade .sp path { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
-.lf-btrade .up, .lf-bdesk .up { color: #5CFF98; } .lf-btrade .down, .lf-bdesk .down { color: #FF6B6B; }
-.lf-btrade .sp path.up { stroke: #5CFF98; } .lf-btrade .sp path.down { stroke: #FF6B6B; }
+.lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; }
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
 .lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }

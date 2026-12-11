@@ -243,7 +243,7 @@ const wallStyle = computed(() => {
     // v5: the 3D overlay about 10% smaller, centred on the projected screen (box and type scale together; same text)
     const p = proj.value.wall, k = V9 ? 1 : V5 ? WALL_V5_SCALE : 1
     const r = k === 1 ? p : { left: p.left + (p.width * (1 - k)) / 2, top: p.top + (p.height * (1 - k)) / 2, width: p.width * k, height: p.height * k }
-    return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', fontSize: Math.max(9, r.height / 15.5) + 'px' }
+    return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', fontSize: Math.max(9, Math.min(r.height / 15.5, r.width / 66)) + 'px' } // type follows the height, capped by the width (the taller v10 wall)
   }
   const w = size.value.w, h = flatWallH.value
   return { left: '0px', top: '0px', width: w + 'px', height: h + 'px', fontSize: Math.max(9, Math.min(13, w / 34)) + 'px' }
