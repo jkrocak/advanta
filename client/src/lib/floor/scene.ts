@@ -385,7 +385,7 @@ export function drawTickerFace(c: HTMLCanvasElement, items: TickerItem[], inside
 }
 
 export interface Rect { left: number; top: number; width: number; height: number }
-export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number }; sides?: { wait: { x: number; y: number }[]; trades: { x: number; y: number }[] }; screens?: Record<string, { x: number; y: number }[]> }
+export interface Projected { wall: Rect; desks: Record<string, { x: number; y: number; s: number; w: number }>; ring: { x: number; y: number }; sides?: { wait: { x: number; y: number }[]; trades: { x: number; y: number }[]; band?: Rect }; screens?: Record<string, { x: number; y: number }[]> }
 
 /** The ceiling ring's centre (above the back row, in front of the wall). */
 const BASIN = new THREE.Vector3(0, 0, -6.2)

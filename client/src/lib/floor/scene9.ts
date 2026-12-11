@@ -33,6 +33,8 @@ export interface Manifest9 {
   sideWait: [V3, V3, V3, V3]
   sideTrades: [V3, V3, V3, V3]
   ticker: { outer: Ring; inner: Ring }
+  /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
+  band?: [V3, V3, V3, V3]
 }
 interface Ring { c: V3; r: number; y0: number; y1: number }
 /** Desks fill the slots in this order: the front (inner) row centre-out, then the back (outer) row centre-out. */
@@ -108,9 +110,11 @@ export class Cam9 {
       desks[id] = { x: p.x, y: p.y, s: 10 / this.cam.position.distanceTo(c), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
     const ro = m.ticker.outer
-    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
+    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
   }
 }
+/** The screen box of projected points, clamped to the view's width. */
+function box(ps: { x: number; y: number }[], w: number) { const xs = ps.map((p) => Math.max(0, Math.min(w, p.x))), ys = ps.map((p) => p.y); return { left: Math.min(...xs), top: Math.min(...ys), width: Math.max(...xs) - Math.min(...xs), height: Math.max(...ys) - Math.min(...ys) } }
 /** The slot each desk takes, in rank order (shared by the scene and the page's proxy so both place desks the same). */
 export function slotsFor(ids: string[], order: readonly number[] = SLOT_ORDER) { const m = new Map<string, number>(); ids.slice(0, order.length).forEach((id, i) => m.set(id, order[i])); return m }
 

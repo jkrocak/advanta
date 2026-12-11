@@ -151,6 +151,26 @@
       <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
+    <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy (best open P&L first), then its open trades -->
+    <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker" @click.stop>
+      <div class="lf-btrack" :style="{ animationDuration: bandSecs + 's' }">
+        <template v-for="copy in 2" :key="copy">
+          <template v-for="it in bandItems" :key="copy + it.key">
+            <div v-if="it.kind === 'desk'" class="lf-bdesk" :class="{ idle: !it.n }" :style="{ '--sc': it.color }" :aria-hidden="copy === 2">
+              <b class="nm">{{ it.name }}</b>
+              <span v-if="it.n" class="pl tabular-nums" :class="it.pnl > 0 ? 'up' : it.pnl < 0 ? 'down' : ''">{{ pnlUsd(it.pnl) }}</span>
+              <span class="ct">{{ it.n ? `${it.n} open trade${it.n === 1 ? '' : 's'}` : 'No open trades' }}</span>
+            </div>
+            <div v-else class="lf-btrade" :style="{ '--sc': it.color }" :aria-hidden="copy === 2" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
+              <div class="hd"><b>{{ it.t.symbol }}</b><span class="pc tabular-nums" :class="tradeTone(it.t)">{{ pct(it.t.pnlPct, 1, true) }}</span></div>
+              <div class="sb"><span class="nm">{{ names[it.t.symbol] || it.t.symbol }}</span><span v-if="it.t.pnl != null" class="usd tabular-nums" :class="tradeTone(it.t)">{{ pnlUsd(it.t.pnl) }}</span></div>
+              <svg v-if="hasSpark([...(sparks[it.t.symbol] || []), it.t.price])" class="sp" viewBox="0 0 100 28" preserveAspectRatio="none"><path :d="sparkD([...(sparks[it.t.symbol] || []), it.t.price], 100, 28)" :class="tradeTone(it.t)" /></svg>
+            </div>
+          </template>
+        </template>
+      </div>
+    </section>
+
     <!-- slim footer: how many potential buys meet every condition right now -->
     <footer class="lf-foot" :style="footStyle">
       <!-- quest bar: how many of the potential buys meet every condition right now -->
@@ -428,7 +448,7 @@ const S = computed(() => Math.min(1.25, Math.max(0.55, Math.min(W.value / 1920, 
 const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Math.max(300, W.value * 0.185))))
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
-const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } | null>(null)
+const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[]; band?: { left: number; top: number; width: number; height: number } } | null>(null)
 const LANE9 = R10
   ? { h: 560, aspect: 1.6, cols: 2, rows: 3, fit: 1.2 } // v10 (Dec 11 test): the side screens reach the ceiling; 2x3 bigger cards
   : { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
@@ -466,6 +486,30 @@ function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
   return m ? { left: '0px', top: '0px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: m, '--u': u + 'px' } : null
 }
 const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 = lane9Style(k); if (s9) return s9; if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
+/** v10 test: the half ticker's items: strategies with open trades by open P&L (best first), each followed by its trades; then the strategies with none. */
+type BandItem = { kind: 'desk'; key: string; name: string; pnl: number; n: number; color: string } | { kind: 'trade'; key: string; t: (typeof tradeCards.value)[number]; color: string }
+const bandItems = computed<BandItem[]>(() => {
+  if (!R10) return []
+  const ds = floorDesks.value, by = new Map<string, (typeof tradeCards.value)[number][]>()
+  for (const t of tradeCards.value) {
+    if (t.pending) continue
+    for (const id of new Set(t.strats.map((x) => floorDeskId(x.id, ds)))) { const a = by.get(id) ?? []; a.push(t); by.set(id, a) }
+  }
+  const rows = ds.map((d) => { const ts = by.get(d.strategyId) ?? []; return { d, ts, pnl: ts.reduce((s, t) => s + (t.pnl ?? 0), 0) } })
+  const live = rows.filter((r) => r.ts.length).sort((a, b) => b.pnl - a.pnl || a.d.name.localeCompare(b.d.name, 'en'))
+  const idle = rows.filter((r) => !r.ts.length).sort((a, b) => a.d.name.localeCompare(b.d.name, 'en'))
+  const out: BandItem[] = []
+  for (const r of [...live, ...idle]) {
+    const color = sleeveColor(r.d.strategyId)
+    out.push({ kind: 'desk', key: 'd:' + r.d.strategyId, name: r.d.name, pnl: r.pnl, n: r.ts.length, color })
+    for (const t of r.ts) out.push({ kind: 'trade', key: r.d.strategyId + ':' + t.key, t, color })
+  }
+  return out
+})
+const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.band)
+/** about 5 s per card on screen at any size (the track holds the list twice and slides one copy's length per loop) */
+const bandSecs = computed(() => Math.max(30, bandItems.value.length * 5))
+const bandStyle = computed(() => { const b = sides9.value?.band; if (!b) return {}; return { left: b.left + 'px', top: b.top + TOP + 'px', width: b.width + 'px', height: b.height + 'px', fontSize: b.height / 9 + 'px' } })
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
@@ -1307,6 +1351,32 @@ onBeforeUnmount(() => {
 .lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.2; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n) { --k: 1; }
 .lf.v9.r10 .lf-lane .lf-grp > * :deep(.lc-sub), .lf.v9.r10 .lf-lane .lf-cards > * :deep(.lc-sub) { display: block; }
+
+/* v10 test: no sort/filter on In Trades (more room for the cards) */
+.lf.v9.r10 .lf-ttools { display: none; }
+/* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
+.lf-band { position: absolute; z-index: 4; overflow: hidden; border-radius: .4em; background: linear-gradient(180deg, rgba(4,10,7,.88), rgba(2,6,4,.94)); border: 1px solid rgba(92,255,152,.22); box-shadow: 0 0 1.2em rgba(92,255,152,.12) inset; -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.lf-btrack { display: flex; align-items: stretch; gap: .6em; height: 100%; padding: .6em .3em; box-sizing: border-box; width: max-content; animation: lfband linear infinite; will-change: transform; }
+.lf-band:hover .lf-btrack { animation-play-state: paused; }
+@keyframes lfband { from { transform: translateX(0); } to { transform: translateX(-50%); } }
+.lf-bdesk, .lf-btrade { flex: none; height: 100%; box-sizing: border-box; border-radius: .35em; position: relative; overflow: hidden; }
+.lf-bdesk { width: 11em; padding: .55em .8em .55em 1.1em; display: flex; flex-direction: column; justify-content: center; gap: .25em; background: linear-gradient(90deg, color-mix(in srgb, var(--sc) 30%, #06100b), #06100b); border: 1px solid color-mix(in srgb, var(--sc) 60%, transparent); margin-left: .9em; }
+.lf-bdesk::before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: .38em; background: var(--sc); }
+.lf-bdesk .nm { font-size: 1.45em; line-height: 1.05; color: #E8F5EC; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-bdesk .pl { font-size: 1.9em; font-weight: 700; line-height: 1; }
+.lf-bdesk .ct { font-size: .95em; color: #8FA396; }
+.lf-bdesk.idle { width: 9em; opacity: .7; }
+.lf-btrade { width: 13em; padding: .5em .75em .4em; display: grid; grid-template-rows: auto auto minmax(0, 1fr); background: #08130d; border: 1px solid rgba(143,163,150,.22); border-top: .22em solid var(--sc); cursor: pointer; }
+.lf-btrade .hd { display: flex; justify-content: space-between; align-items: baseline; gap: .4em; }
+.lf-btrade .hd b { font-size: 1.7em; line-height: 1; color: #fff; }
+.lf-btrade .pc { font-size: 1.7em; font-weight: 700; line-height: 1; }
+.lf-btrade .sb { display: flex; justify-content: space-between; gap: .5em; font-size: .95em; color: #8FA396; margin-top: .2em; }
+.lf-btrade .sb .nm { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lf-btrade .sp { width: 100%; height: 100%; min-height: 0; margin-top: .25em; }
+.lf-btrade .sp path { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; }
+.lf-btrade .up, .lf-bdesk .up { color: #5CFF98; } .lf-btrade .down, .lf-bdesk .down { color: #FF6B6B; }
+.lf-btrade .sp path.up { stroke: #5CFF98; } .lf-btrade .sp path.down { stroke: #FF6B6B; }
+@media (prefers-reduced-motion: reduce) { .lf-btrack { animation: none; } }
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
 .lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }
