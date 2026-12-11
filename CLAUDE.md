@@ -90,6 +90,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first. Match the existing look.
 - Commit only files you changed, with a clear message. Do not commit `dist/`, `node_modules`, logs or anything from `~/lquid-backups`.
 - Add to [docs/LQUID-DAILY-LOG.md](docs/LQUID-DAILY-LOG.md) only when asked or when a trading-relevant fact changes.
+- Long-running tasks (renders, builds, big tests): say when one starts, with a rough time estimate when you can give one, then post short updates at milestones (about halfway, nearly done, final review). Keep them to one line.
 - Ask the user only when there is no clear path, a business or trading decision is needed, or a root or env step is required.
 - Standing approval: make display, UI, floor and tooling changes as you see fit, and commit and push them (normal push) without asking first. Then report what changed. The Hard Rules still apply: trading logic, the paper accounts, root and env changes stay with the owner.
 - Questions: first answer them yourself from the code, docs and data available. Do not guess and do not invent anything. If it is truly a question for the user, ask it in a simple form; the user will ask for more detail if needed.
