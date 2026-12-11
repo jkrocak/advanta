@@ -41,6 +41,7 @@ P = dict(
     # the market screen on the feature wall (left, right, bottom, top) and the side screens (y from, y to, z from, z to)
     wall_scr=(-5.0, 5.0, 2.4, 4.3),
     side_scr=(7.7, 11.8, 1.9, 3.5),
+    side_html_top=4.45,     # Dec 11 test: the side-screen HTML reaches up to the ceiling cove (the plate's frames not yet)
     glass_corner=1.1,       # glass at each end of the front wall
     samples=28, preview_samples=12, preview_w=1100,
 )
@@ -463,8 +464,8 @@ man = dict(
     order=[3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11],
     monitors=[dict(slot=m['slot'], row=m['row'], quad=[T(v) for v in m['quad']], tag=T(m['tag']), tagW=round(m['tagW'], 4)) for m in monitors],
     wall=[T(v) for v in [(wl, FY - 0.065, wb), (wr, FY - 0.065, wb), (wr, FY - 0.065, wt), (wl, FY - 0.065, wt)]],
-    sideWait=[T(v) for v in sides['sideWait']],
-    sideTrades=[T(v) for v in sides['sideTrades']],
+    sideWait=[T((v[0], v[1], P['side_html_top'] if v[2] > sz0 else v[2])) for v in sides['sideWait']],
+    sideTrades=[T((v[0], v[1], P['side_html_top'] if v[2] > sz0 else v[2])) for v in sides['sideTrades']],
     ticker=dict(outer=dict(c=[rc[0], 0.0, -rc[1]], r=rr, y0=r0, y1=r0 + rh), inner=dict(c=[rc[0], 0.0, -rc[1]], r=rr - P['ring_gap'], y0=r0, y1=r0 + rh)),
     settings=P,
 )

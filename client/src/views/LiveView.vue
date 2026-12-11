@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -271,7 +271,7 @@ import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
-import { room9 } from '../lib/floor/room'
+import { room9, room10 } from '../lib/floor/room'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
@@ -393,6 +393,7 @@ const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 /** v9 (dec9e floor, default; ?room=v5 = round 7b): 12 desks, one per strategy family, side lanes on the side-wall screens. */
 const V9 = room9()
+const R10 = room10()
 const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now15.value, V9), waitCards.value, tradeCards.value, openTrades.value))
 /** The desks the floor shows: v9 merges a strategy's versions into one desk (strategyCode family); else as derived. */
 const floorDesks = computed(() => (V9 ? mergeDeskFamilies(desks.value) : desks.value))
@@ -428,7 +429,9 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Ma
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<{ wait: { x: number; y: number }[]; trades: { x: number; y: number }[] } | null>(null)
-const LANE9 = { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
+const LANE9 = R10
+  ? { h: 560, aspect: 1.6, cols: 2, rows: 3, fit: 1.2 } // v10 (Dec 11 test): the side screens reach the ceiling; 2x3 bigger cards
+  : { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
 const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
 function laneRect(which: 'wait' | 'trades') {
   if (lane9On.value) return { left: 0, top: 0, width: Math.round(LANE9.h * LANE9.aspect), height: LANE9.h }
@@ -1295,6 +1298,15 @@ onBeforeUnmount(() => {
 /* far columns: drop the secondary sub line (company / strategy) rather than shrink it */
 .lf.v9 [data-testid=live-waiting] .lf-grp > :nth-child(3n) :deep(.lc-sub),
 .lf.v9 [data-testid=live-trades] .lf-cards > :nth-child(3n+1) :deep(.lc-sub) { display: none; }
+
+/* v10 (Dec 11 test): taller side screens, 2 columns x 3 rows; the far column a bit bigger for the wall's perspective */
+.lf.v9.r10 .lf-cards, .lf.v9.r10 .lf-cards > .lf-grp { grid-template-columns: var(--c-near) var(--c-far); --c-far: 1.25fr; }
+.lf.v9.r10 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-near); }
+.lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n+1) { --k: 1; }
+.lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.2; }
+.lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.2; }
+.lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n) { --k: 1; }
+.lf.v9.r10 .lf-lane .lf-grp > * :deep(.lc-sub), .lf.v9.r10 .lf-lane .lf-cards > * :deep(.lc-sub) { display: block; }
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
 .lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }

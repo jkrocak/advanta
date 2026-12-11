@@ -32,3 +32,8 @@ export function room9(search = typeof location === 'undefined' ? '' : location.s
   const room = new URLSearchParams(search).get('room')
   return room === 'v9' || (V9_DEFAULT && room !== 'v5' && room !== 'baked' && room !== 'procedural')
 }
+
+/** v10 (Dec 11, trial): the EXDAP upper-floor room, `?room=v10`. A v9-style floor (same code) with its own plate and layout. */
+export function room10(search = typeof location === 'undefined' ? '' : location.search): boolean {
+  return /^[vr]10$/i.test(new URLSearchParams(search).get('room') ?? '')
+}
