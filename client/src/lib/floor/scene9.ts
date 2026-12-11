@@ -35,6 +35,8 @@ export interface Manifest9 {
   ticker: { outer: Ring; inner: Ring }
   /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
   band?: [V3, V3, V3, V3]
+  /** v10 test: the curved half ticker, a cylinder strip around the camera's foot (radius, heights; angles from straight ahead, + right) */
+  arc?: { r: number; y0: number; y1: number; a0: number; a1: number }
 }
 interface Ring { c: V3; r: number; y0: number; y1: number }
 /** Desks fill the slots in this order: the front (inner) row centre-out, then the back (outer) row centre-out. */
@@ -93,7 +95,11 @@ export class Cam9 {
     const n = this.cam.near
     this.cam.projectionMatrix.makePerspective(l * n, r * n, T * n, b * n, n, this.cam.far)
     this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert()
+    this.fr = { l, r, T }
   }
+  private fr = { l: -1, r: 1, T: 0.3 }
+  /** the curved band for CSS 3D: the principal point (px), the focal length (px) and the band in metres */
+  private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, eye: this.man!.camera.pos[1] } }
   project(slotOf: Map<string, number>): Projected9 {
     const m = this.man
     if (!m) return { wall: { left: 0, top: 0, width: 0, height: 0 }, desks: {}, ring: { x: this.w / 2, y: 0 } }
@@ -110,7 +116,7 @@ export class Cam9 {
       desks[id] = { x: p.x, y: p.y, s: 10 / this.cam.position.distanceTo(c), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
     const ro = m.ticker.outer
-    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
+    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}), ...(m.arc ? { arc: this.arcView(m.arc) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
   }
 }
 /** The screen box of projected points, clamped to the view's width. */
