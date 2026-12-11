@@ -8,7 +8,7 @@
 <template>
   <article class="bc" :style="{ '--sc': color }">
     <header class="bc-h">
-      <b class="sym">{{ symbol }}</b><i class="tf">{{ tf }}</i>
+      <i class="dot" :title="strat" /><b class="sym">{{ symbol }}</b><i class="tf">{{ tf }}</i>
       <span class="pnl tabular-nums" :class="tone">{{ pctTxt }}</span>
     </header>
     <div class="bc-s">
@@ -31,7 +31,7 @@
     <footer class="bc-f">
       <span class="tabular-nums">{{ price != null ? price.toFixed(2) : '—' }}</span>
       <span v-if="day != null" class="tabular-nums" :class="day > 0.00005 ? 'up' : day < -0.00005 ? 'down' : ''" title="Today's move">{{ day > 0.00005 ? '▲' : day < -0.00005 ? '▼' : '' }}{{ (Math.abs(day) * 100).toFixed(1) }}%</span>
-      <span v-if="held != null" class="held">{{ held === 0 ? 'new' : `${held}d` }}</span>
+      <span class="held"><b>{{ strat }}</b><template v-if="held != null"> · {{ held === 0 ? 'new' : `${held}d` }}</template></span>
     </footer>
   </article>
 </template>
@@ -82,12 +82,13 @@ const g = computed(() => {
 </script>
 
 <style scoped>
-.bc { width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: .45em .7em .4em; background: linear-gradient(180deg, #0A1711, #050C08); border: 1px solid #1C3324; border-top: .26em solid var(--sc); border-radius: .3em; color: #EDF5EF; font-family: Inter, ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
-.bc-h { display: flex; align-items: baseline; gap: .35em; min-width: 0; }
-.sym { font-size: 1.7em; font-weight: 800; line-height: 1; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
+.bc { width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: .5em .7em .4em; background: linear-gradient(180deg, #0A1711, #050C08); border: 1px solid #1C3324; border-radius: .3em; color: #EDF5EF; font-family: Inter, ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
+.bc-h { display: flex; align-items: center; gap: .35em; min-width: 0; }
+.dot { flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--sc); box-shadow: 0 0 .4em var(--sc); }
+.sym { font-size: 1.45em; font-weight: 800; line-height: 1; letter-spacing: -.01em; white-space: nowrap; overflow: hidden; text-overflow: clip; min-width: 0; }
 .tf { flex: none; font-style: normal; font-size: .62em; font-weight: 700; color: #8FA396; border: 1px solid #1C3324; border-radius: .3em; padding: 0 .3em; }
-.pnl { flex: none; margin-left: auto; font-size: 1.7em; font-weight: 800; line-height: 1; }
-.bc-s { display: flex; align-items: baseline; gap: .55em; margin-top: .25em; font-size: .9em; color: #8FA396; min-width: 0; }
+.pnl { flex: none; margin-left: auto; font-size: 1.45em; font-weight: 800; line-height: 1; }
+.bc-s { display: flex; align-items: baseline; gap: .55em; margin-top: .2em; font-size: .82em; color: #8FA396; min-width: 0; }
 .bc-s .nm { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .bc-s .usd { flex: none; font-weight: 700; }
 .bc-s .r { flex: none; font-weight: 600; opacity: .85; }
@@ -100,8 +101,9 @@ const g = computed(() => {
 .cu line { stroke: #3ED67A; stroke-width: 1; vector-effect: non-scaling-stroke; } .cu rect { fill: #3ED67A; }
 .cd line { stroke: #E8858F; stroke-width: 1; vector-effect: non-scaling-stroke; } .cd rect { fill: #E8858F; }
 .ln { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; } .ln.up { stroke: #3ED67A; } .ln.down { stroke: #E8858F; }
-.bc-f { display: flex; gap: .7em; font-size: .8em; color: #8FA396; white-space: nowrap; overflow: hidden; }
+.bc-f { display: flex; gap: .7em; font-size: .74em; color: #8FA396; white-space: nowrap; overflow: hidden; }
 .bc-f > :first-child { color: #EDF5EF; font-weight: 600; }
-.bc-f .held { margin-left: auto; }
+.bc-f .held { margin-left: auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.bc-f .held b { font-weight: 600; color: #C9D6CD; }
 .up { color: #3ED67A; } .down { color: #E8858F; }
 </style>

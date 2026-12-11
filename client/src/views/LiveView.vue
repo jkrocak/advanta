@@ -90,7 +90,7 @@
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
             </template>
-            <template #sub><span class="lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span></template>
+            <template #sub><span v-if="R10" class="lf-name lf-sline"><i class="lf-sdot" :style="{ background: sleeveColor(w.strats[0]?.id || w.strategyId) }" /><b>{{ stratLabel(w) }}</b><span v-if="names[w.symbol]" class="co">· {{ names[w.symbol] }}</span></span><span v-else class="lf-name">{{ names[w.symbol] || stratLabel(w) }}<template v-if="names[w.symbol]"> · {{ stratLabel(w) }}</template></span></template>
             <template v-if="w.price" #main>{{ w.price.toFixed(2) }}</template>
             <template v-if="R10 && dayOf(w.spark) != null" #sec><span :class="dayOf(w.spark)! > 0.00005 ? 'up' : dayOf(w.spark)! < -0.00005 ? 'down' : ''">{{ dayOf(w.spark)! > 0.00005 ? '▲' : dayOf(w.spark)! < -0.00005 ? '▼' : '' }}{{ (Math.abs(dayOf(w.spark)!) * 100).toFixed(1) }}%</span></template>
           </LiveCard>
@@ -140,9 +140,9 @@
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
-            <template #sub><span class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
+            <template #sub><span v-if="R10" class="lf-name lf-sline"><i class="lf-sdot" :style="{ background: sleeveColor(t.strats[0]?.id || t.strategyId) }" /><b>{{ stratLabel(t) }}</b><span v-if="names[t.symbol]" class="co">· {{ names[t.symbol] }}</span></span><span v-else class="lf-name">{{ names[t.symbol] ? names[t.symbol] + ' · ' : '' }}{{ stratLabel(t) }}</span></template>
             <template #main><span v-if="t.pending" class="muted" data-testid="trade-pending" :title="t.label">Pending</span><span v-else :class="tradeTone(t)">{{ pct(t.pnlPct, 1, true) }}</span></template>
-            <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}</template></template>
+            <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}<template v-if="R10 && t.strats.length === 1 && runway(t)"> · {{ fmtR(runway(t)!.r) }}</template></template></template>
             <template #foot><i v-if="t.strats.length === 1 && runway(t)" class="lf-rw" :class="[runway(t)!.tone, { tgt: runway(t)!.hasTarget }]" :style="{ '--p': runway(t)!.p, '--e': runway(t)!.e }" data-testid="runway" :title="runway(t)!.title"><b /></i></template>
           </LiveCard>
           <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
@@ -155,7 +155,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ first: it.first }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
         <BandCard :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -507,6 +507,7 @@ const bandBars = (sym: string) => { const c = candles[sym]; return c && typeof c
 const bandDay = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' && typeof c.change === 'number' ? c.change : null }
 if (R10) onMounted(() => watch(() => bandItems.value.map((x) => x.t.symbol).join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
 /** the last day's move from a daily close series (the card's spark) */
+const fmtR = (r: number) => `${r > 0.005 ? '+' : r < -0.005 ? '\u2212' : ''}${Math.abs(r).toFixed(1)}R`
 const dayOf = (v: number[] | undefined) => { const a = (v || []).filter((x) => Number.isFinite(x)); return a.length > 1 && a[a.length - 2] ? a[a.length - 1] / a[a.length - 2] - 1 : null }
 const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
 /**
@@ -515,8 +516,8 @@ const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
  * perspective origin the camera's principal point, so the band lands where the room's 3D band will. Cards slide right
  * to left at B3.speed m/s (about 5 s per card), pause under the pointer, and are moved by transform only (one rAF).
  */
-const B3 = { k: 100, speed: 0.36, gap: 0.1, card: 2.15, deskGap: 0.5 }
-const bandW = (it: BandItem) => B3.card + (it.first ? B3.deskGap : 0)
+const B3 = { k: 220, speed: 0.3, gap: 0.12, card: 1.6 } // k: CSS px per metre, high enough that a card is laid out larger than it shows (crisp text; the projection does not depend on k)
+const bandW = (_it: BandItem) => B3.card
 const bandEls: HTMLElement[] = []
 const bandHover = ref(false)
 const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / 9 + 'px' } })
@@ -539,7 +540,7 @@ function bandTick(now: number) {
   if (!bandHover.value && !reduced) bandT += dt
   const items = bandItems.value, pos: number[] = []
   let s = 0
-  for (const it of items) { const w = bandW(it); pos.push(s + w - B3.card / 2); s += w + B3.gap }
+  for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
   const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
   let mid = '', best = Infinity
   items.forEach((it, i) => {
@@ -1400,6 +1401,11 @@ onBeforeUnmount(() => {
 .lf.v9.r10 .lf-ttools { display: none; }
 .lf.v9.r10 .lf-lane h2 { font-size: calc(24 * var(--u)); height: calc(34 * var(--u)); line-height: calc(34 * var(--u)); margin-bottom: calc(12 * var(--u)); letter-spacing: .12em; }
 .lf.v9.r10 .lf-lane h2 .muted { font-size: .8em; margin-left: .35em; }
+.lf.v9.r10 .lf-lane .lf-tpx { display: none; } /* In Trades: % and $ · R carry the card; the last price is on the half ticker */
+.lf-lane .lf-sline { display: flex; align-items: center; gap: .35em; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lf-lane .lf-sline .co { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.lf-lane .lf-sline b { flex: none; font-weight: 600; color: #C9D6CD; }
+.lf-lane .lf-sdot { flex: none; width: .6em; height: .6em; border-radius: 50%; box-shadow: 0 0 .35em currentColor; }
 .lf.v9.r10 .lf-tgt { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 /* v10: the footer names the strategy passing the middle of the half ticker */
 .lf-now { position: relative; display: flex; align-items: center; gap: 28px; padding: 8px 22px 8px 0; border-radius: 12px; border: 1px solid #1C3324; background: rgba(8,20,13,.9); box-shadow: 0 0 22px rgba(0,0,0,.35); overflow: hidden; max-width: 94vw; transition: border-color .6s; }
@@ -1416,8 +1422,8 @@ onBeforeUnmount(() => {
 .lf-now .dots i { width: 7px; height: 7px; border-radius: 50%; opacity: .3; transition: opacity .4s, transform .4s; }
 .lf-now .dots i.on { opacity: 1; transform: scale(1.35); box-shadow: 0 0 8px currentColor; }
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
-.lf-band { position: absolute; z-index: 4; pointer-events: none; overflow: hidden; }
-.lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; }
+.lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
+.lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
 .lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; }
 
@@ -1461,6 +1467,7 @@ onBeforeUnmount(() => {
 .lf-tc :deep(.lf-nd) { left: 0; }  /* trades: top left (mirrored: the drop forms near the left corner) */
 .lf-tc :deep(.lf-nd svg) { transform: scaleX(-1); }
 .lf-foot { position: absolute; left: 0; right: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px; z-index: 2; }
+.lf.r10 .lf-foot { z-index: 6; pointer-events: none; } .lf.r10 .lf-foot > * { pointer-events: auto; } /* v10: the readout sits in front of the half ticker */
 .lf-say { font-size: 15px; color: #8FA396; letter-spacing: .01em; text-align: center; padding: 0 16px; }
 .portrait .lf-say { font-size: 13px; }
 .portrait .lf-enable { display: none; }
