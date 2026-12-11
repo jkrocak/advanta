@@ -5,6 +5,7 @@
 import type { Candidate, DeskState, ScanInfo } from './desks'
 import { tfShort } from './desks'
 import { etParts } from '../live/clock'
+import { mkCanvas } from './canvas'
 
 const F = 'Inter, ui-sans-serif, system-ui, sans-serif'
 const UP = '#3ED67A', DOWN = '#E8858F', INK = '#EDF5EF', MUTED = '#8FA396'
@@ -285,7 +286,7 @@ export function drawDeskV9(P: HTMLCanvasElement, d: DeskState | null, scan: Scan
   if (!prev || fade >= 1) { drawShown9(P, cur); return }
   drawShown9(P, prev)
   if (fade <= 0) return
-  const o = (fade9 ??= document.createElement('canvas'))
+  const o = (fade9 ??= mkCanvas() as HTMLCanvasElement) // a <canvas> on the page, an OffscreenCanvas in the floor worker
   if (o.width !== P.width || o.height !== P.height) { o.width = P.width; o.height = P.height }
   drawShown9(o, cur)
   const x = P.getContext('2d')!; x.globalAlpha = fade; x.drawImage(o, 0, 0); x.globalAlpha = 1

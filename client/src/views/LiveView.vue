@@ -72,7 +72,7 @@
     <BtcOwnedBar :btc="btcOwned" />
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk">
+    <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" :boards="floorBoards" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk">
       <template #wall>
         <Transition name="wdf">
           <WallDetail v-if="wd && wdData" :d="wdData" :news-open="newsOpen" @news="openNews" @close="closeWd" />
@@ -253,7 +253,8 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, reactive, ref, shallowRef, watch } from 'vue'
+import { perfAdd, perfEvent, perfTime } from '../lib/live/perf'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
@@ -269,6 +270,7 @@ import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
+import { deskBoards } from '../lib/floor/board'
 import { room9 } from '../lib/floor/room'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
@@ -319,6 +321,8 @@ const W = ref(1920), H = ref(1080)
 const now = ref(Date.now())
 // earnings flag on cards (display only): stocks reporting within a week, from the stored Nasdaq calendar; rechecked each minute
 const earnMin = computed(() => Math.floor(now.value / 60000))
+/** A 15 s clock for the desks, scan and news lists (their thresholds are minutes): the 250 ms clock re-derived them 4 times a second and stole frames from the floor. */
+const now15 = computed(() => Math.floor(now.value / 15000) * 15000)
 // Power of Three chip (header): today's session_model read (Asia / London / New York) from GET /lquid/session; display only
 const sessionDay = shallowRef<SessionSummary | null>(null)
 const p3 = computed(() => p3Of(sessionDay.value, earnMin.value * 60000))
@@ -337,11 +341,13 @@ const idleUi = ref(false)
 const slotGlow = ref(false)
 const floor = ref<InstanceType<typeof TradingFloor> | null>(null)
 
-/** t2925u: tablets (touch screens whose shorter side is at least 768 px: iPad portrait and landscape) get the full desktop
- *  v9 floor, laid out at 1920x1080 and scaled to fit (letterboxed). Phones (shorter side under 768) keep the mobile layout. */
+/** t2925u: tablets (touch screens whose shorter side is at least 600 px, portrait and landscape) get the full desktop
+ *  v9 floor, laid out at 1920x1080 and scaled to fit (letterboxed). Phones (shorter side under 600) keep the mobile layout. */
 const vp = reactive({ w: typeof window === 'undefined' ? 1920 : window.innerWidth, h: typeof window === 'undefined' ? 1080 : window.innerHeight })
-const coarse = typeof window !== 'undefined' && !!window.matchMedia && window.matchMedia('(pointer: coarse)').matches
-const tabletFit = computed(() => V9 && coarse && Math.min(vp.w, vp.h) >= 768)
+/*  Dec 11: any touch screen (also an iPad with a trackpad, which reports a fine pointer) whose shorter side is at least
+ *  600 px gets the 3D desktop floor (iPad mini, Android tablets); phones (shorter side under 600) keep the mobile layout. */
+const coarse = typeof window !== 'undefined' && ((!!window.matchMedia && window.matchMedia('(any-pointer: coarse)').matches) || (navigator.maxTouchPoints ?? 0) > 1)
+const tabletFit = computed(() => V9 && coarse && Math.min(vp.w, vp.h) >= 600)
 const tabletStyle = computed(() => {
   if (!tabletFit.value) return undefined
   const k = Math.min(vp.w / 1920, vp.h / 1080)
@@ -387,16 +393,18 @@ const anyIn = (set: Set<string>, keys: string[]) => keys.some((k) => set.has(k))
 const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.strats.length > 1 ? `${c.short} +${c.strats.length - 1}` : c.short)
 /** v9 (dec9e floor, default; ?room=v5 = round 7b): 12 desks, one per strategy family, side lanes on the side-wall screens. */
 const V9 = room9()
-const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now.value, V9), waitCards.value, tradeCards.value, openTrades.value))
+const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now15.value, V9), waitCards.value, tradeCards.value, openTrades.value))
 /** The desks the floor shows: v9 merges a strategy's versions into one desk (strategyCode family); else as derived. */
 const floorDesks = computed(() => (V9 ? mergeDeskFamilies(desks.value) : desks.value))
 const famOpen = () => (V9 ? (pf.value?.open || []).map((p: any) => (p?.strategyId ? { ...p, strategyId: floorDeskId(p.strategyId, floorDesks.value) } : p)) : pf.value?.open)
+/** Dec 11: each desk's scoreboard (state, open P&L, won–lost, last action) for its monitor's rotation (v9). */
+const floorBoards = computed(() => (V9 ? deskBoards(floorDesks.value, pf.value, (id) => floorDeskId(id, floorDesks.value)) : null))
 const floorPnl = computed(() => (V9 ? deskPnl(famOpen()) : deskPnlMap.value))
 const floorHealth = computed(() => (V9 ? deskHealth(famOpen()) : deskHealthMap.value))
 const floorIds = (ids: string[]) => (V9 ? [...new Set(ids.map((id) => floorDeskId(id, floorDesks.value)))] : ids)
 const deskPnlMap = computed(() => deskPnl(pf.value?.open)) // each strategy's open P&L, for the desks' resting red/green
 const deskHealthMap = computed(() => deskHealth(pf.value?.open)) // v5: each strategy's net open P&L / its cost, for the desk underglow
-const scan = computed(() => scanInfo(prov.value, now.value))
+const scan = computed(() => scanInfo(prov.value, now15.value))
 const mood = computed(() => (status.value?.market ? { up: !!status.value.market.uptrend } : null))
 const moves = computed(() => {
   const m: Record<string, number | null> = {}
@@ -404,7 +412,7 @@ const moves = computed(() => {
   for (const t of trades.value) m[t.symbol] = moveOf([...(sparks[t.symbol] || []), t.price])
   return m
 })
-const news = computed(() => newsDrops(newsRows.value, moves.value, now.value))
+const news = computed(() => newsDrops(newsRows.value, moves.value, now15.value))
 
 /* ---------- layout (auto-fits, never scrolls) ---------- */
 const HDR = 52
@@ -521,7 +529,13 @@ const capPct = computed(() => pf.value?.alloc?.maxDeployedPct ?? 0.8)
 const ticks = computed(() => { const step = (pf.value?.alloc?.maxPositionPct ?? 0.05) * 100; const out: number[] = []; for (let k = step; k < 100; k += step) out.push(k); return out })
 // opening/closing bell countdown chip (display only); recomputed once a second, not every frame
 const nowSec = computed(() => Math.floor(now.value / 1000))
-const bell = computed(() => bellOf(nowSec.value * 1000))
+// Dec 11: the ring's fill is rounded to 1/500 and an unchanged result keeps the same object, so the page re-renders
+// only when the chip really changes (a new object every second re-rendered the whole page, ~50 ms, and stalled the floor)
+const bell = computed<ReturnType<typeof bellOf>>((prev) => {
+  const b = bellOf(nowSec.value * 1000)
+  b.frac = Math.round(b.frac * 500) / 500
+  return prev && JSON.stringify(prev) === JSON.stringify(b) ? prev : b
+})
 const clock = computed(() => new Date(now.value).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 /** mark time of an In trades card, in the viewer's own time zone */
 const stamp = (x: string) => { const d = new Date(x); return d.toDateString() === new Date(now.value).toDateString() ? d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : d.toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' }) }
@@ -868,6 +882,7 @@ async function loadBtc() {
 
 async function load() {
   const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
+  perfEvent('load')
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
   const q = b.status === 'fulfilled' ? b.value.data : pf.value
   if (p?.now) skew.value = Date.parse(p.now) - Date.now()
@@ -936,7 +951,11 @@ let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any, btcTimer: any
 const touchUntil = { wait: 0, trades: 0 }
 const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + 30000 }
 let pv0 = performance.now(), pvAnnounce = false, pvRiver = false // pvRiver = preview slide done
-function tick() {
+let upT = 0
+onBeforeUpdate(() => { upT = performance.now() })
+onUpdated(() => perfAdd('page render', performance.now() - upT))
+function tick() { perfTime('clock tick', tick0) }
+function tick0() {
   now.value = Date.now() + skew.value
   stepWall()
   if (!floor.value || !prov.value) return
@@ -958,6 +977,7 @@ function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[
 /** The list pages turn when the wall has shown that group (index first, then each card top to bottom). */
 function turnPage(k: 'wait' | 'trades') {
   const t = Date.now(), exSide = ex.value?.side // the list holding the selected card stays put while its detail is open
+  perfEvent('page')
   if (k === 'wait' && !hold.wait && exSide !== 'left' && t > touchUntil.wait && wPage.value.pages > 1) pages.wait++
   if (k === 'trades' && !hold.trades && exSide !== 'right' && t > touchUntil.trades && tPage.value.pages > 1) pages.trades++
 }
@@ -968,12 +988,19 @@ const wallItem = shallowRef<WallItem | null>(null)
 const wallHi = shallowRef<{ side: 'buy' | 'trade'; symbol: string } | null>(null)
 const candles = reactive<Record<string, { at: number; bars: any[]; change: number | null; asOf: string | null; last: number | null } | 'loading' | 'none'>>({})
 const inflight = new Set<string>(), noneAt: Record<string, number> = {}
+/** Dec 11: chart responses land together every 1.5 s (each one alone re-rendered the whole page, ~100 ms, and stalled the floor). */
+const candleBatch = new Map<string, any>()
+let candleFlush: ReturnType<typeof setTimeout> | undefined
+function putCandles(sym: string, v: any) {
+  candleBatch.set(sym, v)
+  candleFlush ??= setTimeout(() => { candleFlush = undefined; perfEvent(`charts×${candleBatch.size}`); for (const [k, x] of candleBatch) candles[k] = x; candleBatch.clear() }, 1500)
+}
 async function loadCandles(sym: string) {
   const c = candles[sym]
-  if (inflight.has(sym) || (c && c !== 'loading' && Date.now() - (c === 'none' ? noneAt[sym] ?? 0 : c.at) < 10 * 60_000)) return
+  if (inflight.has(sym) || candleBatch.has(sym) || (c && c !== 'loading' && Date.now() - (c === 'none' ? noneAt[sym] ?? 0 : c.at) < 10 * 60_000)) return
   inflight.add(sym)
   if (!c) candles[sym] = 'loading' // a refresh keeps the old numbers up until the new ones arrive
-  try { const d = (await lquidApi.stock(sym)).data; candles[sym] = { at: Date.now(), bars: (d.chart || []).slice(-64), change: d.change1d ?? null, asOf: d.asOf ?? null, last: d.chart?.length ? d.chart[d.chart.length - 1].c : null } }
+  try { const d = (await lquidApi.stock(sym)).data; putCandles(sym, { at: Date.now(), bars: (d.chart || []).slice(-64), change: d.change1d ?? null, asOf: d.asOf ?? null, last: d.chart?.length ? d.chart[d.chart.length - 1].c : null }) }
   catch { if (!c || c === 'loading' || c === 'none') { candles[sym] = 'none'; noneAt[sym] = Date.now() } }
   finally { inflight.delete(sym) }
 }
@@ -1009,6 +1036,7 @@ function stepWall() {
   }
   const it = st.item
   if (wallItem.value?.kind !== it.kind || (it.kind === 'news' || it.kind === 'baro' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
+    perfEvent('wall')
     if (it.kind === 'news') wallNewsSnap = wallNews.value // the headline shown is fixed when its turn starts (paging can't blank it)
     wallItem.value = it
   }
@@ -1168,7 +1196,8 @@ onBeforeUnmount(() => {
 .lf-bell.soon { color: #FFD58A; border-color: rgba(255,190,80,.55); background: rgba(40,28,8,.75); box-shadow: 0 0 14px rgba(255,180,60,.3); animation: lfbellsoon 1.6s ease-in-out infinite; }
 .lf-bell.rang { color: #FFE7A8; border-color: rgba(255,210,110,.8); background: rgba(60,42,8,.85); box-shadow: 0 0 22px rgba(255,200,80,.55); }
 .lf-bell.rang .lf-bring { animation: lfbellring .5s ease-in-out infinite; }
-@keyframes lfbellsoon { 50% { box-shadow: 0 0 22px rgba(255,180,60,.5); } }
+/* Dec 11: glows pulse by opacity only (compositor); animating filter / box-shadow repainted every frame and stalled the floor */
+@keyframes lfbellsoon { 50% { opacity: .8; } }
 @keyframes lfbellring { 0%, 100% { transform: rotate(-90deg); } 25% { transform: rotate(-78deg); } 75% { transform: rotate(-102deg); } }
 .lf-ext { font-style: normal; font-size: 9.5px; letter-spacing: .1em; font-weight: 600; padding: 1px 6px; border-radius: 999px; margin-left: 2px; border: 1px solid currentColor; opacity: .9; }
 .lf-ext.pre { color: #9FD8FF; background: rgba(60,140,220,.14); }
@@ -1341,8 +1370,8 @@ onBeforeUnmount(() => {
 .up { color: #3ED67A; } .down { color: #FDA4AF; }
 .lf-sx { font-style: normal; font-size: 9.5px; font-weight: 600; letter-spacing: .03em; padding: 1px 6px; margin-left: 6px; border-radius: 5px; background: rgba(255,255,255,.05); color: #8FA396; vertical-align: 1px; white-space: nowrap; }
 .lf-earn { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px; margin-left: 6px; border-radius: 5px; color: #F7C948; background: rgba(247,201,72,.09); box-shadow: inset 0 0 0 1px rgba(247,201,72,.28); vertical-align: 1px; white-space: nowrap; }
-.lf-earn.soon { color: #FFE9A3; background: rgba(247,201,72,.16); animation: earnGlow 2.8s ease-in-out infinite; }
-@keyframes earnGlow { 0%, 100% { box-shadow: inset 0 0 0 1px rgba(247,201,72,.35); } 50% { box-shadow: inset 0 0 0 1px rgba(255,233,163,.75), 0 0 8px rgba(255,200,60,.35); } }
+.lf-earn.soon { color: #FFE9A3; background: rgba(247,201,72,.16); box-shadow: inset 0 0 0 1px rgba(255,233,163,.6), 0 0 6px rgba(255,200,60,.3); animation: earnGlow 2.8s ease-in-out infinite; }
+@keyframes earnGlow { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-earn.soon { animation: none; } }
 /* Hot hand flame (CC-31, display only): the open trade furthest along its runway, from +0.5R */
 .lf-hot { font-style: normal; font-size: 9.5px; font-weight: 700; letter-spacing: .03em; padding: 1px 5px 1px 4px; margin-left: 6px; border-radius: 5px; vertical-align: 1px; white-space: nowrap; display: inline-flex; align-items: center; gap: 3px; color: #FFB45C; background: linear-gradient(180deg, rgba(255,140,40,.16), rgba(255,80,40,.08)); box-shadow: inset 0 0 0 1px rgba(255,150,60,.35); cursor: help; }
@@ -1467,8 +1496,8 @@ onBeforeUnmount(() => {
 .lf-rtrack .rn text { font-size: 5.5px; font-weight: 700; fill: #8FA396; }
 .lf-rtrack .rn.me circle { fill: #3ED67A; opacity: 1; filter: drop-shadow(0 0 2.5px rgba(62,214,122,.8)); }
 .lf-race:not(.leads) .lf-rtrack .rn.me circle { fill: #CFF5DC; filter: none; }
-.lf-race.leads .lf-rtrack .rn.me circle { animation: lfracepulse 2.4s ease-in-out infinite; }
-@keyframes lfracepulse { 0%, 100% { filter: drop-shadow(0 0 2px rgba(62,214,122,.6)); } 50% { filter: drop-shadow(0 0 5px rgba(62,214,122,1)); } }
+.lf-race.leads .lf-rtrack .rn.me circle { filter: drop-shadow(0 0 4px rgba(62,214,122,.9)); animation: lfracepulse 2.4s ease-in-out infinite; }
+@keyframes lfracepulse { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-race, .lf-race.leads .lf-rtrack .rn.me circle { animation: none; } .lf-rtrack .rn { transition: none; } }
 @media (max-width: 560px) { .lf-race { display: none; } }
 .lf-form { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; cursor: pointer; color: #8FA396; animation: lftallypop .6s ease-out; }
@@ -1480,10 +1509,10 @@ onBeforeUnmount(() => {
 .lf-fpips i.l { color: #FDA4AF; background: rgba(253,164,175,.25); }
 .lf-fpips i.e { color: #8FA396; background: transparent; }
 .lf-fpips i.last { width: 9px; height: 9px; }
-.lf-fpips i.last.w { animation: lfformlast 2.4s ease-in-out infinite; }
+.lf-fpips i.last.w { box-shadow: 0 0 6px rgba(62,214,122,.85); animation: lfformlast 2.4s ease-in-out infinite; }
 .lf-form.hot { color: #FCD34D; border-color: rgba(252,211,77,.55); box-shadow: 0 0 12px rgba(252,211,77,.28); }
 .lf-form.hot b { color: #FDE68A; }
-@keyframes lfformlast { 0%, 100% { box-shadow: 0 0 3px rgba(62,214,122,.5); } 50% { box-shadow: 0 0 8px rgba(62,214,122,1); } }
+@keyframes lfformlast { 0%, 100% { opacity: .75; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .lf-form, .lf-fpips i.last.w { animation: none; } }
 @media (max-width: 620px) { .lf-form { display: none; } }
 .lf-p3 { display: inline-flex; align-items: center; gap: 6px; font-size: 11px; white-space: nowrap; color: #8FA396; cursor: default; animation: lftallypop .6s ease-out; }
@@ -1491,14 +1520,14 @@ onBeforeUnmount(() => {
 .lf-p3bar { width: 54px; height: 10px; overflow: visible; }
 .lf-p3bar .tr { fill: rgba(143,163,150,.18); stroke: rgba(143,163,150,.35); stroke-width: .5; }
 .lf-p3bar .fl { fill: #1FA64E; opacity: .7; }
-.lf-p3bar .sg.live .fl { fill: #3ED67A; opacity: 1; animation: lfp3glow 2.4s ease-in-out infinite; }
-@keyframes lfp3glow { 0%, 100% { filter: drop-shadow(0 0 1px rgba(62,214,122,.5)); } 50% { filter: drop-shadow(0 0 4px rgba(62,214,122,1)); } }
+.lf-p3bar .sg.live .fl { fill: #3ED67A; opacity: 1; filter: drop-shadow(0 0 3px rgba(62,214,122,.9)); animation: lfp3glow 2.4s ease-in-out infinite; }
+@keyframes lfp3glow { 0%, 100% { opacity: .7; } 50% { opacity: 1; } }
 .lf-p3t { color: #CFF5DC; }
 .lf-p3p { display: inline-flex; align-items: center; gap: 2px; font-size: 10px; letter-spacing: .04em; }
 .lf-p3p i { display: inline-grid; place-items: center; width: 13px; height: 13px; border-radius: 50%; border: 1px solid currentColor; font-style: normal; font-size: 9px; line-height: 1; }
 .lf-p3p.in { color: #3ED67A; } .lf-p3p.in i { box-shadow: 0 0 6px rgba(62,214,122,.45); }
-.lf-p3p.watch { color: #FCD34D; } .lf-p3p.watch i { animation: lfp3watch 1.8s ease-in-out infinite; }
-@keyframes lfp3watch { 0%, 100% { box-shadow: 0 0 0 rgba(252,211,77,0); } 50% { box-shadow: 0 0 6px rgba(252,211,77,.6); } }
+.lf-p3p.watch { color: #FCD34D; } .lf-p3p.watch i { box-shadow: 0 0 5px rgba(252,211,77,.5); animation: lfp3watch 1.8s ease-in-out infinite; }
+@keyframes lfp3watch { 0%, 100% { opacity: .65; } 50% { opacity: 1; } }
 .lf-p3p.obs, .lf-p3p.none, .lf-p3p.wait { color: #8FA396; } .lf-p3p.wait i { border-style: dashed; opacity: .8; }
 @media (prefers-reduced-motion: reduce) { .lf-p3, .lf-p3bar .sg.live .fl, .lf-p3p.watch i { animation: none; } }
 @media (max-width: 700px) { .lf-p3 { display: none; } }
@@ -1508,7 +1537,8 @@ onBeforeUnmount(() => {
 .lf-wc, .lf-tc { background: linear-gradient(180deg, rgba(18,42,27,.8), rgba(9,23,14,.8)); border-color: rgba(62,214,122,.16); box-shadow: inset 0 1px 0 rgba(190,255,215,.06), 0 0 12px rgba(31,166,78,.06); }
 .lf-wc.pinned { border-color: rgba(62,214,122,.4); box-shadow: inset 0 1px 0 rgba(190,255,215,.08), 0 0 16px rgba(31,166,78,.16); }
 .lf-kpi::before, .lf-sec::before, .lf-quest::before { content: ''; position: absolute; top: 0; left: -40%; width: 40%; height: 1px; background: linear-gradient(90deg, transparent, rgba(170,255,205,.7), transparent); animation: lfsweep 9s linear infinite; }
-@keyframes lfsweep { 0% { left: -40%; } 60%, 100% { left: 110%; } }
+/* Dec 11: the sweep moves by transform (compositor only); animating `left` re-laid-out and repainted the lanes every frame */
+@keyframes lfsweep { 0% { transform: translateX(0); } 60%, 100% { transform: translateX(375%); } }
 .lf-fi.hang { padding: 6px 10px; border-radius: 10px; background: rgba(8,24,14,.8); box-shadow: 0 0 0 1px rgba(62,214,122,.28), 0 0 18px rgba(31,166,78,.15); }
 .lf-quest { position: relative; display: flex; align-items: center; gap: 12px; padding: 6px 16px 6px 8px; border-radius: 999px; border: 1px solid rgba(62,214,122,.28); background: rgba(8,22,13,.78); box-shadow: 0 0 18px rgba(31,166,78,.12); overflow: hidden; max-width: min(720px, 92vw); }
 .lf-quest .q { position: relative; flex: none; width: 120px; height: 8px; border-radius: 999px; background: #14261A; overflow: hidden; }

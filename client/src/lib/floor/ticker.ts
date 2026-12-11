@@ -108,7 +108,7 @@ export function tickerFeed(x: FeedInput): TickerItems {
   const pattern = ['f', 'f', 'e', 'm', 'f', 'v', 'm', 'f', 'e', 'i'] as const
   const q = { f: focus, m: mkt, e: ev, v: mv, i: idx } as Record<string, TickerItem[]>
   const out: TickerItem[] = []
-  const cap = x.max ?? 26
+  const cap = x.max ?? 90 // Dec 11: the ring pages through the whole list a lap at a time (was 26, which looped the same few)
   for (let guard = 0; out.length < cap && guard < 400; guard++) {
     const k = pattern[guard % pattern.length]
     const it = q[k].shift()
@@ -117,8 +117,9 @@ export function tickerFeed(x: FeedInput): TickerItems {
   }
   // quiet day / no news: fall back to the generic items (once each) so the ring is never empty
   if (out.length < 6) { for (const i of [...breadth, ...gen.up, ...gen.down]) if (ok1(`g|${i.text}`, i.text)) out.push({ ...i, id: `g|${i.text}` }); if (!out.length && x.closed) out.push(TICKER_CLOSED) }
-  // faces: alternate (the outside face is the main stream, the inside face seen on the far side takes every other item)
-  const a: TickerItem[] = [], b: TickerItem[] = []
-  out.forEach((it, i) => (i % 2 ? b : a).push(it))
+  // faces (Dec 11): the outside face carries the green and neutral items, the inside face the red ones; a thin inside face
+  // is topped up with the real down items already here (indices, decliners, sectors) so it never runs empty
+  const a = out.filter((it) => it.tone !== 'down'), b = out.filter((it) => it.tone === 'down')
+  if (b.length < 4) for (const i of gen.down) { if (b.length >= 6) break; if (i.text !== TICKER_CLOSED.text && ok1(`g|${i.text}`, i.text)) b.push({ ...i, id: `g|${i.text}` }) }
   return { up: a, down: b }
 }

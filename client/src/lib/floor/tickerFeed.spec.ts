@@ -50,3 +50,15 @@ describe('v9 ticker feed (t2914u)', () => {
     expect(stamp(now - 3 * 864e5, now)).toMatch(/^[A-Z][a-z]{2} \d+, /)
   })
 })
+
+describe('tickerFeed faces (Dec 11)', () => {
+  it('puts green and neutral items outside and red items inside', () => {
+    const now = Date.parse('2026-12-11T15:00:00Z')
+    const t = tickerFeed({ indices: [{ label: 'S&P 500', change: -0.01 }], sectors: [{ short: 'Tech', day: -0.02 }, { short: 'Energy', day: 0.01 }], bySymbol: { A: { day: 0.01 }, B: { day: -0.03 } }, news: [{ symbol: 'A', headline: 'A beats estimates', label: 'bullish', publishedAt: '2026-12-11T14:00:00Z' }, { symbol: 'B', headline: 'B cuts guidance', label: 'bearish', publishedAt: '2026-12-11T14:10:00Z' }, { symbol: 'A', headline: 'A holds meeting', publishedAt: '2026-12-11T13:00:00Z' }], market: [], events: [], held: ['A', 'B'], watched: [], now })
+    expect(t.up.length).toBeGreaterThan(0)
+    expect(t.up.every((i) => i.tone !== 'down')).toBe(true)
+    expect(t.down.length).toBeGreaterThan(0)
+    expect(t.down.every((i) => i.tone === 'down')).toBe(true)
+    expect(t.down.some((i) => i.text === 'B cuts guidance')).toBe(true)
+  })
+})

@@ -16,7 +16,7 @@ export const wallSub = (it: { side: 'buy' | 'trade'; pending?: boolean }) => (it
 export interface WallStep { item: WallItem; highlight: { side: 'buy' | 'trade'; symbol: string } | null; advance: 'buy' | 'trade' | null; paused: boolean }
 export interface WallOpts { indices: { symbol: string; label: string }[]; dwellStock: number; dwellIndex: number; dwellNews: number; resumeMs: number; dwellBaro?: number }
 
-export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 7_000, dwellIndex: 12_000, dwellNews: 10_000, resumeMs: 45_000, dwellBaro: 12_000 }
+export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 12_000, dwellIndex: 15_000, dwellNews: 12_000, resumeMs: 45_000, dwellBaro: 15_000 } // Dec 11: slower (was 7 / 12 / 10 / 12 s)
 
 export class WallRotation {
   private phase: 'buy' | 'trade' | 'idle' = 'buy'

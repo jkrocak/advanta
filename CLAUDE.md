@@ -1,6 +1,6 @@
 # LQUID (repo: advanta)
 
-LQUID (styled `lquid`, site https://lquid.ai) is Jeremy's paper-trading app: a locked set of rule-based strategies run forward, on paper only, as sleeves of one shared $10,000 portfolio over a 250-stock universe. The app shows them on a live "trading floor" (a 3D room with one desk per strategy) plus Stocks, Strategy, Trades and Portfolio pages. Goal: find a real edge and magnify it ([docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md)). Nothing here is live trading and nothing is advice.
+LQUID (styled `lquid`, site https://lquid.ai) is a paper-trading app: a locked set of rule-based strategies run forward, on paper only, as sleeves of one shared $10,000 portfolio over a 250-stock universe. The app shows them on a live "trading floor" (a 3D room with one desk per strategy) plus Stocks, Strategy, Trades and Portfolio pages. Goal: find a real edge and magnify it ([docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md)). Nothing here is live trading and nothing is advice.
 
 LQUID is its own product. It shares a dev server with other apps but no code, branches, keys, databases or pm2 apps. Never read, edit or restart anything outside this repo, `/srv/lquid`, the `advanta-api` pm2 app and `/home/dev/lquid-*` (backups, worktrees, `lquid-active`).
 
@@ -8,13 +8,13 @@ Product naming: **Advanta** is the repo and project name; **LQUID** is the produ
 
 ## Hard Rules
 
-1. **Never read `server/.env*`, and never print a secret, key or token** (not in chat, logs, commits, docs or Jira). Do not open `.env` files, `~/.ssh`, `~/.pm2/dump.pm2` or any credential file. The variable names are listed in [docs/DEPLOY.md](docs/DEPLOY.md). If you need a value changed, ask Jeremy.
-2. **Jeremy makes root and env changes himself:** Caddy, systemd, users, packages, `server/.env`, firewall, DNS. If a task needs one, write the exact steps for him and stop.
-3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when Jeremy decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
+1. **Never read `server/.env*`, and never print a secret, key or token** (not in chat, logs, commits, docs or Jira). Do not open `.env` files, `~/.ssh`, `~/.pm2/dump.pm2` or any credential file. The variable names are listed in [docs/DEPLOY.md](docs/DEPLOY.md). If you need a value changed, ask the owner.
+2. **The owner makes root and env changes:** Caddy, systemd, users, packages, `server/.env`, firewall, DNS. If a task needs one, write the exact steps for the owner and stop.
+3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when the owner decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
 4. **Nothing random goes into trading.** Entries, exits, sizing and ranking are deterministic and pre-registered. The random control accounts (`random_1h`, `random_4h`) were retired on Dec 4, 2026 (archived, not deleted). The `counterpart` field on real range_reversion trades is measurement only: a seeded comparison stock stored on the real position record. It has no account, no orders and never feeds a decision.
-5. **Keep the paper accounts and their history intact.** Never reset, delete, rewrite, backfill or re-run them. Frozen positions stay frozen. No scripts under `server/scripts/` that write to the database unless Jeremy asked for that exact run.
+5. **Keep the paper accounts and their history intact.** Never reset, delete, rewrite, backfill or re-run them. Frozen positions stay frozen. No scripts under `server/scripts/` that write to the database unless the owner asked for that exact run.
 6. **Never force-push or rewrite history.** No `--force`, `--no-verify`, `rebase`, `reset --hard`, `commit --amend` on pushed commits. Rollback is a new commit or a deploy rollback ([docs/GIT.md](docs/GIT.md)).
-7. **Deploy first.** This is a dev and internal app: check your work (build, a quick headless look, console errors), put it live with `scripts/lq`, then report. There is no QC wait for dev work. Full QC only at a release, which Jeremy calls.
+7. **Deploy first.** This is a dev and internal app: check your work (build, a quick headless look, console errors), put it live with `scripts/lq`, then report. There is no QC wait for dev work. Full QC only at a release, which the owner calls.
 8. **Do not touch other things on the server:** other pm2 apps, other checkouts, Caddy, ports you did not start. LQUID uses API port 3010 (127.0.0.1) only.
 
 ## How The Server Is Laid Out
@@ -39,6 +39,8 @@ scripts/lq api                   # API only, auto-rollback if unhealthy
 scripts/lq check                 # health + live id (curl);  scripts/lq shot  = headless look
 git add <files> && git commit    # then: scripts/lq push   (normal push, never force)
 ```
+
+If the session runs as root, run `lq` as dev in a clean login shell: `runuser -l dev -c 'cd ~/projects/advanta && scripts/lq client'` (a plain `runuser -u dev` keeps root's VS Code `NODE_OPTIONS` and the build fails).
 
 `lq deploy` without `--fast` also runs `vue-tsc` on the client (about 20 s longer). Use it before pushing anything large. Run `scripts/lq` with no arguments for the full command list. All details: [docs/DEPLOY.md](docs/DEPLOY.md).
 
@@ -88,4 +90,9 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first. Match the existing look.
 - Commit only files you changed, with a clear message. Do not commit `dist/`, `node_modules`, logs or anything from `~/lquid-backups`.
 - Add to [docs/LQUID-DAILY-LOG.md](docs/LQUID-DAILY-LOG.md) only when asked or when a trading-relevant fact changes.
-- Ask Jeremy only when there is no clear path, a business or trading decision is needed, or a root or env step is required.
+- Ask the user only when there is no clear path, a business or trading decision is needed, or a root or env step is required.
+- Standing approval: make display, UI, floor and tooling changes as you see fit, and commit and push them (normal push) without asking first. Then report what changed. The Hard Rules still apply: trading logic, the paper accounts, root and env changes stay with the owner.
+- Questions: first answer them yourself from the code, docs and data available. Do not guess and do not invent anything. If it is truly a question for the user, ask it in a simple form; the user will ask for more detail if needed.
+- One question at a time: ask the most important one first and say how many others are waiting.
+- Reviews and findings: one item at a time. Name the areas in one line (for example "issues in the ticker, the desks and the header"), then give only the highest item and wait for direction. Later items often change after that discussion, so do not list them all.
+- Screenshots: judge from the conversation whether the user is at a screen watching the app. If they are, send none unless they ask for a preview, mock-up or example; then send the fewest that answer it. If they say they are away (not at the desk, on a phone or tablet, remote), send screenshots when they help, still few.

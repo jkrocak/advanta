@@ -125,11 +125,17 @@
 </template>
 
 <script setup lang="ts">
-import { computed, nextTick, onBeforeUnmount, onMounted, ref, shallowRef, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, ref, shallowRef, watch } from 'vue'
+import { perfAdd, perfTime } from '../../lib/live/perf'
 import { quadMatrix3d } from '../../lib/floor/homography'
 import type { DeskState, ScanInfo } from '../../lib/floor/desks'
 import { drawDesk, drawDeskV5, drawDeskV9, type DeskChart, type ShownStock } from '../../lib/floor/monitors'
 import type { FloorScene9 } from '../../lib/floor/scene9'
+import type { Floor9Proxy } from '../../lib/floor/floor9Proxy'
+import { boardKey, type DeskBoard } from '../../lib/floor/board'
+import { drawBoard9 } from '../../lib/floor/boardDraw'
+/** Dec 11: the desk scoreboard takes a turn in each v9 monitor's rotation, before its stocks (a sentinel entry). */
+const BOARD = '__board'
 import { strategyCode } from '../../lib/floor/strategyCode'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerFeed, tickerKey, type FeedHeadline, type FeedEvent } from '../../lib/floor/ticker'
@@ -149,11 +155,11 @@ export interface WallData {
   baro?: Baro | null
   status: string | null
 }
-const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null }>()
+const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
-const scene = shallowRef<FloorScene | FloorScene9 | null>(null)
+const scene = shallowRef<FloorScene | FloorScene9 | Floor9Proxy | null>(null)
 const failed = ref(false)
 const mode = computed(() => (props.flat || failed.value ? '2d' : '3d'))
 watch(failed, (v) => emit('fallback', v), { immediate: true })
@@ -169,6 +175,7 @@ const deskShown = (id: string): string | null => {
   const d = props.desks.find((x) => x.strategyId === id)
   if (!d) return null
   const sym = shows.value[id]?.stock?.symbol
+  if (sym === BOARD) return null // the scoreboard is up: the desk itself opens
   return (sym && d.candidates.some((c) => c.symbol === sym) ? sym : null) ?? cur(d)?.symbol ?? null
 }
 function pickDesk(id: string) {
@@ -300,17 +307,35 @@ const shows = shallowRef<Record<string, DeskShow>>({})
 const dayOf = (sym: string) => props.charts[sym]?.change ?? props.bySymbol?.[sym]?.day ?? null
 function showAll(now = Date.now()) {
   const o: Record<string, DeskShow> = {}, n = props.desks.length
-  props.desks.forEach((d, i) => { o[d.strategyId] = deskShowAt(deskShowStocks(d.candidates, dayOf), now, { reduced: props.reduced, phaseMs: deskShowPhase(i, n), fallbackPnl: props.deskPnl?.[d.strategyId] }) })
+  props.desks.forEach((d, i) => { const list = deskShowStocks(d.candidates, dayOf); o[d.strategyId] = deskShowAt(V9 && props.boards?.[d.strategyId] ? [{ symbol: BOARD, day: null }, ...list] : list, now, { reduced: props.reduced, phaseMs: deskShowPhase(i, n), fallbackPnl: props.deskPnl?.[d.strategyId] }) })
   return o
 }
 /** Repaint key: a desk's canvas is redrawn only when what it shows (or its fade step) changes. */
 const showKey = (x: DeskShow | undefined) => (x ? `${x.stock?.symbol ?? ''}>${x.prev?.symbol ?? ''}:${Math.round(x.fade * 8)}:${x.tone}` : '')
-function paintShow(d: DeskState) {
+function paintShow(d: DeskState) { perfTime('desk paint', () => paintShow0(d)) }
+/** Dec 11: what each monitor last showed; a paint whose content is unchanged is skipped (each repaint is a chart draw and a texture upload). */
+const painted = new Map<string, string>()
+function paintKey(d: DeskState, cur: ShownStock | null, prev: ShownStock | null, fade: number) {
+  const c = cur?.c as any, ch = cur?.chart as any
+  return [d.status, d.name, d.opportunityCount, d.candidates.length, props.scan.ok, props.scan.stale, props.scan.marketOpen, c?.symbol, c?.price, c?.met, cur?.day, ch?.last, ch?.bars?.length, ch?.change, prev?.c?.symbol, fade.toFixed(2)].join('|')
+}
+function paintShow0(d: DeskState) {
   const s = scene.value, cv = s?.deskCanvases(d.strategyId) ?? []
+  if (s && 'drawDesk' in s) { // the worker floor draws its own monitors from the same data
+    const x = shows.value[d.strategyId]
+    if (x?.stock?.symbol === BOARD) { const b = props.boards?.[d.strategyId]; if (!b) return; const key = 'B|' + boardKey(b); if (painted.get(d.strategyId) === key) return; painted.set(d.strategyId, key); s.drawBoard(d.strategyId, b); return }
+    const shown = (sym: string | undefined): ShownStock | null => { const c = sym ? d.candidates.find((k) => k.symbol === sym) : undefined; return c ? { c, day: dayOf(c.symbol), chart: props.charts[c.symbol] ?? null } : null }
+    const cur = shown(x?.stock?.symbol), prev = shown(x?.prev?.symbol), key = paintKey(d, cur, prev, x?.fade ?? 0)
+    if (painted.get(d.strategyId) === key) return
+    painted.set(d.strategyId, key)
+    s.drawDesk(d.strategyId, d, props.scan, cur, prev, x?.fade ?? 0)
+    return
+  }
   if (!s || !cv.length) return
   const x = shows.value[d.strategyId], ids = rankedIds()
   const shown = (sym: string | undefined): ShownStock | null => { const c = sym ? d.candidates.find((k) => k.symbol === sym) : undefined; return c ? { c, day: dayOf(c.symbol), chart: props.charts[c.symbol] ?? null } : null }
   const up = deskUpCount(deskShowStocks(d.candidates, dayOf))
+  if (V9 && x?.stock?.symbol === BOARD) { const b = props.boards?.[d.strategyId]; if (b) { drawBoard9(cv[0], b); s.markScreens(d.strategyId) } return }
   if (V9) { drawDeskV9(cv[0], d, props.scan, shown(x?.stock?.symbol), shown(x?.prev?.symbol), x?.fade ?? 0); s.markScreens(d.strategyId); return }
   drawDeskV5(cv, d, props.scan, shown(x?.stock?.symbol), shown(x?.prev?.symbol), x?.fade ?? 0, { tier: deskTier(Math.max(0, ids.indexOf(d.strategyId)), ids.length), pnl: props.deskPnl?.[d.strategyId] ?? null, ...up })
   s.markScreens(d.strategyId)
@@ -326,7 +351,8 @@ function tickShow() {
 }
 
 /* ---- wall chart (candles + volume) ---- */
-function drawChart() {
+function drawChart() { perfTime('wall chart', drawChart0) }
+function drawChart0() {
   const c = cc.value, ch = props.wall.chart
   if (!c || !ch) return
   const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1)
@@ -364,13 +390,24 @@ function measure() {
 async function boot() {
   if (scene.value || mode.value !== '3d' || !gl.value) return
   try {
-    let s: FloorScene | FloorScene9
+    let s: FloorScene | FloorScene9 | Floor9Proxy
     if (V9) {
-      const mod = await import('../../lib/floor/scene9')
-      if (!mod.FloorScene9.supported()) { failed.value = true; return }
-      if (scene.value || mode.value !== '3d' || !gl.value) return
-      const s9 = new mod.FloorScene9(gl.value, props.reduced)
-      try { await s9.ready } catch (e) { s9.dispose(); throw e }
+      // Dec 11: the floor renders in a worker when the browser can (the page's work never stalls the ticker); else on the page as before
+      let s9: FloorScene9 | Floor9Proxy | null = null
+      const px = await import('../../lib/floor/floor9Proxy')
+      if (px.Floor9Proxy.supported()) {
+        if (scene.value || mode.value !== '3d' || !gl.value) return
+        const w = new px.Floor9Proxy(gl.value, props.reduced)
+        try { await w.ready; s9 = w } catch (e) { console.warn('[floor] worker floor failed, rendering on the page', e); w.dispose() }
+      }
+      if (!s9) {
+        const mod = await import('../../lib/floor/scene9')
+        if (!mod.FloorScene9.supported()) { failed.value = true; return }
+        if (scene.value || mode.value !== '3d' || !gl.value) return
+        const p = new mod.FloorScene9(gl.value, props.reduced)
+        try { await p.ready } catch (e) { p.dispose(); throw e }
+        s9 = p
+      }
       if (scene.value || mode.value !== '3d' || !gl.value) { s9.dispose(); return }
       s = s9
     } else {
@@ -381,7 +418,7 @@ async function boot() {
     }
     s.renderer.domElement.addEventListener('webglcontextlost', (e) => { e.preventDefault(); failed.value = true; s.stop() })
     scene.value = s
-    s.setDesks(rankedIds())
+    painted.clear(); s.setDesks(rankedIds())
     s.setInset(props.inset ?? 1)
     s.setTicker(ticker.value)
     s.setSkyline(skyline.value)
@@ -413,9 +450,10 @@ const tones = computed(() => { const t: Record<string, DeskTone> = {}; for (cons
 watch(() => Object.entries(health.value).map(([k, v]) => `${k}:${v.k.toFixed(3)}`).join('|'), () => scene.value?.setDeskGlow(Object.fromEntries(Object.entries(health.value).map(([k, v]) => [k, v.k]))))
 watch(() => Object.entries(tones.value).map((e) => e.join(':')).join('|'), () => scene.value?.setDeskTones(tones.value))
 watch(() => props.inset, (v) => { if (scene.value) { scene.value.setInset(v ?? 1); proj.value = scene.value.project() } })
-watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
+watch(() => props.desks.map((d) => d.strategyId).join('|') + '#' + (props.scan.lastAt ?? ''), () => { painted.clear(); if (scene.value) { scene.value.setDesks(rankedIds()); proj.value = scene.value.project() } paint() })
 watch(() => props.desks.map((d) => `${d.strategyId}:${d.status}:${d.candidates.map((c) => `${c.symbol}${c.met}${c.price}`).join(',')}`).join('|'), paint)
 watch(deskIx, paint)
+watch(() => Object.entries(props.boards ?? {}).map(([k, b]) => k + ':' + boardKey(b)).join('#'), () => paint())
 // ask for the candles of what each desk shows now and next, and repaint when they arrive
 const shownSyms = computed(() => props.desks.flatMap((d) => { const n = d.candidates.length; if (!n) return []; const i = V5 ? Math.max(0, shows.value[d.strategyId]?.index ?? 0) : deskIx.value[d.strategyId] ?? 0; return [d.candidates[i % n].symbol, d.candidates[(i + 1) % n].symbol] })) // v5: the 3D monitors' stock
 watch(shownSyms, (v) => emit('need', [...new Set(v)]), { immediate: true })
@@ -440,10 +478,13 @@ function trade(targets: string[]) {
 }
 defineExpose({ flash, trade, frames: () => scene.value?.frames ?? 0, lite: () => !!scene.value?.lite, stats: () => { const r = scene.value?.renderer.info.render; return r ? { calls: r.calls, triangles: r.triangles } : null } })
 
+let upT = 0
+onBeforeUpdate(() => { upT = performance.now() })
+onUpdated(() => perfAdd('floor render', performance.now() - upT))
 onMounted(() => {
   ro = new ResizeObserver(measure); ro.observe(box.value!)
   measure(); boot()
-  rotTimer = setInterval(() => { if (!document.hidden) { rotate(); if (V5) tickShow() } }, V5 ? 50 : 500) // v5: a finer tick for the cross-fades
+  rotTimer = setInterval(() => { if (!document.hidden) perfTime('desk timer', () => { if (V5) tickShow(); else rotate() }) }, 1000) // Dec 11: v5/v9 use tickShow only (rotate() changed deskIx, whose watcher repainted all 12 monitors every 1-2 s) // Dec 11: once a second (no cross-fades any more; was 50 ms)
   document.addEventListener('visibilitychange', onVis)
 })
 onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.removeEventListener('visibilitychange', onVis); scene.value?.dispose() })
@@ -537,7 +578,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf:not(.flat) .tb-needle { filter: drop-shadow(0 0 2.5px rgba(157,255,196,.85)); }
 .tb-v { font-size: 1.75em; font-weight: 700; line-height: 1; margin-top: -.15em; letter-spacing: -.02em; } .tb-v small { font-size: .5em; font-weight: 500; color: #A9C7B4; }
 .tf:not(.flat) .tb-v { color: #F4FFF8; text-shadow: 0 0 .3em rgba(92,255,152,.5); }
-.tb-g.extreme .tb-dial { animation: tbpulse 2.6s ease-in-out infinite; } @keyframes tbpulse { 50% { filter: drop-shadow(0 0 7px rgba(232,133,143,.6)); } }
+.tb-g.extreme .tb-dial { filter: drop-shadow(0 0 5px rgba(232,133,143,.5)); animation: tbpulse 2.6s ease-in-out infinite; } @keyframes tbpulse { 50% { opacity: .75; } }
 .tb-rows { display: grid; gap: .14em; font-size: .84em; min-width: 0; } .flat .tb-rows { font-size: .74em; }
 .tb-rows > div { display: flex; justify-content: space-between; gap: .5em; white-space: nowrap; } .tb-rows span { color: #8FA396; overflow: hidden; text-overflow: ellipsis; } .tb-rows small { font-weight: 400; color: #A9C7B4; }
 .tf:not(.flat) .tb-rows span { color: #A9C7B4; } .tf:not(.flat) .tb-rows b { color: #EDFFF3; } .tf:not(.flat) .tb-rows b.up { color: #5cff98; } .tf:not(.flat) .tb-rows b.down { color: #ff6b78; }
@@ -574,7 +615,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-crown .cr circle { fill: #FFF1BF; }
 .tf-crown.flat { position: static; transform: none; width: 18px; height: 12px; flex: none; animation: crGlow 3.2s ease-in-out infinite; }
 @keyframes crPop { 0% { transform: translate(-50%, -40%) scale(.4); opacity: 0; } 70% { transform: translate(-50%, -95%) scale(1.15); opacity: 1; } 100% { transform: translate(-50%, -88%) scale(1); } }
-@keyframes crGlow { 0%, 100% { filter: drop-shadow(0 0 .25em rgba(255,200,60,.55)); } 50% { filter: drop-shadow(0 0 .6em rgba(255,210,80,.95)); } }
+@keyframes crGlow { 0%, 100% { opacity: .8; } 50% { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tf-crown, .tf-crown.flat { animation: none; } }
 .tf-tag.deal .tf-stock { border-color: #9DFFC4; box-shadow: 0 0 0 3px rgba(157,255,196,.6), 0 0 34px rgba(92,255,152,.75); }
 .tf-grid { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; align-content: start; overflow-y: auto; overscroll-behavior: contain; scrollbar-width: thin; }

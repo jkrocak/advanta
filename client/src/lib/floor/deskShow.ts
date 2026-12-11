@@ -10,7 +10,8 @@
  */
 import { deskTone, type DeskTone } from './deskTone'
 
-export const DESK_SHOW = { dwellMs: 6000, fadeMs: 300 } as const
+/** Dec 11: 20 s a stock and a clean switch (no cross-fade: each fade repainted and re-uploaded the monitor ~6 times); the data only changes every 5 minutes. */
+export const DESK_SHOW = { dwellMs: 20_000, fadeMs: 0 } as const
 
 export interface ShowStock { symbol: string; day: number | null }
 export interface DeskShowOpts {

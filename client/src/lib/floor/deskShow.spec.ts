@@ -2,7 +2,9 @@ import { describe, expect, it } from 'vitest'
 import { DESK_SHOW, deskShowAt, deskShowPhase, deskShowStocks, deskShowTone, deskTier, deskUpCount } from './deskShow'
 
 const S = deskShowStocks([{ symbol: 'AAA' }, { symbol: 'BBB' }, { symbol: 'CCC' }], (s) => ({ AAA: 0.012, BBB: -0.03, CCC: 0.00004 } as Record<string, number>)[s])
-const D = DESK_SHOW.dwellMs, F = DESK_SHOW.fadeMs
+// the rotation mechanics are tested at fixed values; the live defaults are checked once below
+const D = 6000, F = 300
+const show = (s: typeof S, t: number, o: Parameters<typeof deskShowAt>[2] = {}) => deskShowAt(s, t, { dwellMs: D, fadeMs: F, ...o })
 
 describe('deskShowStocks', () => {
   it('keeps the ranked order, each symbol once, with its day change (null when unknown)', () => {
@@ -14,43 +16,43 @@ describe('deskShowStocks', () => {
 
 describe('deskShowAt', () => {
   it('rotates through the list every dwell, most important first', () => {
-    expect(DESK_SHOW).toEqual({ dwellMs: 6000, fadeMs: 300 })
-    expect(deskShowAt(S, 1000).stock?.symbol).toBe('AAA')
-    expect(deskShowAt(S, D + 1000).stock?.symbol).toBe('BBB')
-    expect(deskShowAt(S, 2 * D + 1000).stock?.symbol).toBe('CCC')
-    expect(deskShowAt(S, 3 * D + 1000).stock?.symbol).toBe('AAA')
+    expect(DESK_SHOW).toEqual({ dwellMs: 20_000, fadeMs: 0 })
+    expect(show(S, 1000).stock?.symbol).toBe('AAA')
+    expect(show(S, D + 1000).stock?.symbol).toBe('BBB')
+    expect(show(S, 2 * D + 1000).stock?.symbol).toBe('CCC')
+    expect(show(S, 3 * D + 1000).stock?.symbol).toBe('AAA')
   })
   it('cross-fades from the previous stock for fadeMs after each switch, then settles', () => {
-    const a = deskShowAt(S, D + F / 2)
+    const a = show(S, D + F / 2)
     expect(a.index).toBe(1); expect(a.prevIndex).toBe(0); expect(a.prev?.symbol).toBe('AAA'); expect(a.fade).toBeCloseTo(0.5)
-    expect(deskShowAt(S, D).fade).toBe(0) // the first instant of the fade: the incoming stock has no weight yet
-    expect(deskShowAt(S, D).prev?.symbol).toBe('AAA')
-    const b = deskShowAt(S, D + F)
+    expect(show(S, D).fade).toBe(0) // the first instant of the fade: the incoming stock has no weight yet
+    expect(show(S, D).prev?.symbol).toBe('AAA')
+    const b = show(S, D + F)
     expect(b).toMatchObject({ index: 1, prev: null, prevIndex: -1, fade: 0 })
-    expect(deskShowAt(S, 3 * D + 10).prev?.symbol).toBe('CCC') // wraps round
+    expect(show(S, 3 * D + 10).prev?.symbol).toBe('CCC') // wraps round
   })
   it('the tone follows the stock shown, switching to the incoming one when its fade starts', () => {
-    expect(deskShowAt(S, 1000).tone).toBe('up')
-    expect(deskShowAt(S, D - 1).tone).toBe('up')
-    expect(deskShowAt(S, D + 1).tone).toBe('down') // fading in BBB: already BBB's tone
-    expect(deskShowAt(S, D + 1000).tone).toBe('down')
-    expect(deskShowAt(S, 2 * D + 1000).tone).toBe('flat') // CCC: 0.00% once rounded
+    expect(show(S, 1000).tone).toBe('up')
+    expect(show(S, D - 1).tone).toBe('up')
+    expect(show(S, D + 1).tone).toBe('down') // fading in BBB: already BBB's tone
+    expect(show(S, D + 1000).tone).toBe('down')
+    expect(show(S, 2 * D + 1000).tone).toBe('flat') // CCC: 0.00% once rounded
   })
   it('reduced motion: the first stock, no rotation, no fade, its tone', () => {
-    for (const t of [0, D + 10, 2 * D + 1000, 123456789]) expect(deskShowAt(S, t, { reduced: true, phaseMs: 2500 })).toEqual({ index: 0, stock: S[0], prevIndex: -1, prev: null, fade: 0, tone: 'up' })
+    for (const t of [0, D + 10, 2 * D + 1000, 123456789]) expect(show(S, t, { reduced: true, phaseMs: 2500 })).toEqual({ index: 0, stock: S[0], prevIndex: -1, prev: null, fade: 0, tone: 'up' })
   })
   it('a per-desk phase offset moves the switch, so desks do not change together', () => {
-    const n = 4, ph = [0, 1, 2, 3].map((i) => deskShowPhase(i, n))
+    const n = 4, ph = [0, 1, 2, 3].map((i) => deskShowPhase(i, n, D))
     expect(ph).toEqual([0, D / 4, D / 2, (3 * D) / 4])
-    const at = (t: number) => ph.map((p) => deskShowAt(S, t, { phaseMs: p }).index)
+    const at = (t: number) => ph.map((p) => show(S, t, { phaseMs: p }).index)
     expect(at(1000)).toEqual([0, 0, 0, 0])
     expect(at(5000)).toEqual([0, 1, 1, 1]) // the desks switch one after another
     // at any moment at most one of the four desks is in its fade
-    for (let t = 0; t < 2 * D; t += 50) expect(ph.filter((p) => deskShowAt(S, t, { phaseMs: p }).prev).length).toBeLessThanOrEqual(1)
+    for (let t = 0; t < 2 * D; t += 50) expect(ph.filter((p) => show(S, t, { phaseMs: p }).prev).length).toBeLessThanOrEqual(1)
     expect(deskShowPhase(0, 0)).toBe(0)
   })
   it('one stock stays on, no fade; the dwell and fade can be set', () => {
-    expect(deskShowAt(S.slice(0, 1), D + 10)).toMatchObject({ index: 0, prev: null, fade: 0, tone: 'up' })
+    expect(show(S.slice(0, 1), D + 10)).toMatchObject({ index: 0, prev: null, fade: 0, tone: 'up' })
     expect(deskShowAt(S, 7000 + 100, { dwellMs: 7000, fadeMs: 0 })).toMatchObject({ index: 1, prev: null, fade: 0 })
     expect(deskShowAt(S, 1000 + 250, { dwellMs: 1000, fadeMs: 500 }).fade).toBeCloseTo(0.5)
   })
