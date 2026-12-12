@@ -449,7 +449,7 @@ function drawChart0() {
   const levels = (ch.levels ?? []).filter((l) => l && isFinite(l.v) && l.v > 0)
   const hasVol = k.some((b) => (b.v || 0) > 0)
   // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
-  const pw = hasVol ? Math.round(w * 0.12) : 0, gap = pw ? Math.round(w * 0.012) : 0, cw = w - pw - gap
+  const pw = hasVol ? Math.round(w * 0.13) : 0, gap = pw ? Math.round(w * 0.02) : 0, cw = w - pw - gap // the candles stop at the volume column's edge
   const ph = h * 0.8
   let lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h))
   for (const l of levels) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v) }
@@ -495,8 +495,9 @@ function drawChart0() {
       const len = (tot / vp.max) * pw, lu = (row.up / tot) * len, top = ph - (i + 1) * rh + rh * 0.12, hh = rh * 0.76
       const hot = i === vp.poc
       x.globalAlpha = hot ? 0.75 : 0.4
-      x.fillStyle = '#3ED67A'; x.fillRect(x0, top, lu, hh)
-      x.fillStyle = '#E8858F'; x.fillRect(x0 + lu, top, len - lu, hh)
+      // anchored at the right edge, growing left (down volume outside, up volume nearest the edge)
+      x.fillStyle = '#3ED67A'; x.fillRect(w - lu, top, lu, hh)
+      x.fillStyle = '#E8858F'; x.fillRect(w - len, top, len - lu, hh)
     })
     x.globalAlpha = 1
     if (vp.poc >= 0) { // the busiest price, as a faint line across the bars
@@ -505,14 +506,8 @@ function drawChart0() {
     }
     x.strokeStyle = 'rgba(143,163,150,0.18)'; x.beginPath(); x.moveTo(x0 - gap / 2, 0); x.lineTo(x0 - gap / 2, ph); x.stroke()
     x.fillStyle = 'rgba(169,199,180,0.7)'; x.font = `600 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
-    x.fillText('VOL @ PRICE', x0, ph + 3 * dpr)
+    x.textAlign = 'right'; x.fillText('VOL @ PRICE', w, ph + 3 * dpr); x.textAlign = 'left'
   }
-  // the last close as a tag at the price scale's edge
-  const last = k[k.length - 1].c, ly = y(last), t = last.toFixed(2)
-  x.font = `700 ${fs}px Inter, sans-serif`; x.textBaseline = 'middle'
-  const tw = x.measureText(t).width + 10 * dpr, tx = pw ? w - pw - gap / 2 : Math.max(0, cw - tw) // on the profile strip's edge: the newest bars stay clear
-  x.fillStyle = last >= k[k.length - 2].c ? 'rgba(31,166,78,0.9)' : 'rgba(190,70,82,0.9)'; x.fillRect(tx, ly - fs * 0.7, tw, fs * 1.4)
-  x.fillStyle = '#F4FFF8'; x.fillText(t, tx + 5 * dpr, ly)
 }
 watch(() => props.wall.chart?.key, () => nextTick(drawChart))
 watch(() => props.wall.chart?.candles?.length, () => nextTick(drawChart))
