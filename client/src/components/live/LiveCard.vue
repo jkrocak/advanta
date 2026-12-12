@@ -7,6 +7,7 @@
 -->
 <template>
   <article class="lc">
+    <slot name="bg" />
     <div class="lc-id">
       <div class="lc-head"><slot name="head" /></div>
       <span v-if="$slots.sub" class="lc-sub"><slot name="sub" /></span>
@@ -30,7 +31,7 @@ withDefaults(defineProps<{ sparkD?: string; level?: number | null; tone?: '' | '
 
 <style>
 .lc { display: flex; align-items: center; gap: 8px; }
-.lc-id { min-width: 0; flex: 1; line-height: 1.2; }
+.lc-id { min-width: 0; flex: 1; line-height: 1.2; position: relative; z-index: 1; }
 .lc-head { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
 .lc-head b { font-size: 14px; }
 .lc-sub { display: block; font-size: 11px; color: #8FA396; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 100%; }
@@ -39,7 +40,7 @@ withDefaults(defineProps<{ sparkD?: string; level?: number | null; tone?: '' | '
 .lc-spark .lvl { stroke: rgba(62,214,122,.45); stroke-dasharray: 3 3; stroke-width: 1; vector-effect: non-scaling-stroke; }
 .lc-nochart { display: block; }
 .lc-spark.up path { stroke: #3ED67A; } .lc-spark.down path { stroke: #D98990; }
-.lc-num { flex: none; min-width: 42px; text-align: right; line-height: 1.2; }
+.lc-num { flex: none; min-width: 42px; text-align: right; line-height: 1.2; position: relative; z-index: 1; }
 .lc-main { display: block; font-size: 13px; font-weight: 500; color: #EDF5EF; }
 .lc-sec { display: block; font-size: 11px; color: #8FA396; }
 .lc-main.up, .lc-sec.up { color: #3ED67A; } .lc-main.down, .lc-sec.down { color: #FDA4AF; }

@@ -86,7 +86,8 @@
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+            <template v-if="lane10" #bg><CandleBg :bars="bandBars(w.symbol)" :levels="[{ v: w.firstPrice, k: 'seen' }]" /></template>
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
             </template>
@@ -136,7 +137,8 @@
       </div>
       <Transition name="pg" mode="out-in">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+            <template v-if="lane10" #bg><CandleBg :bars="bandBars(t.symbol)" :levels="t.strats.length === 1 ? [{ v: t.entry, k: 'entry' }, { v: t.stop, k: 'stop' }, { v: t.target, k: 'target' }] : []" :entry-at="t.entryAt ?? null" /></template>
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
             </template>
@@ -280,6 +282,7 @@ import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
 import BandCard from '../components/live/BandCard.vue'
+import CandleBg from '../components/live/CandleBg.vue'
 import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
 import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
 import { strategyCode } from '../lib/floor/strategyCode'
@@ -505,11 +508,17 @@ const bandNow = ref('')
 const bandNowDesk = computed(() => { const ix = bandDesks.value.findIndex((d) => d.id === bandNow.value); const i = ix >= 0 ? ix : 0, d = bandDesks.value[i]; return d ? { ...d, ix: i } : null })
 const bandBars = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' ? (c.bars as any[]) : null }
 const bandDay = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' && typeof c.change === 'number' ? c.change : null }
-if (R10) onMounted(() => watch(() => bandItems.value.map((x) => x.t.symbol).join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
+if (R10) onMounted(() => watch(() => [...bandItems.value.map((x) => x.t.symbol), ...(lane10.value ? [...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)] : [])].join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
+let laneTimer: ReturnType<typeof setInterval> | undefined, laneTimer2: ReturnType<typeof setTimeout> | undefined
+function laneTurn(k: 'wait' | 'trades') { if (!lane10.value) return; const p0 = pages[k]; turnPage(k); if (pages[k] !== p0) setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
+if (R10) { onMounted(() => { laneTimer = setInterval(() => { laneTurn('wait'); laneTimer2 = setTimeout(() => laneTurn('trades'), LANE_PAGE_MS / 2) }, LANE_PAGE_MS) }); onBeforeUnmount(() => { clearInterval(laneTimer); clearTimeout(laneTimer2) }) }
 /** the last day's move from a daily close series (the card's spark) */
 const fmtR = (r: number) => `${r > 0.005 ? '+' : r < -0.005 ? '\u2212' : ''}${Math.abs(r).toFixed(1)}R`
 const dayOf = (v: number[] | undefined) => { const a = (v || []).filter((x) => Number.isFinite(x)); return a.length > 1 && a[a.length - 2] ? a[a.length - 1] / a[a.length - 2] - 1 : null }
 const bandOn = computed(() => R10 && lane9On.value && !!sides9.value?.arc)
+/** v10 side lanes: candles behind the card text (replacing the small spark), own page timer */
+const lane10 = computed(() => R10 && lane9On.value)
+const LANE_PAGE_MS = 10_000 // v10: each lane turns a page every 10 s (In Trades 5 s after Potential Buys)
 /**
  * The curved half ticker (CSS 3D, the room's own camera): the band is the near side of a cylinder whose axis stands
  * beyond the viewer, so it bulges toward the viewer like the ring's front and follows the old desk arc. 1 m = B3.k CSS px; the section's perspective is the camera's focal length and its
@@ -1123,7 +1132,7 @@ function stepWall() {
   if (st.advance) {
     const side = st.advance, mine = side === 'buy' ? wPage.value : tPage.value, other = side === 'buy' ? tPage.value : wPage.value
     const due = gate.finish(side, mine.pages <= 1 || mine.page >= mine.pages - 1, other.shown.length === 0)
-    turnPage(side === 'buy' ? 'wait' : 'trades')
+    if (!lane10.value) turnPage(side === 'buy' ? 'wait' : 'trades') // v10: the lanes keep their own page timer
     if (due && !reduced && !phone.value && !ex.value && !hold.wait && !hold.trades && !st.paused && waitCards.value.length + tradeCards.value.length > 0) { startQuiet(); return }
   }
   const it = st.item
@@ -1392,8 +1401,8 @@ onBeforeUnmount(() => {
 .lf.v9.r10 .lf-cards, .lf.v9.r10 .lf-cards > .lf-grp { grid-template-columns: var(--c-near) var(--c-far); --c-far: 1.25fr; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-near); }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n+1) { --k: 1; }
-.lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.2; }
-.lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.2; }
+.lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.1; }
+.lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.1; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n) { --k: 1; }
 .lf.v9.r10 .lf-lane .lf-grp > * :deep(.lc-sub), .lf.v9.r10 .lf-lane .lf-cards > * :deep(.lc-sub) { display: block; }
 
@@ -1406,6 +1415,14 @@ onBeforeUnmount(() => {
 .lf-lane .lf-sline .co { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
 .lf-lane .lf-sline b { flex: none; font-weight: 600; color: #C9D6CD; }
 .lf-lane .lf-sdot { flex: none; width: .6em; height: .6em; border-radius: 50%; box-shadow: 0 0 .35em currentColor; }
+.lf.v9.r10 .lf-lane .lf-wc, .lf.v9.r10 .lf-lane .lf-tc { padding: calc(12 * var(--u)) calc(22 * var(--u)) calc(14 * var(--u)); overflow: hidden; background: linear-gradient(180deg, rgba(16,31,21,.92), rgba(7,17,10,.92)); }
+.lf.v9.r10 .lf-lane :deep(.lc) { padding: calc(12 * var(--u)) calc(22 * var(--u)) calc(14 * var(--u)); grid-template-rows: auto 1fr; } /* the card is the .lc: its padding sets the inner margin */
+.lf.v9.r10 .lf-lane :deep(.lc-head) { font-size: min(calc(var(--k) * 24cqh), 10cqw); }
+.lf.v9.r10 .lf-lane :deep(.lc-main) { font-size: min(calc(var(--k) * 21cqh), 9cqw); }
+.lf.v9.r10 .lf-lane :deep(.lc-sub) { font-size: calc(min(var(--k), 1.1) * 13cqh); margin-top: calc(5 * var(--u)); }
+.lf.v9.r10 .lf-lane :deep(.lc-sec) { font-size: calc(var(--k) * 13cqh); margin-top: calc(4 * var(--u)); }
+.lf.v9.r10 .lf-lane :deep(.lc-id), .lf.v9.r10 .lf-lane :deep(.lc-num) { text-shadow: 0 1px 6px rgba(3,8,5,.9); }
+.lf.v9.r10 .lf-lane .lf-rw { left: calc(22 * var(--u)); right: calc(22 * var(--u)); z-index: 1; }
 .lf.v9.r10 .lf-tgt { width: calc(26 * var(--u)); height: calc(26 * var(--u)); }
 /* v10: the footer names the strategy passing the middle of the half ticker */
 .lf-now { position: relative; display: flex; align-items: center; gap: 28px; padding: 8px 22px 8px 0; border-radius: 12px; border: 1px solid #1C3324; background: rgba(8,20,13,.9); box-shadow: 0 0 22px rgba(0,0,0,.35); overflow: hidden; max-width: 94vw; transition: border-color .6s; }
