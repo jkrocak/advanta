@@ -81,7 +81,7 @@
     </TradingFloor>
 
     <!-- LEFT: potential buys -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)">
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
       <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
@@ -103,7 +103,7 @@
     </section>
 
     <!-- RIGHT: trades we are in -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @mouseenter="hold.trades = true" @mouseleave="hold.trades = false" @touchstart.passive="touchHold('trades')">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)">
       <div class="lf-lhead">
         <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
       <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
@@ -157,7 +157,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -279,6 +279,7 @@
 <script setup lang="ts">
 import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, reactive, ref, shallowRef, watch } from 'vue'
 import { perfAdd, perfEvent, perfTime } from '../lib/live/perf'
+import { swipe } from '../lib/live/swipe'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
@@ -550,8 +551,26 @@ const bandSegs = computed(() => {
 const bandAxis = (a: { f: number; c: [number, number] }) => `translateZ(${a.f}px) translate3d(${a.c[0] * B3.k}px, 0px, ${a.c[1] * B3.k}px)`
 let bandT = 0, bandLast = 0, bandRaf = 0, bandPosAt: number[] = [], bandLen = 1
 /** Dec 12: a tapped Trade Rail card glides to the middle of the rail (shortest way round), then the rail holds there */
-let bandGoal: { from: number; to: number; t0: number } | null = null
+let bandGoal: { from: number; to: number; t0: number; out?: boolean } | null = null
 const BAND_GLIDE_MS = 700
+/** Dec 12: the rail follows a finger left and right; a flick glides on and slows; then it rotates as before (or stays, if a card is selected) */
+let bandDrag: { t0: number; ppm: number } | null = null
+function bandPpm(): number {
+  const mid = W.value / 2
+  let best: DOMRect | null = null
+  for (const el of bandEls) { if (!el || el.style.visibility !== 'visible' || el.classList.contains('gap')) continue; const r = el.getBoundingClientRect(); if (!best || Math.abs(r.x + r.width / 2 - mid) < Math.abs(best.x + best.width / 2 - mid)) best = r }
+  return Math.max(20, (best?.width ?? 200) / B3.card) // screen px per metre at the middle of the rail
+}
+const bandSw = swipe({
+  axis: 'x',
+  onStart: () => { bandGoal = null; bandDrag = { t0: bandT, ppm: bandPpm() } },
+  onMove: (d) => { if (bandDrag) bandT = bandDrag.t0 - d / (bandDrag.ppm * B3.speed) },
+  onEnd: (_d, v) => {
+    const ppm = bandDrag?.ppm ?? bandPpm(); bandDrag = null
+    const fling = Math.max(-2500, Math.min(2500, v * 450)) // px the flick carries on
+    if (Math.abs(fling) > 8 && !reduced) bandGoal = { from: bandT, to: bandT - fling / (ppm * B3.speed), t0: performance.now(), out: true }
+  },
+})
 function bandPick(i: number, symbol: string, e: MouseEvent) {
   bandHover.value = false // Dec 12: a tap ends the hover pause (a touch never "leaves"; the tap itself holds the rail while selected)
   const same = wd.value?.from === 'band' && wd.value.symbol === symbol
@@ -570,7 +589,8 @@ function bandTick(now: number) {
   bandLast = now
   const a = sides9.value?.arc
   if (!a || !bandOn.value) return
-  if (bandGoal) { const q = Math.min(1, (now - bandGoal.t0) / BAND_GLIDE_MS), e = q < 0.5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2; bandT = bandGoal.from + (bandGoal.to - bandGoal.from) * e; if (q >= 1) bandGoal = null }
+  if (bandDrag) { /* the finger moves it */ }
+  else if (bandGoal) { const q = Math.min(1, (now - bandGoal.t0) / BAND_GLIDE_MS), e = bandGoal.out ? 1 - (1 - q) ** 3 : q < 0.5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2; bandT = bandGoal.from + (bandGoal.to - bandGoal.from) * e; if (q >= 1) bandGoal = null }
   else if (!bandHover.value && !reduced && wd.value?.from !== 'band') bandT += dt // user mode: a band tap holds the band until the detail closes
   const items = bandItems.value, pos: number[] = []
   let s = 0
@@ -1087,7 +1107,44 @@ async function loadSlow() {
 /* ---------- clocks ---------- */
 let pollTimer: any, slowTimer: any, tickTimer: any, sayTimer: any, btcTimer: any
 const touchUntil = { wait: 0, trades: 0 }
-const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + 30000 }
+const SWIPE_HOLD_MS = 10_000 // Dec 12: after a touch or swipe on a list (nothing selected) it turns pages again 10 s later (was 30 s)
+const touchHold = (k: 'wait' | 'trades') => { touchUntil[k] = Date.now() + SWIPE_HOLD_MS }
+/* ---- Dec 12: one-finger swipes on the tablet floor (v10): up/down pages a side list; left/right moves the Trade Rail ---- */
+const laneSwOn = computed(() => lane10.value && !phone.value)
+/** the list follows the finger: set on the element itself (state here would redraw the whole page on every move) */
+const laneEl = (k: 'wait' | 'trades') => root.value?.querySelector(`[data-testid=${k === 'wait' ? 'live-waiting' : 'live-trades'}] .lf-cards:not(.pgx-leave-active)`) as HTMLElement | null
+function laneShift(k: 'wait' | 'trades', d: number | null) {
+  const el = laneEl(k)
+  if (!el) return
+  if (d == null) { el.style.transition = 'transform .25s ease-out'; el.style.transform = ''; return }
+  el.style.transition = 'none'; el.style.transform = `translateY(${Math.max(-90, Math.min(90, d * 0.5))}px)`
+}
+function laneSwipe(k: 'wait' | 'trades') {
+  return swipe({
+    axis: 'y',
+    onStart: () => { touchUntil[k] = Date.now() + SWIPE_HOLD_MS },
+    onMove: (d) => laneShift(k, d),
+    onEnd: (d, v) => {
+      laneShift(k, null)
+      if (Math.abs(d) > 40 || Math.abs(v) > 0.4) pages[k] = (k === 'wait' ? wPage.value.page : tPage.value.page) + (d < 0 ? 1 : -1) // up: next page; down: the one before (wraps)
+      touchUntil[k] = Date.now() + SWIPE_HOLD_MS
+    },
+  })
+}
+const sw = { wait: laneSwipe('wait'), trades: laneSwipe('trades') }
+/** Dec 12: no browser pinch or double-tap zoom on the floor (it fought the swipes); other pages keep it. CSS touch-action does most of it. */
+let vpWas: string | null = null
+const noGesture = (e: Event) => e.preventDefault() // Safari's own pinch event
+onMounted(() => {
+  const m = document.querySelector('meta[name=viewport]')
+  if (m) { vpWas = m.getAttribute('content'); m.setAttribute('content', 'width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no') }
+  document.addEventListener('gesturestart', noGesture)
+})
+onBeforeUnmount(() => {
+  const m = document.querySelector('meta[name=viewport]')
+  if (m && vpWas != null) m.setAttribute('content', vpWas)
+  document.removeEventListener('gesturestart', noGesture)
+})
 let pv0 = performance.now(), pvAnnounce = false, pvRiver = false // pvRiver = preview slide done
 let upT = 0
 onBeforeUpdate(() => { upT = performance.now() })
@@ -1535,6 +1592,8 @@ onBeforeUnmount(() => {
 .lf-now .kv.idle b { font-size: 17px; font-weight: 600; color: #A9C7B4; }
 .lf-bcard.gap { cursor: default; pointer-events: none; }
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
+.lf { touch-action: pan-x pan-y; } /* Dec 12: the floor pans and scrolls but never pinch-zooms */
+.lf.r10:not(.phone) .lf-lane, .lf-bcard { touch-action: none; } /* our own one-finger swipes there */
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
