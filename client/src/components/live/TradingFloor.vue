@@ -71,13 +71,13 @@
             </div>
             <div class="tw-foot"><span class="tw-note">{{ baroNote }}</span><span class="tb-line tabular-nums"><template v-for="x in baroLine" :key="x.k"><span>{{ x.k }} <b :class="tone(x.chg)">{{ pct(x.chg!, 1) }}</b></span></template></span></div>
           </div>
-          <div v-else-if="wall.chart" :key="wall.chart.key" class="tw-chart">
+          <div v-else-if="wall.chart" :key="chartBase" class="tw-chart">
             <div class="tw-ch">
               <b>{{ wall.chart.title }}</b><span class="tw-sub">{{ wall.chart.sub }}</span><span v-if="wall.chart.tfs" class="tw-tfs"><i v-for="t in wall.chart.tfs" :key="t" :class="{ on: '1' + t === wall.chart.tf }">{{ t }}</i></span><span v-else class="tw-tf">{{ wall.chart.tf }}</span>
               <span class="ml-auto tabular-nums tw-px">{{ wall.chart.price != null ? wall.chart.price.toFixed(2) : '' }}</span>
               <span v-if="wall.chart.change != null" class="tabular-nums tw-chg" :class="wall.chart.change >= 0 ? 'up' : 'down'">{{ pct(wall.chart.change) }} {{ wall.chart.change >= 0 ? '▲' : '▼' }}</span>
             </div>
-            <canvas ref="cc" class="tw-canvas" />
+            <div class="tw-cv"><canvas ref="cc" class="tw-canvas" /><canvas ref="cg" class="tw-canvas tw-ghost" aria-hidden="true" /></div>
             <div class="tw-foot"><span class="tw-note">{{ wall.chart.note }}</span><span v-if="wall.status" class="tw-status inl">{{ wall.status }}</span></div>
           </div>
           <div v-else key="none" class="tw-empty" />
@@ -196,7 +196,12 @@ export interface WallData {
 const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void }>()
 
-const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>()
+const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>(), cg = ref<HTMLCanvasElement>()
+/** The chart's identity without its timeframe: Day → Week → Month of one stock keep the same panel and crossfade the canvas. */
+const baseOf = (k: string) => k.replace(/:[DWM]$/, '')
+const chartBase = computed(() => (props.wall.chart ? baseOf(props.wall.chart.key) : 'none'))
+let drawnKey = ''
+const XFADE_MS = 700
 const scene = shallowRef<FloorScene | FloorScene9 | Floor9Proxy | null>(null)
 const failed = ref(false)
 const mode = computed(() => (props.flat || failed.value ? '2d' : '3d'))
@@ -441,7 +446,15 @@ function drawChart0() {
   const c = cc.value, ch = props.wall.chart
   if (!c || !ch) return
   const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1)
+  // a new timeframe of the same chart: the old picture stays on a ghost canvas and fades out while the new one fades in
+  const g = cg.value, xfade = !!g && !!drawnKey && drawnKey !== ch.key && baseOf(drawnKey) === baseOf(ch.key) && c.width > 10 && !props.reduced
+  if (g && xfade) { g.width = c.width; g.height = c.height; g.getContext('2d')!.drawImage(c, 0, 0) }
+  drawnKey = ch.key
   c.width = Math.max(10, Math.round(r.width * dpr)); c.height = Math.max(10, Math.round(r.height * dpr))
+  if (g && xfade) {
+    g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: XFADE_MS, easing: 'ease-in-out', fill: 'forwards' })
+    c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: XFADE_MS, easing: 'ease-in-out' })
+  }
   const x = c.getContext('2d')!, w = c.width, h = c.height, k = ch.candles.slice(-(ch.bars ?? 64))
   const glowy = mode.value === '3d' // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
   x.clearRect(0, 0, w, h)
@@ -670,7 +683,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-ch { display: flex; align-items: baseline; gap: .5em; white-space: nowrap; }
 .tw-ch b { font-size: 1.6em; letter-spacing: -.01em; } .tw-sub { color: #8FA396; font-size: .9em; overflow: hidden; text-overflow: ellipsis; } .tw-tf { font-size: .72em; color: #8FA396; border: 1px solid rgba(143,163,150,.35); border-radius: .4em; padding: 0 .35em; }
 .tw-px { font-size: 1.25em; font-weight: 600; } .tw-chg { font-size: 1.05em; font-weight: 600; }
-.tw-canvas { flex: 1; width: 100%; min-height: 0; margin-top: .35em; }
+.tw-cv { position: relative; flex: 1; min-height: 0; margin-top: .35em; } .tw-cv .tw-canvas { position: absolute; inset: 0; width: 100%; height: 100%; } .tw-ghost { pointer-events: none; opacity: 0; } /* Dec 11: the previous timeframe, fading out over the new one */
 .tw-foot { font-size: .7em; color: #8FA396; margin-top: .2em; display: flex; gap: .6em; align-items: center; min-width: 0; }
 .tw-note { flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-news p { font-size: 1.35em; line-height: 1.3; margin: .45em 0; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
