@@ -157,7 +157,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="it.t && openEx({ kind: 'stock', symbol: it.t.symbol, side: 'band' }, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -548,18 +548,34 @@ const bandSegs = computed(() => {
 })
 /** from the perspective origin to the eye (translateZ f), then out to the band's axis beyond the viewer */
 const bandAxis = (a: { f: number; c: [number, number] }) => `translateZ(${a.f}px) translate3d(${a.c[0] * B3.k}px, 0px, ${a.c[1] * B3.k}px)`
-let bandT = 0, bandLast = 0, bandRaf = 0
+let bandT = 0, bandLast = 0, bandRaf = 0, bandPosAt: number[] = [], bandLen = 1
+/** Dec 12: a tapped Trade Rail card glides to the middle of the rail (shortest way round), then the rail holds there */
+let bandGoal: { from: number; to: number; t0: number } | null = null
+const BAND_GLIDE_MS = 700
+function bandPick(i: number, symbol: string, e: MouseEvent) {
+  const same = wd.value?.from === 'band' && wd.value.symbol === symbol
+  openEx({ kind: 'stock', symbol, side: 'band' }, e)
+  const a = sides9.value?.arc
+  if (same || !a || bandPosAt[i] == null) return
+  const P = bandLen / B3.speed, want = (bandPosAt[i] + a.a0 * a.r) / B3.speed // the bandT that puts this card at angle 0
+  let d = (((want - bandT) % P) + P) % P
+  if (d > P / 2) d -= P
+  if (reduced) { bandT += d; return }
+  bandGoal = { from: bandT, to: bandT + d, t0: performance.now() }
+}
 function bandTick(now: number) {
   bandRaf = requestAnimationFrame(bandTick)
   const dt = bandLast ? Math.min(0.1, (now - bandLast) / 1000) : 0
   bandLast = now
   const a = sides9.value?.arc
   if (!a || !bandOn.value) return
-  if (!bandHover.value && !reduced && wd.value?.from !== 'band') bandT += dt // user mode: a band tap holds the band until the detail closes
+  if (bandGoal) { const q = Math.min(1, (now - bandGoal.t0) / BAND_GLIDE_MS), e = q < 0.5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2; bandT = bandGoal.from + (bandGoal.to - bandGoal.from) * e; if (q >= 1) bandGoal = null }
+  else if (!bandHover.value && !reduced && wd.value?.from !== 'band') bandT += dt // user mode: a band tap holds the band until the detail closes
   const items = bandItems.value, pos: number[] = []
   let s = 0
   for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
   const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
+  bandPosAt = pos; bandLen = L
   let mid = '', best = Infinity
   items.forEach((it, i) => {
     const el = bandEls[i]
@@ -767,6 +783,7 @@ const WD_IDLE_MS = 180_000 // Dec 12: user mode holds for 3 min without a touch 
 let wdTimer: any
 function wdArm() { clearTimeout(wdTimer); if (wd.value) wdTimer = setTimeout(closeWd, WD_IDLE_MS) }
 function openWd(symbol: string, side: 'buy' | 'trade' | 'desk', from: 'wall' | 'band' | 'wait' | 'trades' | 'desk' = side === 'desk' ? 'desk' : 'wall') {
+  if (wd.value && wd.value.symbol === symbol && wd.value.from === from) { closeWd(); return } // Dec 12: the same item again unselects it; everything rotates again
   wd.value = { symbol, side, from }; newsOpen.value = false
   wallCtl.hold() // user mode: the wall stays on this until the detail closes
   loadCandles(symbol); loadWeekly(symbol)
