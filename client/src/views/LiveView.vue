@@ -272,6 +272,7 @@
         <DashboardDetails />
       </div>
     </div>
+    <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
   </div>
 </template>
 
@@ -294,6 +295,7 @@ import api from '../api/axios'
 import { pct } from '../format'
 import { sleeveColor } from '../lib/sleeves'
 import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue'
+import LoadingCandles from '../components/live/LoadingCandles.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
 import { room9, room10 } from '../lib/floor/room'
@@ -1272,6 +1274,19 @@ function onVis() {
   else { load().catch(() => {}).finally(schedule); keepAwake() }
 }
 
+/**
+ * The loading screen (candles zigzag in) stays up until the first data is in and the room has drawn a few frames with
+ * the side screens placed, so the half-built page (empty frames and outlines) is never seen. 15 s at most.
+ */
+const booted = ref(false)
+let dataIn = false, bootTimer: ReturnType<typeof setInterval> | undefined
+const bootT0 = Date.now()
+function bootCheck() {
+  const floorOk = floorFlat.value || glFailed.value || (!!sides9.value && (floor.value?.frames() ?? 0) > 2) || (!V9 && (floor.value?.frames() ?? 0) > 2)
+  if ((dataIn && floorOk) || Date.now() - bootT0 > 15_000) { clearInterval(bootTimer); setTimeout(() => (booted.value = true), 350) } // a moment for the plate and cards to paint
+}
+onMounted(() => { bootTimer = setInterval(bootCheck, 150) })
+onBeforeUnmount(() => clearInterval(bootTimer))
 onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
   for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, wdActivity, { passive: true })
@@ -1283,6 +1298,7 @@ onMounted(async () => {
   if (preview) (window as any).__lfFloor = floor // preview only: lets QA read the frame count and trigger a drop
   ;(window as any).__lfFrames = () => floor.value?.frames() ?? 0 // frame counter (read-only) for performance checks
   await load().catch(() => {})
+  dataIn = true
   await loadSlow().catch(() => {})
   await loadBtc().catch(() => {})
   measure()
@@ -1494,6 +1510,7 @@ onBeforeUnmount(() => {
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
+.lfload-leave-active { transition: opacity .6s ease; } .lfload-leave-to { opacity: 0; }
 .lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; visibility: hidden; }
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
@@ -1658,7 +1675,7 @@ onBeforeUnmount(() => {
 .pg-leave-to { opacity: 0; transform: translateY(70px); } /* the page drops down out of view */
 .pg-enter-from { opacity: 0; transform: translateY(-70px); } /* the next one slides in from the top */
 /* v10 (Dec 12): a page turn is a quick fade to the new page: the old page goes at once (no slide, no empty gap, no old cards lingering) */
-.pgx-leave-active { display: none; } .pgx-enter-active { transition: opacity .3s ease-out; } .pgx-enter-from { opacity: 0; }
+.lf .lf-cards.pgx-leave-active { display: none !important; } /* beats the v9/v10 grid rule: the old page must take no space */ .pgx-enter-active { transition: opacity .3s ease-out; } .pgx-enter-from { opacity: 0; }
 .pl-enter-active, .pl-leave-active, .pr-enter-active, .pr-leave-active { transition: opacity .35s, transform .45s cubic-bezier(.2,.8,.2,1); }
 .pl-enter-from, .pl-leave-to { opacity: 0; transform: translateX(-30px); } .pr-enter-from, .pr-leave-to { opacity: 0; transform: translateX(30px); }
 .lfn-enter-active, .lfn-leave-active { transition: opacity .7s; } .lfn-enter-from, .lfn-leave-to { opacity: 0; }
