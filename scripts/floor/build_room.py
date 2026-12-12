@@ -33,14 +33,14 @@ P = dict(
     plate_w=2560,
     # the trading counter and the half ticker band (drawn live): arcs around an axis arc_cy beyond the camera, so the
     # band bulges toward the viewer like the ring's front. band_a / counter_a: half-spread in radians
-    arc_cy=17.5, band_r=12.3, band_z=(0.75, 1.7), band_a=0.56,
-    counter=(12.1, 12.95, 0.72), counter_a=0.6, chairs=0,
+    arc_cy=17.5, band_r=12.75, band_z=(0.75, 1.7), band_a=0.53,  # Dec 12: band brought forward to near the counter's front edge
+    counter=(12.4, 12.95, 0.72), counter_a=0.6, chairs=0,
     # the ceiling ticker ring (two faces, drawn live)
     ring_cy=7.4, ring_r=2.6, ring_z0=4.05, ring_h=0.33, ring_gap=0.09,
     # the market screen on the feature wall (left, right, bottom, top; its foot hides behind the counter) and the side
     # screens (y from, y to, z from, z to)
-    wall_scr=(-6.1, 6.1, 0.3, 4.3),
-    side_scr=(7.7, 11.8, 1.6, 4.62),
+    wall_scr=(-6.1, 6.1, 0.45, 4.3),
+    side_scr=(7.7, 11.8, 1.8, 4.62),
     glass_corner=0.9,       # glass at each end of the front wall
     plank=0.3, downl_x=(-4.5, -1.5, 1.5, 4.5), downl_w=28, graze_w=900,
     samples=28, preview_samples=12, preview_w=1100,

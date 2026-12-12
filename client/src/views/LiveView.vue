@@ -83,7 +83,7 @@
     <!-- LEFT: potential buys -->
     <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @mouseenter="hold.wait = true" @mouseleave="hold.wait = false" @touchstart.passive="touchHold('wait')">
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
-      <Transition name="pg" mode="out-in">
+      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
           <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
@@ -135,7 +135,7 @@
         </label>
       </div>
       </div>
-      <Transition name="pg" mode="out-in">
+      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
           <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(t.symbol)" :levels="t.strats.length === 1 ? [{ v: t.entry, k: 'entry' }, { v: t.stop, k: 'stop' }, { v: t.target, k: 'target' }] : []" :entry-at="t.entryAt ?? null" /></template>
@@ -565,7 +565,7 @@ function bandTick(now: number) {
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
     if (Math.abs(ang) < best && ang <= a.a1 - 0.02) { best = Math.abs(ang); mid = it.desk }
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
-    if (el.style.visibility) el.style.visibility = ''
+    if (el.style.visibility !== 'visible') el.style.visibility = 'visible' // cards start hidden (CSS) until placed: a new card never flashes unplaced
     el.style.transform = `${bandAxis(a)} rotateY(${ang}rad) translate3d(-50%, ${top}px, ${R}px)`
   })
   if (mid && mid !== bandNow.value) bandNow.value = mid
@@ -1476,7 +1476,7 @@ onBeforeUnmount(() => {
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
-.lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; }
+.lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; visibility: hidden; }
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
 .lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }
@@ -1639,6 +1639,8 @@ onBeforeUnmount(() => {
 .pg-enter-active { transition: opacity .5s ease-out, transform .6s cubic-bezier(.2,.8,.25,1); }
 .pg-leave-to { opacity: 0; transform: translateY(70px); } /* the page drops down out of view */
 .pg-enter-from { opacity: 0; transform: translateY(-70px); } /* the next one slides in from the top */
+/* v10 (Dec 12): a page turn is a quick fade to the new page: the old page goes at once (no slide, no empty gap, no old cards lingering) */
+.pgx-leave-active { display: none; } .pgx-enter-active { transition: opacity .3s ease-out; } .pgx-enter-from { opacity: 0; }
 .pl-enter-active, .pl-leave-active, .pr-enter-active, .pr-leave-active { transition: opacity .35s, transform .45s cubic-bezier(.2,.8,.2,1); }
 .pl-enter-from, .pl-leave-to { opacity: 0; transform: translateX(-30px); } .pr-enter-from, .pr-leave-to { opacity: 0; transform: translateX(30px); }
 .lfn-enter-active, .lfn-leave-active { transition: opacity .7s; } .lfn-enter-from, .lfn-leave-to { opacity: 0; }
