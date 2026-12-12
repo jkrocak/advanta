@@ -2,6 +2,8 @@
 
 **Rule (Jeremy, Dec 9, 2026):** strict-pattern strategies (Wolfe Wave, the Power of Three session model, and any exit that comes from the pattern itself) play out as designed. The **guessed** exits (initial stop, take-profit, trailing stop) are reviewed from **real forward paper trades** once there are enough, and any change ships as a **new strategy version in its own paper sleeve**. The locked version keeps running untouched. No backtest tuning, one dial at a time, and the reason, goal and exit of each change go in that strategy's doc.
 
+**High priority (Dec 11, 2026):** review stops and targets against volume by price, including possible shorts, with the team before any exit change. See [VOLUME-REVIEW.md](VOLUME-REVIEW.md).
+
 ## What counts as guessed (from `server/src/lquid/core/strategies.ts`)
 
 | Strategy (locked version) | Guessed exit dials | Pattern or rule exits (not reviewed here) |
