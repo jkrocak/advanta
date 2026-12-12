@@ -28,4 +28,12 @@ describe('swipe', () => {
     s.down(ev('pointerdown', 100, 100, 'mouse')); s.move(ev('pointermove', 200, 100, 'mouse'))
     expect(onMove).not.toHaveBeenCalled()
   })
+  it('cancel (a second finger) ends a drag with no fling; an idle swipe still works after a cancel', () => {
+    const onEnd = vi.fn(), onMove = vi.fn(), s = swipe({ axis: 'x', onMove, onEnd })
+    s.cancel()
+    s.down(ev('pointerdown', 100, 100)); s.move(ev('pointermove', 150, 100)); s.cancel(); s.move(ev('pointermove', 200, 100)); s.up(ev('pointerup', 200, 100))
+    expect(onEnd).toHaveBeenCalledWith(0, 0); expect(onMove).toHaveBeenCalledTimes(1)
+    s.down(ev('pointerdown', 100, 100)); s.move(ev('pointermove', 160, 100)); s.up(ev('pointerup', 160, 100))
+    expect(onEnd).toHaveBeenLastCalledWith(60, expect.any(Number))
+  })
 })

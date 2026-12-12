@@ -218,7 +218,7 @@ function onDown(e: PointerEvent) {
   if (dbl) { xhHidden = true; hideXh(); return }
   xhHidden = false; onMove(e)
 }
-function onMove(e: PointerEvent) { if (xhHidden && e.pointerType !== 'mouse') return; xhHidden = false; const b = cvBox.value!.getBoundingClientRect(); last = { x: e.clientX - b.left, y: e.clientY - b.top }; hover(last.x, last.y) }
+function onMove(e: PointerEvent) { if (xhHidden && e.pointerType !== 'mouse') return; xhHidden = false; const el = cvBox.value!, b = el.getBoundingClientRect(), k = el.clientWidth / (b.width || 1); last = { x: (e.clientX - b.left) * k, y: (e.clientY - b.top) * k } /* in the chart's own px, whatever the floor's zoom */; hover(last.x, last.y) }
 function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse') return; hideXh() }
 function hover(cx: number, cy: number) {
   const g = geo, o = ov.value, box = cvBox.value

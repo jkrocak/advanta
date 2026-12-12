@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @pointerdown.capture="zPointerDown" @pointermove.capture="zPointerMove" @pointerup.capture="zPointerUp" @pointercancel.capture="zPointerUp" @click.capture="zClick" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -1132,6 +1132,52 @@ function laneSwipe(k: 'wait' | 'trades') {
   })
 }
 const sw = { wait: laneSwipe('wait'), trades: laneSwipe('trades') }
+/* ---- Dec 12: two fingers pinch-zoom the floor (1x to 4x) and pan it while zoomed; one finger stays for the swipes.
+   Our own zoom (not the browser's), so the two never fight. Kept out of Vue state: no page redraw per finger move. ---- */
+const zoom = { z: 1, tx: 0, ty: 0 }
+const ZMAX = 4
+const fitK = () => (tabletFit.value ? Math.min(vp.w / 1920, vp.h / 1080) : 1)
+function zoomApply(anim = false) {
+  const el = root.value
+  if (!el) return
+  // the CSS translate and scale properties apply before the tablet fit's own transform (which Vue keeps writing), so they compose
+  el.style.transition = anim ? 'translate .25s ease-out, scale .25s ease-out' : 'none'
+  el.style.transformOrigin = '0 0'
+  el.style.translate = zoom.z === 1 ? '' : `${zoom.tx}px ${zoom.ty}px`
+  el.style.scale = zoom.z === 1 ? '' : String(zoom.z)
+}
+const touches = new Map<number, { x: number; y: number }>()
+let pinch: { d0: number; z0: number; px: number; py: number } | null = null, pinchSwallow = 0
+const two = () => { const [a, b] = [...touches.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } }
+function zPointerDown(e: PointerEvent) {
+  if (e.pointerType === 'mouse' || !laneSwOn.value) return
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (touches.size === 2) {
+    sw.wait.cancel(); sw.trades.cancel(); bandSw.cancel()
+    const t = two(), r = root.value!.getBoundingClientRect(), S = fitK() * zoom.z
+    pinch = { d0: Math.max(10, t.d), z0: zoom.z, px: (t.mx - r.left) / S, py: (t.my - r.top) / S } // the floor point under the fingers
+  }
+}
+function zPointerMove(e: PointerEvent) {
+  if (!touches.has(e.pointerId)) return
+  touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
+  if (!pinch || touches.size < 2) return
+  const t = two(), k = fitK(), el = root.value!
+  zoom.z = Math.max(1, Math.min(ZMAX, (pinch.z0 * t.d) / pinch.d0))
+  const S = k * zoom.z, L = el.offsetLeft, T = el.offsetTop, w = el.offsetWidth, h = el.offsetHeight
+  // keep that floor point under the fingers' midpoint (two fingers moving together pan); never past the edges
+  zoom.tx = Math.min(0, Math.max(k * w - S * w, t.mx - L - pinch.px * S))
+  zoom.ty = Math.min(0, Math.max(k * h - S * h, t.my - T - pinch.py * S))
+  zoomApply()
+}
+function zPointerUp(e: PointerEvent) {
+  if (!touches.delete(e.pointerId)) return
+  if (pinch && touches.size < 2) {
+    pinch = null; pinchSwallow = performance.now() + 400 // lifting the fingers is not a tap
+    if (zoom.z < 1.05) { zoom.z = 1; zoom.tx = 0; zoom.ty = 0; zoomApply(true) } // pinched back out: the normal view
+  }
+}
+function zClick(e: Event) { if (performance.now() < pinchSwallow) { e.stopImmediatePropagation(); e.preventDefault() } }
 /** Dec 12: no browser pinch or double-tap zoom on the floor (it fought the swipes); other pages keep it. CSS touch-action does most of it. */
 let vpWas: string | null = null
 const noGesture = (e: Event) => e.preventDefault() // Safari's own pinch event
@@ -1592,8 +1638,9 @@ onBeforeUnmount(() => {
 .lf-now .kv.idle b { font-size: 17px; font-weight: 600; color: #A9C7B4; }
 .lf-bcard.gap { cursor: default; pointer-events: none; }
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
-.lf { touch-action: pan-x pan-y; } /* Dec 12: the floor pans and scrolls but never pinch-zooms */
-.lf.r10:not(.phone) .lf-lane, .lf-bcard { touch-action: none; } /* our own one-finger swipes there */
+.lf { touch-action: pan-x pan-y; } /* Dec 12: no browser pinch zoom on the floor */
+.lf.r10:not(.phone) { touch-action: none; } /* tablet v10: our own one-finger swipes and two-finger zoom and pan (a scrolling panel inside sets its own) */
+.lf-bcard { touch-action: none; }
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }

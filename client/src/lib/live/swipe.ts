@@ -47,6 +47,8 @@ export function swipe(o: SwipeOpts) {
       }
       st = 'idle'; id = -1
     },
+    /** a second finger came down (pinch): drop this gesture; a drag in progress ends where it is, with no fling */
+    cancel() { if (st === 'idle') return; if (st === 'drag') { swallowUntil = performance.now() + 400; o.onEnd(0, 0) } st = 'off' }, // its finger lifting brings it back to idle
     /** capture-phase click: drop the click a finished swipe would otherwise send */
     guard(e: Event) { if (performance.now() < swallowUntil) { e.stopImmediatePropagation(); e.preventDefault() } },
   }
