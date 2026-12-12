@@ -29,7 +29,7 @@
       <div class="wd-chart" :class="{ cv: hasCandles }">
         <template v-if="hasCandles">
           <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
-            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="tf = t; stopAuto()">{{ TF_LABEL[t] }}</button>
+            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
           </div>
           <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove($event); stopAuto()" @pointerdown="onMove($event); stopAuto()" @pointerleave="onLeave">
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
@@ -163,12 +163,14 @@ const TF_BARS: Record<Tf, number> = { D: 64, W: 100, M: 40 } // the same bars as
 const tf = ref<Tf>('D')
 const okTf = (t: Tf) => (props.d.chart?.[t]?.length ?? 0) > 1
 const hasCandles = computed(() => TF_ALL.some(okTf))
-watch(() => props.d.symbol, () => { tf.value = 'D'; tip.value = null; startAuto() })
+watch(() => props.d.symbol, () => { tip.value = null; if (auto.value) { tf.value = 'D'; startAuto() } }) // a view chosen by hand stays while you go through other stocks
 /** Dec 12: on opening, the chart plays Day, Week, Month in turn like the big screen; any touch, hover or tab tap on it stops that */
 const auto = ref(true)
 let autoT: ReturnType<typeof setInterval> | undefined
 function startAuto() { clearInterval(autoT); auto.value = true; autoT = setInterval(() => { const i = TF_ALL.indexOf(tf.value); const nx = [1, 2, 3].map((k) => TF_ALL[(i + k) % 3]).find(okTf); if (nx && nx !== tf.value) tf.value = nx }, WALL_TF_MS) }
 function stopAuto() { if (!auto.value) return; auto.value = false; clearInterval(autoT) }
+/** Tap a view to stay on it (for every stock you open next); tap the view you are on again to go back to playing them in turn */
+function pickTf(t: Tf) { if (!auto.value && tf.value === t) { startAuto(); return } tf.value = t; stopAuto() }
 onMounted(startAuto)
 onBeforeUnmount(() => clearInterval(autoT))
 watch(hasCandles, (v) => { if (v && !okTf(tf.value)) tf.value = TF_ALL.find(okTf) ?? 'D' })

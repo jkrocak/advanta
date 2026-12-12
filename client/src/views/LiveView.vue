@@ -1110,7 +1110,7 @@ function tick0() {
     return
   }
 }
-function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS; setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
+function jump(k: 'wait' | 'trades', page: number) { if (page === (k === 'wait' ? wPage.value.page : tPage.value.page) && touchUntil[k] > Date.now()) { touchUntil[k] = 0; return } /* Dec 12: the same dot again lets the pages turn again */ pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS; setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
 /** The list pages turn when the wall has shown that group (index first, then each card top to bottom). */
 function turnPage(k: 'wait' | 'trades') {
   const t = Date.now(), exSide = ex.value?.side ?? (wd.value?.from === 'wait' ? 'left' : wd.value?.from === 'trades' ? 'right' : undefined) // the list holding the selected card stays put while its detail is open
