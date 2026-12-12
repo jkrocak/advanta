@@ -22,6 +22,18 @@ export function weekly(bars: Bar[]): Bar[] {
   return out
 }
 
+/** Daily bars → monthly bars (calendar months), oldest first. */
+export function monthly(bars: Bar[]): Bar[] {
+  const out: Bar[] = []
+  for (const b of bars) {
+    if (!b || !isFinite(b.o) || !isFinite(b.c)) continue
+    const k = b.d.slice(0, 7) + '-01', last = out[out.length - 1]
+    if (!last || last.d !== k) { out.push({ d: k, o: b.o, h: b.h, l: b.l, c: b.c, v: b.v || 0 }); continue }
+    last.h = Math.max(last.h, b.h); last.l = Math.min(last.l, b.l); last.c = b.c; last.v += b.v || 0
+  }
+  return out
+}
+
 export interface ProfileRow { lo: number; hi: number; up: number; down: number }
 /**
  * Volume by price over the given bars: `rows` equal price buckets from lo to hi; each bar's volume is spread evenly over

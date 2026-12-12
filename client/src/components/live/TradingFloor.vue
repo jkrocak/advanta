@@ -73,7 +73,7 @@
           </div>
           <div v-else-if="wall.chart" :key="wall.chart.key" class="tw-chart">
             <div class="tw-ch">
-              <b>{{ wall.chart.title }}</b><span class="tw-sub">{{ wall.chart.sub }}</span><span class="tw-tf">{{ wall.chart.tf }}</span>
+              <b>{{ wall.chart.title }}</b><span class="tw-sub">{{ wall.chart.sub }}</span><span v-if="wall.chart.tfs" class="tw-tfs"><i v-for="t in wall.chart.tfs" :key="t" :class="{ on: '1' + t === wall.chart.tf }">{{ t }}</i></span><span v-else class="tw-tf">{{ wall.chart.tf }}</span>
               <span class="ml-auto tabular-nums tw-px">{{ wall.chart.price != null ? wall.chart.price.toFixed(2) : '' }}</span>
               <span v-if="wall.chart.change != null" class="tabular-nums tw-chg" :class="wall.chart.change >= 0 ? 'up' : 'down'">{{ pct(wall.chart.change) }} {{ wall.chart.change >= 0 ? '▲' : '▼' }}</span>
             </div>
@@ -186,7 +186,7 @@ export interface WallData {
   pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null; periods?: PfPeriod[] } | null
   sectors: { sector: string; short: string; day: number; week: number }[]
   /** levels: dashed price lines (a trade's entry, stop and target); entryAt: the entry day (shades the bars since) */
-  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { d?: string; o: number; h: number; l: number; c: number; v: number }[]; note: string; levels?: { v: number; k: 'entry' | 'stop' | 'target' }[]; entryAt?: string | null; bars?: number } | null
+  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { d?: string; o: number; h: number; l: number; c: number; v: number }[]; note: string; tfs?: string[]; levels?: { v: number; k: 'entry' | 'stop' | 'target' }[]; entryAt?: string | null; bars?: number } | null
   /** the latest market journal day, for the right panel's Market and Crypto pages (display only) */
   market?: Baro | null
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
@@ -684,6 +684,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .up { color: #3ED67A; } .down { color: #E8858F; }
 /* wall side panels (Dec 12): portfolio periods and the right panel's pages; each change fades in */
 .tw-pf, .tw-sec { display: flex; flex-direction: column; }
+.tw-tfs { display: inline-flex; gap: .2em; font-size: .78em; font-weight: 700; align-self: center; } .tw-tfs i { font-style: normal; padding: .05em .45em; border-radius: .35em; color: #8FA396; border: 1px solid rgba(143,163,150,.3); transition: background .3s, color .3s; } .tw-tfs i.on { color: #04120A; background: #8dffb8; border-color: #8dffb8; box-shadow: 0 0 .5em rgba(92,255,152,.45); }
 .tw-pk { display: flex; gap: .25em; letter-spacing: .04em; } .tw-pk i { font-style: normal; padding: 0 .3em; border-radius: .3em; opacity: .55; } .tw-pk i.on { opacity: 1; color: #04120A; background: #8dffb8; }
 .tw-per { animation: twsoft .5s ease-out both; } @keyframes twsoft { from { opacity: .3; transform: translateY(.12em); } to { opacity: 1; transform: none; } } /* a soft change, never a blink to empty */
 .tw-pchg { font-size: 1.35em; font-weight: 700; line-height: 1.1; } .tw-pchg small { font-size: .7em; font-weight: 600; margin-left: .45em; }

@@ -18,8 +18,9 @@ export interface WallOpts { indices: { symbol: string; label: string }[]; dwellS
 
 export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 12_000, dwellIndex: 15_000, dwellNews: 12_000, resumeMs: 45_000, dwellBaro: 15_000 } // Dec 11: slower (was 7 / 12 / 10 / 12 s)
 
-/** v10 (Dec 12): quicker, 4 s a stock and 5 s an index (trader's glance; the lists keep their own page timer). */
-export const WALL_FAST: WallOpts = { ...WALL_DEFAULTS, dwellStock: 4_000, dwellIndex: 5_000, dwellNews: 8_000, dwellBaro: 8_000 }
+/** v10 (Dec 12): each chart plays Day, Week, Month at 4 s a view (WALL_TF_MS), then the next one; the lists keep their own page timer. */
+export const WALL_TF_MS = 4_000
+export const WALL_FAST: WallOpts = { ...WALL_DEFAULTS, dwellStock: 3 * WALL_TF_MS, dwellIndex: 3 * WALL_TF_MS, dwellNews: 8_000, dwellBaro: 8_000 }
 
 export class WallRotation {
   private phase: 'buy' | 'trade' | 'idle' = 'buy'

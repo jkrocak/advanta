@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { weekly, volumeProfile, pfPeriods, type Bar } from './wallPanels'
+import { weekly, monthly, volumeProfile, pfPeriods, type Bar } from './wallPanels'
 
 const bar = (d: string, o: number, h: number, l: number, c: number, v = 100): Bar => ({ d, o, h, l, c, v })
 
@@ -9,6 +9,13 @@ describe('weekly', () => {
     expect(w).toHaveLength(2)
     expect(w[0]).toEqual({ d: '2026-12-07', o: 10, h: 12, l: 8, c: 9, v: 300 })
     expect(w[1].d).toBe('2026-12-14')
+  })
+})
+
+describe('monthly', () => {
+  it('groups by calendar month', () => {
+    const m = monthly([bar('2026-11-27', 10, 11, 9, 10.5), bar('2026-11-30', 10.5, 12, 10, 11), bar('2026-12-01', 11, 13, 10.8, 12.5)])
+    expect(m).toEqual([{ d: '2026-11-01', o: 10, h: 12, l: 9, c: 11, v: 200 }, { d: '2026-12-01', o: 11, h: 13, l: 10.8, c: 12.5, v: 100 }])
   })
 })
 

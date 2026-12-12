@@ -300,8 +300,8 @@ import { room9, room10 } from '../lib/floor/room'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
-import { WallRotation, WALL_DEFAULTS, WALL_FAST, wallSub, type WallItem } from '../lib/floor/wall'
-import { weekly, pfPeriods } from '../lib/floor/wallPanels'
+import { WallRotation, WALL_DEFAULTS, WALL_FAST, WALL_TF_MS, wallSub, type WallItem } from '../lib/floor/wall'
+import { weekly, monthly, pfPeriods } from '../lib/floor/wallPanels'
 import { buildBaro, type Baro } from '../lib/live/baro'
 import type { FeedEvent } from '../lib/floor/ticker'
 import { Drips, type Cue } from '../lib/live/sound'
@@ -1112,16 +1112,26 @@ async function loadCandles(sym: string) {
   catch { if (!c || c === 'loading' || c === 'none') { candles[sym] = 'none'; noneAt[sym] = Date.now() } }
   finally { inflight.delete(sym) }
 }
-/** Index charts on the wall: ~100 weekly bars (about two years of daily bars from the stock read, grouped by week). */
-const weeks = reactive<Record<string, { at: number; bars: any[]; asOf: string | null } | 'loading' | 'none'>>({})
+/**
+ * Long history for the big screen (display only): about three years of daily bars from the stock read, kept as the
+ * last 64 days, ~100 weeks and the months. v10 plays each chart as Day, Week, Month; other rooms use the weeks for indices.
+ */
+const weeks = reactive<Record<string, { at: number; daily: any[]; bars: any[]; months: any[]; asOf: string | null } | 'loading' | 'none'>>({})
 const weeksNoneAt: Record<string, number> = {}
 async function loadWeekly(sym: string) {
   const c = weeks[sym]
   if (c === 'loading' || (c && Date.now() - (c === 'none' ? weeksNoneAt[sym] ?? 0 : c.at) < 30 * 60_000)) return // a miss waits 30 min too (the daily chart shows meanwhile)
   weeks[sym] = 'loading'
-  try { const d = (await lquidApi.stock(sym, 720)).data; const w = weekly(d.chart || []); if (w.length > 4) weeks[sym] = { at: Date.now(), bars: w.slice(-100), asOf: d.asOf ?? null }; else { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() } }
-  catch { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() }
+  try {
+    const d = (await lquidApi.stock(sym, 800)).data, ch = d.chart || [], w = weekly(ch)
+    if (w.length > 4) weeks[sym] = { at: Date.now(), daily: ch.slice(-64), bars: w.slice(-100), months: monthly(ch).slice(-40), asOf: d.asOf ?? null }
+    else { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() }
+  } catch { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() }
 }
+/** v10: which view of the current chart is up (Day, Week, Month), from the time since the item started */
+const TFS = ['D', 'W', 'M'] as const
+const wallTf = ref<(typeof TFS)[number]>('D')
+let wallT0 = 0
 const wallNews = computed(() => {
   // only headlines the scorer called bullish or bearish (a real score), about a stock on screen or the market
   const on = new Set([...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)])
@@ -1159,12 +1169,15 @@ function stepWall() {
   const it = st.item
   if (wallItem.value?.kind !== it.kind || (it.kind === 'news' || it.kind === 'baro' ? (wallItem.value as any).id !== it.id : (wallItem.value as any)?.symbol !== it.symbol)) {
     perfEvent('wall')
+    wallT0 = Date.now()
     if (it.kind === 'news') wallNewsSnap = wallNews.value // the headline shown is fixed when its turn starts (paging can't blank it)
     wallItem.value = it
   }
   if ((wallHi.value?.symbol ?? null) !== (st.highlight?.symbol ?? null) || wallHi.value?.side !== st.highlight?.side) wallHi.value = st.highlight
   if (it.kind === 'index' || it.kind === 'stock') loadCandles(it.symbol)
-  if (it.kind === 'index') loadWeekly(it.symbol)
+  if (it.kind === 'index' || (R10 && it.kind === 'stock')) loadWeekly(it.symbol)
+  if (R10) { const tf = TFS[Math.min(2, Math.floor((Date.now() - wallT0) / WALL_TF_MS))]; if (tf !== wallTf.value) wallTf.value = tf }
+  if (R10) for (const s of wallCtl.upcoming(2)) loadWeekly(s)
   // prefetch the next few so the wall never waits
   for (const s of [...wallCtl.upcoming(3), ...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
   for (const x of WALL_DEFAULTS.indices) loadWeekly(x.symbol)
@@ -1195,21 +1208,26 @@ const wallData = computed<WallData>(() => {
   if (it && (it.kind === 'index' || it.kind === 'stock')) {
     const c = candles[it.symbol], ok = c && typeof c === 'object'
     const card = it.kind === 'stock' ? (it.side === 'buy' ? waiting.value.find((w) => w.symbol === it.symbol) : trades.value.find((t) => t.symbol === it.symbol)) : null
-    const wk = it.kind === 'index' ? weeks[it.symbol] : null, wkOk = !!wk && typeof wk === 'object'
+    const lg = R10 || it.kind === 'index' ? weeks[it.symbol] : null, lgOk = !!lg && typeof lg === 'object'
+    // v10: Day, Week, Month in turn; other rooms: weekly for indices, daily for stocks
+    const tf = R10 ? (lgOk ? wallTf.value : 'D') : it.kind === 'index' && lgOk ? 'W' : 'D'
+    const wk = lg, wkOk = lgOk && tf !== 'D'
     const tr = it.kind === 'stock' && it.side === 'trade' ? (card as any) : null
     const one = tr && (tr.strats?.length ?? 1) === 1 // one strategy holds it: its own entry, stop and target
     const price = (card as any)?.price ?? (wkOk ? (wk as any).bars.at(-1)?.c ?? null : ok ? c.last : null)
     chart = {
-      key: `${it.kind}:${it.symbol}`, symbol: it.kind === 'stock' ? it.symbol : null,
+      key: `${it.kind}:${it.symbol}:${tf}`, symbol: it.kind === 'stock' ? it.symbol : null,
       title: it.kind === 'index' ? IDX[it.symbol] ?? it.symbol : it.symbol,
       sub: it.kind === 'index' ? it.symbol : names.value[it.symbol] ?? wallSub(it),
-      tf: wkOk ? '1W' : '1D', price, change: ok ? c.change : null, candles: wkOk ? (wk as any).bars : ok ? c.bars : [], bars: wkOk ? 100 : 64,
+      tf: '1' + tf, tfs: R10 ? [...TFS] : undefined, price, change: ok ? c.change : null,
+      candles: tf === 'W' ? (wk as any).bars : tf === 'M' ? (wk as any).months : ok ? c.bars : lgOk ? (lg as any).daily : [], bars: tf === 'W' ? 100 : tf === 'M' ? 40 : 64,
       levels: one ? [{ v: tr.entry, k: 'entry' as const }, { v: tr.stop, k: 'stop' as const }, { v: tr.target, k: 'target' as const }].filter((l) => typeof l.v === 'number' && l.v > 0) : [],
       entryAt: typeof tr?.entryAt === 'number' && Number.isFinite(tr.entryAt) ? new Date(tr.entryAt).toISOString() : null,
-      note: wkOk ? `Weekly bars · ${(wk as any).bars.length} weeks · last close ${(wk as any).asOf ?? ''} · volume by price on the right` : ok ? `Daily bars · last close ${c.asOf ?? ''}${tr ? ' · entry, stop and target lines' : ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
+      note: wkOk ? `${tf === 'W' ? `Weekly bars · ${(wk as any).bars.length} weeks` : `Monthly bars · ${(wk as any).months.length} months`} · last close ${(wk as any).asOf ?? ''}${tr ? ' · entry, stop and target lines' : ''} · volume by price on the right` : ok ? `Daily bars · last close ${c.asOf ?? ''}${tr ? ' · entry, stop and target lines' : ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
     }
-    if (!ok && c !== 'none' && lastChart) chart = lastChart // still loading: keep the previous chart up rather than flash
-    else if (ok) lastChart = chart
+    const has = ok || wkOk || (lgOk && tf === 'D')
+    if (!has && c !== 'none' && lastChart) chart = lastChart // still loading: keep the previous chart up rather than flash
+    else if (has) lastChart = chart
   }
   if (!chart && !newsItem && !baroItem) chart = lastChart // never a blank wall: keep the last chart up
   const sc = scan.value

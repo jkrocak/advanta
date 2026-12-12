@@ -9,6 +9,10 @@ each one to "Done" with the date. Display only: nothing here changes trading.
 
 ## Done
 
+- **Dec 11: the big screen plays each chart as Day → Week → Month** (v10): 4 s a view (`WALL_TF_MS`), then the next
+  stock or index, with `D W M` chips in the header. About three years of daily bars per chart (`?days=800`) give 64 days,
+  ~100 weeks and ~38 months. Volume by price is its own column at the right edge; no last-price tag on the chart.
+
 - **Dec 12: market wall rotations** (every room; the faster chart dwell is v10 only).
   - Portfolio panel: Day → Week → Month → Year → Total, 3 s each (`D W M Y All` chips, the period's $ and %, the
     equity line for the period with its start as a dashed base). Periods longer than the history say "since start
