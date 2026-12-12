@@ -57,6 +57,8 @@ export class WallRotation {
   /** Manual selection: hold the current item; automatic rotation resumes after the idle interval. */
   pause(now: number) { this.pausedUntil = now + this.o.resumeMs }
   resume() { this.pausedUntil = 0 }
+  /** User mode (Dec 12): hold the current item until resume(). */
+  hold() { this.pausedUntil = Infinity }
   /** Manual page change: restart that list's sequence (from its index) if it is on screen now. */
   restart(side: 'buy' | 'trade', v: WallView, now: number) { if (this.phase === side) this.build(side, v, now) }
   get current(): WallItem | null { return this.queue[this.ix] ?? null }

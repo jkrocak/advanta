@@ -26,18 +26,33 @@
       </span>
     </header>
     <div class="wd-body">
-      <div class="wd-chart">
-        <svg viewBox="0 0 600 260" preserveAspectRatio="none" aria-hidden="true">
-          <defs><linearGradient :id="gid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" :stop-color="lineCol" stop-opacity=".32" /><stop offset="1" :stop-color="lineCol" stop-opacity="0" /></linearGradient></defs>
-          <line v-for="g in [0.25, 0.5, 0.75]" :key="g" x1="0" x2="600" :y1="260 * g" :y2="260 * g" class="wd-grid" />
-          <path v-if="area" :d="area" :fill="`url(#${gid})`" />
-          <path v-if="line" :d="line" class="wd-line" :style="{ stroke: lineCol }" />
-          <line v-if="entryLineY != null" x1="0" x2="600" :y1="entryLineY" :y2="entryLineY" class="wd-entry" vector-effect="non-scaling-stroke" />
-        </svg>
-        <i v-if="entryDot" class="wd-entry-dot" :style="{ left: entryDot.x + '%', top: entryDot.y + '%' }" aria-hidden="true" />
-        <span v-for="l in lvl" :key="l.label" class="wd-lvl" :class="l.cls" :style="{ top: l.top + '%' }"><b>{{ l.label }}</b> {{ l.v.toFixed(2) }}</span>
-        <span v-if="!line" class="wd-none">Chart unavailable</span>
+      <div class="wd-chart" :class="{ cv: hasCandles }">
+        <template v-if="hasCandles">
+          <div class="wd-tfs" role="tablist" aria-label="Chart timeframe">
+            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="tf = t">{{ TF_LABEL[t] }}</button>
+          </div>
+          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove" @pointerdown="onMove" @pointerleave="onLeave">
+            <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
+            <div v-if="tip" class="wd-tip" :class="tip.side" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" data-testid="wd-tip">
+              <div class="wd-tip-h">{{ tip.head }}</div>
+              <div v-for="r in tip.rows" :key="r[0]" class="wd-tip-r"><span>{{ r[0] }}</span><b class="tabular-nums" :class="r[2]">{{ r[1] }}</b></div>
+            </div>
+          </div>
+        </template>
+        <template v-else>
+          <svg viewBox="0 0 600 260" preserveAspectRatio="none" aria-hidden="true">
+            <defs><linearGradient :id="gid" x1="0" y1="0" x2="0" y2="1"><stop offset="0" :stop-color="lineCol" stop-opacity=".32" /><stop offset="1" :stop-color="lineCol" stop-opacity="0" /></linearGradient></defs>
+            <line v-for="g in [0.25, 0.5, 0.75]" :key="g" x1="0" x2="600" :y1="260 * g" :y2="260 * g" class="wd-grid" />
+            <path v-if="area" :d="area" :fill="`url(#${gid})`" />
+            <path v-if="line" :d="line" class="wd-line" :style="{ stroke: lineCol }" />
+            <line v-if="entryLineY != null" x1="0" x2="600" :y1="entryLineY" :y2="entryLineY" class="wd-entry" vector-effect="non-scaling-stroke" />
+          </svg>
+          <i v-if="entryDot" class="wd-entry-dot" :style="{ left: entryDot.x + '%', top: entryDot.y + '%' }" aria-hidden="true" />
+          <span v-for="l in lvl" :key="l.label" class="wd-lvl" :class="l.cls" :style="{ top: l.top + '%' }"><b>{{ l.label }}</b> {{ l.v.toFixed(2) }}</span>
+          <span v-if="!line" class="wd-none">{{ d.chart?.loading ? 'Loading chart…' : 'Chart unavailable' }}</span>
+        </template>
       </div>
+      <div class="wd-info">
       <div class="wd-stats">
         <div v-for="s in d.stats" :key="s.k" class="wd-stat" :class="s.tone">
           <span class="wd-k">{{ s.k }}</span>
@@ -65,12 +80,14 @@
           <div class="wd-track-lbl tabular-nums"><span class="stop">Stop {{ d.track.stop }}</span><span class="now">Now {{ d.track.now }}</span><span class="tgt">Target {{ d.track.target }}</span></div>
         </template>
       </div>
+      </div>
     </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
 
@@ -92,6 +109,8 @@ export interface WallDetailData {
   setup?: { title: string; trigger: string; conds: { text: string; ok: boolean }[]; more: string }
   track?: { stop: string; now: string; target: string; pos: number | null }
   newsCount: number
+  /** Dec 12: the wall's own candle chart for this stock (Day, Week, Month), so the detail shows the same picture larger */
+  chart?: { D: CandleBar[]; W: CandleBar[]; M: CandleBar[]; levels: { v: number; k: LevelKind }[]; entryAt: string | null; loading?: boolean } | null
 }
 const props = defineProps<{ d: WallDetailData; newsOpen?: boolean }>()
 defineEmits<{ (e: 'news'): void; (e: 'close'): void }>()
@@ -135,6 +154,87 @@ const lvl = computed(() => {
   for (let i = 1; i < ls.length; i++) if (ls[i].top - ls[i - 1].top < 9) ls[i].top = ls[i - 1].top + 9
   return ls.map((l) => ({ ...l, top: Math.min(94, Math.max(3, l.top)) }))
 })
+/* ---- Dec 12: the wall's candle chart, larger, with Day / Week / Month and a crosshair (display only) ---- */
+type Tf = 'D' | 'W' | 'M'
+const TF_ALL: Tf[] = ['D', 'W', 'M']
+const TF_LABEL: Record<Tf, string> = { D: 'Day', W: 'Week', M: 'Month' }
+const TF_BARS: Record<Tf, number> = { D: 64, W: 100, M: 40 } // the same bars as the wall
+const tf = ref<Tf>('D')
+const okTf = (t: Tf) => (props.d.chart?.[t]?.length ?? 0) > 1
+const hasCandles = computed(() => TF_ALL.some(okTf))
+watch(() => props.d.symbol, () => { tf.value = 'D'; tip.value = null })
+watch(hasCandles, (v) => { if (v && !okTf(tf.value)) tf.value = TF_ALL.find(okTf) ?? 'D' })
+const cv = ref<HTMLCanvasElement>(), gh = ref<HTMLCanvasElement>(), ov = ref<HTMLCanvasElement>(), cvBox = ref<HTMLElement>()
+let geo: CandleGeo | null = null, drawnTf: Tf | null = null, drawnSym = ''
+const dprOf = () => Math.min(2, window.devicePixelRatio || 1)
+function draw() {
+  const c = cv.value, box = cvBox.value, ch = props.d.chart
+  if (!c || !box || !ch) return
+  const dpr = dprOf(), r = box.getBoundingClientRect()
+  const g = gh.value, xf = !!g && drawnTf !== null && drawnTf !== tf.value && drawnSym === props.d.symbol && c.width > 10
+  if (g && xf) { g.width = c.width; g.height = c.height; g.getContext('2d')!.drawImage(c, 0, 0) }
+  c.width = Math.max(10, Math.round(r.width * dpr)); c.height = Math.max(10, Math.round(r.height * dpr))
+  if (g && xf) { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-in-out', fill: 'forwards' }); c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-in-out' }) }
+  drawnTf = tf.value; drawnSym = props.d.symbol
+  geo = drawCandles(c, { candles: ch[tf.value] ?? [], bars: TF_BARS[tf.value], levels: ch.levels, entryAt: ch.entryAt }, { dpr, glow: false })
+  if (ov.value) { ov.value.width = c.width; ov.value.height = c.height }
+  if (last) hover(last.x, last.y)
+}
+watch(() => [tf.value, props.d.symbol, props.d.chart?.[tf.value]?.length, props.d.chart?.levels?.length, hasCandles.value], () => nextTick(draw))
+let ro: ResizeObserver | null = null
+watch(cvBox, (b) => { ro?.disconnect(); if (b) { ro = new ResizeObserver(() => draw()); ro.observe(b) } })
+onMounted(() => nextTick(draw))
+onBeforeUnmount(() => ro?.disconnect())
+
+/* crosshair: a bar shows its date, open, high, low, close, change and volume; the volume column shows its price band */
+const tip = ref<{ x: number; y: number; side: string; head: string; rows: [string, string, string][] } | null>(null)
+let last: { x: number; y: number } | null = null
+const vol = (v: number) => (v >= 1e9 ? `${(v / 1e9).toFixed(2)}B` : v >= 1e6 ? `${(v / 1e6).toFixed(1)}M` : v >= 1e3 ? `${(v / 1e3).toFixed(0)}K` : `${Math.round(v)}`)
+const MON = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function dateLbl(d: string | undefined): string {
+  if (!d) return ''
+  const [y, m, dd] = d.slice(0, 10).split('-').map(Number)
+  if (tf.value === 'M') return `${MON[m - 1]} ${y}`
+  const s = `${MON[m - 1]} ${dd}, ${y}`
+  return tf.value === 'W' ? `Week of ${s}` : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]} ${s}`
+}
+const sgn = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(2)}%`
+function onMove(e: PointerEvent) { const b = cvBox.value!.getBoundingClientRect(); last = { x: e.clientX - b.left, y: e.clientY - b.top }; hover(last.x, last.y) }
+function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse') return; last = null; tip.value = null; const o = ov.value; o?.getContext('2d')!.clearRect(0, 0, o.width, o.height) }
+function hover(cx: number, cy: number) {
+  const g = geo, o = ov.value, box = cvBox.value
+  if (!o || !box) return
+  const x = o.getContext('2d')!, dpr = dprOf(), px = cx * dpr, py = cy * dpr
+  x.clearRect(0, 0, o.width, o.height)
+  if (!g || py > g.ph) { tip.value = null; return }
+  const bw = box.clientWidth, side = cx > bw * 0.55 ? 'l' : 'r', ty = Math.min(cy, box.clientHeight * 0.55)
+  const price = priceAt(g, py)
+  const lvRows = (props.d.chart?.levels ?? []).map((l): [string, string, string] => { const dlt = l.v / price - 1; return [l.k === 'flag' ? 'To flagged' : `To ${l.k}`, `${l.v.toFixed(2)} · ${sgn(dlt)}`, l.k === 'stop' ? 'down' : l.k === 'target' ? 'up' : ''] })
+  if (g.vx && px >= g.vx - 2) {
+    // the volume column: one price band
+    const rh = g.ph / VP_ROWS, i = Math.max(0, Math.min(VP_ROWS - 1, Math.floor((g.ph - py) / rh))), row = g.rows[i]
+    if (!row) { tip.value = null; return }
+    const tot = g.rows.reduce((a, r) => a + r.up + r.down, 0) || 1, v = row.up + row.down
+    x.fillStyle = 'rgba(237,245,239,0.14)'; x.fillRect(0, g.ph - (i + 1) * rh, g.w, rh)
+    tip.value = { x: cx, y: ty, side: 'l', head: `${row.lo.toFixed(2)} – ${row.hi.toFixed(2)}${i === g.poc ? ' · busiest price' : ''}`, rows: [['Share of volume', `${((v / tot) * 100).toFixed(1)}%`, ''], ['Up / down', v ? `${Math.round((row.up / v) * 100)}% / ${Math.round((row.down / v) * 100)}%` : '—', ''], ['Volume', vol(v), ''], ...lvRows] }
+    return
+  }
+  const i = Math.max(0, Math.min(g.k.length - 1, Math.floor(px / g.bw))), b = g.k[i], prev = g.k[i - 1], bx = Math.round(i * g.bw + g.bw / 2) + 0.5
+  x.strokeStyle = 'rgba(237,245,239,0.45)'; x.lineWidth = 1; x.setLineDash([3 * dpr, 3 * dpr])
+  x.beginPath(); x.moveTo(bx, 0); x.lineTo(bx, g.h); x.stroke()
+  const hy = Math.round(py) + 0.5; x.beginPath(); x.moveTo(0, hy); x.lineTo(g.cw, hy); x.stroke(); x.setLineDash([])
+  // price at the cursor, on the right edge of the price area
+  const fs = Math.max(10 * dpr, Math.round(g.h * 0.04)), t = price.toFixed(2)
+  x.font = `600 ${fs}px Inter, sans-serif`; const tw = x.measureText(t).width
+  x.fillStyle = 'rgba(237,245,239,0.92)'; x.fillRect(g.cw - tw - 10 * dpr, hy - fs * 0.7, tw + 10 * dpr, fs * 1.4)
+  x.fillStyle = '#04120A'; x.textBaseline = 'middle'; x.fillText(t, g.cw - tw - 5 * dpr, hy)
+  x.fillStyle = b.c >= b.o ? '#5cff98' : '#ff8a8a'; x.beginPath(); x.arc(bx, yOfPrice(g, b.c), 3 * dpr, 0, Math.PI * 2); x.fill()
+  const chg = prev ? b.c / prev.c - 1 : b.c / b.o - 1
+  tip.value = {
+    x: cx, y: ty, side, head: dateLbl(b.d),
+    rows: [['Open', b.o.toFixed(2), ''], ['High', b.h.toFixed(2), ''], ['Low', b.l.toFixed(2), ''], ['Close', b.c.toFixed(2), ''], ['Change', sgn(chg), chg >= 0 ? 'up' : 'down'], ['Volume', b.v ? vol(b.v) : '—', ''], ...lvRows],
+  }
+}
 </script>
 
 <style scoped>
@@ -154,7 +254,21 @@ const lvl = computed(() => {
 .wd-btn svg { width: 1.15em; height: 1.15em; }
 .wd-btn:hover, .wd-btn.on { border-color: rgba(141,255,184,.8); color: #EDFFF3; }
 .wd-dot { position: absolute; top: -.45em; right: -.45em; min-width: 1.3em; height: 1.3em; padding: 0 .25em; border-radius: 999px; background: #1FA64E; color: #04120A; font-size: .62em; font-style: normal; font-weight: 800; line-height: 1.3em; text-align: center; }
-.wd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 1.55fr) minmax(0, .95fr) minmax(0, 1.05fr); gap: .6em; margin-top: .45em; }
+.wd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: .6em; margin-top: .45em; }
+.wd-info { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .5em; }
+.wd-info .wd-stats { flex: 1.4; } .wd-info .wd-side { flex: 1; }
+.wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
+.wd-tfs { flex: none; display: flex; gap: .3em; z-index: 2; }
+.wd-tfs button { font: inherit; font-size: .72em; font-weight: 700; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: transparent; border: 1px solid rgba(143,163,150,.3); cursor: pointer; transition: background .25s, color .25s; }
+.wd-tfs button.on { color: #04120A; background: #8dffb8; border-color: #8dffb8; box-shadow: 0 0 .5em rgba(92,255,152,.45); }
+.wd-tfs button:disabled { opacity: .35; cursor: default; }
+.wd-cv { position: relative; flex: 1; min-height: 0; margin-top: .35em; touch-action: none; cursor: crosshair; }
+.wd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.wd-ghost, .wd-ov { pointer-events: none; } .wd-ghost { opacity: 0; }
+.wd-tip { position: absolute; z-index: 3; pointer-events: none; min-width: 9.5em; padding: .35em .55em; border-radius: .45em; background: rgba(3,12,7,.94); border: 1px solid rgba(62,214,122,.35); box-shadow: 0 .3em 1em rgba(0,0,0,.45); font-size: .66em; transform: translate(1.1em, 0); }
+.wd-tip.l { transform: translate(calc(-100% - 1.1em), 0); }
+.wd-tip-h { font-weight: 700; color: #EDF5EF; margin-bottom: .2em; white-space: nowrap; }
+.wd-tip-r { display: flex; justify-content: space-between; gap: 1em; color: #A9C7B4; white-space: nowrap; } .wd-tip-r b { color: #EDF5EF; font-weight: 600; } .wd-tip-r b.up { color: #5cff98; } .wd-tip-r b.down { color: #ff8a8a; }
 .wd-chart { position: relative; min-width: 0; min-height: 0; border-radius: .5em; border: 1px solid rgba(62,214,122,.2); background: rgba(2,8,5,.5); overflow: hidden; }
 .wd-chart svg { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wd-grid { stroke: rgba(143,163,150,.12); stroke-width: 1; vector-effect: non-scaling-stroke; }

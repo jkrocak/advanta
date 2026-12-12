@@ -86,7 +86,7 @@
       <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol, joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol || (wd?.from === 'wait' && wd.symbol === w.symbol), joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(w.symbol)" :levels="[{ v: w.firstPrice, k: 'seen' }]" /></template>
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
@@ -137,7 +137,7 @@
       </div>
       <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol, joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol || (wd?.from === 'trades' && wd.symbol === t.symbol), joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(t.symbol)" :levels="t.strats.length === 1 ? [{ v: t.entry, k: 'entry' }, { v: t.stop, k: 'stop' }, { v: t.target, k: 'target' }] : []" :entry-at="t.entryAt ?? null" /></template>
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
@@ -157,7 +157,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="it.t && openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="it.t && openEx({ kind: 'stock', symbol: it.t.symbol, side: 'band' }, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -555,7 +555,7 @@ function bandTick(now: number) {
   bandLast = now
   const a = sides9.value?.arc
   if (!a || !bandOn.value) return
-  if (!bandHover.value && !reduced) bandT += dt
+  if (!bandHover.value && !reduced && wd.value?.from !== 'band') bandT += dt // user mode: a band tap holds the band until the detail closes
   const items = bandItems.value, pos: number[] = []
   let s = 0
   for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
@@ -747,7 +747,7 @@ const ex = ref<{ kind: 'stock' | 'news'; symbol: string; side: string; headline?
 let exTimer: any
 const shortOf = (id: string) => pf.value?.sleeves?.find((x: any) => x.id === id)?.short ?? id
 function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headline?: string }, e: MouseEvent | null) {
-  if (wallDetailOn.value && o.kind === 'stock') { openWd(o.symbol, o.side === 'right' ? 'trade' : 'buy'); return } // v9 (t2916u): details go on the main screen
+  if (wallDetailOn.value && o.kind === 'stock') { openWd(o.symbol, o.side === 'right' || o.side === 'band' ? 'trade' : 'buy', o.side === 'left' ? 'wait' : o.side === 'right' ? 'trades' : o.side === 'band' ? 'band' : 'wall'); return } // v9 (t2916u): details go on the main screen
   const el = (e?.currentTarget as HTMLElement | undefined)?.closest('.lf-wc, .lf-tc, .lf-fi') as HTMLElement | null
   const r0 = root.value!.getBoundingClientRect(), r = el?.getBoundingClientRect()
   const from = r ? { left: r.left - r0.left, top: r.top - r0.top, width: r.width, height: r.height } : { left: W.value / 2, top: H.value / 2, width: 1, height: 1 }
@@ -760,19 +760,21 @@ function openEx(o: { kind: 'stock' | 'news'; symbol: string; side: string; headl
 }
 /* ---- v9 main-screen detail (Dec 9, Jeremy t2916u) ---- */
 const wallDetailOn = computed(() => V9 && !floorFlat.value)
-const wd = ref<{ symbol: string; side: 'buy' | 'trade' | 'desk' } | null>(null)
+/** Dec 12 (user mode): `from` is what was tapped; that part holds (the wall always, plus the band or that list) until the detail closes */
+const wd = ref<{ symbol: string; side: 'buy' | 'trade' | 'desk'; from: 'wall' | 'band' | 'wait' | 'trades' | 'desk' } | null>(null)
 const newsOpen = ref(false)
-const WD_IDLE_MS = 60_000
+const WD_IDLE_MS = 180_000 // Dec 12: user mode holds for 3 min without a touch (was 1 min), then the room moves on
 let wdTimer: any
 function wdArm() { clearTimeout(wdTimer); if (wd.value) wdTimer = setTimeout(closeWd, WD_IDLE_MS) }
-function openWd(symbol: string, side: 'buy' | 'trade' | 'desk') {
-  wd.value = { symbol, side }; newsOpen.value = false
-  wallCtl.pause(Date.now())
+function openWd(symbol: string, side: 'buy' | 'trade' | 'desk', from: 'wall' | 'band' | 'wait' | 'trades' | 'desk' = side === 'desk' ? 'desk' : 'wall') {
+  wd.value = { symbol, side, from }; newsOpen.value = false
+  wallCtl.hold() // user mode: the wall stays on this until the detail closes
+  loadCandles(symbol); loadWeekly(symbol)
   if (!bigCharts[symbol]) lquidApi.stock(symbol).then((x) => { const bs = (x.data.chart || []).slice(-90); bigDates[symbol] = bs.map((b: any) => String(b.d ?? '')); bigCharts[symbol] = bs.map((b: any) => b.c) }).catch(() => {})
   wdArm()
 }
-function closeWd() { clearTimeout(wdTimer); wd.value = null; newsOpen.value = false; wallCtl.resume() }
-function onPick(p: { symbol: string; side: 'buy' | 'trade' | 'desk' }) { if (wallDetailOn.value) openWd(p.symbol, p.side) }
+function closeWd() { clearTimeout(wdTimer); wd.value = null; newsOpen.value = false; wallCtl.resume(); wallT0 = Date.now() }
+function onPick(p: { symbol: string; side: 'buy' | 'trade' | 'desk' }) { if (wallDetailOn.value) openWd(p.symbol, p.side, p.side === 'desk' ? 'desk' : 'wall') }
 function openNews() { newsOpen.value = true; wdArm() }
 function wdActivity() { if (wd.value) wdArm() }
 function wdKey(e: KeyboardEvent) { if (e.key === 'Escape') { if (newsOpen.value) newsOpen.value = false; else if (wd.value) closeWd() } else wdActivity() }
@@ -803,7 +805,15 @@ const wdData = computed<WallDetailData | null>(() => {
   const kind = wdKind.value, sym = w.symbol
   const price = wdTrade.value?.price ?? wdRows.value[0]?.price ?? null
   const dayPct = sec.value?.bySymbol?.[sym]?.day ?? null
-  const base = { kind, symbol: sym, name: names.value[sym] ? niceName(names.value[sym]) : '', sector: sectorOf(sym), price, dayPct: fin(dayPct) ? dayPct : null, series: wdSeries.value, seriesD: wdDates.value, newsCount: wdNews.value.length }
+  const c = candles[sym], lg = weeks[sym], cOk = !!c && typeof c === 'object', lgOk = !!lg && typeof lg === 'object'
+  const tr0 = kind === 'trade' ? wdTrade.value : null, wr0 = kind === 'buy' ? wdRows.value[0] : null
+  const lv: { v: number; k: 'entry' | 'stop' | 'target' | 'flag' }[] = tr0 && !tr0.pending ? [{ v: tr0.entry, k: 'entry' as const }, { v: tr0.stop as number, k: 'stop' as const }, { v: tr0.target as number, k: 'target' as const }].filter((l) => fin(l.v) && l.v > 0) : wr0?.firstPrice ? [{ v: wr0.firstPrice, k: 'flag' }] : []
+  const chart: WallDetailData['chart'] = {
+    D: cOk ? c.bars : lgOk ? lg.daily : [], W: lgOk ? lg.bars : [], M: lgOk ? lg.months : [], levels: lv,
+    entryAt: tr0 && !tr0.pending && fin(tr0.entryAt) ? new Date(tr0.entryAt).toISOString() : null,
+    loading: c === 'loading' || lg === 'loading' || (!c && !lg),
+  }
+  const base = { chart, kind, symbol: sym, name: names.value[sym] ? niceName(names.value[sym]) : '', sector: sectorOf(sym), price, dayPct: fin(dayPct) ? dayPct : null, series: wdSeries.value, seriesD: wdDates.value, newsCount: wdNews.value.length }
   if (kind === 'trade' && wdTrade.value) {
     const t = wdTrade.value
     const risk = t.stop != null && t.entry > t.stop ? t.entry - t.stop : null
@@ -1086,7 +1096,7 @@ function tick0() {
 function jump(k: 'wait' | 'trades', page: number) { pages[k] = page; touchUntil[k] = Date.now() + PAGE_RESUME_MS; setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
 /** The list pages turn when the wall has shown that group (index first, then each card top to bottom). */
 function turnPage(k: 'wait' | 'trades') {
-  const t = Date.now(), exSide = ex.value?.side // the list holding the selected card stays put while its detail is open
+  const t = Date.now(), exSide = ex.value?.side ?? (wd.value?.from === 'wait' ? 'left' : wd.value?.from === 'trades' ? 'right' : undefined) // the list holding the selected card stays put while its detail is open
   perfEvent('page')
   if (k === 'wait' && !hold.wait && exSide !== 'left' && t > touchUntil.wait && wPage.value.pages > 1) pages.wait++
   if (k === 'trades' && !hold.trades && exSide !== 'right' && t > touchUntil.trades && tPage.value.pages > 1) pages.trades++
@@ -1178,7 +1188,7 @@ function stepWall() {
   if ((wallHi.value?.symbol ?? null) !== (st.highlight?.symbol ?? null) || wallHi.value?.side !== st.highlight?.side) wallHi.value = st.highlight
   if (it.kind === 'index' || it.kind === 'stock') loadCandles(it.symbol)
   if (it.kind === 'index' || (R10 && it.kind === 'stock')) loadWeekly(it.symbol)
-  if (R10) { const tf = TFS[Math.min(2, Math.floor((Date.now() - wallT0) / WALL_TF_MS))]; if (tf !== wallTf.value) wallTf.value = tf }
+  if (R10 && !wd.value) { const tf = TFS[Math.min(2, Math.floor((Date.now() - wallT0) / WALL_TF_MS))]; if (tf !== wallTf.value) wallTf.value = tf } // user mode: the view holds too
   if (R10) for (const s of wallCtl.upcoming(2)) loadWeekly(s)
   // prefetch the next few so the wall never waits
   for (const s of [...wallCtl.upcoming(3), ...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
@@ -1512,6 +1522,7 @@ onBeforeUnmount(() => {
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
 .lfload-leave-active { transition: opacity .6s ease; } .lfload-leave-to { opacity: 0; }
 .lf-bcard { pointer-events: auto; will-change: transform; cursor: pointer; visibility: hidden; }
+.lf-bcard.sel { outline: 2px solid rgba(141,255,184,.85); outline-offset: -2px; box-shadow: 0 0 1.2em rgba(92,255,152,.45); } /* user mode: the band card that was tapped (the band holds) */
 
 /* chips / dots / selects not covered above, in lane units (the lane is laid out at screen size, so every px here scales by --u) */
 .lf.v9 .lf-lane .lf-ttools select, .lf.v9 .lf-lane .lf-tdir { padding: 0 calc(8 * var(--u)); border-radius: calc(7 * var(--u)); }

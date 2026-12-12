@@ -35,6 +35,14 @@ describe('market wall rotation', () => {
     expect(w.step(50, v).paused).toBe(true)
     expect(w.step(112, v).item).toMatchObject({ symbol: 'B' })
   })
+  it('user mode: hold() keeps the item until resume(), however long', () => {
+    const w = new WallRotation(O), v = { buys: ['A', 'B'], trades: [], news: null }
+    w.step(0, v); w.step(11, v) // on A
+    w.hold()
+    expect(w.step(10_000_000, v)).toMatchObject({ item: { symbol: 'A' }, paused: true })
+    w.resume()
+    expect(w.step(10_000_001, v).item).toMatchObject({ symbol: 'B' })
+  })
   it('shows one scored headline between sequences, and not the same one twice in a row', () => {
     const r = run(new WallRotation(O), { buys: ['A'], trades: ['X'], news: 'n1' }, 0, 90)
     expect(r.out).toContain('news:n1')

@@ -178,7 +178,8 @@ import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
 import { room9, roomOptions } from '../../lib/floor/room'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
-import { volumeProfile, type PfPeriod } from '../../lib/floor/wallPanels'
+import type { PfPeriod } from '../../lib/floor/wallPanels'
+import { drawCandles, type LevelKind } from '../../lib/floor/candleChart'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
@@ -186,7 +187,7 @@ export interface WallData {
   pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null; periods?: PfPeriod[] } | null
   sectors: { sector: string; short: string; day: number; week: number }[]
   /** levels: dashed price lines (a trade's entry, stop and target); entryAt: the entry day (shades the bars since) */
-  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { d?: string; o: number; h: number; l: number; c: number; v: number }[]; note: string; tfs?: string[]; levels?: { v: number; k: 'entry' | 'stop' | 'target' }[]; entryAt?: string | null; bars?: number } | null
+  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { d?: string; o: number; h: number; l: number; c: number; v: number }[]; note: string; tfs?: string[]; levels?: { v: number; k: LevelKind }[]; entryAt?: string | null; bars?: number } | null
   /** the latest market journal day, for the right panel's Market and Crypto pages (display only) */
   market?: Baro | null
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
@@ -455,72 +456,7 @@ function drawChart0() {
     g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: XFADE_MS, easing: 'ease-in-out', fill: 'forwards' })
     c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: XFADE_MS, easing: 'ease-in-out' })
   }
-  const x = c.getContext('2d')!, w = c.width, h = c.height, k = ch.candles.slice(-(ch.bars ?? 64))
-  const glowy = mode.value === '3d' // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
-  x.clearRect(0, 0, w, h)
-  if (k.length < 2) { x.fillStyle = '#8FA396'; x.font = `${Math.round(h * 0.08)}px Inter, sans-serif`; x.fillText('Chart unavailable', 10, h / 2); return }
-  const levels = (ch.levels ?? []).filter((l) => l && isFinite(l.v) && l.v > 0)
-  const hasVol = k.some((b) => (b.v || 0) > 0)
-  // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
-  const pw = hasVol ? Math.round(w * 0.13) : 0, gap = pw ? Math.round(w * 0.02) : 0, cw = w - pw - gap // the candles stop at the volume column's edge
-  const ph = h * 0.8
-  let lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h))
-  for (const l of levels) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v) }
-  const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad
-  const sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
-  const bw = cw / k.length, y = (v: number) => ph - ((v - lo) / sp) * ph
-  const fs = Math.max(9 * dpr, Math.round(h * 0.045))
-  x.strokeStyle = 'rgba(143,163,150,0.12)'; x.lineWidth = 1
-  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(0, (ph * g) / 4); x.lineTo(cw, (ph * g) / 4); x.stroke() }
-  // since entry: a faint band behind the bars from the entry day on
-  if (ch.entryAt) {
-    const d0 = ch.entryAt.slice(0, 10), i0 = k.findIndex((b) => (b.d ?? '').slice(0, 10) >= d0)
-    if (i0 >= 0) { x.fillStyle = 'rgba(62,214,122,0.07)'; x.fillRect(i0 * bw, 0, cw - i0 * bw, ph) }
-  }
-  k.forEach((b, i) => {
-    const up = b.c >= b.o, cx = i * bw + bw / 2, col = up ? '#3ED67A' : '#E8858F'
-    x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1, bw * 0.12)
-    if (glowy) { x.shadowColor = up ? 'rgba(92,255,152,0.75)' : 'rgba(232,133,143,0.5)'; x.shadowBlur = 5 * dpr }
-    x.beginPath(); x.moveTo(cx, y(b.h)); x.lineTo(cx, y(b.l)); x.stroke()
-    const top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c)); x.fillRect(cx - bw * 0.32, top, bw * 0.64, Math.max(1, bot - top))
-    x.shadowBlur = 0
-    if (b.v) { x.globalAlpha = 0.35; x.fillRect(cx - bw * 0.32, h - (b.v / vmax) * h * 0.16, bw * 0.64, (b.v / vmax) * h * 0.16); x.globalAlpha = 1 }
-  })
-  // a trade's levels: dashed lines with a small label at the left
-  const LV = { entry: ['#DDEFE3', 'Entry'], stop: ['#ff7b86', 'Stop'], target: ['#5cff98', 'Target'] } as const
-  x.font = `600 ${fs}px Inter, sans-serif`; x.textBaseline = 'bottom'
-  for (const l of levels) {
-    const [col, name] = LV[l.k], yy = Math.round(y(l.v)) + 0.5
-    x.strokeStyle = col; x.globalAlpha = 0.85; x.lineWidth = Math.max(1, dpr * 1.2); x.setLineDash([6 * dpr, 5 * dpr])
-    x.beginPath(); x.moveTo(0, yy); x.lineTo(cw, yy); x.stroke(); x.setLineDash([])
-    const t = `${name} ${l.v.toFixed(2)}`, tw = x.measureText(t).width, below = yy - fs - 4 * dpr < 0 // near the top: the label goes under its line
-    const by = below ? yy + fs + 3 * dpr : yy - 2 * dpr
-    x.globalAlpha = 1; x.fillStyle = 'rgba(3,12,7,0.75)'; x.fillRect(4 * dpr, by - fs - 1 * dpr, tw + 8 * dpr, fs + 2 * dpr)
-    x.fillStyle = col; x.fillText(t, 8 * dpr, by)
-  }
-  x.globalAlpha = 1
-  // volume by price over the bars on screen: up volume green, down volume red, the busiest row brighter
-  if (pw) {
-    const vp = volumeProfile(k as any, 28, lo, hi), x0 = w - pw, rh = ph / 28
-    vp.rows.forEach((row, i) => {
-      const tot = row.up + row.down
-      if (!tot) return
-      const len = (tot / vp.max) * pw, lu = (row.up / tot) * len, top = ph - (i + 1) * rh + rh * 0.12, hh = rh * 0.76
-      const hot = i === vp.poc
-      x.globalAlpha = hot ? 0.75 : 0.4
-      // anchored at the right edge, growing left (down volume outside, up volume nearest the edge)
-      x.fillStyle = '#3ED67A'; x.fillRect(w - lu, top, lu, hh)
-      x.fillStyle = '#E8858F'; x.fillRect(w - len, top, len - lu, hh)
-    })
-    x.globalAlpha = 1
-    if (vp.poc >= 0) { // the busiest price, as a faint line across the bars
-      const yy = Math.round(ph - (vp.poc + 0.5) * rh) + 0.5
-      x.strokeStyle = 'rgba(221,239,227,0.22)'; x.lineWidth = 1; x.setLineDash([2 * dpr, 4 * dpr]); x.beginPath(); x.moveTo(0, yy); x.lineTo(cw, yy); x.stroke(); x.setLineDash([])
-    }
-    x.strokeStyle = 'rgba(143,163,150,0.18)'; x.beginPath(); x.moveTo(x0 - gap / 2, 0); x.lineTo(x0 - gap / 2, ph); x.stroke()
-    x.fillStyle = 'rgba(169,199,180,0.7)'; x.font = `600 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
-    x.textAlign = 'right'; x.fillText('VOL @ PRICE', w, ph + 3 * dpr); x.textAlign = 'left'
-  }
+  drawCandles(c, ch, { dpr, glow: mode.value === '3d' }) // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
 }
 watch(() => props.wall.chart?.key, () => nextTick(drawChart))
 watch(() => props.wall.chart?.candles?.length, () => nextTick(drawChart))
