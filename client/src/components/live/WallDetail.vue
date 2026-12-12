@@ -31,7 +31,7 @@
           <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
             <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
           </div>
-          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove($event); stopAuto()" @pointerdown="onMove($event); stopAuto()" @pointerleave="onLeave">
+          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove($event); stopAuto()" @pointerdown="onDown($event); stopAuto()" @pointerleave="onLeave">
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
             <div v-if="tip" class="wd-tip" :class="tip.side" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" data-testid="wd-tip">
               <div class="wd-tip-h">{{ tip.head }}</div>
@@ -209,8 +209,17 @@ function dateLbl(d: string | undefined): string {
   return tf.value === 'W' ? `Week of ${s}` : `${['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][new Date(Date.UTC(y, m - 1, dd)).getUTCDay()]} ${s}`
 }
 const sgn = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(2)}%`
-function onMove(e: PointerEvent) { const b = cvBox.value!.getBoundingClientRect(); last = { x: e.clientX - b.left, y: e.clientY - b.top }; hover(last.x, last.y) }
-function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse') return; last = null; tip.value = null; const o = ov.value; o?.getContext('2d')!.clearRect(0, 0, o.width, o.height) }
+/** Dec 12: on a touch screen the crosshair stays after the finger lifts; a double tap on the chart hides it (a single touch shows it again) */
+let lastDown = { t: 0, x: 0, y: 0 }, xhHidden = false
+function hideXh() { last = null; tip.value = null; const o = ov.value; o?.getContext('2d')!.clearRect(0, 0, o.width, o.height) }
+function onDown(e: PointerEvent) {
+  const t = performance.now(), dbl = t - lastDown.t < 350 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 40
+  lastDown = dbl ? { t: 0, x: 0, y: 0 } : { t, x: e.clientX, y: e.clientY }
+  if (dbl) { xhHidden = true; hideXh(); return }
+  xhHidden = false; onMove(e)
+}
+function onMove(e: PointerEvent) { if (xhHidden && e.pointerType !== 'mouse') return; xhHidden = false; const b = cvBox.value!.getBoundingClientRect(); last = { x: e.clientX - b.left, y: e.clientY - b.top }; hover(last.x, last.y) }
+function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse') return; hideXh() }
 function hover(cx: number, cy: number) {
   const g = geo, o = ov.value, box = cvBox.value
   if (!o || !box) return
