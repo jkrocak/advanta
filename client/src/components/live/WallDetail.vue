@@ -28,10 +28,10 @@
     <div class="wd-body">
       <div class="wd-chart" :class="{ cv: hasCandles }">
         <template v-if="hasCandles">
-          <div class="wd-tfs" role="tablist" aria-label="Chart timeframe">
-            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="tf = t">{{ TF_LABEL[t] }}</button>
+          <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
+            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="tf = t; stopAuto()">{{ TF_LABEL[t] }}</button>
           </div>
-          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove" @pointerdown="onMove" @pointerleave="onLeave">
+          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove($event); stopAuto()" @pointerdown="onMove($event); stopAuto()" @pointerleave="onLeave">
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
             <div v-if="tip" class="wd-tip" :class="tip.side" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" data-testid="wd-tip">
               <div class="wd-tip-h">{{ tip.head }}</div>
@@ -90,6 +90,7 @@ import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
+import { WALL_TF_MS } from '../../lib/floor/wall'
 
 export interface WallDetailData {
   kind: 'buy' | 'trade'
@@ -162,7 +163,14 @@ const TF_BARS: Record<Tf, number> = { D: 64, W: 100, M: 40 } // the same bars as
 const tf = ref<Tf>('D')
 const okTf = (t: Tf) => (props.d.chart?.[t]?.length ?? 0) > 1
 const hasCandles = computed(() => TF_ALL.some(okTf))
-watch(() => props.d.symbol, () => { tf.value = 'D'; tip.value = null })
+watch(() => props.d.symbol, () => { tf.value = 'D'; tip.value = null; startAuto() })
+/** Dec 12: on opening, the chart plays Day, Week, Month in turn like the big screen; any touch, hover or tab tap on it stops that */
+const auto = ref(true)
+let autoT: ReturnType<typeof setInterval> | undefined
+function startAuto() { clearInterval(autoT); auto.value = true; autoT = setInterval(() => { const i = TF_ALL.indexOf(tf.value); const nx = [1, 2, 3].map((k) => TF_ALL[(i + k) % 3]).find(okTf); if (nx && nx !== tf.value) tf.value = nx }, WALL_TF_MS) }
+function stopAuto() { if (!auto.value) return; auto.value = false; clearInterval(autoT) }
+onMounted(startAuto)
+onBeforeUnmount(() => clearInterval(autoT))
 watch(hasCandles, (v) => { if (v && !okTf(tf.value)) tf.value = TF_ALL.find(okTf) ?? 'D' })
 const cv = ref<HTMLCanvasElement>(), gh = ref<HTMLCanvasElement>(), ov = ref<HTMLCanvasElement>(), cvBox = ref<HTMLElement>()
 let geo: CandleGeo | null = null, drawnTf: Tf | null = null, drawnSym = ''
@@ -261,6 +269,7 @@ function hover(cx: number, cy: number) {
 .wd-tfs { flex: none; display: flex; gap: .3em; z-index: 2; }
 .wd-tfs button { font: inherit; font-size: .72em; font-weight: 700; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: transparent; border: 1px solid rgba(143,163,150,.3); cursor: pointer; transition: background .25s, color .25s; }
 .wd-tfs button.on { color: #04120A; background: #8dffb8; border-color: #8dffb8; box-shadow: 0 0 .5em rgba(92,255,152,.45); }
+.wd-tfs button { position: relative; } .wd-tfs.auto button.on::after { content: ''; position: absolute; left: .3em; right: .3em; bottom: -.35em; height: 2px; border-radius: 2px; background: #8dffb8; transform-origin: left; animation: wdtf 4s linear both; } @keyframes wdtf { from { transform: scaleX(0); } } /* playing: a line under the active tab fills over its 4 s */
 .wd-tfs button:disabled { opacity: .35; cursor: default; }
 .wd-cv { position: relative; flex: 1; min-height: 0; margin-top: .35em; touch-action: none; cursor: crosshair; }
 .wd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
