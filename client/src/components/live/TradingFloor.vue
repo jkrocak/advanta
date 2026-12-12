@@ -11,7 +11,11 @@
           <div :key="'p' + pfCur.k" class="tw-per">
             <div class="tw-pchg tabular-nums" :class="tone(pfCur.change)">{{ signedUsd(pfCur.change) }}<small v-if="pfCur.pct != null"> {{ pct(pfCur.pct) }}</small></div>
             <div class="tw-plbl">{{ pfCur.label }}{{ pfCur.since ? ` ${pfCur.since}` : '' }}</div>
-            <svg v-if="pfSpark" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark" :class="tone(pfCur.change)" aria-hidden="true"><path :d="pfSpark.area" class="ar" /><polyline :points="pfSpark.line" /><line x1="0" x2="100" :y1="pfSpark.base" :y2="pfSpark.base" class="bl" /></svg>
+            <svg v-if="pfCdl" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark tw-pcdl" aria-hidden="true" data-testid="pf-candles">
+              <line x1="0" x2="100" :y1="pfCdl.base" :y2="pfCdl.base" class="bl" />
+              <g v-for="(k, i) in pfCdl.k" :key="i" :class="[k.up ? 'u' : 'd', { dim: k.dim }]"><line :x1="k.x" :x2="k.x" :y1="k.hi" :y2="k.lo" /><rect :x="k.x - k.w / 2" :y="k.top" :width="k.w" :height="k.h" /></g>
+            </svg>
+            <svg v-else-if="pfSpark" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark" :class="tone(pfCur.change)" aria-hidden="true"><path :d="pfSpark.area" class="ar" /><polyline :points="pfSpark.line" /><line x1="0" x2="100" :y1="pfSpark.base" :y2="pfSpark.base" class="bl" /></svg>
             <div v-else class="tw-pspark" />
           </div>
           <div class="tw-rows">
@@ -176,9 +180,9 @@ import { TICKER_INDICES, tickerItems, tickerFeed, tickerKey, type FeedHeadline, 
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
-import { room9, roomOptions } from '../../lib/floor/room'
+import { room9, room10, roomOptions } from '../../lib/floor/room'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
-import type { PfPeriod } from '../../lib/floor/wallPanels'
+import { pfCandles, type PfPeriod } from '../../lib/floor/wallPanels'
 import { drawCandles, type LevelKind } from '../../lib/floor/candleChart'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
@@ -271,6 +275,22 @@ onMounted(() => {
 })
 onBeforeUnmount(() => { clearInterval(pfTimer); clearInterval(rTimer) })
 const pfCur = computed(() => { const l = props.wall.pf?.periods; return l?.length ? l[pfIx.value % l.length] : null })
+/** Dec 12 (v10): the portfolio as candles from the daily equity values (Today: the last days faded, today bright) */
+const pfCdl = computed(() => {
+  const cur = pfCur.value
+  if (!R10 || !cur) return null
+  const all = props.wall.pf?.periods?.find((x) => x.k === 'All')?.curve ?? []
+  const day = cur.k === 'D'
+  const src = day ? all.slice(-11) : cur.curve
+  const ks = pfCandles(src)
+  if (!ks.length) return null
+  const lo = Math.min(...ks.map((k) => k.l)), hi = Math.max(...ks.map((k) => k.h)), sp = hi - lo || 1, y = (a: number) => 28 - ((a - lo) / sp) * 26
+  const n = Math.max(ks.length, day ? 10 : 8), slot = 100 / n, w = slot * 0.62, x0 = 100 - ks.length * slot // few candles sit at the right
+  return {
+    base: y(src[0]).toFixed(2),
+    k: ks.map((k, i) => { const t = y(Math.max(k.o, k.c)), b = y(Math.min(k.o, k.c)); return { x: +(x0 + (i + 0.5) * slot).toFixed(2), w: +w.toFixed(2), top: +t.toFixed(2), h: +Math.max(0.7, b - t).toFixed(2), hi: +y(k.h).toFixed(2), lo: +y(k.l).toFixed(2), up: k.c >= k.o, dim: day && i < ks.length - 1 } }),
+  }
+})
 const pfSpark = computed(() => {
   const v = pfCur.value?.curve ?? []
   if (v.length < 2) return null
@@ -393,6 +413,7 @@ function paint() {
 const V5 = roomOptions().v5
 /** v9 (the dec9e floor, default; ?room=v5 for the round-7b floor): FloorScene9, 2:1 monitors, strategy-ID tags. */
 const V9 = room9()
+const R10 = room10()
 const shows = shallowRef<Record<string, DeskShow>>({})
 /** A stock's day change as the monitor shows it: its chart's 1-day change, else the sector map's day value. */
 const dayOf = (sym: string) => props.charts[sym]?.change ?? props.bySymbol?.[sym]?.day ?? null
@@ -641,6 +662,8 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-pspark { width: 100%; height: 2.6em; margin: .35em 0 .45em; display: block; overflow: visible; }
 .tw-pspark polyline { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; } .tw-pspark .ar { fill: rgba(143,163,150,.12); }
 .tw-pspark.up polyline { stroke: #3ED67A; } .tw-pspark.up .ar { fill: rgba(62,214,122,.14); } .tw-pspark.down polyline { stroke: #E8858F; } .tw-pspark.down .ar { fill: rgba(232,133,143,.13); }
+.tw-pcdl g line { stroke-width: 1.2; vector-effect: non-scaling-stroke; } .tw-pcdl .u line { stroke: #3ED67A; } .tw-pcdl .u rect { fill: #3ED67A; } .tw-pcdl .d line { stroke: #E8858F; } .tw-pcdl .d rect { fill: #E8858F; } .tw-pcdl .dim { opacity: .4; }
+.tf:not(.flat) .tw-pcdl .u rect { fill: #5cff98; filter: drop-shadow(0 0 1.5px rgba(92,255,152,.6)); } .tf:not(.flat) .tw-pcdl .d rect { fill: #ff6b78; }
 .tw-pspark .bl { stroke: rgba(221,239,227,.25); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
 .tf:not(.flat) .tw-pspark.up polyline { stroke: #5cff98; filter: drop-shadow(0 0 2px rgba(92,255,152,.6)); } .tf:not(.flat) .tw-pspark.down polyline { stroke: #ff6b78; }
 .tf:not(.flat) .tw-pchg.up { color: #5cff98; text-shadow: 0 0 .4em rgba(92,255,152,.45); } .tf:not(.flat) .tw-pchg.down { color: #ff6b78; }

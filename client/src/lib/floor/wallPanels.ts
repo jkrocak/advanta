@@ -85,3 +85,21 @@ export function pfPeriods(curve: { d: string; equity: number }[] | null | undefi
     return { k, label: sinceStart && k !== 'All' ? `${LONG[k]} · since start` : LONG[k], change, pct, curve: pts, since: sinceStart && first ? short(first) : null }
   })
 }
+
+export interface PfCandle { o: number; h: number; l: number; c: number }
+/**
+ * Portfolio candles from the stored daily equity points (display only). Only one value a day is stored, so a day's
+ * candle opens at the previous value and closes at its own (no wick). Past `max` days, consecutive days are grouped
+ * (a week or more per candle) and the wicks are the highest and lowest daily values inside the group.
+ */
+export function pfCandles(pts: number[], max = 26): PfCandle[] {
+  const v = pts.filter((x) => Number.isFinite(x))
+  const n = v.length - 1
+  if (n < 1) return []
+  const g = Math.max(1, Math.ceil(n / max)), out: PfCandle[] = []
+  for (let s = 0; s < n; s += g) {
+    const seg = v.slice(s, Math.min(n, s + g) + 1) // the open (previous value) and the group's own values
+    out.push({ o: seg[0], c: seg[seg.length - 1], h: Math.max(...seg), l: Math.min(...seg) })
+  }
+  return out
+}

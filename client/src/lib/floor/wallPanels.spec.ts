@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { weekly, monthly, volumeProfile, pfPeriods, type Bar } from './wallPanels'
+import { pfCandles } from './wallPanels'
 
 const bar = (d: string, o: number, h: number, l: number, c: number, v = 100): Bar => ({ d, o, h, l, c, v })
 
@@ -39,4 +40,15 @@ describe('pfPeriods', () => {
   it('week starts at the last point a week back', () => { expect(p[1].change).toBe(150); expect(p[1].since).toBeNull(); expect(p[1].curve).toEqual([10100, 10200, 10250]) })
   it('longer than the history → since start', () => { expect(p[2].label).toBe('This month · since start'); expect(p[2].since).toBe('Nov 24'); expect(p[2].change).toBe(250) })
   it('total uses the portfolio return', () => { expect(p[4].pct).toBe(0.025); expect(p[4].label).toBe('Since start') })
+})
+
+describe('pfCandles', () => {
+  it('one candle a day: opens at the previous value, closes at its own, no wick', () => {
+    expect(pfCandles([100, 102, 101])).toEqual([{ o: 100, h: 102, l: 100, c: 102 }, { o: 102, h: 102, l: 101, c: 101 }])
+  })
+  it('groups days past the limit; wicks from the values inside the group', () => {
+    const c = pfCandles([100, 105, 98, 101, 103], 2)
+    expect(c).toEqual([{ o: 100, h: 105, l: 98, c: 98 }, { o: 98, h: 103, l: 98, c: 103 }])
+  })
+  it('needs two values', () => { expect(pfCandles([100])).toEqual([]); expect(pfCandles([])).toEqual([]) })
 })
