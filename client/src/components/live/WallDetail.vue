@@ -262,9 +262,9 @@ function hover(cx: number, cy: number) {
 .wd-btn svg { width: 1.15em; height: 1.15em; }
 .wd-btn:hover, .wd-btn.on { border-color: rgba(141,255,184,.8); color: #EDFFF3; }
 .wd-dot { position: absolute; top: -.45em; right: -.45em; min-width: 1.3em; height: 1.3em; padding: 0 .25em; border-radius: 999px; background: #1FA64E; color: #04120A; font-size: .62em; font-style: normal; font-weight: 800; line-height: 1.3em; text-align: center; }
-.wd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2.3fr) minmax(0, 1fr); gap: .6em; margin-top: .45em; }
+.wd-body { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1.1fr); gap: .6em; margin-top: .45em; }
 .wd-info { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .5em; }
-.wd-info .wd-stats { flex: 1.4; } .wd-info .wd-side { flex: 1; }
+.wd-info .wd-stats { flex: none; grid-auto-rows: auto; gap: .3em; } .wd-info .wd-stat { display: block; padding: .2em .5em; white-space: nowrap; } .wd-info .wd-k { display: block; } .wd-info .wd-v { display: inline; font-size: 1.02em; } .wd-info .wd-side { gap: .15em; padding: .3em .6em; } .wd-info .wd-sub { display: inline; margin-left: .45em; } .wd-info .wd-track { flex: none; margin: .5em .3em .3em; } .wd-info .wd-side { flex: 1; min-height: 3.2em; } /* the numbers keep their full height; the setup or stop-to-target panel takes what is left */
 .wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
 .wd-tfs { flex: none; display: flex; gap: .3em; z-index: 2; }
 .wd-tfs button { font: inherit; font-size: .72em; font-weight: 700; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: transparent; border: 1px solid rgba(143,163,150,.3); cursor: pointer; transition: background .25s, color .25s; }
