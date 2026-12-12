@@ -4,10 +4,24 @@
 
     <!-- the market wall: Portfolio left, rotating chart centre, Sectors right (live HTML over the wall screen) -->
     <section class="tf-wall" :style="wallStyle" data-testid="market-wall" :data-item="wall.chart?.key ?? (wall.news ? 'news' : 'none')">
-      <div class="tw-pf" data-testid="kpis" @click.stop="emit('portfolio')">
-        <div class="tw-lbl">Portfolio</div>
+      <div class="tw-pf" data-testid="kpis" @click.stop="emit('portfolio')" @mouseenter="hoverPf = true" @mouseleave="hoverPf = false">
+        <div class="tw-lbl flex"><span>Portfolio</span><span v-if="pfCur" class="tw-pk ml-auto"><i v-for="x in wall.pf!.periods" :key="x.k" :class="{ on: x.k === pfCur.k }">{{ x.k === 'All' ? 'All' : x.k }}</i></span></div>
         <div class="tw-big tabular-nums">{{ usd0(wall.pf?.equity) }}</div>
-        <div class="tw-rows">
+        <template v-if="pfCur">
+          <div :key="'p' + pfCur.k" class="tw-per">
+            <div class="tw-pchg tabular-nums" :class="tone(pfCur.change)">{{ signedUsd(pfCur.change) }}<small v-if="pfCur.pct != null"> {{ pct(pfCur.pct) }}</small></div>
+            <div class="tw-plbl">{{ pfCur.label }}{{ pfCur.since ? ` ${pfCur.since}` : '' }}</div>
+            <svg v-if="pfSpark" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark" :class="tone(pfCur.change)" aria-hidden="true"><path :d="pfSpark.area" class="ar" /><polyline :points="pfSpark.line" /><line x1="0" x2="100" :y1="pfSpark.base" :y2="pfSpark.base" class="bl" /></svg>
+            <div v-else class="tw-pspark" />
+          </div>
+          <div class="tw-rows">
+            <div><span>Open P&amp;L</span><b class="tabular-nums" :class="tone(wall.pf?.openPnl)">{{ signedUsd(wall.pf?.openPnl) }}</b></div>
+            <div><span>Realized</span><b class="tabular-nums" :class="tone(wall.pf?.realized)">{{ signedUsd(wall.pf?.realized) }}</b></div>
+            <div><span>Invested</span><b class="tabular-nums">{{ usd0(wall.pf?.invested) }}</b></div>
+            <div><span>Cash</span><b class="tabular-nums">{{ usd0(wall.pf?.cash) }}</b></div>
+          </div>
+        </template>
+        <div v-else class="tw-rows">
           <div><span>Today</span><b class="tabular-nums" :class="tone(wall.pf?.today)">{{ signedUsd(wall.pf?.today) }}<small v-if="wall.pf?.todayPct != null"> ({{ pct(wall.pf.todayPct) }})</small></b></div>
           <div><span>Open P&amp;L</span><b class="tabular-nums" :class="tone(wall.pf?.openPnl)">{{ signedUsd(wall.pf?.openPnl) }}</b></div>
           <div><span>Realized</span><b class="tabular-nums" :class="tone(wall.pf?.realized)">{{ signedUsd(wall.pf?.realized) }}</b></div>
@@ -69,14 +83,34 @@
           <div v-else key="none" class="tw-empty" />
         <div v-if="wall.status && (wall.news || !wall.chart)" class="tw-status">{{ wall.status }}</div>
       </div>
-      <div class="tw-sec" data-testid="sectors">
-        <div class="tw-lbl flex"><span>Sectors · today</span><span class="ml-auto">1 wk</span></div>
-        <div v-for="s in (wall.sectors || []).slice(0, rowsFit)" :key="s.sector" class="tw-srow">
-          <span class="tw-sn">{{ s.short }}</span>
-          <span class="tabular-nums" :class="tone(s.day)">{{ pct(s.day, 1) }}</span>
-          <span class="tw-bar"><i :class="s.week >= 0 ? 'up' : 'down'" :style="{ width: Math.min(100, (Math.abs(s.week) / secMax) * 100) + '%' }" /></span>
+      <div class="tw-sec" data-testid="sectors" :data-page="rPage" @mouseenter="hoverR = true" @mouseleave="hoverR = false">
+        <div class="tw-lbl flex"><span>{{ rPage === 'market' ? 'Market' : rPage === 'crypto' ? 'Crypto · watch only' : 'Sectors · today' }}</span><span class="ml-auto">{{ rPage === 'sectors' ? '1 wk' : rPage === 'market' ? dShort(wall.market?.stocksAsOf ?? null) : '' }}</span></div>
+        <div v-if="rPage === 'market' && wall.market" key="mkt" class="tw-pg tw-mkt">
+          <div v-for="m in mktRows" :key="m.k" class="tw-mrow"><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
         </div>
-        <div v-if="!wall.sectors?.length" class="tw-lbl">Sectors unavailable</div>
+        <div v-else-if="rPage === 'crypto' && wall.market" key="cry" class="tw-pg tw-cry">
+          <div v-if="wall.market.fng" class="tb-g" :class="{ extreme: wall.market.fng.v <= 25 || wall.market.fng.v >= 75 }">
+            <svg viewBox="0 0 120 66" class="tb-dial" aria-hidden="true">
+              <path :d="arcFull" class="tb-track" />
+              <path v-for="(b, i) in fngBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
+              <g class="tb-needle" :style="{ transform: `rotate(${mFngDeg}deg)` }"><line x1="60" y1="60" x2="60" y2="20" /><circle cx="60" cy="60" r="4" /></g>
+            </svg>
+            <div class="tb-v tabular-nums">{{ Math.round(wall.market.fng.v) }}</div>
+            <div class="tb-z" :class="{ hot: wall.market.fng.v <= 25 }">Fear &amp; Greed · {{ wall.market.fng.label }}</div>
+          </div>
+          <div class="tw-mkt">
+            <div v-for="m in cryRows" :key="m.k" class="tw-mrow"><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
+          </div>
+        </div>
+        <div v-else key="sec" class="tw-pg">
+          <div v-for="s in (wall.sectors || []).slice(0, rowsFit)" :key="s.sector" class="tw-srow">
+            <span class="tw-sn">{{ s.short }}</span>
+            <span class="tabular-nums" :class="tone(s.day)">{{ pct(s.day, 1) }}</span>
+            <span class="tw-bar"><i :class="s.week >= 0 ? 'up' : 'down'" :style="{ width: Math.min(100, (Math.abs(s.week) / secMax) * 100) + '%' }" /></span>
+          </div>
+          <div v-if="!wall.sectors?.length" class="tw-lbl">Sectors unavailable</div>
+        </div>
+        <div v-if="rPages.length > 1" class="tw-dots" aria-hidden="true"><i v-for="p in rPages" :key="p" :class="{ on: p === rPage }" /></div>
       </div>
     <slot name="wall" />
     </section>
@@ -143,14 +177,18 @@ import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
 import { room9, roomOptions } from '../../lib/floor/room'
-import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro } from '../../lib/live/baro'
+import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
+import { volumeProfile, type PfPeriod } from '../../lib/floor/wallPanels'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
 export interface WallData {
-  pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null } | null
+  pf: { equity: number | null; today: number | null; todayPct: number | null; openPnl: number | null; realized: number | null; returnPct: number | null; invested: number | null; cash: number | null; periods?: PfPeriod[] } | null
   sectors: { sector: string; short: string; day: number; week: number }[]
-  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { o: number; h: number; l: number; c: number; v: number }[]; note: string } | null
+  /** levels: dashed price lines (a trade's entry, stop and target); entryAt: the entry day (shades the bars since) */
+  chart: { key: string; symbol: string | null; title: string; sub: string; tf: string; price: number | null; change: number | null; candles: { d?: string; o: number; h: number; l: number; c: number; v: number }[]; note: string; levels?: { v: number; k: 'entry' | 'stop' | 'target' }[]; entryAt?: string | null; bars?: number } | null
+  /** the latest market journal day, for the right panel's Market and Crypto pages (display only) */
+  market?: Baro | null
   news: { symbol: string; headline: string; label: string; score: number; source: string; when: string } | null
   baro?: Baro | null
   status: string | null
@@ -215,6 +253,53 @@ const fngSpark = computed(() => trailOf(props.wall.baro?.fngTrail))
 const baroSub = computed(() => { const b = props.wall.baro; if (!b) return ''; return b.stocksAsOf && b.cryptoAsOf && b.stocksAsOf !== b.cryptoAsOf ? `stocks ${dShort(b.stocksAsOf)} close · crypto ${dShort(b.cryptoAsOf)}` : `as of ${dShort(b.stocksAsOf ?? b.cryptoAsOf)}` })
 const baroLine = computed(() => { const b = props.wall.baro; if (!b) return []; return [{ k: 'S&P', chg: b.spx?.chg ?? null }, { k: 'NDX', chg: b.ndx?.chg ?? null }, { k: 'BTC', chg: b.btc?.chg ?? null }].filter((x) => x.chg != null) })
 const baroNote = computed(() => { const h = props.wall.baro?.halving; return `Market journal · Yahoo, alternative.me${h?.daysToEntry != null ? ` · halving −500 d mark in ${h.daysToEntry} d (est.)` : ''} · watch only, not traded` })
+/* ---- wall side panels: the portfolio steps through Day, Week, Month, Year, Total (3 s each); the right panel through
+   Sectors, Market and Crypto (4 s each). A pointer over a panel holds it; reduced motion shows Day and Sectors only. ---- */
+const PF_MS = 3000, R_MS = 4000
+const hoverPf = ref(false), hoverR = ref(false)
+const pfIx = ref(0), rIx = ref(0)
+let pfTimer: ReturnType<typeof setInterval> | undefined, rTimer: ReturnType<typeof setInterval> | undefined
+onMounted(() => {
+  pfTimer = setInterval(() => { if (!hoverPf.value && !props.reduced) pfIx.value++ }, PF_MS)
+  rTimer = setInterval(() => { if (!hoverR.value && !props.reduced) rIx.value++ }, R_MS)
+})
+onBeforeUnmount(() => { clearInterval(pfTimer); clearInterval(rTimer) })
+const pfCur = computed(() => { const l = props.wall.pf?.periods; return l?.length ? l[pfIx.value % l.length] : null })
+const pfSpark = computed(() => {
+  const v = pfCur.value?.curve ?? []
+  if (v.length < 2) return null
+  const lo = Math.min(...v), hi = Math.max(...v), sp = hi - lo || 1, y = (a: number) => 27 - ((a - lo) / sp) * 24
+  const pts = v.map((a, i) => `${((i / (v.length - 1)) * 100).toFixed(1)},${y(a).toFixed(1)}`)
+  return { line: pts.join(' '), area: `M0,30 L${pts.join(' L')} L100,30 Z`, base: y(v[0]).toFixed(1) }
+})
+const rPages = computed(() => { const m = props.wall.market; return ['sectors', ...(m && (m.spx || m.ndx || m.vix) ? ['market'] : []), ...(m && (m.fng || m.btc) ? ['crypto'] : [])] })
+const rPage = computed(() => rPages.value[rIx.value % rPages.value.length])
+const num = (v: number, d = 0) => v.toLocaleString('en-US', { minimumFractionDigits: d, maximumFractionDigits: d })
+const statRow = (k: string, x: BaroStat | null | undefined, f: (v: number) => string, chg?: (x: BaroStat) => string | null) => {
+  if (!x) return null
+  const c = chg ? chg(x) : x.chg != null ? pct(x.chg, 1) : null
+  return { k, v: f(x.v), chg: c ?? '', tone: x.chg != null && !chg ? tone(x.chg) : '' }
+}
+const mktRows = computed(() => {
+  const m = props.wall.market
+  if (!m) return []
+  return [
+    statRow('S&P 500', m.spx, (v) => num(v)), statRow('Nasdaq', m.ndx, (v) => num(v)), statRow('Dow', m.dji, (v) => num(v)),
+    m.vix ? { k: 'VIX', v: num(m.vix.v, 1), chg: m.vix.chg != null ? pct(m.vix.chg, 0) : '', tone: m.vix.chg == null ? '' : m.vix.chg > 0 ? 'down' : 'up' } : null, // VIX up = more fear: shown in red
+    statRow('10-yr', m.tnx, (v) => `${v.toFixed(2)}%`, (x) => (x.prev != null ? bp(x.v - x.prev) : null)),
+    statRow('Dollar', m.dxy, (v) => num(v, 1)),
+  ].filter((x): x is NonNullable<typeof x> => !!x)
+})
+const cryRows = computed(() => {
+  const m = props.wall.market
+  if (!m) return []
+  return [
+    statRow('Bitcoin', m.btc, (v) => usd0(v)), statRow('Ether', m.eth, (v) => usd0(v)),
+    m.btc?.fromHigh != null ? { k: 'vs record', v: pct(m.btc.fromHigh, 0), chg: 'BTC', tone: 'down' } : null,
+    m.halving ? { k: 'Halving', v: `${m.halving.daysToNext} d`, chg: 'est.', tone: '' } : null,
+  ].filter((x): x is NonNullable<typeof x> => !!x)
+})
+const mFngDeg = computed(() => (props.wall.market?.fng ? needleDeg(frac(props.wall.market.fng.v, 0, 100)) : -90))
 const secMax = computed(() => Math.max(0.01, ...(props.wall.sectors || []).map((s) => Math.abs(s.week))))
 const tm = (t: number | null) => (t == null ? '—' : new Date(t).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }))
 const scanLine = computed(() => (!props.scan.ok ? 'last watch step failed (last known list)' : props.scan.stale ? `delayed · as of ${tm(props.scan.lastAt)}` : `latest list ${tm(props.scan.lastAt)}`))
@@ -357,14 +442,28 @@ function drawChart0() {
   if (!c || !ch) return
   const r = c.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1)
   c.width = Math.max(10, Math.round(r.width * dpr)); c.height = Math.max(10, Math.round(r.height * dpr))
-  const x = c.getContext('2d')!, w = c.width, h = c.height, k = ch.candles.slice(-64)
+  const x = c.getContext('2d')!, w = c.width, h = c.height, k = ch.candles.slice(-(ch.bars ?? 64))
   const glowy = mode.value === '3d' // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
   x.clearRect(0, 0, w, h)
   if (k.length < 2) { x.fillStyle = '#8FA396'; x.font = `${Math.round(h * 0.08)}px Inter, sans-serif`; x.fillText('Chart unavailable', 10, h / 2); return }
-  const ph = h * 0.78, lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h)), sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
-  const bw = w / k.length, y = (v: number) => ph - ((v - lo) / sp) * (ph - 6) - 3
+  const levels = (ch.levels ?? []).filter((l) => l && isFinite(l.v) && l.v > 0)
+  const hasVol = k.some((b) => (b.v || 0) > 0)
+  // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
+  const pw = hasVol ? Math.round(w * 0.12) : 0, gap = pw ? Math.round(w * 0.012) : 0, cw = w - pw - gap
+  const ph = h * 0.8
+  let lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h))
+  for (const l of levels) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v) }
+  const pad = (hi - lo) * 0.04 || 1; lo -= pad; hi += pad
+  const sp = hi - lo || 1, vmax = Math.max(...k.map((b) => b.v || 0), 1)
+  const bw = cw / k.length, y = (v: number) => ph - ((v - lo) / sp) * ph
+  const fs = Math.max(9 * dpr, Math.round(h * 0.045))
   x.strokeStyle = 'rgba(143,163,150,0.12)'; x.lineWidth = 1
-  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(0, (ph * g) / 4); x.lineTo(w, (ph * g) / 4); x.stroke() }
+  for (let g = 1; g < 4; g++) { x.beginPath(); x.moveTo(0, (ph * g) / 4); x.lineTo(cw, (ph * g) / 4); x.stroke() }
+  // since entry: a faint band behind the bars from the entry day on
+  if (ch.entryAt) {
+    const d0 = ch.entryAt.slice(0, 10), i0 = k.findIndex((b) => (b.d ?? '').slice(0, 10) >= d0)
+    if (i0 >= 0) { x.fillStyle = 'rgba(62,214,122,0.07)'; x.fillRect(i0 * bw, 0, cw - i0 * bw, ph) }
+  }
   k.forEach((b, i) => {
     const up = b.c >= b.o, cx = i * bw + bw / 2, col = up ? '#3ED67A' : '#E8858F'
     x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1, bw * 0.12)
@@ -372,8 +471,48 @@ function drawChart0() {
     x.beginPath(); x.moveTo(cx, y(b.h)); x.lineTo(cx, y(b.l)); x.stroke()
     const top = y(Math.max(b.o, b.c)), bot = y(Math.min(b.o, b.c)); x.fillRect(cx - bw * 0.32, top, bw * 0.64, Math.max(1, bot - top))
     x.shadowBlur = 0
-    if (b.v) { x.globalAlpha = 0.35; x.fillRect(cx - bw * 0.32, h - (b.v / vmax) * h * 0.18, bw * 0.64, (b.v / vmax) * h * 0.18); x.globalAlpha = 1 }
+    if (b.v) { x.globalAlpha = 0.35; x.fillRect(cx - bw * 0.32, h - (b.v / vmax) * h * 0.16, bw * 0.64, (b.v / vmax) * h * 0.16); x.globalAlpha = 1 }
   })
+  // a trade's levels: dashed lines with a small label at the left
+  const LV = { entry: ['#DDEFE3', 'Entry'], stop: ['#ff7b86', 'Stop'], target: ['#5cff98', 'Target'] } as const
+  x.font = `600 ${fs}px Inter, sans-serif`; x.textBaseline = 'bottom'
+  for (const l of levels) {
+    const [col, name] = LV[l.k], yy = Math.round(y(l.v)) + 0.5
+    x.strokeStyle = col; x.globalAlpha = 0.85; x.lineWidth = Math.max(1, dpr * 1.2); x.setLineDash([6 * dpr, 5 * dpr])
+    x.beginPath(); x.moveTo(0, yy); x.lineTo(cw, yy); x.stroke(); x.setLineDash([])
+    const t = `${name} ${l.v.toFixed(2)}`, tw = x.measureText(t).width, below = yy - fs - 4 * dpr < 0 // near the top: the label goes under its line
+    const by = below ? yy + fs + 3 * dpr : yy - 2 * dpr
+    x.globalAlpha = 1; x.fillStyle = 'rgba(3,12,7,0.75)'; x.fillRect(4 * dpr, by - fs - 1 * dpr, tw + 8 * dpr, fs + 2 * dpr)
+    x.fillStyle = col; x.fillText(t, 8 * dpr, by)
+  }
+  x.globalAlpha = 1
+  // volume by price over the bars on screen: up volume green, down volume red, the busiest row brighter
+  if (pw) {
+    const vp = volumeProfile(k as any, 28, lo, hi), x0 = w - pw, rh = ph / 28
+    vp.rows.forEach((row, i) => {
+      const tot = row.up + row.down
+      if (!tot) return
+      const len = (tot / vp.max) * pw, lu = (row.up / tot) * len, top = ph - (i + 1) * rh + rh * 0.12, hh = rh * 0.76
+      const hot = i === vp.poc
+      x.globalAlpha = hot ? 0.75 : 0.4
+      x.fillStyle = '#3ED67A'; x.fillRect(x0, top, lu, hh)
+      x.fillStyle = '#E8858F'; x.fillRect(x0 + lu, top, len - lu, hh)
+    })
+    x.globalAlpha = 1
+    if (vp.poc >= 0) { // the busiest price, as a faint line across the bars
+      const yy = Math.round(ph - (vp.poc + 0.5) * rh) + 0.5
+      x.strokeStyle = 'rgba(221,239,227,0.22)'; x.lineWidth = 1; x.setLineDash([2 * dpr, 4 * dpr]); x.beginPath(); x.moveTo(0, yy); x.lineTo(cw, yy); x.stroke(); x.setLineDash([])
+    }
+    x.strokeStyle = 'rgba(143,163,150,0.18)'; x.beginPath(); x.moveTo(x0 - gap / 2, 0); x.lineTo(x0 - gap / 2, ph); x.stroke()
+    x.fillStyle = 'rgba(169,199,180,0.7)'; x.font = `600 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
+    x.fillText('VOL @ PRICE', x0, ph + 3 * dpr)
+  }
+  // the last close as a tag at the price scale's edge
+  const last = k[k.length - 1].c, ly = y(last), t = last.toFixed(2)
+  x.font = `700 ${fs}px Inter, sans-serif`; x.textBaseline = 'middle'
+  const tw = x.measureText(t).width + 10 * dpr, tx = pw ? w - pw - gap / 2 : Math.max(0, cw - tw) // on the profile strip's edge: the newest bars stay clear
+  x.fillStyle = last >= k[k.length - 2].c ? 'rgba(31,166,78,0.9)' : 'rgba(190,70,82,0.9)'; x.fillRect(tx, ly - fs * 0.7, tw, fs * 1.4)
+  x.fillStyle = '#F4FFF8'; x.fillText(t, tx + 5 * dpr, ly)
 }
 watch(() => props.wall.chart?.key, () => nextTick(drawChart))
 watch(() => props.wall.chart?.candles?.length, () => nextTick(drawChart))
@@ -548,8 +687,28 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tw-sn { color: #C9D6CD; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .tw-bar { height: .28em; background: rgba(255,255,255,.06); border-radius: 1em; overflow: hidden; } .tw-bar i { display: block; height: 100%; } .tw-bar i.up { background: #3ED67A; } .tw-bar i.down { background: #E8858F; }
 .up { color: #3ED67A; } .down { color: #E8858F; }
+/* wall side panels (Dec 12): portfolio periods and the right panel's pages; each change fades in */
+.tw-pf, .tw-sec { display: flex; flex-direction: column; }
+.tw-pk { display: flex; gap: .25em; letter-spacing: .04em; } .tw-pk i { font-style: normal; padding: 0 .3em; border-radius: .3em; opacity: .55; } .tw-pk i.on { opacity: 1; color: #04120A; background: #8dffb8; }
+.tw-per { animation: twsoft .5s ease-out both; } @keyframes twsoft { from { opacity: .3; transform: translateY(.12em); } to { opacity: 1; transform: none; } } /* a soft change, never a blink to empty */
+.tw-pchg { font-size: 1.35em; font-weight: 700; line-height: 1.1; } .tw-pchg small { font-size: .7em; font-weight: 600; margin-left: .45em; }
+.tw-plbl { font-size: .74em; color: #8FA396; margin-top: .1em; }
+.tw-pspark { width: 100%; height: 2.6em; margin: .35em 0 .45em; display: block; overflow: visible; }
+.tw-pspark polyline { fill: none; stroke: #8FA396; stroke-width: 1.6; vector-effect: non-scaling-stroke; } .tw-pspark .ar { fill: rgba(143,163,150,.12); }
+.tw-pspark.up polyline { stroke: #3ED67A; } .tw-pspark.up .ar { fill: rgba(62,214,122,.14); } .tw-pspark.down polyline { stroke: #E8858F; } .tw-pspark.down .ar { fill: rgba(232,133,143,.13); }
+.tw-pspark .bl { stroke: rgba(221,239,227,.25); stroke-width: 1; stroke-dasharray: 3 3; vector-effect: non-scaling-stroke; }
+.tf:not(.flat) .tw-pspark.up polyline { stroke: #5cff98; filter: drop-shadow(0 0 2px rgba(92,255,152,.6)); } .tf:not(.flat) .tw-pspark.down polyline { stroke: #ff6b78; }
+.tf:not(.flat) .tw-pchg.up { color: #5cff98; text-shadow: 0 0 .4em rgba(92,255,152,.45); } .tf:not(.flat) .tw-pchg.down { color: #ff6b78; }
+.tf:not(.flat) .tw-plbl { color: #A9C7B4; }
+.tw-pg { flex: 1; min-height: 0; animation: twsoft .5s ease-out both; }
+.tw-mkt { display: grid; gap: .12em; align-content: start; }
+.tw-mrow { display: grid; grid-template-columns: 1fr auto 3.4em; align-items: baseline; gap: .5em; font-size: .86em; line-height: 1.45; } .tw-mrow b { font-weight: 600; } .tw-mrow > span:last-child { text-align: right; font-size: .92em; }
+.tf:not(.flat) .tw-mrow b { color: #EDFFF3; }
+.tw-cry { display: flex; flex-direction: column; gap: .2em; } .tw-cry .tb-g { margin-bottom: .1em; } .tw-cry .tb-dial { max-height: 3.6em; } .tw-cry .tb-v { font-size: 1.5em; }
+.tw-dots { display: flex; justify-content: center; gap: .35em; padding-top: .3em; } .tw-dots i { width: .38em; height: .38em; border-radius: 1em; background: rgba(157,255,196,.22); } .tw-dots i.on { background: #8dffb8; box-shadow: 0 0 .4em rgba(92,255,152,.6); }
+@media (prefers-reduced-motion: reduce) { .tw-per, .tw-pg { animation: none; } }
 /* each new wall item fades in on mount (a CSS animation: nothing to get stuck half-way) */
-.tw-news, .tw-chart { animation: twin .5s ease-out both; } @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
+.tw-news { animation: twin .5s ease-out both; } .tw-chart { animation: twsoft .45s ease-out both; } /* Dec 12: charts change every 4-5 s: a soft change, never a blink to empty */ @keyframes twin { from { opacity: 0; } to { opacity: 1; } }
 @media (prefers-reduced-motion: reduce) { .tw-news, .tw-chart { animation: none; } }
 /* market barometer card (display only): two half dials (VIX, crypto Fear & Greed) and the key day moves */
 .tw-baro { display: flex; flex-direction: column; height: 100%; animation: twin .5s ease-out both; container-type: inline-size; }

@@ -18,6 +18,9 @@ export interface WallOpts { indices: { symbol: string; label: string }[]; dwellS
 
 export const WALL_DEFAULTS: WallOpts = { indices: [{ symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: 'SPY', label: 'S&P 500' }], dwellStock: 12_000, dwellIndex: 15_000, dwellNews: 12_000, resumeMs: 45_000, dwellBaro: 15_000 } // Dec 11: slower (was 7 / 12 / 10 / 12 s)
 
+/** v10 (Dec 12): quicker, 4 s a stock and 5 s an index (trader's glance; the lists keep their own page timer). */
+export const WALL_FAST: WallOpts = { ...WALL_DEFAULTS, dwellStock: 4_000, dwellIndex: 5_000, dwellNews: 8_000, dwellBaro: 8_000 }
+
 export class WallRotation {
   private phase: 'buy' | 'trade' | 'idle' = 'buy'
   private queue: WallItem[] = []
@@ -56,6 +59,8 @@ export class WallRotation {
   /** Manual page change: restart that list's sequence (from its index) if it is on screen now. */
   restart(side: 'buy' | 'trade', v: WallView, now: number) { if (this.phase === side) this.build(side, v, now) }
   get current(): WallItem | null { return this.queue[this.ix] ?? null }
+  /** The next few chart symbols in this sequence (for prefetching, so a quick dwell never waits on data). */
+  upcoming(n = 3): string[] { return this.queue.slice(this.ix + 1, this.ix + 1 + n).flatMap((x) => (x.kind === 'index' || x.kind === 'stock' ? [x.symbol] : [])) }
 
   step(now: number, v: WallView): WallStep {
     let advance: WallStep['advance'] = null

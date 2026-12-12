@@ -157,8 +157,8 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
-        <BandCard :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t }" :style="{ width: B3.card * B3.k + 'px' }" @mouseenter="bandHover = true" @mouseleave="bandHover = false" @click.stop="it.t && openEx({ kind: 'stock', symbol: it.t.symbol, side: 'right' }, $event)">
+        <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
 
@@ -168,10 +168,13 @@
       <div v-if="bandOn && bandNowDesk" class="lf-now" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now">
         <i class="bar" />
         <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
+        <div v-if="!bandNowDesk.n" class="kv idle"><span>Open trades</span><b>No open trades</b></div>
+        <template v-else>
         <div class="kv"><span>Open trades</span><b class="tabular-nums">{{ bandNowDesk.n }}<small v-if="bandNowDesk.n > 1"> · {{ bandNowDesk.up }} up</small></b></div>
         <div class="kv"><span>Open P&amp;L</span><b class="tabular-nums" :class="bandNowDesk.pnl > 0.005 ? 'up' : bandNowDesk.pnl < -0.005 ? 'down' : ''">{{ pnlUsd(bandNowDesk.pnl) }}</b></div>
         <div class="kv"><span>Return</span><b class="tabular-nums" :class="(bandNowDesk.pct ?? 0) > 0.0005 ? 'up' : (bandNowDesk.pct ?? 0) < -0.0005 ? 'down' : ''">{{ bandNowDesk.pct == null ? '—' : pct(bandNowDesk.pct, 1, true) }}</b></div>
-        <div class="dots" :title="`Strategy ${bandNowDesk.ix + 1} of ${bandDesks.length} with open trades`"><i v-for="(d, k) in bandDesks" :key="d.id" :class="{ on: k === bandNowDesk.ix }" :style="{ background: d.color }" /></div>
+        </template>
+        <div class="dots" :title="`Strategy ${bandNowDesk.ix + 1} of ${bandDesks.length}`"><i v-for="(d, k) in bandDesks" :key="d.id" :class="{ on: k === bandNowDesk.ix, idle: !d.n }" :style="{ background: d.color }" /></div>
       </div>
       <!-- quest bar: how many of the potential buys meet every condition right now -->
       <div v-else class="lf-quest" :title="`${readyStocks} of ${waitCards.length} stocks meet every condition`">
@@ -297,7 +300,8 @@ import { room9, room10 } from '../lib/floor/room'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
-import { WallRotation, WALL_DEFAULTS, wallSub, type WallItem } from '../lib/floor/wall'
+import { WallRotation, WALL_DEFAULTS, WALL_FAST, wallSub, type WallItem } from '../lib/floor/wall'
+import { weekly, pfPeriods } from '../lib/floor/wallPanels'
 import { buildBaro, type Baro } from '../lib/live/baro'
 import type { FeedEvent } from '../lib/floor/ticker'
 import { Drips, type Cue } from '../lib/live/sound'
@@ -488,8 +492,11 @@ function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
   return m ? { left: '0px', top: '0px', width: w + 'px', height: h + 'px', transformOrigin: '0 0', transform: m, '--u': u + 'px' } : null
 }
 const laneStyle = (k: 'wait' | 'trades'): Record<string, string> => { const s9 = lane9Style(k); if (s9) return s9; if (phone.value) return { position: 'relative', left: 'auto', top: 'auto', width: 'auto', height: 'auto', margin: '18px 3% 0' }; const r = laneRect(k); return { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' } }
-/** v10 test: the half ticker's strategies (with open trades, best open P&L first) and their trades in order. */
-type BandItem = { key: string; t: (typeof tradeCards.value)[number]; desk: string; short: string; color: string; first: boolean }
+/**
+ * v10 test: the half ticker's strategies (best open P&L first; a strategy with no open trades counts as 0) and their
+ * trades in order. A strategy with no open trades gets an empty slot one card wide: the footer names it as it passes.
+ */
+type BandItem = { key: string; t: (typeof tradeCards.value)[number] | null; desk: string; short: string; color: string; first: boolean }
 const bandDesks = computed(() => {
   if (!R10) return []
   const ds = floorDesks.value, by = new Map<string, (typeof tradeCards.value)[number][]>()
@@ -500,17 +507,17 @@ const bandDesks = computed(() => {
   return ds.map((d) => {
     const ts = by.get(d.strategyId) ?? [], pnl = ts.reduce((s, t) => s + (t.pnl ?? 0), 0), cost = ts.reduce((s, t) => s + (t.cost ?? 0), 0)
     return { id: d.strategyId, name: d.name, long: d.long, color: sleeveColor(d.strategyId), ts: [...ts].sort((a, b) => (b.pnl ?? 0) - (a.pnl ?? 0)), n: ts.length, up: ts.filter((t) => t.pnlPct > 0).length, pnl, pct: cost > 0 ? pnl / cost : null as number | null }
-  }).filter((d) => d.n).sort((a, b) => b.pnl - a.pnl || a.name.localeCompare(b.name, 'en'))
+  }).sort((a, b) => b.pnl - a.pnl || b.n - a.n || a.name.localeCompare(b.name, 'en'))
 })
-const bandItems = computed<BandItem[]>(() => bandDesks.value.flatMap((d) => d.ts.map((t, i) => ({ key: d.id + ':' + t.key, t, desk: d.id, short: d.name, color: d.color, first: i === 0 }))))
+const bandItems = computed<BandItem[]>(() => bandDesks.value.some((d) => d.n) ? bandDesks.value.flatMap((d): BandItem[] => d.n ? d.ts.map((t, i) => ({ key: d.id + ':' + t.key, t, desk: d.id, short: d.name, color: d.color, first: i === 0 })) : [{ key: d.id + ':gap', t: null, desk: d.id, short: d.name, color: d.color, first: true }]) : [])
 /** the strategy passing the middle of the band (set by the band's frame loop when it changes) */
 const bandNow = ref('')
 const bandNowDesk = computed(() => { const ix = bandDesks.value.findIndex((d) => d.id === bandNow.value); const i = ix >= 0 ? ix : 0, d = bandDesks.value[i]; return d ? { ...d, ix: i } : null })
 const bandBars = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' ? (c.bars as any[]) : null }
 const bandDay = (sym: string) => { const c = candles[sym]; return c && typeof c === 'object' && typeof c.change === 'number' ? c.change : null }
-if (R10) onMounted(() => watch(() => [...bandItems.value.map((x) => x.t.symbol), ...(lane10.value ? [...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)] : [])].join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
+if (R10) onMounted(() => watch(() => [...bandItems.value.map((x) => x.t?.symbol ?? ''), ...(lane10.value ? [...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)] : [])].join(','), (v) => { for (const s of new Set(v.split(',').filter(Boolean))) loadCandles(s) }, { immediate: true }))
 let laneTimer: ReturnType<typeof setInterval> | undefined, laneTimer2: ReturnType<typeof setTimeout> | undefined
-function laneTurn(k: 'wait' | 'trades') { if (!lane10.value) return; const p0 = pages[k]; turnPage(k); if (pages[k] !== p0) setTimeout(() => wallCtl.restart(k === 'wait' ? 'buy' : 'trade', wallView(), Date.now()), 0) }
+function laneTurn(k: 'wait' | 'trades') { if (!lane10.value) return; turnPage(k) } // v10: the wall keeps its own sequence over the full lists (a page turn no longer restarts it)
 if (R10) { onMounted(() => { laneTimer = setInterval(() => { laneTurn('wait'); laneTimer2 = setTimeout(() => laneTurn('trades'), LANE_PAGE_MS / 2) }, LANE_PAGE_MS) }); onBeforeUnmount(() => { clearInterval(laneTimer); clearTimeout(laneTimer2) }) }
 /** the last day's move from a daily close series (the card's spark) */
 const fmtR = (r: number) => `${r > 0.005 ? '+' : r < -0.005 ? '\u2212' : ''}${Math.abs(r).toFixed(1)}R`
@@ -1084,7 +1091,7 @@ function turnPage(k: 'wait' | 'trades') {
 }
 
 /* ---------- market wall: one shared rotation (brief §5) ---------- */
-const wallCtl = new WallRotation(WALL_DEFAULTS)
+const wallCtl = new WallRotation(R10 ? WALL_FAST : WALL_DEFAULTS) // v10: 4-5 s per chart
 const wallItem = shallowRef<WallItem | null>(null)
 const wallHi = shallowRef<{ side: 'buy' | 'trade'; symbol: string } | null>(null)
 const candles = reactive<Record<string, { at: number; bars: any[]; change: number | null; asOf: string | null; last: number | null } | 'loading' | 'none'>>({})
@@ -1105,13 +1112,27 @@ async function loadCandles(sym: string) {
   catch { if (!c || c === 'loading' || c === 'none') { candles[sym] = 'none'; noneAt[sym] = Date.now() } }
   finally { inflight.delete(sym) }
 }
+/** Index charts on the wall: ~100 weekly bars (about two years of daily bars from the stock read, grouped by week). */
+const weeks = reactive<Record<string, { at: number; bars: any[]; asOf: string | null } | 'loading' | 'none'>>({})
+const weeksNoneAt: Record<string, number> = {}
+async function loadWeekly(sym: string) {
+  const c = weeks[sym]
+  if (c === 'loading' || (c && Date.now() - (c === 'none' ? weeksNoneAt[sym] ?? 0 : c.at) < 30 * 60_000)) return // a miss waits 30 min too (the daily chart shows meanwhile)
+  weeks[sym] = 'loading'
+  try { const d = (await lquidApi.stock(sym, 720)).data; const w = weekly(d.chart || []); if (w.length > 4) weeks[sym] = { at: Date.now(), bars: w.slice(-100), asOf: d.asOf ?? null }; else { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() } }
+  catch { weeks[sym] = 'none'; weeksNoneAt[sym] = Date.now() }
+}
 const wallNews = computed(() => {
   // only headlines the scorer called bullish or bearish (a real score), about a stock on screen or the market
   const on = new Set([...wPage.value.shown.map((w) => w.symbol), ...tPage.value.shown.map((t) => t.symbol)])
   return [...newsRows.value.filter((r) => on.has(r.symbol)), ...marketRows.value].find((r) => (r.label === 'bullish' || r.label === 'bearish') && typeof r.score === 'number' && r.score !== 0 && r.headline) ?? null
 })
 // round 7 (Jeremy): no headlines on the main screen (news is kept for the drum's news mode later); charts and indices only
-const wallView = () => ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null, baro: BARO_ON && baro.value ? baro.value.key : null })
+const uniq = (a: string[]) => [...new Set(a)]
+// v10: the wall walks the whole lists (the side screens page on their own timer); otherwise the cards on screen
+const wallView = () => lane10.value
+  ? ({ buys: uniq(waitCards.value.map((w) => w.symbol)), trades: uniq(tradeCards.value.map((t) => t.symbol)), pending: tradeCards.value.filter((t) => t.pending).map((t) => t.symbol), news: null, baro: null })
+  : ({ buys: wPage.value.shown.map((w) => w.symbol), trades: tPage.value.shown.map((t) => t.symbol), pending: tPage.value.shown.filter((t) => t.pending).map((t) => t.symbol), news: null, baro: null }) // Dec 12: the barometer moved to the wall's right panel (Market, Crypto pages)
 /** Round 7: after a full pass through both lists the panels clear for QUIET_MS so the skyline shows (not on a phone, not with reduced motion). */
 const gate = new RotationGate()
 const quiet = ref(false)
@@ -1143,8 +1164,10 @@ function stepWall() {
   }
   if ((wallHi.value?.symbol ?? null) !== (st.highlight?.symbol ?? null) || wallHi.value?.side !== st.highlight?.side) wallHi.value = st.highlight
   if (it.kind === 'index' || it.kind === 'stock') loadCandles(it.symbol)
+  if (it.kind === 'index') loadWeekly(it.symbol)
   // prefetch the next few so the wall never waits
-  for (const s of [...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
+  for (const s of [...wallCtl.upcoming(3), ...wallView().buys.slice(0, 3), ...wallView().trades.slice(0, 2), ...HEAD_IDX.map((x) => x.symbol)]) loadCandles(s)
+  for (const x of WALL_DEFAULTS.indices) loadWeekly(x.symbol)
 }
 const IDX = Object.fromEntries(WALL_DEFAULTS.indices.map((x) => [x.symbol, x.label]))
 const HEAD_IDX = [{ symbol: 'SPY', label: 'S&P 500' }, { symbol: 'QQQ', label: 'Nasdaq-100' }, { symbol: '^DJI', label: 'Dow' }]
@@ -1157,6 +1180,8 @@ const indices = computed(() => HEAD_IDX.map((x) => {
   const missing = !ext && c === 'none'
   return { ...x, change, asOf, missing, extKind: ext?.kind ?? null }
 }))
+/** Portfolio periods for the wall (Day, Week, Month, Year, Total), from the stored equity curve. */
+const pfList = computed(() => { const p = pf.value; return p?.ready && p.equityCurve?.length ? pfPeriods(p.equityCurve, p.equity ?? null, { change: p.today?.change ?? null, pct: p.today?.changePct ?? null }, p.startedOn ?? null, p.returnPct ?? null) : undefined })
 let lastChart: WallData['chart'] = null, wallNewsSnap: Headline | null = null
 const wallData = computed<WallData>(() => {
   const p = pf.value
@@ -1170,13 +1195,18 @@ const wallData = computed<WallData>(() => {
   if (it && (it.kind === 'index' || it.kind === 'stock')) {
     const c = candles[it.symbol], ok = c && typeof c === 'object'
     const card = it.kind === 'stock' ? (it.side === 'buy' ? waiting.value.find((w) => w.symbol === it.symbol) : trades.value.find((t) => t.symbol === it.symbol)) : null
-    const price = (card as any)?.price ?? (ok ? c.last : null)
+    const wk = it.kind === 'index' ? weeks[it.symbol] : null, wkOk = !!wk && typeof wk === 'object'
+    const tr = it.kind === 'stock' && it.side === 'trade' ? (card as any) : null
+    const one = tr && (tr.strats?.length ?? 1) === 1 // one strategy holds it: its own entry, stop and target
+    const price = (card as any)?.price ?? (wkOk ? (wk as any).bars.at(-1)?.c ?? null : ok ? c.last : null)
     chart = {
       key: `${it.kind}:${it.symbol}`, symbol: it.kind === 'stock' ? it.symbol : null,
       title: it.kind === 'index' ? IDX[it.symbol] ?? it.symbol : it.symbol,
       sub: it.kind === 'index' ? it.symbol : names.value[it.symbol] ?? wallSub(it),
-      tf: '1D', price, change: ok ? c.change : null, candles: ok ? c.bars : [],
-      note: ok ? `Daily bars · last close ${c.asOf ?? ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
+      tf: wkOk ? '1W' : '1D', price, change: ok ? c.change : null, candles: wkOk ? (wk as any).bars : ok ? c.bars : [], bars: wkOk ? 100 : 64,
+      levels: one ? [{ v: tr.entry, k: 'entry' as const }, { v: tr.stop, k: 'stop' as const }, { v: tr.target, k: 'target' as const }].filter((l) => typeof l.v === 'number' && l.v > 0) : [],
+      entryAt: typeof tr?.entryAt === 'number' && Number.isFinite(tr.entryAt) ? new Date(tr.entryAt).toISOString() : null,
+      note: wkOk ? `Weekly bars · ${(wk as any).bars.length} weeks · last close ${(wk as any).asOf ?? ''} · volume by price on the right` : ok ? `Daily bars · last close ${c.asOf ?? ''}${tr ? ' · entry, stop and target lines' : ''}${it.kind === 'stock' && (card as any)?.price != null ? ' · price from the latest check' : ''}` : 'Chart unavailable',
     }
     if (!ok && c !== 'none' && lastChart) chart = lastChart // still loading: keep the previous chart up rather than flash
     else if (ok) lastChart = chart
@@ -1184,7 +1214,8 @@ const wallData = computed<WallData>(() => {
   if (!chart && !newsItem && !baroItem) chart = lastChart // never a blank wall: keep the last chart up
   const sc = scan.value
   return {
-    pf: p?.ready ? { equity: p.equity, today: p.today?.change ?? null, todayPct: p.today?.changePct ?? null, openPnl: openPnl.value, realized: realized.value, returnPct: p.returnPct ?? null, invested: p.invested ?? null, cash: p.cash ?? null } : null,
+    pf: p?.ready ? { equity: p.equity, today: p.today?.change ?? null, todayPct: p.today?.changePct ?? null, openPnl: openPnl.value, realized: realized.value, returnPct: p.returnPct ?? null, invested: p.invested ?? null, cash: p.cash ?? null, periods: pfList.value } : null,
+    market: BARO_ON ? baro.value : null,
     sectors: (sec.value?.sectors || []).map((x) => ({ sector: x.sector, short: secShort(x.sector), day: x.day, week: x.week })),
     chart, news: newsItem, baro: baroItem,
     status: !sc.ok ? 'Last watch step failed · showing the last known list' : sc.stale ? `Watch step delayed · as of ${sc.lastAt ? new Date(sc.lastAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }) : '—'}` : attention.value ? attention.value.replace(' · tap for details', '') : null,
@@ -1437,7 +1468,10 @@ onBeforeUnmount(() => {
 .lf-now .up { color: #3ED67A; } .lf-now .down { color: #FDA4AF; }
 .lf-now .dots { display: flex; gap: 5px; align-items: center; }
 .lf-now .dots i { width: 7px; height: 7px; border-radius: 50%; opacity: .3; transition: opacity .4s, transform .4s; }
+.lf-now .dots i.idle { opacity: .14; }
 .lf-now .dots i.on { opacity: 1; transform: scale(1.35); box-shadow: 0 0 8px currentColor; }
+.lf-now .kv.idle b { font-size: 17px; font-weight: 600; color: #A9C7B4; }
+.lf-bcard.gap { cursor: default; pointer-events: none; }
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */

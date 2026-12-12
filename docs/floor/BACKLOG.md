@@ -3,44 +3,29 @@
 Items the owner has asked for but not yet released for work. Build them only after the owner says go; then move
 each one to "Done" with the date. Display only: nothing here changes trading.
 
-## Next round: the market wall (room v10 first)
-
-Added Dec 12, 2026. The wall is the screen on the back wall under the ticker ring: Portfolio (left), the chart
-(middle), Sectors (right). Each panel rotates on its own clock. Quick-scan panels move fast; the chart stays longer.
-
-1. **Portfolio panel (left): rotate the period.** Day → Week → Month → Year → Total, about **3 s** each (a full
-   pass in about 15 s). Each view shows the return % and $ for that period (plus equity, open P&L as today).
-   - Data: `pf.equityCurve` (daily equity, `{ d, equity }`) and `pf.startedOn` from `/api/lquid/portfolio`;
-     Day is today's change as the panel shows it now; Total is since start.
-   - Decided (no question needed): a period longer than the history (the book started in late Nov 2026, so Month
-     and Year are not full yet) is labelled honestly as "since start (date)" rather than estimated. Nothing is
-     invented.
-2. **Chart (middle): about 3 to 5 s per item** (today: stock 12 s, index 15 s, news 12 s, barometer 15 s in
-   `lib/floor/wall.ts`).
-   - Indices (S&P 500, Nasdaq-100, ...): a **weekly** chart. Weekly bars are built on the page from the daily bars
-     (the stock endpoint returns about 260 days, `analyze(days = 260)`; the page keeps only the last 64 to 90 today,
-     so it needs the longer slice for this view).
-   - An open trade we are in: the **daily** chart with its **stop** and **target** (take profit) lines and the
-     entry, kept simple (no extra studies). The detail view stays one click away.
-3. **Right panel: rotate market context, a couple of seconds each** (owner: "a quick scan").
-   Sectors → the market in general (S&P 500, Nasdaq-100, Dow, VIX, 10-yr, dollar from the market journal) →
-   crypto (BTC, ETH and the crypto Fear & Greed dial, watch only) → back to Sectors.
-   - Data: sectors from `/api/lquid/sectors/live`; the rest from the market journal barometer (`lib/live/baro.ts`,
-     today shown as the "baro" card in the middle). The barometer moves from the middle rotation to this panel.
-   - Timing to confirm by eye when built: start at about 4 s per view (sectors list may need a little longer).
-
-Notes for the build: keep the wall's type capped by width (v10 wall is taller); respect reduced motion (no
-auto-rotation, a static first view); the wall rotation still highlights the matching lane card for stocks.
-
 ## Open items (already known)
 
-- **Blender pass for room v10** (last, after the HTML is settled): bake the curved counter and band, the smaller
-  ticker ring brought forward, the taller side screens over the wall light and the taller market screen into the
-  plate; remove the desks. Script edits are staged in `scripts/floor/build_room.py` (uncommitted until rendered).
 - **Make v10 the default room** once the owner approves it (`room9()` / `room10()` in `lib/floor/room.ts`).
-- **Question for the owner:** strategies with no open trades: add a quiet "no open trades" card on the half ticker
-  so every strategy passes through the footer readout, or leave them off the band (current).
 
 ## Done
 
-- (move items here with the date when built)
+- **Dec 12: market wall rotations** (every room; the faster chart dwell is v10 only).
+  - Portfolio panel: Day → Week → Month → Year → Total, 3 s each (`D W M Y All` chips, the period's $ and %, the
+    equity line for the period with its start as a dashed base). Periods longer than the history say "since start
+    (date)". Data: `pf.equityCurve`, `startedOn`, `returnPct`; helpers in `lib/floor/wallPanels.ts`.
+  - Chart: v10 dwell 4 s a stock, 5 s an index (`WALL_FAST`). Indices show ~100 **weekly** bars (the stock read takes
+    `?days=720` for these; display only). Open trades show the daily chart with dashed entry, stop and target lines
+    and the stretch since entry shaded. In v10 the wall walks the full lists on its own clock (a lane page turn no
+    longer restarts it, which had kept it on the buys).
+  - **Volume by price** on the right of every chart over the bars shown (up volume green, down red, the busiest
+    price brighter with a faint line across), and the last close as a tag on the price scale.
+  - Right panel: Sectors → Market (S&P 500, Nasdaq, Dow, VIX, 10-yr, dollar) → Crypto (Fear & Greed dial, BTC, ETH,
+    BTC vs record, halving), 4 s each, from the market journal. The barometer card left the middle rotation.
+  - A pointer over a side panel holds it; reduced motion shows Day and Sectors only.
+- **Dec 12: half ticker gaps.** A strategy with no open trades gets an empty slot one card wide (ordered with the
+  others by open P&L, idle = 0); the footer then reads "<strategy> · No open trades". Its footer dot is dimmed.
+- **Dec 12: room v10b plate** (`scripts/floor/build_room.py`): no desks; one long curved counter (walnut top, bronze
+  lip, black body, amber floor line) on the band's arc with the band's black housing; smaller ring brought forward;
+  side screens 1.6 to 4.62 m under a ceiling-edge cove; market screen 12.2 m wide from behind the counter to 4.3 m,
+  inside dark wood columns; EXDAP finishes: plank ceiling with small warm downlights, dark horizontal-grain wood
+  feature wall washed by an amber cove, polished dark marble floor with fine veins, navy-steel glass corners.

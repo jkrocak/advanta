@@ -15,6 +15,10 @@ export interface Baro {
   spx: BaroStat | null
   ndx: BaroStat | null
   tnx: BaroStat | null
+  /** Dow, dollar index and ether (journal values; for the wall's market and crypto panels) */
+  dji?: BaroStat | null
+  dxy?: BaroStat | null
+  eth?: BaroStat | null
   btc: (BaroStat & { fromHigh: number | null }) | null
   halving: { daysToNext: number; daysToEntry: number | null } | null
   stocksAsOf: string | null
@@ -67,7 +71,7 @@ export function buildBaro(list: BaroList | null | undefined): Baro | null {
     key: days[0].date,
     vix: vix ? { ...vix, zone: vixZone(vix.v) } : null,
     fng: f ? { v: f.fng!.v, label: f.fng!.label, asOf: f.fng!.asOf ?? f.date } : null,
-    spx, ndx: pick(days, 'NDX'), tnx: pick(days, 'TNX'),
+    spx, ndx: pick(days, 'NDX'), tnx: pick(days, 'TNX'), dji: pick(days, 'DJI'), dxy: pick(days, 'DXY'), eth: pick(days, 'ETH'),
     btc: btc ? { ...btc, fromHigh: typeof hi === 'number' && hi > 0 ? btc.v / hi - 1 : null } : null,
     halving: h ? { daysToNext: h.daysToNext!, daysToEntry: typeof h.daysToEntry === 'number' && h.daysToEntry >= 0 ? h.daysToEntry : null } : null,
     stocksAsOf: spx?.asOf ?? vix?.asOf ?? null,

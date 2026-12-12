@@ -119,8 +119,10 @@ export class LquidController {
   }
 
   @Get('stocks/:symbol')
-  async stock(@Param('symbol') symbol: string) {
-    const r = await this.analysis.analyze(symbol.toUpperCase());
+  async stock(@Param('symbol') symbol: string, @Query('days') days?: string) {
+    // days (display only): how many daily bars the chart carries, 60..800 (default 260); the market wall's weekly index chart asks for ~700
+    const n = Number(days);
+    const r = await this.analysis.analyze(symbol.toUpperCase(), Number.isFinite(n) && n > 0 ? Math.min(800, Math.max(60, Math.round(n))) : 260);
     if (!r) throw new NotFoundException('no data for symbol (not in universe yet)');
     return { ...r, phaseHistory: await this.phase.history(symbol.toUpperCase()).catch(() => null) };
   }

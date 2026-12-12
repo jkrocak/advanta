@@ -1,11 +1,11 @@
 """
 LQUID trading floor room, v10 (Dec 11, 2026): the upper-level trading room of the EXDAP building (warm wood ceiling with
-recessed lights, wood-panelled walls, a dark stone feature wall with an amber cove framing the market screen, polished
-dark stone floor, glass corners in a navy steel grid looking out on the blue night). Our backs are to the building's
-glass front.
+recessed lights, wood-panelled walls, a dark horizontal-grain wood feature wall washed by an amber cove around the market
+screen, polished dark marble floor, glass corners in a navy steel grid looking out on the blue night). Our backs are to
+the building's glass front. v10b (Dec 12): no desks; one long curved trading counter carries the half ticker band.
 
 The whole room is generated from the settings in P below; change a number and re-render. The script renders ONE static
-background image (the plate) from the fixed camera, with every live surface left blank (desk monitor screens, the ticker
+background image (the plate) from the fixed camera, with every live surface left blank (the half ticker band, the ticker
 ring's faces, the market screen and the two side screens), and writes the layout file (manifest) the floor code reads:
 the same format as manifest-r9.json, in three.js coordinates (y up). It also checks that nothing in the plate sits in front
 of a live surface (the floor code draws those over the plate and cannot hide them behind plate objects).
@@ -31,18 +31,18 @@ P = dict(
     top=0.40,               # top edge tangent of the plate (just above the ticker ring, a strip of ceiling)
     bottom=-0.95,           # bottom edge tangent (tall/portrait screens crop the sides, never past this)
     plate_w=2560,
-    # desks: two rows on arcs around a centre beyond the front wall, spread over arc_deg; the far row stands on a tier
-    arc_deg=60.0, arc_cy=17.5,
-    near_r=12.3, near_n=7, mon_near=1.75,
-    far_r=9.6, far_n=5, mon_far=1.95, far_rise=0.55,
-    desk_h=0.74, desk_d=0.85,
+    # the trading counter and the half ticker band (drawn live): arcs around an axis arc_cy beyond the camera, so the
+    # band bulges toward the viewer like the ring's front. band_a / counter_a: half-spread in radians
+    arc_cy=17.5, band_r=12.3, band_z=(0.75, 1.7), band_a=0.56,
+    counter=(12.1, 12.95, 0.72), counter_a=0.6, chairs=0,
     # the ceiling ticker ring (two faces, drawn live)
-    ring_cy=8.4, ring_r=3.3, ring_z0=4.0, ring_h=0.36, ring_gap=0.09,
-    # the market screen on the feature wall (left, right, bottom, top) and the side screens (y from, y to, z from, z to)
-    wall_scr=(-5.0, 5.0, 2.4, 4.3),
-    side_scr=(7.7, 11.8, 1.9, 3.5),
-    side_html_top=4.45,     # Dec 11 test: the side-screen HTML reaches up to the ceiling cove (the plate's frames not yet)
-    glass_corner=1.1,       # glass at each end of the front wall
+    ring_cy=7.4, ring_r=2.6, ring_z0=4.05, ring_h=0.33, ring_gap=0.09,
+    # the market screen on the feature wall (left, right, bottom, top; its foot hides behind the counter) and the side
+    # screens (y from, y to, z from, z to)
+    wall_scr=(-6.1, 6.1, 0.3, 4.3),
+    side_scr=(7.7, 11.8, 1.6, 4.62),
+    glass_corner=0.9,       # glass at each end of the front wall
+    plank=0.3, downl_x=(-4.5, -1.5, 1.5, 4.5), downl_w=28, graze_w=900,
     samples=28, preview_samples=12, preview_w=1100,
 )
 
@@ -116,6 +116,33 @@ def stone(base, vein, scale=3.0):
         cr.color_ramp.elements[1].position = 0.62
         cr.color_ramp.elements[1].color = (*vein, 1)
         nt.links.new(ns.outputs['Fac'], cr.inputs['Fac'])
+        nt.links.new(cr.outputs['Color'], b.inputs['Base Color'])
+    return f
+
+
+def marble(base, vein, scale=1.0):
+    """Polished dark stone with thin light veins: where a noise field crosses its middle value (thin, branching lines)."""
+    def f(nt, b):
+        tc = nt.nodes.new('ShaderNodeTexCoord')
+        ns = nt.nodes.new('ShaderNodeTexNoise')
+        ns.inputs['Scale'].default_value = scale
+        ns.inputs['Detail'].default_value = 7.0
+        ns.inputs['Roughness'].default_value = 0.55
+        ns.inputs['Distortion'].default_value = 0.6
+        nt.links.new(tc.outputs['Object'], ns.inputs['Vector'])
+        sub = nt.nodes.new('ShaderNodeMath')
+        sub.operation = 'SUBTRACT'
+        sub.inputs[1].default_value = 0.5
+        ab = nt.nodes.new('ShaderNodeMath')
+        ab.operation = 'ABSOLUTE'
+        cr = nt.nodes.new('ShaderNodeValToRGB')
+        cr.color_ramp.elements[0].position = 0.0
+        cr.color_ramp.elements[0].color = (*vein, 1)
+        cr.color_ramp.elements[1].position = 0.012
+        cr.color_ramp.elements[1].color = (*base, 1)
+        nt.links.new(ns.outputs['Fac'], sub.inputs[0])
+        nt.links.new(sub.outputs['Value'], ab.inputs[0])
+        nt.links.new(ab.outputs['Value'], cr.inputs['Fac'])
         nt.links.new(cr.outputs['Color'], b.inputs['Base Color'])
     return f
 
@@ -203,6 +230,8 @@ def light_area(loc, size, watts, color, rot=(0, 0, 0)):
     o = bpy.data.objects.new('A', ld)
     o.location = loc
     o.rotation_euler = rot
+    o.visible_glossy = False
+    o.visible_camera = False
     scn.collection.objects.link(o)
 
 
@@ -210,10 +239,10 @@ def light_area(loc, size, watts, color, rot=(0, 0, 0)):
 # Materials
 # ----------------------------------------------------------------------------------------------------------------------
 M = dict(
-    floor=mat('floor', (0.05, 0.045, 0.04), rough=0.22, tex=stone((0.035, 0.032, 0.03), (0.11, 0.095, 0.08), 2.5)),
+    floor=mat('floor', (0.05, 0.045, 0.04), rough=0.12, tex=marble((0.02, 0.019, 0.02), (0.09, 0.08, 0.07), 0.5)),
     ceil=mat('ceil', (0.4, 0.25, 0.14), rough=0.55, tex=wood((0.22, 0.12, 0.06), (0.52, 0.32, 0.17), 9.0)),
     panel=mat('panel', (0.3, 0.18, 0.1), rough=0.45, tex=wood((0.12, 0.065, 0.035), (0.34, 0.2, 0.11), 5.0, vertical=True)),
-    feature=mat('feature', (0.06, 0.05, 0.045), rough=0.35, tex=stone((0.03, 0.026, 0.024), (0.09, 0.075, 0.062), 1.6)),
+    feature=mat('feature', (0.06, 0.05, 0.045), rough=0.4, tex=wood((0.028, 0.016, 0.009), (0.11, 0.065, 0.035), 3.0, vertical=True)),
     walnut=mat('walnut', (0.12, 0.07, 0.04), rough=0.3, tex=wood((0.06, 0.035, 0.02), (0.17, 0.1, 0.055), 14.0)),
     black=mat('black', (0.012, 0.012, 0.014), rough=0.35, metal=0.4),
     steel=mat('steel', (0.03, 0.045, 0.075), rough=0.3, metal=0.8),
@@ -222,7 +251,9 @@ M = dict(
     glass=None,
     blank=mat('blank', (0.0, 0.0, 0.0), rough=0.2, emit=(0.008, 0.016, 0.011), strength=1.0),
     cove=mat('cove', (1, 0.6, 0.3), emit=(1.0, 0.58, 0.26), strength=14.0),
-    downl=mat('downl', (1, 0.9, 0.8), emit=(1.0, 0.86, 0.7), strength=30.0),
+    downl=mat('downl', (1, 0.9, 0.8), emit=(1.0, 0.84, 0.66), strength=12.0),
+    marble=mat('marble', (0.2, 0.18, 0.16), rough=0.14, tex=marble((0.16, 0.146, 0.13), (0.33, 0.3, 0.26), 1.2)),
+    underglow=mat('underglow', (1, 0.6, 0.3), emit=(1.0, 0.6, 0.3), strength=2.5),
     green=mat('green', (0.2, 0.9, 0.5), emit=(0.24, 1.0, 0.55), strength=4.0),
 )
 g = bpy.data.materials.new('glass')
@@ -269,28 +300,36 @@ nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
 W2, FY, BY, CH = P['room_w'] / 2, P['front_y'], P['back_y'], P['ceil']
 box('floor', (0, (FY + BY) / 2, -0.05), (P['room_w'] + 2, FY - BY + 2, 0.1), M['floor'])
 box('ceiling', (0, (FY + BY) / 2, CH + 0.05), (P['room_w'] + 2, FY - BY + 2, 0.1), M['ceil'])
-# ceiling plank seams and recessed downlights
-for i, y in enumerate([BY + 1.5 + k * 2.2 for k in range(int((FY - BY) / 2.2))]):
-    for x in [-5.4, -1.8, 1.8, 5.4]:
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.07, depth=0.01, location=(x, y, CH - 0.004))
+# ceiling: wood planks running front to back (thin dark seams), small warm downlights in four rows
+for k in range(int(P['room_w'] / P['plank'])):
+    x = -W2 + (k + 1) * P['plank']
+    box(f'seam{k}', (x, (FY + BY) / 2, CH - 0.003), (0.012, FY - BY, 0.006), M['black'])
+for y in [BY + 1.2 + k * 2.4 for k in range(int((FY - BY - 1.2) / 2.4) + 1)]:
+    for x in P['downl_x']:
+        bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.01, location=(x, y, CH - 0.004))
         bpy.context.object.data.materials.append(M['downl'])
-        light_point((x, y, CH - 0.12), 70)
-# side walls: wood panels with a reveal line every 1.2 m
+        light_point((x, y, CH - 0.1), P['downl_w'], radius=0.04)
+# side walls: warm wood panels with a reveal every 1.2 m, a black base, and an amber cove tucked into the ceiling edge
 gc = P['glass_corner']
 for s in (-1, 1):
     box(f'wall{s}', (s * (W2 + 0.05), (FY + BY) / 2, CH / 2), (0.1, FY - BY, CH), M['panel'])
     for k in range(int((FY - BY) / 1.2)):
         box(f'reveal{s}{k}', (s * (W2 - 0.002), BY + k * 1.2, CH / 2), (0.01, 0.012, CH), M['black'])
     box(f'base{s}', (s * (W2 - 0.02), (FY + BY) / 2, 0.05), (0.04, FY - BY, 0.1), M['black'])
-    # a cove along the top of each side wall
-    box(f'scove{s}', (s * (W2 - 0.12), (FY + BY) / 2, CH - 0.18), (0.04, FY - BY, 0.03), M['cove'])
-# front: the stone feature wall between two glass corners in a navy steel grid
+    box(f'scove{s}', (s * (W2 - 0.03), (FY + BY) / 2, CH - 0.035), (0.03, FY - BY, 0.02), M['cove'])
+    light_area((s * (W2 - 0.12), (FY + BY) / 2 + 2, CH - 0.06), (0.1, FY - BY - 4), 260, (1.0, 0.62, 0.32))
+# front: a dark horizontal-grain wood feature wall, washed from the top by an amber cove, between dark wood columns
+# and two glass corners in a navy steel grid
 fw = P['room_w'] - 2 * gc
 box('feature', (0, FY + 0.06, CH / 2), (fw, 0.12, CH), M['feature'])
-box('fcove_top', (0, FY - 0.05, P['wall_scr'][3] + 0.32), (fw - 0.6, 0.06, 0.035), M['cove'])
-box('fcove_soffit', (0, FY - 0.25, P['wall_scr'][3] + 0.36), (fw - 0.4, 0.45, 0.05), M['feature'])
-box('fcove_low', (0, FY - 0.05, 0.12), (fw - 0.6, 0.06, 0.03), M['cove'])
+for k in range(1, int(CH / 0.6)):
+    box(f'freveal{k}', (0, FY - 0.002, k * 0.6), (fw, 0.01, 0.008), M['black'])
+box('fsoffit', (0, FY - 0.2, CH - 0.06), (fw, 0.4, 0.12), M['ceil'])
+box('fcove', (0, FY - 0.02, CH - 0.13), (fw - 0.1, 0.03, 0.02), M['cove'])
+light_area((0, FY - 0.1, CH - 0.16), (fw - 0.2, 0.06), P['graze_w'], (1.0, 0.6, 0.3))
+box('fcove_low', (0, FY - 0.04, 0.05), (fw - 0.2, 0.05, 0.02), M['cove'])
 for s in (-1, 1):
+    box(f'column{s}', (s * (fw / 2 - 0.15), FY - 0.12, CH / 2), (0.34, 0.3, CH), M['walnut'])
     x0 = s * (fw / 2 + gc / 2)
     quad(f'glass{s}', [(x0 - gc / 2, FY + 0.02, 0), (x0 + gc / 2, FY + 0.02, 0), (x0 + gc / 2, FY + 0.02, CH), (x0 - gc / 2, FY + 0.02, CH)], M['glass'])
     for z in (0.02, 1.4, 2.9, CH - 0.02):
@@ -298,18 +337,18 @@ for s in (-1, 1):
     for dx in (-gc / 2, 0, gc / 2):
         box(f'mull_v{s}{dx}', (x0 + dx, FY + 0.02, CH / 2), (0.07, 0.09, CH), M['steel'])
 night_pl = quad('night', [(-40, FY + 30, -20), (40, FY + 30, -20), (40, FY + 30, 40), (-40, FY + 30, 40)], night)
-# the market screen (live surface) with a slim black frame
+# the market screen (live surface): a slim black frame, its foot behind the counter
 wl, wr, wb, wt = P['wall_scr']
-box('wframe', (0, FY - 0.03, (wb + wt) / 2), (wr - wl + 0.14, 0.06, wt - wb + 0.14), M['black'])
+box('wframe', (0, FY - 0.03, (wb + wt) / 2), (wr - wl + 0.1, 0.06, wt - wb + 0.1), M['black'])
 wall_scr = quad('wall_screen', [(wl, FY - 0.065, wb), (wr, FY - 0.065, wb), (wr, FY - 0.065, wt), (wl, FY - 0.065, wt)], M['blank'])
 LIVE.append(wall_scr)
-light_area((0, FY - 0.6, (wb + wt) / 2), (wr - wl, wt - wb), 220, (0.55, 1.0, 0.75), rot=(math.radians(-90), 0, 0))
-# side screens (live surfaces): Potential Buys on the left, In Trades on the right
+light_area((0, FY - 0.6, (wb + wt) / 2), (wr - wl, wt - wb), 260, (0.55, 1.0, 0.75), rot=(math.radians(-90), 0, 0))
+# side screens (live surfaces), floor-standing at 1.6 m up to just under the ceiling: Potential Buys left, In Trades right
 sy0, sy1, sz0, sz1 = P['side_scr']
 sides = {}
 for s, key in ((-1, 'sideWait'), (1, 'sideTrades')):
     x = s * (W2 - 0.09)
-    box(f'sframe{s}', (s * (W2 - 0.05), (sy0 + sy1) / 2, (sz0 + sz1) / 2), (0.06, sy1 - sy0 + 0.14, sz1 - sz0 + 0.14), M['black'])
+    box(f'sframe{s}', (s * (W2 - 0.05), (sy0 + sy1) / 2, (sz0 + sz1) / 2), (0.06, sy1 - sy0 + 0.1, sz1 - sz0 + 0.08), M['black'])
     near, far = (x, sy0), (x, sy1)
     # bottom-left, bottom-right, top-right, top-left as seen from the camera
     pts = [(near[0], near[1], sz0), (far[0], far[1], sz0), (far[0], far[1], sz1), (near[0], near[1], sz1)] if s < 0 else \
@@ -319,60 +358,86 @@ for s, key in ((-1, 'sideWait'), (1, 'sideTrades')):
     sides[key] = pts
     light_area((s * (W2 - 0.7), (sy0 + sy1) / 2, (sz0 + sz1) / 2), (sy1 - sy0, sz1 - sz0), 70, (0.55, 1.0, 0.75), rot=(0, math.radians(-90 * s), 0))
 
+
 # ----------------------------------------------------------------------------------------------------------------------
-# Desks: two arcs, the far row on a tier with an amber step light
+# The trading counter: one long curved counter carrying the half ticker (a screen band drawn live by the page). Both
+# follow an arc around an axis beyond the front wall, so the band bulges toward the viewer like the ring's front.
 # ----------------------------------------------------------------------------------------------------------------------
 C = Vector((0, P['arc_cy'], 0))
-half = math.radians(P['arc_deg'] / 2)
-monitors = []
 
 
-def desk(slot, row, ang, R, mw, rise):
-    n = Vector((math.sin(ang), -math.cos(ang), 0))  # faces the camera side
-    t = Vector((math.cos(ang), math.sin(ang), 0))    # along the desk, to the camera's right
-    p = C + n * R
-    rot = ang
-    dw = mw + 0.3
-    top_z = rise + P['desk_h']
-    box(f'desk{slot}', p + Vector((0, 0, top_z - 0.025)), (dw, P['desk_d'], 0.05), M['walnut'], rot)
-    box(f'desk{slot}_panel', p - n * (P['desk_d'] / 2 - 0.04) + Vector((0, 0, rise + P['desk_h'] / 2)), (dw - 0.04, 0.04, P['desk_h'] - 0.05), M['black'], rot)
-    for s in (-1, 1):
-        box(f'desk{slot}_leg{s}', p + t * s * (dw / 2 - 0.05) + Vector((0, 0, rise + P['desk_h'] / 2)), (0.06, P['desk_d'] - 0.1, P['desk_h'] - 0.05), M['black'], rot)
-    box(f'desk{slot}_led', p + n * (P['desk_d'] / 2 - 0.01) + Vector((0, 0, top_z - 0.06)), (dw - 0.1, 0.01, 0.012), M['green'], rot)
-    mh = mw / 2
-    mc = p - n * 0.18 + Vector((0, 0, top_z + 0.16 + mh / 2))
-    box(f'mon{slot}_bezel', mc - n * 0.03, (mw + 0.05, 0.045, mh + 0.05), M['black'], rot)
-    box(f'mon{slot}_stand', p - n * 0.26 + Vector((0, 0, top_z + 0.09)), (0.08, 0.05, 0.18), M['black'], rot)
-    sc = mc + n * 0.0
-    up = Vector((0, 0, 1))
-    q = [sc - t * mw / 2 - up * mh / 2, sc + t * mw / 2 - up * mh / 2, sc + t * mw / 2 + up * mh / 2, sc - t * mw / 2 + up * mh / 2]
-    o = quad(f'screen{slot}', q, M['blank'])
-    LIVE.append(o)
-    light_area(sc + n * 0.35, (mw, mh), 18, (0.5, 1.0, 0.7), rot=(math.radians(90), 0, ang))
-    # a chair on the camera side, facing the desk
-    cp = p + n * (P['desk_d'] / 2 + 0.55) + Vector((0, 0, rise))
-    box(f'chair{slot}_seat', cp + Vector((0, 0, 0.47)), (0.52, 0.5, 0.08), M['chair'], rot)
-    box(f'chair{slot}_back', cp + n * 0.26 + Vector((0, 0, 0.8)), (0.5, 0.06, 0.6), M['chair'], rot)
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.03, depth=0.42, location=cp + Vector((0, 0, 0.22)))
+def arc_solid(name, r0, r1, z0, z1, a0, a1, m, segs=96):
+    """An annulus sector around C (r0..r1, angles from the camera's side, + to the right), extruded z0..z1."""
+    bm = bmesh.new()
+    vs = []
+    for i in range(segs + 1):
+        a = a0 + (a1 - a0) * i / segs
+        d = Vector((math.sin(a), -math.cos(a), 0))
+        pi, po = C + d * r0, C + d * r1
+        vs.append([bm.verts.new((pi.x, pi.y, z0)), bm.verts.new((po.x, po.y, z0)), bm.verts.new((po.x, po.y, z1)), bm.verts.new((pi.x, pi.y, z1))])
+    for i in range(segs):
+        a, b2 = vs[i], vs[i + 1]
+        for k in range(4):
+            bm.faces.new((a[k], b2[k], b2[(k + 1) % 4], a[(k + 1) % 4]))
+    bm.faces.new(vs[0][::-1])
+    bm.faces.new(vs[-1])
+    bmesh.ops.recalc_face_normals(bm, faces=bm.faces)
+    me = bpy.data.meshes.new(name)
+    bm.to_mesh(me)
+    bm.free()
+    o = bpy.data.objects.new(name, me)
+    scn.collection.objects.link(o)
+    o.data.materials.append(m)
+    return o
+
+
+def on_arc(r, a, z):
+    return (C.x + r * math.sin(a), C.y - r * math.cos(a), z)
+
+
+br, (bz0, bz1), ba = P['band_r'], P['band_z'], P['band_a']
+ca = P['counter_a']
+c_in, c_out, c_top = P['counter']
+# a hotel-lobby / bank-teller counter: one unbroken curve, a marble slab top over a marble front, set on a recessed
+# black plinth with a very soft amber glow on the floor beneath (no dividers, no chairs)
+arc_solid('counter_top', c_in, c_out + 0.05, c_top - 0.05, c_top, -ca, ca, M['marble'])
+arc_solid('counter_front', c_out - 0.06, c_out, 0.1, c_top - 0.05, -ca + 0.004, ca - 0.004, M['marble'])
+arc_solid('counter_body', c_in + 0.05, c_out - 0.06, 0.1, c_top - 0.05, -ca + 0.01, ca - 0.01, M['black'])
+arc_solid('counter_plinth', c_in + 0.05, c_out - 0.14, 0.0, 0.1, -ca + 0.01, ca - 0.01, M['black'])
+arc_solid('counter_glow', c_out - 0.16, c_out - 0.14, 0.085, 0.095, -ca + 0.02, ca - 0.02, M['underglow'])
+# the band's housing, a little behind the live band, and a slim bronze cap
+arc_solid('band_housing', br - 0.12, br - 0.04, c_top, bz1 + 0.06, -ba - 0.015, ba + 0.015, M['black'])
+arc_solid('band_cap', br - 0.13, br - 0.03, bz1 + 0.06, bz1 + 0.075, -ba - 0.015, ba + 0.015, M['bronze'])
+# the band (live surface): the near face of a cylinder around C
+bm = bmesh.new()
+segs = 160
+bot = [bm.verts.new(on_arc(br, -ba + 2 * ba * i / segs, bz0)) for i in range(segs + 1)]
+top = [bm.verts.new(on_arc(br, -ba + 2 * ba * i / segs, bz1)) for i in range(segs + 1)]
+for i in range(segs):
+    bm.faces.new((bot[i], bot[i + 1], top[i + 1], top[i]))
+me = bpy.data.meshes.new('band')
+bm.to_mesh(me)
+bm.free()
+band = bpy.data.objects.new('band', me)
+scn.collection.objects.link(band)
+band.data.materials.append(M['blank'])
+LIVE.append(band)
+# the band's glow on the counter top and the floor
+for k in range(-3, 4):
+    a = ba * k / 3.5
+    p = Vector(on_arc(br + 0.03, a, (bz0 + bz1) / 2))
+    light_area(p, (2.6, bz1 - bz0), 12, (0.5, 1.0, 0.7), rot=(math.radians(-90), 0, a))
+# low-back chairs on the viewer's side, kept below the band's foot in the view (off: the floor reads cleaner without)
+for k in range(P['chairs'] if P['chairs'] > 1 else 0):
+    a = -ca * 0.82 + 2 * ca * 0.82 * k / (P['chairs'] - 1)
+    cp = Vector(on_arc(c_out + 0.55, a, 0))
+    box(f'chair{k}_seat', cp + Vector((0, 0, 0.45)), (0.5, 0.48, 0.07), M['chair'], a)
+    n = Vector((math.sin(a), -math.cos(a), 0))
+    box(f'chair{k}_back', cp + n * 0.24 + Vector((0, 0, 0.6)), (0.48, 0.05, 0.24), M['chair'], a)
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.025, depth=0.4, location=cp + Vector((0, 0, 0.21)))
+    bpy.context.object.data.materials.append(M['bronze'])
+    bpy.ops.mesh.primitive_cylinder_add(radius=0.26, depth=0.025, location=cp + Vector((0, 0, 0.015)))
     bpy.context.object.data.materials.append(M['black'])
-    bpy.ops.mesh.primitive_cylinder_add(radius=0.3, depth=0.03, location=cp + Vector((0, 0, 0.03)))
-    bpy.context.object.data.materials.append(M['black'])
-    tag = sc - up * (mh / 2 + 0.075)
-    monitors.append(dict(slot=slot, row=row, quad=q, tag=tag, tagW=mw * 0.5))
-
-
-def angles(n):
-    return [-half + 2 * half * i / (n - 1) for i in range(n)] if n > 1 else [0.0]
-
-
-# slot numbers: near row 0..6 left to right, far row 7..11 left to right
-for i, a in enumerate(angles(P['near_n'])):
-    desk(i, 'inner', a, P['near_r'], P['mon_near'], 0.0)
-fr = P['far_rise']
-ring_solid('tier', C, P['far_r'] - 1.3, P['far_r'] + 0.75, 0, fr, -half - 0.12, half + 0.12, M['walnut'])
-ring_solid('tier_step', C, P['far_r'] + 0.75, P['far_r'] + 0.79, fr - 0.04, fr - 0.01, -half - 0.12, half + 0.12, M['cove'])
-for i, a in enumerate(angles(P['far_n'])):
-    desk(P['near_n'] + i, 'outer', a, P['far_r'], P['mon_far'], fr)
 
 # ----------------------------------------------------------------------------------------------------------------------
 # The ticker ring (both faces live), bronze rims and rods to the ceiling
@@ -442,11 +507,7 @@ def check(label, pts, own):
             problems.append(f'{label}: blocked by {obj.name} at {tuple(round(v, 2) for v in loc)}')
 
 
-for m in monitors:
-    # sample inside the screen too, not only the corners
-    q = [Vector(v) for v in m['quad']]
-    pts = q + [(q[0] + q[2]) / 2, (q[0] * 3 + q[2]) / 4, (q[0] + q[2] * 3) / 4]
-    check(f"monitor {m['slot']}", pts, f"screen{m['slot']}")
+check('band', [on_arc(br, ba * k / 8, z) for k in range(-8, 9) for z in (bz0 + 0.01, (bz0 + bz1) / 2, bz1 - 0.01)], 'band')
 check('market screen', [(wl, FY - 0.07, wb), (wr, FY - 0.07, wb), (wr, FY - 0.07, wt), (wl, FY - 0.07, wt)], 'wall_screen')
 for k, pts in sides.items():
     check(k, pts, k)
@@ -460,12 +521,13 @@ man = dict(
     frame=dict(tx=P['tx'], top=P['top']),
     plate=dict(w=pw, h=ph, left=-P['tx'], right=P['tx'], top=P['top'], bottom=P['bottom']),
     camera=dict(pos=T(eye), fwd=[0.0, 0.0, -1.0], up=[0.0, 1.0, 0.0]),
-    # desks fill the slots in this order: the near row centre-out, then the far row centre-out
     order=[3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11],
-    monitors=[dict(slot=m['slot'], row=m['row'], quad=[T(v) for v in m['quad']], tag=T(m['tag']), tagW=round(m['tagW'], 4)) for m in monitors],
+    monitors=[],
     wall=[T(v) for v in [(wl, FY - 0.065, wb), (wr, FY - 0.065, wb), (wr, FY - 0.065, wt), (wl, FY - 0.065, wt)]],
-    sideWait=[T((v[0], v[1], P['side_html_top'] if v[2] > sz0 else v[2])) for v in sides['sideWait']],
-    sideTrades=[T((v[0], v[1], P['side_html_top'] if v[2] > sz0 else v[2])) for v in sides['sideTrades']],
+    sideWait=[T(v) for v in sides['sideWait']],
+    sideTrades=[T(v) for v in sides['sideTrades']],
+    # the half ticker: the near face of a cylinder (axis c in x, z; radius r; y0..y1 high); angles in radians, + to the right
+    arc=dict(c=[0.0, -P['arc_cy']], r=br, y0=bz0, y1=bz1, a0=-ba, a1=ba),
     ticker=dict(outer=dict(c=[rc[0], 0.0, -rc[1]], r=rr, y0=r0, y1=r0 + rh), inner=dict(c=[rc[0], 0.0, -rc[1]], r=rr - P['ring_gap'], y0=r0, y1=r0 + rh)),
     settings=P,
 )
