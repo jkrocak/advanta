@@ -1147,7 +1147,7 @@ function zoomApply(anim = false) {
   el.style.scale = zoom.z === 1 ? '' : String(zoom.z)
 }
 const touches = new Map<number, { x: number; y: number }>()
-let pinch: { d0: number; z0: number; px: number; py: number } | null = null, pinchSwallow = 0
+let pinch: { d0: number; z0: number; px: number; py: number; L: number; T: number; w: number; h: number } | null = null, pinchSwallow = 0, zRaf = 0
 const two = () => { const [a, b] = [...touches.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } }
 function zPointerDown(e: PointerEvent) {
   if (e.pointerType === 'mouse' || !laneSwOn.value) return
@@ -1155,25 +1155,36 @@ function zPointerDown(e: PointerEvent) {
   if (touches.size === 2) {
     sw.wait.cancel(); sw.trades.cancel(); bandSw.cancel()
     const t = two(), r = root.value!.getBoundingClientRect(), S = fitK() * zoom.z
-    pinch = { d0: Math.max(10, t.d), z0: zoom.z, px: (t.mx - r.left) / S, py: (t.my - r.top) / S } // the floor point under the fingers
+    const el = root.value!
+    // the floor point under the fingers, and the floor's box (read once: reading layout on every move costs frames)
+    pinch = { d0: Math.max(10, t.d), z0: zoom.z, px: (t.mx - r.left) / S, py: (t.my - r.top) / S, L: el.offsetLeft, T: el.offsetTop, w: el.offsetWidth, h: el.offsetHeight }
+    el.style.willChange = 'translate, scale' // while pinching the browser scales the floor's picture instead of redrawing it each move
   }
 }
 function zPointerMove(e: PointerEvent) {
   if (!touches.has(e.pointerId)) return
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
-  if (!pinch || touches.size < 2) return
-  const t = two(), k = fitK(), el = root.value!
-  zoom.z = Math.max(1, Math.min(ZMAX, (pinch.z0 * t.d) / pinch.d0))
-  const S = k * zoom.z, L = el.offsetLeft, T = el.offsetTop, w = el.offsetWidth, h = el.offsetHeight
+  if (!pinch || touches.size < 2 || zRaf) return
+  zRaf = requestAnimationFrame(zStep) // at most once a frame, with the latest finger positions
+}
+function zStep() {
+  zRaf = 0
+  const p = pinch
+  if (!p || touches.size < 2) return
+  const t = two(), k = fitK()
+  zoom.z = Math.max(1, Math.min(ZMAX, (p.z0 * t.d) / p.d0))
+  const S = k * zoom.z
   // keep that floor point under the fingers' midpoint (two fingers moving together pan); never past the edges
-  zoom.tx = Math.min(0, Math.max(k * w - S * w, t.mx - L - pinch.px * S))
-  zoom.ty = Math.min(0, Math.max(k * h - S * h, t.my - T - pinch.py * S))
+  zoom.tx = Math.min(0, Math.max(k * p.w - S * p.w, t.mx - p.L - p.px * S))
+  zoom.ty = Math.min(0, Math.max(k * p.h - S * p.h, t.my - p.T - p.py * S))
   zoomApply()
 }
 function zPointerUp(e: PointerEvent) {
   if (!touches.delete(e.pointerId)) return
   if (pinch && touches.size < 2) {
     pinch = null; pinchSwallow = performance.now() + 400 // lifting the fingers is not a tap
+    cancelAnimationFrame(zRaf); zRaf = 0
+    if (root.value) root.value.style.willChange = '' // one sharp redraw at the final zoom
     if (zoom.z < 1.05) { zoom.z = 1; zoom.tx = 0; zoom.ty = 0; zoomApply(true) } // pinched back out: the normal view
   }
 }
