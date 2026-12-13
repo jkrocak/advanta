@@ -36,6 +36,10 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
   private quoteCache: { at: number; map: Map<string, Quote> } | null = null;
   /** highest / lowest price seen per symbol in the forming 1h bar */
   private seen = new Map<string, { t: number; h: number; l: number }>();
+  /** Read-only: the last universe quote sweep if it is at most `maxAgeMs` old (the intraday trigger job re-arms from it). */
+  cachedQuotes(maxAgeMs: number, now = Date.now()): Map<string, Quote> | null {
+    return this.quoteCache && now - this.quoteCache.at <= maxAgeMs ? this.quoteCache.map : null;
+  }
   /** batch quote fetcher (replaceable in tests) */
   fetchBatch: (symbols: string[]) => Promise<Quote[]> = (s) => this.yahooSpark(s);
   spacingMs: number = WATCH.spacingMs;

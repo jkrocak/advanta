@@ -35,6 +35,7 @@ import { SkepticController } from './skeptic.controller';
 import { VariantsService } from './variants.service';
 import { VariantsController } from './variants.controller';
 import { PatternsController } from './patterns.controller';
+import { IntradayTriggerService } from './intraday-trigger.service';
 import { SessionService } from './session.service';
 import { SessionController } from './session.controller';
 import { WeightingService } from './weighting.service';
@@ -84,7 +85,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
   controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, PatternsController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

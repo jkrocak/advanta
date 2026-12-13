@@ -10,7 +10,7 @@ import { fillBench, stepBench, BenchTrade } from '../bench';
 import { ALL_DAILY } from '../../lquid.config';
 import { Bar, EarningsEvent } from '../types';
 
-function walk(seed: number, n: number, drift: number): Bar[] {
+export function walk(seed: number, n: number, drift: number): Bar[] {
   let s = seed, px = 40 + (seed % 50);
   const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647;
   const out: Bar[] = [];

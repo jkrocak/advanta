@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { defaultPlacement, MANAGED_FAMILIES, TierService } from './tiers.service';
-import { ALL_DAILY, CANDIDATES, STRATEGIES } from './lquid.config';
+import { ALL_DAILY, CANDIDATES, LIVE_CANDIDATES, STRATEGIES } from './lquid.config';
 import { CANDIDATE_FROM } from './core/strategies';
 
 /** Minimal in-memory stand-ins for the two Mongoose models. */
@@ -21,16 +21,17 @@ describe('tier registry', () => {
     expect(defaultPlacement('pullback_rsi2')).toMatchObject({ tier: 'active', since: '2026-12-02' });
     for (const c of CANDIDATES) expect(defaultPlacement(c.family ?? c.id)).toMatchObject({ tier: 'bench', since: CANDIDATE_FROM[c.family ?? c.id] ?? '2026-12-09', kind: 'scouted' });
     expect(defaultPlacement('value_return')).toMatchObject({ tier: 'bench', since: '2026-12-14' }); // forward only from its own first session
-    expect(MANAGED_FAMILIES).toHaveLength(8 + CANDIDATES.length);
+    expect(MANAGED_FAMILIES).toHaveLength(8 + CANDIDATES.length + LIVE_CANDIDATES.length);
+    for (const c of LIVE_CANDIDATES) expect(defaultPlacement(c.id)).toMatchObject({ tier: 'bench', since: '2026-12-14', kind: 'scouted' });
     expect(STRATEGIES.some((s) => CANDIDATES.includes(s))).toBe(false); // candidates are not in the screener / floor list
-    expect(ALL_DAILY).toHaveLength(STRATEGIES.length + CANDIDATES.length);
+    expect(ALL_DAILY).toHaveLength(STRATEGIES.length + CANDIDATES.length + LIVE_CANDIDATES.length);
   });
   it('places every family with a logged first placement, hides bench and retired from activeDaily, and audits every change', async () => {
     const m = fakeModels();
     const svc = new TierService(m.tiers, m.logs);
     await svc.ready(true);
     expect(m.log).toHaveLength(MANAGED_FAMILIES.length);
-    expect(m.log.filter((l) => l.kind === 'scouted')).toHaveLength(CANDIDATES.length);
+    expect(m.log.filter((l) => l.kind === 'scouted')).toHaveLength(CANDIDATES.length + LIVE_CANDIDATES.length);
     expect(svc.activeDaily().map((c) => c.id).sort()).toEqual(STRATEGIES.map((c) => c.id).sort());
     expect(svc.isActive('cipher_confluence_v1_1')).toBe(true); // versions share the family's tier
     expect(svc.isActive('range_reversion_1h')).toBe(true); // pinned intraday rungs are never tier-managed

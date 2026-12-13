@@ -54,6 +54,10 @@ interface ConfigBase {
   risk: RiskRails;
   /** 'short' = a bench-only short strategy (docs/SHORT-SIDE-SPEC.md); absent = long. Shorts never reach the portfolio. */
   side?: 'short';
+  /** 'intraday' = a "_live" bench version triggered during the session (docs/INTRADAY-TRIGGER-SPEC.md); absent = on the close */
+  trigger?: 'intraday';
+  /** live versions: the close-based parent family, so reports pair them */
+  parent?: string;
 }
 
 export interface BreakoutConfig extends ConfigBase {
@@ -638,7 +642,7 @@ export const TWO_SHELF_LONG_V1: TwoShelfLongConfig = deepFreeze({
 /** First signal session of the bench candidates (forward only: signals count from this close). */
 export const BENCH_CANDIDATE_FROM = '2026-12-09';
 /** Candidates added later join the bench from their own first session (forward only; nothing before it). */
-export const CANDIDATE_FROM: Record<string, string> = Object.freeze({ value_return: '2026-12-14', value_return_short: '2026-12-14', two_shelf_short: '2026-12-14', two_shelf_long: '2026-12-14' }) as Record<string, string>;
+export const CANDIDATE_FROM: Record<string, string> = Object.freeze({ value_return: '2026-12-14', value_return_short: '2026-12-14', two_shelf_short: '2026-12-14', two_shelf_long: '2026-12-14', value_return_live: '2026-12-14', value_return_short_live: '2026-12-14', two_shelf_short_live: '2026-12-14', two_shelf_long_live: '2026-12-14', turtle_breakout_live: '2026-12-14', high52_live: '2026-12-14' }) as Record<string, string>;
 
 /** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
 export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03', wolfe_wave: '2026-12-09', session_model: '2026-12-09' }) as Record<string, string>;

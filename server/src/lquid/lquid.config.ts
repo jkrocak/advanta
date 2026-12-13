@@ -1,3 +1,4 @@
+import { liveOf } from './core/live';
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE } from './universe';
 import { BASE_BREAKOUT_V1, IBS_REVERSION_V1, RS_HIGH_V1, TURTLE_V1, VALUE_RETURN_V1, VALUE_RETURN_SHORT_V1, TWO_SHELF_SHORT_V1, TWO_SHELF_LONG_V1, CIPHER_V1, CIPHER_V1_1, DOUBLE7_V1, HIGH52_V1, PEAD_V1, PULLBACK_RSI2_V1, RANGE_REVERSION_V1, StrategyConfig, WOLFE_V1 } from './core/strategies';
 
@@ -27,8 +28,21 @@ export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1,
  * portfolio's sleeves only if the lifecycle review promotes them (docs/strategy-lifecycle.md).
  */
 export const CANDIDATES: StrategyConfig[] = [IBS_REVERSION_V1, TURTLE_V1, RS_HIGH_V1, VALUE_RETURN_V1, VALUE_RETURN_SHORT_V1, TWO_SHELF_SHORT_V1, TWO_SHELF_LONG_V1];
+/**
+ * Intraday "_live" bench versions (docs/INTRADAY-TRIGGER-SPEC.md; Captian review Dec 13, decisions a to d): each its own
+ * family, 1.0.0, rules of its close-based parent unchanged except trigger timing (and the prior session's ATR in the stop).
+ * Bench only; the portfolio strategies are not changed (HI52's portfolio switch is a later round).
+ */
+export const LIVE_CANDIDATES: StrategyConfig[] = [
+  liveOf(VALUE_RETURN_V1, 'value_return_live', 'Value return (live)'),
+  liveOf(VALUE_RETURN_SHORT_V1, 'value_return_short_live', 'Value return short (live)'),
+  liveOf(TWO_SHELF_SHORT_V1, 'two_shelf_short_live', 'Two-shelf short (live)'),
+  liveOf(TWO_SHELF_LONG_V1, 'two_shelf_long_live', 'Two-shelf long (live)'),
+  liveOf(TURTLE_V1, 'turtle_breakout_live', 'Turtle (live)'),
+  liveOf(HIGH52_V1, 'high52_live', '52-wk high (live)'),
+];
 /** Every daily strategy the tier registry can place: the original set plus the candidates. */
-export const ALL_DAILY: StrategyConfig[] = [...STRATEGIES, ...CANDIDATES];
+export const ALL_DAILY: StrategyConfig[] = [...STRATEGIES, ...CANDIDATES, ...LIVE_CANDIDATES];
 export const HEADLINE = PULLBACK_RSI2_V1;
 
 /** Paper sub-account per strategy family (base_breakout keeps its original account name). */

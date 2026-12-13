@@ -1,7 +1,7 @@
 import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
-import { ALL_DAILY, CANDIDATES } from './lquid.config';
+import { ALL_DAILY, CANDIDATES, LIVE_CANDIDATES } from './lquid.config';
 import { BENCH_CANDIDATE_FROM, CANDIDATE_FROM, DAILY_SLEEVE_FROM, StrategyConfig } from './core/strategies';
 import { PORTFOLIO_START } from './core/portfolio';
 import { strategyFamily } from './core/weighting';
@@ -10,7 +10,7 @@ import { Tier, TIERS } from './core/lifecycle';
 export const familyOfCfg = (c: { id: string; family?: string }) => c.family ?? c.id;
 /** Every family the registry places (the daily strategies and the scouted candidates). Intraday rungs and the session model are pinned active. */
 export const MANAGED_FAMILIES: string[] = [...new Set(ALL_DAILY.map(familyOfCfg))];
-const CAND = new Set(CANDIDATES.map(familyOfCfg));
+const CAND = new Set([...CANDIDATES, ...LIVE_CANDIDATES].map(familyOfCfg));
 /** Bench-only short families (docs/SHORT-SIDE-SPEC.md): never moved to active until a portfolio short spec exists. */
 export const SHORT_FAMILIES: ReadonlySet<string> = new Set(ALL_DAILY.filter((c) => c.side === 'short').map(familyOfCfg));
 

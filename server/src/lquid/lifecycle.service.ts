@@ -18,7 +18,7 @@ export const LIFECYCLE_SETTING = 'lifecycle';
 const TICK_MS = 10 * 60e3;
 /** repo root: server/dist/src/lquid -> four levels up (the checkout the API runs from); LQUID_DOCS_DIR overrides */
 const DOCS_DIR = () => process.env.LQUID_DOCS_DIR || path.resolve(__dirname, '../../../../docs');
-const CODES: Record<string, string> = { base_breakout: 'BRKO', pullback_rsi2: 'PRSI', pead: 'PEAD', cipher_confluence: 'CIPH', range_reversion: 'RNGR', double7_pullback: 'DBL7', high52_momentum: 'HI52', wolfe_wave: 'WLFW', ibs_reversion: 'IBSR', turtle_breakout: 'TRTL', rs_line_high: 'RSHI', value_return: 'VRTN', value_return_short: 'VRTS', two_shelf_short: 'TSHS', two_shelf_long: 'TSHL' };
+const CODES: Record<string, string> = { base_breakout: 'BRKO', pullback_rsi2: 'PRSI', pead: 'PEAD', cipher_confluence: 'CIPH', range_reversion: 'RNGR', double7_pullback: 'DBL7', high52_momentum: 'HI52', wolfe_wave: 'WLFW', ibs_reversion: 'IBSR', turtle_breakout: 'TRTL', rs_line_high: 'RSHI', value_return: 'VRTN', value_return_short: 'VRTS', two_shelf_short: 'TSHS', two_shelf_long: 'TSHL', value_return_live: 'VRNL', value_return_short_live: 'VRSL', two_shelf_short_live: 'TSSL', two_shelf_long_live: 'TSLL', turtle_breakout_live: 'TRLL', high52_live: 'HI5L' };
 
 /** The weekly slot due at `now` (ET): Friday from 8 PM (after the nightly job and the 7 PM weights recompute), or a weekend catch-up. */
 export function lifecycleSlot(now = new Date()): string | null {

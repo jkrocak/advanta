@@ -21,6 +21,13 @@ export const STRATEGY_CODES: Readonly<Record<string, string>> = {
   value_return_short: 'VRTS',
   two_shelf_short: 'TSHS',
   two_shelf_long: 'TSHL',
+  // intraday "_live" bench versions (docs/INTRADAY-TRIGGER-SPEC.md)
+  value_return_live: 'VRNL',
+  value_return_short_live: 'VRSL',
+  two_shelf_short_live: 'TSSL',
+  two_shelf_long_live: 'TSLL',
+  turtle_breakout_live: 'TRLL',
+  high52_live: 'HI5L',
   session_model: 'SESM',
   portfolio_alloc: 'PALC',
 }

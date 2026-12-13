@@ -24,6 +24,12 @@ The tag reads: `[potential buys]  ID  [in trades]`.
 | VRTS | value_return_short (bench, short)             | Value return short |
 | TSHS | two_shelf_short (bench, short)                | Two-shelf short |
 | TSHL | two_shelf_long (bench candidate)              | Two-shelf long |
+| VRNL | value_return_live (bench, intraday)           | Value return (live) |
+| VRSL | value_return_short_live (bench, intraday, short) | Value return short (live) |
+| TSSL | two_shelf_short_live (bench, intraday, short) | Two-shelf short (live) |
+| TSLL | two_shelf_long_live (bench, intraday)         | Two-shelf long (live) |
+| TRLL | turtle_breakout_live (bench, intraday)        | Turtle (live) |
+| HI5L | high52_live (bench, intraday)                 | 52-wk high (live) |
 | SESM | session_model (no desk)                       | Session model |
 | PALC | portfolio_alloc (not a desk)                  | Portfolio     |
 

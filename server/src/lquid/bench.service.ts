@@ -1,4 +1,4 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { dailyOf, waveExitAt } from './core/cipher';
@@ -6,6 +6,8 @@ import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } fr
 import { historyGate } from './core/portfolio';
 import { BenchTrade, fillBench, stepBench } from './core/bench';
 import { BenchShortTrade, fillShort, isShort, stepBenchShort } from './core/short';
+import { frozenBefore, isLive, LIVE, liveEvaluate, postFillBar } from './core/live';
+import { IBar } from './core/intraday';
 import { LTrade, statsOf } from './core/lifecycle';
 import { COST_PER_SIDE, ALL_DAILY, eligibleFrom } from './lquid.config';
 import { atomic } from './jobs/atomic';
@@ -32,7 +34,32 @@ export class BenchService {
     @InjectModel('BenchState') private readonly state: Model<any>,
     private readonly tiers: TierService,
     private readonly paper: PaperService,
+    /** stored 1h bars (lq_intraday_bars): the entry-day settle and the replay backstop of the intraday "_live" versions */
+    @Optional() @InjectModel('IntradayBars') private readonly hoursModel?: Model<any>,
   ) {}
+
+  /** 1h bars of one session for these symbols (empty when the intraday store is not wired, e.g. in some tests). */
+  async hoursOn(day: string, symbols: string[]): Promise<Map<string, IBar[]>> {
+    if (!this.hoursModel || !symbols.length) return new Map();
+    const docs = await this.hoursModel.aggregate([
+      { $match: { tf: '1h', symbol: { $in: symbols } } },
+      { $project: { symbol: 1, bars: { $filter: { input: '$bars', as: 'b', cond: { $eq: [{ $substrBytes: ['$$b.d', 0, 10] }, day] } } } } },
+    ]);
+    return new Map(docs.map((x: any) => [String(x.symbol), ((x.bars ?? []) as IBar[]).sort((a, b) => a.t - b.t)]));
+  }
+
+  /**
+   * Entry-day settle of a trade filled intraday (docs/INTRADAY-TRIGGER-SPEC.md, change 1): the stop and target are tested
+   * only on data after the fill (quotes seen after it, 1h bars that start after it; the hour holding the fill counts only
+   * if it reaches the stop). With nothing known after the fill, a flat bar at the fill counts the session without a hit.
+   */
+  private settleEntryDay(t: any, cfg: StrategyConfig, d: string, hours: IBar[], dayClose: number | null): boolean {
+    const st: any = t.state;
+    const bar = postFillBar({ side: isShort(cfg) ? 'short' : 'long', fillT: t.live.fillT, fill: t.live.fillPrice, stop: st.stop, day: d, postHigh: t.live.postHigh, postLow: t.live.postLow, dayClose }, hours)
+      ?? { d, o: t.live.fillPrice, h: t.live.fillPrice, l: t.live.fillPrice, c: t.live.fillPrice, v: 0 };
+    t.live = { ...t.live, settled: true, settleBar: bar };
+    return isShort(cfg) ? stepBenchShort(t as BenchShortTrade, bar, d, COST_PER_SIDE, true) : stepBench(t as BenchTrade, bar, false, cfg, d, COST_PER_SIDE, true);
+  }
 
   async processAll(expectedDate?: string) {
     if (this.running) return { processed: [], busy: true };
@@ -85,6 +112,21 @@ export class BenchService {
       await t.save();
       if (closed) log.push(`bench ${t.strategyId} ${d} ${isShort(cfg) ? 'COVER' : 'SELL'} ${t.symbol} (${t.exitReason}, ${(t.r ?? 0).toFixed(2)}R)`);
     }
+    // 1b) intraday "_live" trades filled during this session: settle the entry day on data after the fill only
+    const entered = await this.trades.find({ status: 'open', entryDate: d, 'live.trigger': 'intraday', 'live.settled': { $ne: true } });
+    if (entered.length) {
+      const hrs = await this.hoursOn(d, [...new Set(entered.map((t: any) => String(t.symbol)))]);
+      for (const t of entered) {
+        const cfg = CFG.get(t.strategyId);
+        if (!cfg) continue;
+        const x = bar(t.symbol);
+        const closed = this.settleEntryDay(t, cfg, d, hrs.get(t.symbol) ?? [], x ? x.bar.c : null);
+        t.markModified('state');
+        t.markModified('live');
+        await t.save();
+        if (closed) log.push(`bench ${t.strategyId} ${d} ${isShort(cfg) ? 'COVER' : 'SELL'} ${t.symbol} on its entry day (${t.exitReason}, ${(t.r ?? 0).toFixed(2)}R)`);
+      }
+    }
     // 2) pending signals fill at this session's open (any tier: a signal already made is honoured; a retired family's is cancelled)
     for (const o of await this.trades.find({ status: 'pending', signalDate: { $lt: d } }).sort({ score: -1 })) {
       const cfg = CFG.get(o.strategyId);
@@ -112,6 +154,7 @@ export class BenchService {
     }
     // 3) new signals on this close, for the strategies on the bench
     for (const cfg of this.tiers.benchDaily()) {
+      if (isLive(cfg)) continue; // intraday versions trigger during the session (IntradayTriggerService), never on the close
       const row = this.tiers.row(familyOfCfg(cfg));
       if (row.lastChange ? d <= row.lastChange : d < row.since) continue; // forward only: nothing before it joined the bench
       const busy = new Set((await this.trades.find({ strategyId: cfg.id, status: { $in: ['open', 'pending'] } }, { symbol: 1 }).lean<any[]>()).map((x) => x.symbol));
@@ -125,6 +168,48 @@ export class BenchService {
         n++;
       }
       if (n) log.push(`bench ${cfg.id} ${d}: ${n} signal${n === 1 ? '' : 's'} queued for the next open`);
+    }
+    // 4) replay backstop for the intraday versions (flagged): a trigger the 5-minute sweeps missed (outside the armed list,
+    //    a failed sweep) is replayed on this session's stored 1h bars: the condition must hold at two consecutive hourly
+    //    closes, the fill is the following hour's open plus slippage, and the rest of the day settles on later hours.
+    log.push(...(await this.replayLive(d, ctxs)));
+    return log;
+  }
+
+  private async replayLive(d: string, ctxs: Map<string, SignalContext>): Promise<string[]> {
+    const live = this.tiers.benchDaily().filter((c) => isLive(c)).filter((c) => { const r = this.tiers.row(familyOfCfg(c)); return !(r.lastChange ? d <= r.lastChange : d < r.since); });
+    if (!live.length || !this.hoursModel) return [];
+    const ids = live.map((c) => c.id);
+    const seen = new Set((await this.trades.find({ strategyId: { $in: ids }, $or: [{ status: { $in: ['open', 'pending'] } }, { signalDate: d }] }, { strategyId: 1, symbol: 1 }).lean<any[]>()).map((x) => `${x.strategyId}|${x.symbol}`));
+    const syms = [...ctxs.keys()].filter((s) => ctxs.get(s)!.idx.has(d) && d >= eligibleFrom(s));
+    const hrs = await this.hoursOn(d, syms);
+    const log: string[] = [];
+    for (const s of syms) {
+      const hours = hrs.get(s) ?? [];
+      if (hours.length < 3) continue;
+      const frozen = frozenBefore(ctxs.get(s)!, d);
+      for (const cfg of live) {
+        if (seen.has(`${cfg.id}|${s}`)) continue;
+        const met = hours.map((h) => !!liveEvaluate(cfg, frozen, d, h.c)?.allPass);
+        const k = met.findIndex((m, j) => m && met[j + 1] && j + 2 < hours.length);
+        if (k < 0) continue;
+        const ev = liveEvaluate(cfg, frozen, d, hours[k + 1].c)!;
+        const fillHour = hours[k + 2];
+        const px = isShort(cfg) ? fillHour.o * (1 - LIVE.slippage) : fillHour.o * (1 + LIVE.slippage);
+        const base = { family: familyOfCfg(cfg), strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, signalDate: d, refPrice: hours[k + 1].c, pivot: ev.setup!.pivot, maxEntry: ev.setup!.maxEntry, score: ev.setup!.score, plan: ev.setup!.plan ?? null, notes: ev.setup!.notes, ...(isShort(cfg) ? { side: 'short' } : {}) };
+        const liveInfo = { trigger: 'intraday', replay: true, firstHitAt: hours[k].t + LIVE.hourMs, confirmAt: hours[k + 1].t + LIVE.hourMs, fillT: fillHour.t, fillPrice: fillHour.o, quoteDelayMs: null, slippage: LIVE.slippage, postHigh: null, postLow: null };
+        const dec: any = isShort(cfg) ? fillShort(base, cfg, px, COST_PER_SIDE) : fillBench(base, cfg, px, COST_PER_SIDE);
+        if (dec.kind !== 'fill') {
+          await this.trades.create({ ...base, status: 'cancelled', statusReason: `replay: ${dec.reason ?? dec.kind}`, live: liveInfo });
+          continue;
+        }
+        const t: any = await this.trades.create({ ...base, status: 'open', entryDate: d, entry: dec.entry, shares: dec.shares, state: dec.st, partials: [], lastClose: fillHour.o, mark: fillHour.o, live: liveInfo });
+        const closed = this.settleEntryDay(t, cfg, d, hours, ctxs.get(s)!.bars[ctxs.get(s)!.idx.get(d)!].c);
+        t.markModified('state'); t.markModified('live');
+        await t.save();
+        seen.add(`${cfg.id}|${s}`);
+        log.push(`bench ${cfg.id} ${d} REPLAY ${isShort(cfg) ? 'SELL SHORT' : 'BUY'} ${dec.shares} ${s} @ ${dec.entry.toFixed(2)} (missed by the sweeps, filled at the ${new Date(fillHour.t).toISOString().slice(11, 16)}Z hour open)${closed ? `, out the same day (${t.exitReason})` : ''}`);
+      }
     }
     return log;
   }

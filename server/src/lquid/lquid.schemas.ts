@@ -458,6 +458,8 @@ export const BenchTradeSchema = new Schema(
     side: String,
     /** shorts: the estimated borrow fee charged at the cover (already inside pnl and r) */
     borrowFee: Number,
+    /** intraday "_live" versions (docs/INTRADAY-TRIGGER-SPEC.md): trigger, guard and fill times, quote delay, post-fill range, replay flag */
+    live: Schema.Types.Mixed,
   },
   { collection: 'lq_bench_trades', timestamps: true },
 );

@@ -42,6 +42,11 @@ are answered. The engine side is [SHORT-SIDE-SPEC.md](SHORT-SIDE-SPEC.md).
 5. **Trigger, the biggest gap:** short as soon as the ramp setup is true, or wait for a sign of failure (for
    example, the first lower high, or a close back under a level)? The ARM discussion pointed to the failed second
    push, but no rule was set.
+   - **Jeremy's input, Dec 13, 2026 (3:31 PM CT, on all strategies):** "If we meet those conditions at any point,
+     then I say we go ahead with it." His lean is to **enter as soon as the failure condition is met**, without
+     waiting for the close ([INTRADAY-TRIGGER-SPEC.md](INTRADAY-TRIGGER-SPEC.md)).
+   - That answers the timing part. **What the failure condition is** (a lower high, or a break back under which
+     level) is still open. Not built.
 6. **Stop:** above the ramp's high, and by how much? The value_return mirror uses 0.5 × ATR with an 8% cap, but a
    ramp's high can be far above the close.
 7. **Target:** the base's POC (the shelf), the top of the base range, or a fraction of the ramp?

@@ -82,7 +82,7 @@ describe('BenchService (in-memory MongoDB)', () => {
     expect(closed[0]).toMatchObject({ family: 'ibs_reversion', source: 'bench', version: 'ibs_reversion@1.0.0' });
     expect(statsOf(closed).n).toBe(1);
     const ov = await bench.overview();
-    expect(ov.bench.map((b) => b.family).sort()).toEqual(['ibs_reversion', 'rs_line_high', 'turtle_breakout', 'two_shelf_long', 'two_shelf_short', 'value_return', 'value_return_short']);
+    expect(ov.bench.map((b) => b.family).sort()).toEqual(['high52_live', 'ibs_reversion', 'rs_line_high', 'turtle_breakout', 'turtle_breakout_live', 'two_shelf_long', 'two_shelf_long_live', 'two_shelf_short', 'two_shelf_short_live', 'value_return', 'value_return_live', 'value_return_short', 'value_return_short_live']);
     expect(ov.bench.find((b) => b.family === 'ibs_reversion')).toMatchObject({ closed: 1, open: 0 });
   });
 
