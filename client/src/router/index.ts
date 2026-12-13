@@ -6,7 +6,7 @@ const router = createRouter({
   history: createWebHistory(),
   routes: [
     { path: '/login', component: () => import('../views/LoginView.vue'), meta: { public: true } },
-    { path: '/register', component: () => import('../views/RegisterView.vue'), meta: { public: true } },
+    { path: '/register', redirect: '/login' }, // sign-up is closed (Dec 13): accounts are made by the owner
     { path: '/', component: () => import('../views/LiveView.vue'), meta: { bare: true } }, // the dashboard (Live Floor merged in, t2359u)
     { path: '/stocks', component: () => import('../views/StocksView.vue') },
     { path: '/stocks/:symbol', component: () => import('../views/StockView.vue') },

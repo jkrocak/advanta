@@ -30,3 +30,12 @@ describe('OptionalJwtAuthGuard', () => {
     expect(g.handleRequest(null, { sub: 'u1' })).toEqual({ sub: 'u1' });
   });
 });
+
+describe('AuthController.register (sign-up closed)', () => {
+  it('refuses with 403 and never creates an account', () => {
+    const authService = { register: vi.fn() } as any;
+    const ctrl = new AuthController(authService);
+    expect(() => ctrl.register({ email: 'x@y.z', username: 'x', password: 'secret123' } as any)).toThrow('Sign-up is closed');
+    expect(authService.register).not.toHaveBeenCalled();
+  });
+});

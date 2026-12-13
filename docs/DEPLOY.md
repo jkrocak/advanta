@@ -5,7 +5,7 @@ Everything below runs on the dev server as user `dev`. The helper is `scripts/lq
 ## How it runs
 
 - **API:** pm2 app `advanta-api`, defined by `ecosystem.lquid.config.js`. It runs `/home/dev/lquid-active/server/dist/src/main.js` with that directory as its cwd, on `127.0.0.1:3010`, `NODE_ENV=production`. `~/lquid-active` is a symlink to the live checkout (default `~/projects/advanta`). The API reads its own `server/.env`; nothing here ever opens it.
-- **Client:** static files built by Vite into `<checkout>/client/dist`, then copied with `rsync -a --delete` into `/srv/lquid/`. Caddy serves `/srv/lquid` at https://lquid.ai behind the site login and forwards `/api` to port 3010. The client polls `/version.json` and an open dashboard reloads itself after a deploy.
+- **Client:** static files built by Vite into `<checkout>/client/dist`, then copied with `rsync -a --delete` into `/srv/lquid/`. Caddy serves `/srv/lquid` at https://lquid.ai (no site gate since Dec 13, 2026: the app sign-in is the only login and sign-up is closed) and forwards `/api` to port 3010. The client polls `/version.json` and an open dashboard reloads itself after a deploy.
 - **API watch.** `pm2 watch` is on for `advanta-api`. It watches only the live `server/dist` tree (the compiled build) with a 3 s delay, and ignores `dist-prev`, `dist-tmp`, `dist-next`, `node_modules`, logs, data, client, worktrees and backups. `lq api` / `lq deploy` build into `dist-next` and swap it in as `dist`, so watch fires only after a finished build, not mid-compile. The client stays static (rebuild + rsync).
 - Ports used by other apps on this server (3001, 3002, 3005, 3101, 3102, 5174) are not LQUID's. Never use them.
 

@@ -1,4 +1,4 @@
-import { Controller, Post, Body, UseGuards, HttpCode } from '@nestjs/common';
+import { Controller, Post, Body, UseGuards, HttpCode, ForbiddenException } from '@nestjs/common';
 import { Public } from '../common/decorators/public.decorator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { OptionalJwtAuthGuard } from '../common/guards/optional-jwt-auth.guard';
@@ -10,10 +10,12 @@ import { LoginDto } from './dto/login.dto';
 export class AuthController {
   constructor(private readonly authService: AuthService) {}
 
+  // Sign-up is closed (Dec 13, 2026): the site gate in front of lquid.ai was removed, so the app login is the only
+  // door. Accounts are made by the owner; to reopen, restore the call to authService.register here.
   @Public()
   @Post('register')
-  register(@Body() dto: RegisterDto) {
-    return this.authService.register(dto);
+  register(@Body() _dto: RegisterDto) {
+    throw new ForbiddenException('Sign-up is closed');
   }
 
   @Public()

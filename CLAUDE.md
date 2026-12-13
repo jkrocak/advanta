@@ -25,7 +25,7 @@ Product naming: **Advanta** is the repo and project name; **LQUID** is the produ
 | Feature branches | worktrees in `~/projects/lquid-worktrees/<name>` |
 | Live pointer (like a switch) | `~/lquid-active` -> the checkout that is live (default: main checkout) |
 | API | pm2 `advanta-api`, runs `~/lquid-active/server/dist/src/main.js`, port 3010, MongoDB |
-| Client (static) | built in `<checkout>/client/dist`, copied to `/srv/lquid/`, served by Caddy at lquid.ai (behind a site login) |
+| Client (static) | built in `<checkout>/client/dist`, copied to `/srv/lquid/`, served by Caddy at lquid.ai (no site gate since Dec 13; the app sign-in is the login, sign-up closed) |
 | Backups and deploy log | `~/lquid-backups/` (`deploys.log` lists every deploy) |
 
 ## Daily Loop (edit in place, see it live)

@@ -12,15 +12,12 @@
       <p v-if="error" class="lq-error">{{ error }}</p>
       <button type="submit" class="lq-btn" :disabled="loading">{{ loading ? 'Signing in…' : 'Sign in' }}</button>
     </form>
-    <p class="lq-foot">
-      No account? <RouterLink to="/register">Create one</RouterLink>
-    </p>
   </LquidAuthLayout>
 </template>
 
 <script setup lang="ts">
 import { ref } from 'vue'
-import { useRouter, RouterLink } from 'vue-router'
+import { useRouter } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import LquidAuthLayout from '../components/LquidAuthLayout.vue'
 
