@@ -38,6 +38,22 @@ Other fixed values: negative numbers `.down` = Tailwind `rose-300` on pages, `#F
 
 Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks`, `/stocks/:symbol`, `/strategy`, `/trades`, `/paper` (Portfolio details), `/lab`, `/journal` (market journal), `/login`, `/register`. `AppShell.vue` is the header and nav; the live floor has its own bare layout. Shared widgets: `DataTable`, `RowFilters` (filters and sort persist in the URL or localStorage), `EquityChart`, `PriceChart`, `Sparkline`, `PhasePill`, `NewsCard`, `OpenTradesCard`.
 
+**Strategies dashboard (`/strategy`, Dec 13):** one view for every strategy lquid runs (portfolio desks, intraday desks, the bench, the HI52 practice shadow).
+
+- **Overview tiles** per group, which double as filters, and the shared limits as chips.
+- **List** on the left: search, filter chips (Portfolio, Intraday desks, Bench, Enters during the day, Shorts, Practice). Each intraday "_live" version is indented under its close-based parent. On phones it is a select.
+- **Detail** on the right:
+  - a header with status, side, trigger timing, version, forward start and pairing links;
+  - **The setup, drawn:** an SVG illustration of the idea from `lib/strategyArt.ts`, made-up data labelled "illustration, not real data", with numbered steps;
+  - **In plain words**, from `lib/strategyGuide.ts`: what it waits for, how a trade ends, why it might work, what can go wrong;
+  - **Results so far** (forward paper);
+  - **Real examples**: the latest trades with the stock's candles and entry, stop and target, via `drawCandles` (`components/strategy/ExampleCard.vue`, `lib/strategyExamples.ts`);
+  - **The exact rules (locked)** from the server.
+- The compare table sits at the bottom.
+- The selection follows `#s-<id>`, so links from stock pages still open the right strategy.
+
+Display only: the plain-language text restates the locked rules and never replaces them.
+
 ## The live floor (`/`, `LiveView.vue` + `components/live/TradingFloor.vue`)
 
 - **One screen, no scroll** at TV size (1920x1080) and on a phone. Two lanes of cards: **Potential Buys** on the left (`.lf-wc`, 62 px cards: ring, strategy dot, timeframe, symbol, price, small chart) and **In Trades** on the right (`.lf-tc`: symbol, % red/green with $ under it, sorted by $ P&L, best first). Pending daily orders are muted (`.pending`), paging rotates by importance with pins, the detail pops out beside the card.

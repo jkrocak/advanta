@@ -44,6 +44,8 @@ export const lquidApi = {
   weights: () => api.get('/lquid/weights'),
   lifecycle: () => api.get('/lquid/lifecycle'), // strategy tiers + bench stats (docs/strategy-lifecycle.md)
   hi52Intraday: () => api.get('/lquid/hi52-intraday?limit=1'), // HI52 intraday shadow switch + row count (docs/HI52-INTRADAY-SPEC.md)
+  hi52Shadow: (limit = 20) => api.get(`/lquid/hi52-intraday?limit=${limit}`), // the latest HI52 shadow rows (examples)
+  lifecycleBench: (limit = 300) => api.get(`/lquid/lifecycle/bench?limit=${limit}`), // recent bench trades (examples)
   session: (days = 30) => api.get(`/lquid/session?days=${days}`), // session_model day log (read-only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
   // Pattern scan: read-only research output (docs/PATTERN-SCAN.md)
