@@ -334,7 +334,37 @@ SkepticVerdictSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'delete
 });
 
 /** Small switches the team flips in the app (no env change). Keyed by name; today: { _id: 'skeptic', mode: 'enforce' | 'shadow' | 'off' }. */
-export const SettingSchema = new Schema({ _id: String, mode: String, by: String, at: Date }, { collection: 'lq_settings' });
+export const SettingSchema = new Schema({ _id: String, mode: String, by: String, at: Date, reason: String }, { collection: 'lq_settings' });
+
+/**
+ * HI52 intraday shadow log (docs/HI52-INTRADAY-SPEC.md), append-only: 'shadow' rows (what high52_momentum@1.1.0 would
+ * have entered, sized against a read-only snapshot of the book, never written to the account) and 'switch' rows (every
+ * change of the hi52_intraday switch with who and why). intradayKey is unique: one shadow row per strategy, stock, session.
+ */
+export const IntradayShadowSchema = new Schema(
+  {
+    kind: String, // shadow | switch
+    intradayKey: String,
+    strategyId: String,
+    strategyVersion: String,
+    symbol: String,
+    day: String,
+    triggerAt: Date,
+    firstHitAt: Number,
+    quote: Schema.Types.Mixed,
+    setup: Schema.Types.Mixed,
+    gates: Schema.Types.Mixed,
+    decision: Schema.Types.Mixed,
+    book: Schema.Types.Mixed,
+    switch: Schema.Types.Mixed,
+  },
+  { collection: 'lq_intraday_shadow', timestamps: { createdAt: true, updatedAt: false } },
+);
+IntradayShadowSchema.index({ intradayKey: 1 }, { unique: true, partialFilterExpression: { intradayKey: { $type: 'string' } } });
+IntradayShadowSchema.index({ createdAt: -1 });
+IntradayShadowSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('the HI52 intraday shadow log is append-only');
+});
 
 /** session_model@1.0.0: one row per New York session date and instrument: the day's read (Asia range, London sweep, trigger) and what the paper rule did. Forward only; written by SessionService. */
 export const SessionDaySchema = new Schema(

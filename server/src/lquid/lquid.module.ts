@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LabCandidateSchema, LabRunSchema, LabTradeSchema } from './lab/lab.schemas';
 import { LabService } from './lab/lab.service';
 import { LabController } from './lab/lab.controller';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema, IntradayShadowSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -36,6 +36,8 @@ import { VariantsService } from './variants.service';
 import { VariantsController } from './variants.controller';
 import { PatternsController } from './patterns.controller';
 import { IntradayTriggerService } from './intraday-trigger.service';
+import { Hi52IntradayService } from './hi52-intraday.service';
+import { Hi52IntradayController } from './hi52-intraday.controller';
 import { SessionService } from './session.service';
 import { SessionController } from './session.controller';
 import { WeightingService } from './weighting.service';
@@ -76,6 +78,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
       { name: 'SkepticVerdict', schema: SkepticVerdictSchema },
       { name: 'Setting', schema: SettingSchema },
+      { name: 'IntradayShadow', schema: IntradayShadowSchema },
       { name: 'SessionDay', schema: SessionDaySchema },
       { name: 'StrategyWeights', schema: StrategyWeightsSchema },
       { name: 'StrategyTier', schema: StrategyTierSchema },
@@ -85,7 +88,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, PatternsController, SessionController, WeightingController, LifecycleController],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

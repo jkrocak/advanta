@@ -1,4 +1,4 @@
-import { Injectable, Logger, OnModuleDestroy, OnModuleInit } from '@nestjs/common';
+import { Injectable, Logger, OnModuleDestroy, OnModuleInit, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { SignalContext, StrategyConfig } from './core/strategies';
@@ -12,6 +12,8 @@ import { sparkOnce } from './markrefresh.service';
 import { PaperService } from './paper.service';
 import { ProvisionalService } from './provisional.service';
 import { familyOfCfg, TierService } from './tiers.service';
+import { Hi52IntradayService } from './hi52-intraday.service';
+import { HIGH52_V1_1, Hi52Mode } from './core/hi52-intraday';
 
 const TICK_MS = 60e3;
 const BATCH = 20;
@@ -52,7 +54,13 @@ export class IntradayTriggerService implements OnModuleInit, OnModuleDestroy {
     private readonly tiers: TierService,
     private readonly provisional: ProvisionalService,
     @InjectModel('BenchTrade') private readonly trades: Model<any>,
+    @Optional() private readonly hi52?: Hi52IntradayService,
   ) {}
+
+  /** The portfolio HI52 intraday version runs only in SHADOW and only while HI52 is an active family (docs/HI52-INTRADAY-SPEC.md). */
+  static shadowConfigs(mode: Hi52Mode | null | undefined, hi52Tier: string): StrategyConfig[] {
+    return mode === 'shadow' && hi52Tier === 'active' ? [HIGH52_V1_1] : [];
+  }
 
   static shouldSchedule(env: Record<string, string | undefined> = process.env, mode: string = TRADING_MODE): boolean {
     return mode === 'paper' && env.NODE_ENV !== 'test' && env.LQUID_SCHEDULER !== 'off' && env.LQUID_LIVE !== 'off';
@@ -67,6 +75,7 @@ export class IntradayTriggerService implements OnModuleInit, OnModuleDestroy {
     if (!IntradayTriggerService.shouldSchedule()) { this.log.log(`${LIVE_TRIGGER_VERSION}: not scheduled (scheduler off or not paper)`); return; }
     this.timer = setInterval(() => this.tick().catch((e) => this.log.error(e.message)), TICK_MS);
     const s = sessionOf(new Date(this.clock()));
+    this.hi52?.mode().then((m) => this.log.log(`HI52 intraday switch = ${m.mode} (${m.by}${m.at ? `, ${new Date(m.at).toISOString()}` : ''}): ${m.mode === 'shadow' ? 'high52_momentum@1.1.0 records would-be entries to lq_intraday_shadow on the same 5-minute schedule; the portfolio HI52 1.0.0 keeps trading on the close' : m.mode}`)).catch(() => null);
     this.log.log(`${LIVE_TRIGGER_VERSION} scheduled: every ${LIVE.sweepMin} min in regular hours (9:30 to 16:00 ET) on trading days, ${LIVE_CANDIDATES.length} live bench strategies (${LIVE_CANDIDATES.map((c) => c.id).join(', ')}); now: ${s.label}${s.isCore ? '' : ', idle until the next regular session'}`);
   }
   onModuleDestroy() { if (this.timer) clearInterval(this.timer); }
@@ -112,24 +121,26 @@ export class IntradayTriggerService implements OnModuleInit, OnModuleDestroy {
       const day = p.date;
       const slot = Math.floor((p.hour * 60 + p.minute) / LIVE.sweepMin);
       const cfgs = this.liveToday(day);
+      const shadowCfgs = this.hi52 ? IntradayTriggerService.shadowConfigs((await this.hi52.mode()).mode, this.tiers.tierOf('high52_momentum')) : [];
       if (this.day !== day) {
         const { ctxs } = await this.paper.buildContexts();
         this.frozen = new Map([...ctxs].map(([s, c]) => [s, frozenBefore(c, day)] as [string, SignalContext]).filter(([, c]) => c.bars.length > 0));
         this.guard.clear();
         this.day = day;
-        this.arm(cfgs, day, (s) => { const b = this.frozen.get(s)!.bars; return b[b.length - 1].c; });
+        this.arm([...cfgs, ...shadowCfgs], day, (s) => { const b = this.frozen.get(s)!.bars; return b[b.length - 1].c; });
         this.lastArmSlot = slot;
         this.log.log(`live ${day}: context frozen at the prior close for ${this.frozen.size} stocks; armed ${[...this.armed.values()].reduce((a, x) => a + x.size, 0)} strategy-stock pairs`);
       } else if (slot - this.lastArmSlot >= 3) {
         const q = this.provisional.cachedQuotes(REARM_FROM_SWEEP_MS, now);
-        if (q) { this.arm(cfgs, day, (s) => q.get(s)?.price ?? null); this.lastArmSlot = slot; }
+        if (q) { this.arm([...cfgs, ...shadowCfgs], day, (s) => q.get(s)?.price ?? null); this.lastArmSlot = slot; }
       }
       this.lastSlot = slot;
 
       const ids = cfgs.map((c) => c.id);
+      for (const c of shadowCfgs) if (!this.armed.has(c.id)) this.arm([c], day, (s) => { const b = this.frozen.get(s)!.bars; return b[b.length - 1].c; });
       const openToday = await this.trades.find({ strategyId: { $in: LIVE_CANDIDATES.map((c) => c.id) }, status: 'open', entryDate: day, 'live.trigger': 'intraday', 'live.settled': { $ne: true } });
       const symbols = new Set<string>(openToday.map((t: any) => String(t.symbol)));
-      for (const id of ids) for (const s of this.armed.get(id) ?? []) symbols.add(s);
+      for (const id of [...ids, ...shadowCfgs.map((c) => c.id)]) for (const s of this.armed.get(id) ?? []) symbols.add(s);
       if (!symbols.size) return { day, slot, symbols: 0, fills: 0 };
 
       const quotes = new Map<string, Quote>();
@@ -151,17 +162,24 @@ export class IntradayTriggerService implements OnModuleInit, OnModuleDestroy {
       const busy = new Set((await this.trades.find({ strategyId: { $in: ids }, $or: [{ status: { $in: ['open', 'pending'] } }, { signalDate: day }] }, { strategyId: 1, symbol: 1 }).lean<any[]>()).map((x) => `${x.strategyId}|${x.symbol}`));
       let fills = 0;
       const out: string[] = [];
-      for (const cfg of cfgs) {
+      for (const cfg of [...cfgs, ...shadowCfgs]) {
+        const shadow = shadowCfgs.includes(cfg);
         for (const s of this.armed.get(cfg.id) ?? []) {
           const key = `${cfg.id}|${s}`;
           const q = quotes.get(s);
           const f = this.frozen.get(s);
-          if (!q || !f || busy.has(key) || now - q.time > STALE_QUOTE_MS) continue;
+          if (!q || !f || (!shadow && busy.has(key)) || now - q.time > STALE_QUOTE_MS) continue;
           const ev = liveEvaluate(cfg, f, day, q.price);
           const g = guardStep(this.guard.get(key) ?? null, !!ev?.allPass, now, slot, q.price);
           if (g.next) this.guard.set(key, g.next); else this.guard.delete(key);
           if (!g.confirm || !ev?.setup) continue;
           this.guard.delete(key);
+          if (shadow) {
+            // portfolio HI52 1.1.0 in SHADOW: record only, never the account
+            const row: any = await this.hi52!.record(cfg, f, s, q, now, g.firstAt, day);
+            if (row) out.push(`HI52 shadow ${s}: ${row.decision.action}${row.decision.reason ? ` (${row.decision.reason})` : ` ${row.decision.shares} @ ${Number(row.decision.entry).toFixed(2)}`}`);
+            continue;
+          }
           busy.add(key);
           const px = isShort(cfg) ? q.price * (1 - LIVE.slippage) : q.price * (1 + LIVE.slippage);
           const base = { family: familyOfCfg(cfg), strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, signalDate: day, refPrice: q.price, pivot: ev.setup.pivot, maxEntry: ev.setup.maxEntry, score: ev.setup.score, plan: ev.setup.plan ?? null, notes: ev.setup.notes, ...(isShort(cfg) ? { side: 'short' } : {}) };
