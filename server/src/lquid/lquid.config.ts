@@ -1,5 +1,5 @@
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE } from './universe';
-import { BASE_BREAKOUT_V1, IBS_REVERSION_V1, RS_HIGH_V1, TURTLE_V1, CIPHER_V1, CIPHER_V1_1, DOUBLE7_V1, HIGH52_V1, PEAD_V1, PULLBACK_RSI2_V1, RANGE_REVERSION_V1, StrategyConfig, WOLFE_V1 } from './core/strategies';
+import { BASE_BREAKOUT_V1, IBS_REVERSION_V1, RS_HIGH_V1, TURTLE_V1, VALUE_RETURN_V1, CIPHER_V1, CIPHER_V1_1, DOUBLE7_V1, HIGH52_V1, PEAD_V1, PULLBACK_RSI2_V1, RANGE_REVERSION_V1, StrategyConfig, WOLFE_V1 } from './core/strategies';
 
 /**
  * Universe: the 85 original names (incl. ALAB) plus 165 liquid S&P 500 / Nasdaq-100 names,
@@ -26,7 +26,7 @@ export const STRATEGIES: StrategyConfig[] = [PULLBACK_RSI2_V1, BASE_BREAKOUT_V1,
  * page never see them. They start on the bench tier (BenchService paper trades them in the background) and join the
  * portfolio's sleeves only if the lifecycle review promotes them (docs/strategy-lifecycle.md).
  */
-export const CANDIDATES: StrategyConfig[] = [IBS_REVERSION_V1, TURTLE_V1, RS_HIGH_V1];
+export const CANDIDATES: StrategyConfig[] = [IBS_REVERSION_V1, TURTLE_V1, RS_HIGH_V1, VALUE_RETURN_V1];
 /** Every daily strategy the tier registry can place: the original set plus the candidates. */
 export const ALL_DAILY: StrategyConfig[] = [...STRATEGIES, ...CANDIDATES];
 export const HEADLINE = PULLBACK_RSI2_V1;

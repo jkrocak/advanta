@@ -17,6 +17,7 @@ export const STRATEGY_CODES: Readonly<Record<string, string>> = {
   ibs_reversion: 'IBSR',
   turtle_breakout: 'TRTL',
   rs_line_high: 'RSHI',
+  value_return: 'VRTN',
   session_model: 'SESM',
   portfolio_alloc: 'PALC',
 }

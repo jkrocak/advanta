@@ -47,7 +47,7 @@ describe('LifecycleService weekly review (in-memory MongoDB)', () => {
     expect((await M.Rep.find({}).lean()).length).toBe(1);
     expect(tiers.tierOf('range_reversion')).toBe('active');
     const ov = await svc.overview();
-    expect(ov.tiers.filter((t: any) => t.tier === 'bench').map((t: any) => t.family).sort()).toEqual(['ibs_reversion', 'rs_line_high', 'turtle_breakout']);
+    expect(ov.tiers.filter((t: any) => t.tier === 'bench').map((t: any) => t.family).sort()).toEqual(['ibs_reversion', 'rs_line_high', 'turtle_breakout', 'value_return']);
   });
 
   it('a poor active strategy over 30+ trades goes to the bench with an audited reason; auto-apply off only proposes', async () => {

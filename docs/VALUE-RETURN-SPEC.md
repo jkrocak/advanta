@@ -1,8 +1,12 @@
-# value_return@1.0.0: back to value after a failed push low (DRAFT for Jeremy's approval)
+# value_return@1.0.0: back to value after a failed push low (approved Dec 13, 2026; bench)
 
-**Status:** draft, Dec 13, 2026. Not built. Nothing trades until Jeremy approves this spec. It would start on the
-**bench** (its own paper ledger, outside the portfolio caps, hidden from the floor) and earn a desk only through the
-lifecycle rules ([strategy-lifecycle.md](strategy-lifecycle.md)). Paper only, not advice.
+**Status:** approved by Jeremy, Dec 13, 2026, 2:53 PM CT, and built on the **bench**: its own paper ledger,
+outside the portfolio caps, hidden from the floor. Signals count forward only, from the **2026-12-14 close**. It
+earns a desk only through the lifecycle rules ([strategy-lifecycle.md](strategy-lifecycle.md)). Paper only, not
+advice.
+
+Code: `core/value-return.ts` (the reader), `VALUE_RETURN_V1` in `core/strategies.ts`, `CANDIDATES` in
+`lquid.config.ts`. Tests: `core/value-return.spec.ts`.
 
 Proposed ID: **VRTN**.
 
@@ -14,17 +18,31 @@ him. Nothing here is approved yet.
 | Step | Who | State |
 |---|---|---|
 | 1. Draft the spec (this file) and the first pattern scan | Claude | done |
-| 2. Review the spec: rules, overlap with range reversion and the other dip buyers, scouting criteria, bench room (at most 8 families) | **Grok** | **next** |
-| 3. Agree the final numbers (1.0 reward:risk, 10-session time stop, 8% cap) and note any change with its reason below | Claude + Grok | open |
-| 4. Ask Jeremy **one** question: approve value_return@1.0.0 as written (reason, goal, exit above)? | whoever finishes step 3 | open |
-| 5. After a yes: build it on the bench. That means the config in `core/strategies.ts`, tests, the VRTN code in `strategyCode.ts` and `docs/floor/strategy-ids.md`, `CANDIDATES`, and the scouting log | Grok or Claude | waiting on 4 |
-| 6. Separate small proposal: record the monthly, weekly and daily pattern states and the alignment on every new order, record-only like `ctx_v1`, so every strategy's forward trades can be split by aligned vs conflict. It touches the order path, so it needs its own yes from Jeremy | Claude drafts | open |
+| 2. Review the spec: rules, overlap with range reversion and the other dip buyers, scouting criteria, bench room (at most 8 families) | Captian (Grok) | **reviewed Dec 13, changes A to E applied below** |
+| 3. Agree the final numbers | Claude + Captian | **done:** as written. 1.0 reward to risk, 10-session time stop, 8% cap, 0.5 × ATR buffer, 64-session profile, 25% thin row |
+| 4. Ask Jeremy **one** question: approve value_return@1.0.0 as written? | Captian | **done:** approved Dec 13, 2:53 PM CT: "Okay, if you two agree this is the best option for the strategy, then let's put everything in place." This covers value_return@1.0.0 on the bench only |
+| 5. After a yes: build it on the bench. That means the config in `core/strategies.ts`, tests, the VRTN code in `strategyCode.ts` and `docs/floor/strategy-ids.md`, `CANDIDATES`, and the scouting log | Claude | **done Dec 13**; bench from the 2026-12-14 close |
+| 6. Separate small proposal: record the monthly, weekly and daily pattern states and the alignment on every new order, so every strategy's forward trades can be split by aligned vs conflict. **Record-only**, like `ctx_v1`: no decision reads it. The values are **written once at signal time from bars up to that day and never recomputed later**, so later analysis has no leakage. It touches the order path, so it **needs its own yes from Jeremy** | Claude drafts | open |
 | 7. Run the pattern scan at each Friday strategy review ([PATTERN-SCAN.md](PATTERN-SCAN.md)) | Claude or Grok | ongoing |
+
+**Still open (not covered by the approval):**
+
+- step 6;
+- the short-side spec, the mirror short and the ARM-style short;
+- changing "Long only for now" in strategy-scouting.md;
+- the counts-only rate recount;
+- the live excursion and touch fields (see B below).
 
 **Review notes** (add below with date and author; disagreements stay visible):
 
 - 2026-12-13 Claude: drafted. The open choice I am least sure of is target = POC vs VAH. The POC is Jeremy's "back
   to the middle"; VAH would copy range reversion and make the two harder to tell apart.
+- 2026-12-13 Captian: reviewed with changes A to E, no approval implied.
+  - A: the profile ends before the push.
+  - B: POC stays the exit, with record-only excursion and touch fields.
+  - C: the forward comparison line.
+  - D: numbers were not chosen from outcomes; the rate is an estimate.
+  - E: step 6 wording.
 
 ## Reason
 
@@ -35,9 +53,12 @@ him. Nothing here is approved yet.
   - James Dalton, Eric Jones, Robert Dalton, *Mind Over Markets* (1990, 2013), on failed auctions, excess and the
     return to value;
   - J. Peter Steidlmayer, *Markets and Market Logic* (1986), on value area and point of control.
-- **Frequency (counts only, no outcomes looked at):** the first pattern scan
-  ([pattern-scans/2026-12-11.md](pattern-scans/2026-12-11.md)) finds this state in about 1.4% of daily windows.
-  That is roughly 3 to 4 a day across the 250 stocks before the filters below, so it is enough to judge in weeks.
+- **Expected rate (an estimate, to be recounted):** the first pattern scan
+  ([pattern-scans/2026-12-11.md](pattern-scans/2026-12-11.md)) finds its descriptive "failed push low" state in about
+  1.4% of daily windows. That is roughly 3 to 4 a day across the 250 stocks. Its profile includes the push, though,
+  and this spec's does not (rule A below).
+  - After the filters, the guess is **1 to 2 signals a day**, so **30 closed trades in about 3 to 6 weeks**.
+  - The rate will be recounted with this spec's profile, counts only and on data already stored, before the build.
 
 ## Goal
 
@@ -45,8 +66,15 @@ Learn forward whether a **volume-defined** failed push predicts a return to the 
 as every candidate: **shrunk R of +0.10 or better after 30 or more closed bench trades** (the lifecycle promote
 rule).
 
-It runs beside the price-only dip buyers already in lquid (Double 7s, IBS, RSI(2), range reversion). Comparing them
-on R shows whether the volume profile adds anything.
+**Did volume add anything? Fixed now, judged forward.** At the lifecycle review after **30 or more closed
+value_return trades**, compare:
+
+- its R (clipped to [-2, +3] as in the lifecycle rule) with the R of the price-only dip buyers' trades closed over
+  the same dates (Double 7s, IBS, RSI(2), range reversion);
+- the **overlap rate**: the share of its signals where one of those strategies signalled the same stock within 5
+  sessions.
+
+Caveat: portfolio trades pass the news veto and the skeptic check, and bench trades do not.
 
 ## Exit (how we stop or undo it)
 
@@ -61,17 +89,20 @@ on R shows whether the volume profile adds anything.
 
 ## Rules (fixed before any outcome is seen)
 
-Evaluated after the close of session *i*, on completed daily bars only. The profile is the same as the pattern scan
-(`pattern_states@0.1.0`) and range reversion:
+Evaluated after the close of session *i*, on completed daily bars only. The profile is built the same way as in the
+pattern scan and range reversion, with one difference (A):
 
-- the last **64** sessions;
-- **24** price rows over the window's high-low range, each day's volume spread over its range;
+- **the 64 sessions ending at *i*-4**, the day before the push window (*i*-3 to *i*-1) opens. Value is where trading
+  was accepted *before* the test. The push is the test, so it must not shape its own value-area low or POC. (The
+  scan's descriptive state includes the push; this rule does not.)
+- **24** price rows over that window's high-low range, each day's volume spread over its range;
 - the **busiest row** (POC) and the **70% value area** (VAL to VAH);
 - a row is **thin** below 25% of the busiest row's volume.
 
 **Entry: all of these must hold.**
 
-1. **The push:** at least one close in sessions *i*-3 to *i*-1 is **below VAL**, on a **thin** row.
+1. **The push:** at least one close in sessions *i*-3 to *i*-1 is **below VAL**, at a price whose row is **thin** in
+   that profile.
 2. **The failure:** the close of session *i* is **back inside the value area** (at or above VAL).
 3. **Room to the target:** the POC is above the close.
 4. **Stop:** the lowest low of the push sessions (the ones that closed below VAL), minus 0.5 × ATR(14). It must be no
@@ -91,8 +122,19 @@ Evaluated after the close of session *i*, on completed daily bars only. The prof
 **Sizing (bench):** risk 0.5% of a virtual $10,000 to the stop, with at most 5% of it in one stock. Costs are 5 bp
 per side. R is measured against the initial risk.
 
-**Record only, never a decision:** the monthly and weekly pattern state and the alignment at the signal, so results
-can later be split by them.
+**Record only, never a decision (B):** the goal is to know, for each bench trade:
+
+- the maximum favorable and adverse excursion (in R and %);
+- whether the **POC** and the **VAH** were touched;
+- the bars to each touch.
+
+This lets forward data answer POC vs VAH as the target with no tuning. **The POC stays the traded exit.**
+
+As built, each trade stores the **POC, value-area low and VAH at the signal** (`plan.levels`), plus its entry and
+exit dates and prices. The excursions and touches are read later from the stored daily bars. Computing them live
+would touch the shared bench step that the other bench strategies use, so that was left out, and that part stays
+open. The
+monthly, weekly and daily readings are not stored here; that is step 6, which needs its own yes.
 
 ## Honest limits
 
@@ -100,7 +142,11 @@ can later be split by them.
   value-area low are approximations.
 - **Overlap:** it overlaps the other dip buyers in driver (mean reversion). It differs in the trigger (volume) and
   the target (the POC). If it behaves like them, we learn that volume added nothing.
-- **Numbers to approve:** the 1.0 reward to risk, the 10-session time stop and the 8% cap are reasoned choices, not
-  tested ones.
+- **Numbers (D):** none were chosen from outcomes. The scan computes none, and no returns were looked at. The 1.0
+  reward to risk, the 10-session time stop, the 8% cap, the 25% thin row and the 0.5 × ATR stop buffer are reasoned
+  choices for Jeremy to approve. Two honest notes:
+  1. Jeremy's AON and ARM charts showed what happened next, by eye.
+  2. The scan's fast-ramp rule was added after seeing how often states occur, not their outcomes. It does not apply
+     to this strategy.
 - Many failed pushes will simply become a second, deeper push. The stop is there for that, so expect a fair number
   of small losses.

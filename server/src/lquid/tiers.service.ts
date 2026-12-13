@@ -2,7 +2,7 @@ import { Injectable, Logger, Optional } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import { ALL_DAILY, CANDIDATES } from './lquid.config';
-import { BENCH_CANDIDATE_FROM, DAILY_SLEEVE_FROM, StrategyConfig } from './core/strategies';
+import { BENCH_CANDIDATE_FROM, CANDIDATE_FROM, DAILY_SLEEVE_FROM, StrategyConfig } from './core/strategies';
 import { PORTFOLIO_START } from './core/portfolio';
 import { strategyFamily } from './core/weighting';
 import { Tier, TIERS } from './core/lifecycle';
@@ -14,7 +14,7 @@ const CAND = new Set(CANDIDATES.map(familyOfCfg));
 
 /** Where a family sits before any change is logged: the originals are active from their first sleeve session, candidates start on the bench. */
 export function defaultPlacement(family: string): { tier: Tier; since: string; reason: string; kind: string } {
-  if (CAND.has(family)) return { tier: 'bench', since: BENCH_CANDIDATE_FROM, kind: 'scouted', reason: 'scouted candidate (docs/strategy-scouting.md): starts on the bench, paper traded in the background, hidden from the floor' };
+  if (CAND.has(family)) return { tier: 'bench', since: CANDIDATE_FROM[family] ?? BENCH_CANDIDATE_FROM, kind: 'scouted', reason: 'scouted candidate (docs/strategy-scouting.md): starts on the bench, paper traded in the background, hidden from the floor' };
   const starts = ALL_DAILY.filter((c) => familyOfCfg(c) === family).map((c) => DAILY_SLEEVE_FROM[c.id] ?? PORTFOLIO_START).sort();
   return { tier: 'active', since: starts[0] ?? PORTFOLIO_START, kind: 'init', reason: 'original strategy: active since its first forward session' };
 }

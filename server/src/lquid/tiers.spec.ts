@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { defaultPlacement, MANAGED_FAMILIES, TierService } from './tiers.service';
 import { ALL_DAILY, CANDIDATES, STRATEGIES } from './lquid.config';
+import { CANDIDATE_FROM } from './core/strategies';
 
 /** Minimal in-memory stand-ins for the two Mongoose models. */
 function fakeModels() {
@@ -18,7 +19,8 @@ describe('tier registry', () => {
   it('the originals are active from their first session; candidates start on the bench', () => {
     expect(defaultPlacement('wolfe_wave')).toMatchObject({ tier: 'active', since: '2026-12-09' });
     expect(defaultPlacement('pullback_rsi2')).toMatchObject({ tier: 'active', since: '2026-12-02' });
-    for (const c of CANDIDATES) expect(defaultPlacement(c.family ?? c.id)).toMatchObject({ tier: 'bench', since: '2026-12-09', kind: 'scouted' });
+    for (const c of CANDIDATES) expect(defaultPlacement(c.family ?? c.id)).toMatchObject({ tier: 'bench', since: CANDIDATE_FROM[c.family ?? c.id] ?? '2026-12-09', kind: 'scouted' });
+    expect(defaultPlacement('value_return')).toMatchObject({ tier: 'bench', since: '2026-12-14' }); // forward only from its own first session
     expect(MANAGED_FAMILIES).toHaveLength(8 + CANDIDATES.length);
     expect(STRATEGIES.some((s) => CANDIDATES.includes(s))).toBe(false); // candidates are not in the screener / floor list
     expect(ALL_DAILY).toHaveLength(STRATEGIES.length + CANDIDATES.length);

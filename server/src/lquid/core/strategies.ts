@@ -4,6 +4,7 @@ import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher'
 import { RANGE_PARAMS, RangeParams, readRange } from './range';
 import { volumeShelf } from './shelf';
 import { readWolfe, WOLFE_PARAMS } from './wolfe';
+import { readValueReturn, VALUE_RETURN_PARAMS, ValueReturnParams } from './value-return';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -118,7 +119,13 @@ export interface RsHighConfig extends ConfigBase {
   rules: { lookback: number; trendSma: 200; minPrice: number };
 }
 
-export type StrategyConfig = IbsConfig | TurtleConfig | RsHighConfig | BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
+/** value_return@1.0.0 (docs/VALUE-RETURN-SPEC.md): back to value after a failed push low; bench only until promoted. */
+export interface ValueReturnConfig extends ConfigBase {
+  kind: 'value_return';
+  rules: ValueReturnParams;
+}
+
+export type StrategyConfig = ValueReturnConfig | IbsConfig | TurtleConfig | RsHighConfig | BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -468,8 +475,54 @@ export const RS_HIGH_V1: RsHighConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+/**
+ * value_return@1.0.0, approved by Jeremy on 2026-12-13 (docs/VALUE-RETURN-SPEC.md, with review changes A to E). Bench
+ * only: its own paper ledger, hidden from the floor, outside the portfolio caps. Numbers were reasoned, not chosen from
+ * any outcome; forward results only, from the 2026-12-14 close.
+ */
+export const VALUE_RETURN_V1: ValueReturnConfig = deepFreeze({
+  kind: 'value_return',
+  id: 'value_return',
+  version: '1.0.0',
+  name: 'Back to value after a failed push low',
+  short: 'Value return',
+  locked: true,
+  source: [
+    'James Dalton, Eric Jones and Robert Dalton, Mind Over Markets (1990, 2013): a move outside value that fails to attract volume is a failed auction, and price tends to rotate back into value toward the point of control.',
+    'J. Peter Steidlmayer, Markets and Market Logic (1986): value area and point of control.',
+    "Jeremy's read of AON (2026-12-13): price dipped below the busy middle of its volume profile, volume never built at the lower prices, and price went back toward the middle. Spec approved 2026-12-13 (docs/VALUE-RETURN-SPEC.md).",
+    'Project rails: the stop is at most 8% below the close, price above $5, no earnings within 5 sessions, 10-session time stop. Volume profile from daily bars is an approximation (each day\'s volume spread over its range).',
+  ],
+  rulesText: {
+    entry: [
+      'Profile: the 64 sessions ending the day before the push window opens (the push must not shape its own value), 24 price rows, 70% value area, point of control (POC).',
+      'The push: at least one close in the last 3 sessions below the value-area low, at a price whose row is thin (under 25% of the busiest row) in that profile.',
+      'The failure: the signal close is back inside the value area (at or above the value-area low).',
+      'Room to the target: the POC is above the close.',
+      'Stop: the lowest low of the push sessions minus 0.5 x ATR(14), no more than 8% below the close.',
+      'Reward to risk to the POC at least 1:1.',
+      'Price above $5; no earnings report within the next 5 sessions.',
+      'Buy at the next open unless it opens at or below the stop or at or above the POC. Same-day signals ranked by reward to risk.',
+    ],
+    exit: [
+      'Stop: hit intraday, or at the open on a gap. Stop wins when a bar touches both.',
+      'Target: the POC at the signal; sell everything there (a gap above fills at the open).',
+      'Time stop: sell at the next open after 10 sessions held.',
+    ],
+    notes: [
+      'Bench only (docs/strategy-lifecycle.md): its own virtual $10,000 per trade, risk 0.5% to the stop, at most 5% in one stock, 5 bp per side. Promoted only on forward results.',
+      'Record only: the POC, value-area low and value-area high at the signal are stored on each trade (plan.levels), so excursions and touches can be read later without changing any rule.',
+    ],
+  },
+  rules: VALUE_RETURN_PARAMS,
+  exit: { stopLossPct: VALUE_RETURN_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: VALUE_RETURN_PARAMS.timeStopBars, managed: { partialFrac: 1, trailAtrMult: 0, timeStopBars: VALUE_RETURN_PARAMS.timeStopBars, maxBars: VALUE_RETURN_PARAMS.timeStopBars } },
+  risk: RISK_RAILS,
+});
+
 /** First signal session of the bench candidates (forward only: signals count from this close). */
 export const BENCH_CANDIDATE_FROM = '2026-12-09';
+/** Candidates added later join the bench from their own first session (forward only; nothing before it). */
+export const CANDIDATE_FROM: Record<string, string> = Object.freeze({ value_return: '2026-12-14' }) as Record<string, string>;
 
 /** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
 export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03', wolfe_wave: '2026-12-09', session_model: '2026-12-09' }) as Record<string, string>;
@@ -532,6 +585,7 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'ibs_reversion') return evalIbs(ctx, i, cfg);
   if (cfg.kind === 'turtle_breakout') return evalTurtle(ctx, i, cfg);
   if (cfg.kind === 'rs_line_high') return evalRsHigh(ctx, i, cfg);
+  if (cfg.kind === 'value_return') return evalValueReturn(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
@@ -686,6 +740,37 @@ function evalWolfe(ctx: SignalContext, i: number, cfg: WolfeConfig): CheckResult
     setup: allPass && plan
       ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: (plan.target + plan.stop) / 2, score: plan.rewardRisk, plan,
           notes: [`points ${P!.map((x) => `${ctx.bars[x.i].d.slice(5)} ${f2(x.p)}`).join(' · ')}`, `stop ${f2(plan.stop)} (${f1(w.stopPct! * 100)}% below the close)`, `target ${f2(plan.target)} (1–4 line) · ${f2(plan.rewardRisk)}:1`] }
+      : null,
+  };
+}
+
+function evalValueReturn(ctx: SignalContext, i: number, cfg: ValueReturnConfig): CheckResult {
+  const P = cfg.rules;
+  const rd = readValueReturn(ctx.bars, ctx.ind.atr14, i, P);
+  const ev = earningsWithin(ctx, i, P.earningsBlackoutSessions);
+  const items: CheckItem[] = rd.checks.map((c) => ({ rule: c.label, pass: c.pass, value: c.value }));
+  items.push({ rule: `No earnings report scheduled within the next ${P.earningsBlackoutSessions} sessions`, pass: !ev, value: ev ? `reports ${ev.date} (${ev.time})` : 'none on the calendar' });
+  const allPass = rd.ready && rd.allPass && !ev;
+  const b = ctx.bars[i];
+  const atr = ctx.ind.atr14[i];
+  const pv = rd.profile;
+  return {
+    items,
+    allPass,
+    extra: { profile: pv, push: rd.pushIdx.map((k) => ctx.bars[k].d), stop: rd.stop, target: rd.target, rewardRisk: rd.rewardRisk, earningsSoon: ev },
+    setup: allPass && pv && rd.stop != null && rd.rewardRisk != null
+      ? {
+          symbol: ctx.symbol,
+          strategy: strategyKey(cfg),
+          signalDate: b.d,
+          refPrice: b.c,
+          pivot: null,
+          // skip an open at or above the POC (a tiny margin under it turns the fill's "above" test into "at or above")
+          maxEntry: pv.poc * (1 - 1e-9),
+          score: rd.rewardRisk,
+          plan: { stop: rd.stop, target: pv.poc, atr, rewardRisk: rd.rewardRisk, levels: { poc: pv.poc, val: pv.val, vah: pv.vah } },
+          notes: [`push below VAL ${f2(pv.val)} on ${rd.pushIdx.map((k) => ctx.bars[k].d.slice(5)).join(', ')}, back inside at ${f2(b.c)}`, `stop ${f2(rd.stop)} (${f1((rd.stopPct ?? 0) * 100)}% below the close)`, `target POC ${f2(pv.poc)} · ${f2(rd.rewardRisk)}:1 · VAH ${f2(pv.vah)}`],
+        }
       : null,
   };
 }
