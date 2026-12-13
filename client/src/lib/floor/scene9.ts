@@ -48,7 +48,7 @@ export const SLOT_ORDER = [9, 8, 10, 7, 11, 3, 2, 4, 1, 5, 0, 6]
  */
 export const ROOMS = {
   r9: { man: 'manifest-r9.json', plate: 'room9-plate.jpg', order: SLOT_ORDER },
-  r10: { man: 'manifest-r10.json', plate: 'room10-plate.jpg', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
+  r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
 } as const
 export type RoomId = keyof typeof ROOMS
 /** The room from the page address: ?room=v10 (or r10) tries the new room; anything else is the default. */

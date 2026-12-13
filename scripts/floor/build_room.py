@@ -1,8 +1,10 @@
 """
-LQUID trading floor room, v10 (Dec 11, 2026): the upper-level trading room of the EXDAP building (warm wood ceiling with
-recessed lights, wood-panelled walls, a dark horizontal-grain wood feature wall washed by an amber cove around the market
-screen, polished dark marble floor, glass corners in a navy steel grid looking out on the blue night). Our backs are to
-the building's glass front. v10b (Dec 12): no desks; one long curved trading counter carries the half ticker band.
+LQUID trading floor room, v10 (Dec 11, 2026): the upper-level trading room of the EXDAP building. v10c (Dec 13): restyled
+from a hotel-lobby look to a high-end trading floor: floor-to-ceiling glass side walls in the building's navy steel grid
+looking out on open country at night (no city: the building stands in open land), a fine walnut slat ceiling cut by
+linear light slots (neutral warm white), honed charcoal stone tiles, a graphite fin feature wall with one thin gold line,
+a black stone and walnut trading counter with a satin steel edge, and a dark ring with steel rims. v10b (Dec 12): no
+desks; one long curved trading counter carries the half ticker band.
 
 The whole room is generated from the settings in P below; change a number and re-render. The script renders ONE static
 background image (the plate) from the fixed camera, with every live surface left blank (the half ticker band, the ticker
@@ -41,7 +43,8 @@ P = dict(
     # screens (y from, y to, z from, z to)
     wall_scr=(-6.1, 6.1, 0.45, 4.3),
     side_scr=(7.7, 11.8, 1.8, 4.62),
-    glass_corner=0.9,       # glass at each end of the front wall
+    glass_corner=0.9,       # (v10b) glass at each end of the front wall; v10c: the whole front wall is glass
+    front_glass_back=0.6,   # the front glass wall sits this far behind the market screen
     plank=0.3, downl_x=(-4.5, -1.5, 1.5, 4.5), downl_w=28, graze_w=900,
     samples=28, preview_samples=12, preview_w=1100,
 )
@@ -147,6 +150,33 @@ def marble(base, vein, scale=1.0):
     return f
 
 
+def tiles(c1, c2, grout, size=1.2):
+    """Large-format honed stone tiles: two close tones, a hairline joint."""
+    def f(nt, b):
+        tc = nt.nodes.new('ShaderNodeTexCoord')
+        br_ = nt.nodes.new('ShaderNodeTexBrick')
+        br_.offset = 0.0
+        br_.inputs['Color1'].default_value = (*c1, 1)
+        br_.inputs['Color2'].default_value = (*c2, 1)
+        br_.inputs['Mortar'].default_value = (*grout, 1)
+        br_.inputs['Scale'].default_value = 1.0 / size
+        br_.inputs['Mortar Size'].default_value = 0.004
+        br_.inputs['Brick Width'].default_value = 1.0
+        br_.inputs['Row Height'].default_value = 1.0
+        ns = nt.nodes.new('ShaderNodeTexNoise')
+        ns.inputs['Scale'].default_value = 60.0
+        mx = nt.nodes.new('ShaderNodeMix')
+        mx.data_type = 'RGBA'
+        mx.blend_type = 'MULTIPLY'
+        mx.inputs['Factor'].default_value = 0.18
+        nt.links.new(tc.outputs['Object'], br_.inputs['Vector'])
+        nt.links.new(tc.outputs['Object'], ns.inputs['Vector'])
+        nt.links.new(br_.outputs['Color'], mx.inputs['A'])
+        nt.links.new(ns.outputs['Color'], mx.inputs['B'])
+        nt.links.new(mx.outputs['Result'], b.inputs['Base Color'])
+    return f
+
+
 def box(name, center, size, m, rot_z=0.0):
     bpy.ops.mesh.primitive_cube_add(size=1, location=center, rotation=(0, 0, rot_z))
     o = bpy.context.object
@@ -239,60 +269,37 @@ def light_area(loc, size, watts, color, rot=(0, 0, 0)):
 # Materials
 # ----------------------------------------------------------------------------------------------------------------------
 M = dict(
-    floor=mat('floor', (0.05, 0.045, 0.04), rough=0.12, tex=marble((0.02, 0.019, 0.02), (0.09, 0.08, 0.07), 0.5)),
-    ceil=mat('ceil', (0.4, 0.25, 0.14), rough=0.55, tex=wood((0.22, 0.12, 0.06), (0.52, 0.32, 0.17), 9.0)),
+    # honed charcoal stone in 1.2 m tiles (no veining), soft reflections
+    floor=mat('floor', (0.01, 0.01, 0.011), rough=0.13, tex=tiles((0.011, 0.011, 0.012), (0.0085, 0.0085, 0.0095), (0.003, 0.003, 0.0035))),
+    ceil=mat('ceil', (0.02, 0.02, 0.022), rough=0.9),
+    slat=mat('slat', (0.3, 0.18, 0.1), rough=0.5, tex=wood((0.16, 0.09, 0.05), (0.36, 0.22, 0.12), 9.0)),
     panel=mat('panel', (0.3, 0.18, 0.1), rough=0.45, tex=wood((0.12, 0.065, 0.035), (0.34, 0.2, 0.11), 5.0, vertical=True)),
-    feature=mat('feature', (0.06, 0.05, 0.045), rough=0.4, tex=wood((0.028, 0.016, 0.009), (0.11, 0.065, 0.035), 3.0, vertical=True)),
-    walnut=mat('walnut', (0.12, 0.07, 0.04), rough=0.3, tex=wood((0.06, 0.035, 0.02), (0.17, 0.1, 0.055), 14.0)),
+    feature=mat('feature', (0.018, 0.018, 0.02), rough=0.55),
+    fin=mat('fin', (0.035, 0.035, 0.038), rough=0.4, metal=0.3),
+    walnut=mat('walnut', (0.06, 0.035, 0.02), rough=0.35, tex=wood((0.022, 0.013, 0.008), (0.065, 0.04, 0.022), 14.0)),
     black=mat('black', (0.012, 0.012, 0.014), rough=0.35, metal=0.4),
-    steel=mat('steel', (0.03, 0.045, 0.075), rough=0.3, metal=0.8),
-    bronze=mat('bronze', (0.25, 0.16, 0.08), rough=0.25, metal=1.0),
+    steel=mat('steel', (0.022, 0.034, 0.06), rough=0.32, metal=0.85),
+    satin=mat('satin', (0.55, 0.56, 0.58), rough=0.28, metal=1.0),
+    bronze=mat('bronze', (0.55, 0.56, 0.58), rough=0.28, metal=1.0),
+    stone=mat('stone', (0.02, 0.02, 0.022), rough=0.12),
     chair=mat('chair', (0.018, 0.018, 0.02), rough=0.6),
     glass=None,
     blank=mat('blank', (0.0, 0.0, 0.0), rough=0.2, emit=(0.008, 0.016, 0.011), strength=1.0),
-    cove=mat('cove', (1, 0.6, 0.3), emit=(1.0, 0.58, 0.26), strength=14.0),
+    cove=mat('cove', (1, 0.9, 0.8), emit=(1.0, 0.86, 0.7), strength=10.0),
+    slot=mat('slot', (1, 0.95, 0.9), emit=(1.0, 0.93, 0.84), strength=9.0),
     downl=mat('downl', (1, 0.9, 0.8), emit=(1.0, 0.84, 0.66), strength=12.0),
-    marble=mat('marble', (0.2, 0.18, 0.16), rough=0.14, tex=marble((0.16, 0.146, 0.13), (0.33, 0.3, 0.26), 1.2)),
-    underglow=mat('underglow', (1, 0.6, 0.3), emit=(1.0, 0.6, 0.3), strength=2.5),
+    gold=mat('gold', (0.48, 0.33, 0.18), rough=0.3, metal=1.0),
+    underglow=mat('underglow', (1, 0.9, 0.8), emit=(1.0, 0.88, 0.75), strength=1.2),
     green=mat('green', (0.2, 0.9, 0.5), emit=(0.24, 1.0, 0.55), strength=4.0),
 )
 g = bpy.data.materials.new('glass')
 g.use_nodes = True
 gb = g.node_tree.nodes['Principled BSDF']
-gb.inputs['Base Color'].default_value = (0.6, 0.7, 0.8, 1)
+gb.inputs['Base Color'].default_value = (0.75, 0.82, 0.9, 1)
 gb.inputs['Roughness'].default_value = 0.02
 gb.inputs['Transmission Weight'].default_value = 1.0
+gb.inputs['IOR'].default_value = 1.05
 M['glass'] = g
-# the night outside: deep blue with scattered warm windows far away
-night = bpy.data.materials.new('night')
-night.use_nodes = True
-nt = night.node_tree
-for n in list(nt.nodes):
-    nt.nodes.remove(n)
-out = nt.nodes.new('ShaderNodeOutputMaterial')
-em = nt.nodes.new('ShaderNodeEmission')
-tc = nt.nodes.new('ShaderNodeTexCoord')
-sep = nt.nodes.new('ShaderNodeSeparateXYZ')
-grad = nt.nodes.new('ShaderNodeValToRGB')
-grad.color_ramp.elements[0].color = (0.006, 0.012, 0.03, 1)
-grad.color_ramp.elements[1].color = (0.02, 0.045, 0.1, 1)
-vor = nt.nodes.new('ShaderNodeTexVoronoi')
-vor.inputs['Scale'].default_value = 26.0
-lit = nt.nodes.new('ShaderNodeMath')
-lit.operation = 'LESS_THAN'
-lit.inputs[1].default_value = 0.06
-mixc = nt.nodes.new('ShaderNodeMix')
-mixc.data_type = 'RGBA'
-mixc.inputs['B'].default_value = (1.0, 0.62, 0.3, 1)
-nt.links.new(tc.outputs['Generated'], sep.inputs['Vector'])
-nt.links.new(sep.outputs['Z'], grad.inputs['Fac'])
-nt.links.new(tc.outputs['Generated'], vor.inputs['Vector'])
-nt.links.new(vor.outputs['Distance'], lit.inputs[0])
-nt.links.new(grad.outputs['Color'], mixc.inputs['A'])
-nt.links.new(lit.outputs['Value'], mixc.inputs['Factor'])
-nt.links.new(mixc.outputs['Result'], em.inputs['Color'])
-em.inputs['Strength'].default_value = 1.0
-nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
 
 # ----------------------------------------------------------------------------------------------------------------------
 # The room
@@ -300,43 +307,90 @@ nt.links.new(em.outputs['Emission'], out.inputs['Surface'])
 W2, FY, BY, CH = P['room_w'] / 2, P['front_y'], P['back_y'], P['ceil']
 box('floor', (0, (FY + BY) / 2, -0.05), (P['room_w'] + 2, FY - BY + 2, 0.1), M['floor'])
 box('ceiling', (0, (FY + BY) / 2, CH + 0.05), (P['room_w'] + 2, FY - BY + 2, 0.1), M['ceil'])
-# ceiling: wood planks running front to back (thin dark seams), small warm downlights in four rows
-for k in range(int(P['room_w'] / P['plank'])):
-    x = -W2 + (k + 1) * P['plank']
-    box(f'seam{k}', (x, (FY + BY) / 2, CH - 0.003), (0.012, FY - BY, 0.006), M['black'])
-for y in [BY + 1.2 + k * 2.4 for k in range(int((FY - BY - 1.2) / 2.4) + 1)]:
-    for x in P['downl_x']:
-        bpy.ops.mesh.primitive_cylinder_add(radius=0.045, depth=0.01, location=(x, y, CH - 0.004))
-        bpy.context.object.data.materials.append(M['downl'])
-        light_point((x, y, CH - 0.1), P['downl_w'], radius=0.04)
-# side walls: warm wood panels with a reveal every 1.2 m, a black base, and an amber cove tucked into the ceiling edge
+# ceiling: a dark acoustic deck under fine walnut slats running front to back (as seen through the building's glass),
+# cut by four linear light slots; neutral warm white (3500 K), no amber
+for k in range(int(P['room_w'] / 0.16)):
+    x = -W2 + 0.08 + k * 0.16
+    if min(abs(x - lx) for lx in P['downl_x']) < 0.2 or abs(x) > W2 - 0.7:
+        continue
+    box(f'slat{k}', (x, (FY + BY) / 2, CH - 0.06), (0.07, FY - BY, 0.12), M['slat'])
+for s_ in (-1, 1):
+    box(f'perim{s_}', (s_ * (W2 - 0.35), (FY + BY) / 2, CH - 0.02), (0.7, FY - BY, 0.04), M['ceil'])
+for lx in P['downl_x']:
+    box(f'slot{lx}', (lx, (FY + BY) / 2, CH - 0.015), (0.06, FY - BY - 0.6, 0.01), M['slot'])
+    light_area((lx, (FY + BY) / 2, CH - 0.04), (0.08, FY - BY - 0.6), 1300, (1.0, 0.9, 0.78))
+# side walls: floor-to-ceiling glass in the building's navy steel grid (1.5 m modules, a transom at 3.3 m), the
+# open country at night beyond; a slim black base and a steel head
 gc = P['glass_corner']
-for s in (-1, 1):
-    box(f'wall{s}', (s * (W2 + 0.05), (FY + BY) / 2, CH / 2), (0.1, FY - BY, CH), M['panel'])
-    for k in range(int((FY - BY) / 1.2)):
-        box(f'reveal{s}{k}', (s * (W2 - 0.002), BY + k * 1.2, CH / 2), (0.01, 0.012, CH), M['black'])
-    box(f'base{s}', (s * (W2 - 0.02), (FY + BY) / 2, 0.05), (0.04, FY - BY, 0.1), M['black'])
-    box(f'scove{s}', (s * (W2 - 0.03), (FY + BY) / 2, CH - 0.035), (0.03, FY - BY, 0.02), M['cove'])
-    light_area((s * (W2 - 0.12), (FY + BY) / 2 + 2, CH - 0.06), (0.1, FY - BY - 4), 260, (1.0, 0.62, 0.32))
-# front: a dark horizontal-grain wood feature wall, washed from the top by an amber cove, between dark wood columns
-# and two glass corners in a navy steel grid
-fw = P['room_w'] - 2 * gc
-box('feature', (0, FY + 0.06, CH / 2), (fw, 0.12, CH), M['feature'])
-for k in range(1, int(CH / 0.6)):
-    box(f'freveal{k}', (0, FY - 0.002, k * 0.6), (fw, 0.01, 0.008), M['black'])
-box('fsoffit', (0, FY - 0.2, CH - 0.06), (fw, 0.4, 0.12), M['ceil'])
-box('fcove', (0, FY - 0.02, CH - 0.13), (fw - 0.1, 0.03, 0.02), M['cove'])
-light_area((0, FY - 0.1, CH - 0.16), (fw - 0.2, 0.06), P['graze_w'], (1.0, 0.6, 0.3))
-box('fcove_low', (0, FY - 0.04, 0.05), (fw - 0.2, 0.05, 0.02), M['cove'])
-for s in (-1, 1):
-    box(f'column{s}', (s * (fw / 2 - 0.15), FY - 0.12, CH / 2), (0.34, 0.3, CH), M['walnut'])
-    x0 = s * (fw / 2 + gc / 2)
-    quad(f'glass{s}', [(x0 - gc / 2, FY + 0.02, 0), (x0 + gc / 2, FY + 0.02, 0), (x0 + gc / 2, FY + 0.02, CH), (x0 - gc / 2, FY + 0.02, CH)], M['glass'])
-    for z in (0.02, 1.4, 2.9, CH - 0.02):
-        box(f'mull_h{s}{z}', (x0, FY + 0.02, z), (gc, 0.08, 0.06), M['steel'])
-    for dx in (-gc / 2, 0, gc / 2):
-        box(f'mull_v{s}{dx}', (x0 + dx, FY + 0.02, CH / 2), (0.07, 0.09, CH), M['steel'])
-night_pl = quad('night', [(-40, FY + 30, -20), (40, FY + 30, -20), (40, FY + 30, 40), (-40, FY + 30, 40)], night)
+for s_ in (-1, 1):
+    xw = s_ * (W2 + 0.03)
+    quad(f'sglass{s_}', [(xw, BY, 0), (xw, FY, 0), (xw, FY, CH), (xw, BY, CH)], M['glass'])
+    for k in range(int((FY - BY) / 1.5) + 1):
+        box(f'smull{s_}{k}', (s_ * W2, BY + k * 1.5, CH / 2), (0.1, 0.07, CH), M['steel'])
+    for z in (0.05, 3.3, CH - 0.05):
+        box(f'strans{s_}{z}', (s_ * W2, (FY + BY) / 2, z), (0.1, FY - BY, 0.08 if z != 0.05 else 0.1), M['steel'])
+# front: a full glass wall in the same navy steel grid as the sides (1.5 m modules, a transom at 3.3 m), set back
+# behind the market screen, which hangs on a slim black steel frame in front of the glass; a thin ceiling header with
+# one gold line (the EXDAP gold, used sparingly). Open country shows around and above the screen.
+gy = FY + P['front_glass_back']
+quad('fglass', [(-W2, gy, 0), (W2, gy, 0), (W2, gy, CH), (-W2, gy, CH)], M['glass'])
+for k in range(int(P['room_w'] / 1.5) + 1):
+    box(f'fmull{k}', (-W2 + k * 1.5, gy, CH / 2), (0.07, 0.1, CH), M['steel'])
+for z in (0.05, 3.3, CH - 0.05):
+    box(f'ftrans{z}', (0, gy, z), (P['room_w'], 0.1, 0.08 if z != 0.05 else 0.1), M['steel'])
+box('fheader', (0, gy - 0.1, CH - 0.04), (P['room_w'], 0.3, 0.08), M['ceil'])
+box('fbrass', (0, gy - 0.255, CH - 0.08), (P['room_w'], 0.01, 0.01), M['gold'])
+# the screen's steel spine: two posts and a rail behind the screen, hidden by it
+for x in (-3.0, 3.0):
+    box(f'spine{x}', (x, FY + 0.06, CH / 2), (0.12, 0.1, CH), M['black'])
+# outside: open country at night, as around the EXDAP building (no city): a dome of deep blue sky lightening to the
+# horizon, dark ground a floor below, low tree lines far off and a few warm lights along a distant road
+sky = bpy.data.materials.new('sky')
+sky.use_nodes = True
+nt = sky.node_tree
+for n in list(nt.nodes):
+    nt.nodes.remove(n)
+o_ = nt.nodes.new('ShaderNodeOutputMaterial'); em_ = nt.nodes.new('ShaderNodeEmission'); tc_ = nt.nodes.new('ShaderNodeTexCoord')
+sp_ = nt.nodes.new('ShaderNodeSeparateXYZ'); mt_ = nt.nodes.new('ShaderNodeMath'); mt_.operation = 'DIVIDE'; mt_.inputs[1].default_value = 900.0
+cr_ = nt.nodes.new('ShaderNodeValToRGB')
+cr_.color_ramp.elements[0].position = 0.0
+cr_.color_ramp.elements[0].color = (0.05, 0.08, 0.15, 1)
+cr_.color_ramp.elements[1].position = 0.35
+cr_.color_ramp.elements[1].color = (0.005, 0.01, 0.028, 1)
+nt.links.new(tc_.outputs['Object'], sp_.inputs['Vector']); nt.links.new(sp_.outputs['Z'], mt_.inputs[0])
+nt.links.new(mt_.outputs['Value'], cr_.inputs['Fac']); nt.links.new(cr_.outputs['Color'], em_.inputs['Color'])
+nt.links.new(em_.outputs['Emission'], o_.inputs['Surface'])
+bpy.ops.mesh.primitive_uv_sphere_add(radius=900, segments=64, ring_count=32, location=(0, 0, 0))
+bpy.context.object.name = 'sky'
+bpy.context.object.data.materials.append(sky)
+bpy.context.object.visible_diffuse = False
+bpy.context.object.visible_glossy = False
+bpy.context.object.visible_volume_scatter = False
+ground = mat('ground', (0.012, 0.015, 0.012), rough=0.9)
+box('ground', (0, 0, -6.0), (1700, 1700, 0.1), ground)
+treem = mat('trees', (0.004, 0.006, 0.006), rough=1.0)
+import random
+rnd_ = random.Random(11)  # fixed seed: the same picture every render (presentation only)
+for _ in range(420):
+    a = rnd_.uniform(-1.4, 1.4)
+    d = rnd_.uniform(160, 420)
+    h = rnd_.uniform(7, 16)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=1, segments=10, ring_count=6, location=(d * math.sin(a), d * math.cos(a), -6 + h * 0.55))
+    t_ = bpy.context.object
+    t_.scale = (rnd_.uniform(5, 11), rnd_.uniform(5, 11), h * 0.55)
+    t_.data.materials.append(treem)
+lamp = mat('farlamp', (1, 0.7, 0.4), emit=(1.0, 0.68, 0.38), strength=30.0)
+for k in range(26):
+    a = -1.25 + 2.5 * k / 25 + rnd_.uniform(-0.03, 0.03)
+    d = 120 + 25 * math.sin(k * 0.7)
+    bpy.ops.mesh.primitive_uv_sphere_add(radius=0.25, segments=8, ring_count=4, location=(d * math.sin(a), d * math.cos(a), -5.2))
+    bpy.context.object.data.materials.append(lamp)
+moon = bpy.data.lights.new('moon', 'SUN')
+moon.energy = 0.05
+moon.color = (0.6, 0.7, 1.0)
+mo_ = bpy.data.objects.new('moon', moon)
+mo_.rotation_euler = (math.radians(60), 0, math.radians(30))
+scn.collection.objects.link(mo_)
 # the market screen (live surface): a slim black frame, its foot behind the counter
 wl, wr, wb, wt = P['wall_scr']
 box('wframe', (0, FY - 0.03, (wb + wt) / 2), (wr - wl + 0.1, 0.06, wt - wb + 0.1), M['black'])
@@ -348,6 +402,8 @@ sy0, sy1, sz0, sz1 = P['side_scr']
 sides = {}
 for s, key in ((-1, 'sideWait'), (1, 'sideTrades')):
     x = s * (W2 - 0.09)
+    for yy in (sy0 + 0.6, sy1 - 0.6):
+        box(f'spost{s}{yy}', (s * (W2 - 0.02), yy, sz0 / 2), (0.06, 0.12, sz0), M['black'])
     box(f'sframe{s}', (s * (W2 - 0.05), (sy0 + sy1) / 2, (sz0 + sz1) / 2), (0.06, sy1 - sy0 + 0.1, sz1 - sz0 + 0.08), M['black'])
     near, far = (x, sy0), (x, sy1)
     # bottom-left, bottom-right, top-right, top-left as seen from the camera
@@ -398,16 +454,16 @@ def on_arc(r, a, z):
 br, (bz0, bz1), ba = P['band_r'], P['band_z'], P['band_a']
 ca = P['counter_a']
 c_in, c_out, c_top = P['counter']
-# a hotel-lobby / bank-teller counter: one unbroken curve, a marble slab top over a marble front, set on a recessed
-# black plinth with a very soft amber glow on the floor beneath (no dividers, no chairs)
-arc_solid('counter_top', c_in, c_out + 0.05, c_top - 0.05, c_top, -ca, ca, M['marble'])
-arc_solid('counter_front', c_out - 0.06, c_out, 0.1, c_top - 0.05, -ca + 0.004, ca - 0.004, M['marble'])
+# a trading counter: black stone top with a satin steel nosing, a horizontal-grain walnut front, recessed black plinth
+# with a faint neutral toe light; the band's housing in matte black under a slim satin cap
+arc_solid('counter_top', c_in, c_out + 0.05, c_top - 0.05, c_top, -ca, ca, M['stone'])
+arc_solid('counter_nose', c_out + 0.05, c_out + 0.065, c_top - 0.05, c_top, -ca, ca, M['satin'])
+arc_solid('counter_front', c_out - 0.06, c_out, 0.1, c_top - 0.05, -ca + 0.004, ca - 0.004, M['walnut'])
 arc_solid('counter_body', c_in + 0.05, c_out - 0.06, 0.1, c_top - 0.05, -ca + 0.01, ca - 0.01, M['black'])
 arc_solid('counter_plinth', c_in + 0.05, c_out - 0.14, 0.0, 0.1, -ca + 0.01, ca - 0.01, M['black'])
 arc_solid('counter_glow', c_out - 0.16, c_out - 0.14, 0.085, 0.095, -ca + 0.02, ca - 0.02, M['underglow'])
-# the band's housing, a little behind the live band, and a slim bronze cap
 arc_solid('band_housing', br - 0.12, br - 0.04, c_top, bz1 + 0.06, -ba - 0.015, ba + 0.015, M['black'])
-arc_solid('band_cap', br - 0.13, br - 0.03, bz1 + 0.06, bz1 + 0.075, -ba - 0.015, ba + 0.015, M['bronze'])
+arc_solid('band_cap', br - 0.13, br - 0.03, bz1 + 0.06, bz1 + 0.075, -ba - 0.015, ba + 0.015, M['satin'])
 # the band (live surface): the near face of a cylinder around C
 bm = bmesh.new()
 segs = 160
@@ -548,7 +604,7 @@ scn.cycles.use_denoising = True
 scn.cycles.max_bounces = 6
 scn.view_settings.view_transform = 'AgX'
 scn.view_settings.look = 'AgX - Medium High Contrast'
-scn.view_settings.exposure = 0.0
+scn.view_settings.exposure = 0.4
 scn.render.image_settings.file_format = 'JPEG'
 scn.render.image_settings.quality = 88
 scn.render.filepath = os.path.join(OUT, 'room10-plate.jpg')

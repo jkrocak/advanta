@@ -187,6 +187,7 @@
    4.62
   ],
   "glass_corner": 0.9,
+  "front_glass_back": 0.6,
   "plank": 0.3,
   "downl_x": [
    -4.5,
