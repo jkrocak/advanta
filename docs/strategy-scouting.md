@@ -33,6 +33,7 @@ Unverified claims: the sources describe the rules and their authors' results. No
 | NR7 narrow-range day, buy a close above its high next day | Toby Crabel, *Day Trading with Short Term Price Patterns and Opening Range Breakout* (1990) | volatility contraction |
 | 50-day over 200-day average crossover (golden cross) with a market filter | widely published trend rule (Faber, "A Quantitative Approach to Tactical Asset Allocation", 2007, for the 10-month average variant) | slow trend |
 | Intraday: first-hour opening range breakout on the 15-minute bars we already store | Toby Crabel (1990) | intraday momentum (second round) |
+| **value_return** (VRTN, draft, awaiting Jeremy's approval): back to value after a failed push low below the volume profile's value area; target the busiest price. Spec: [VALUE-RETURN-SPEC.md](VALUE-RETURN-SPEC.md) | Dalton et al., *Mind Over Markets* (failed auctions); Steidlmayer, *Markets and Market Logic*; Jeremy's AON read (Dec 13) | mean reversion, volume-defined |
 
 ## Log
 | Date | Added | Note |
