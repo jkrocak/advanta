@@ -7,7 +7,7 @@ import { JobQueueService } from './jobs/job-queue.service';
 import { etParts } from './market-time';
 import { PORTFOLIO_ACCOUNT } from './core/portfolio';
 import { ALL_DAILY } from './lquid.config';
-import { strategyKey } from './core/strategies';
+import { BENCH_CANDIDATE_FROM, CANDIDATE_FROM, strategyKey } from './core/strategies';
 import { FamilyInput, LIFECYCLE_V1, LTrade, Review, reviewLifecycle, renderReport, Tier } from './core/lifecycle';
 import { BenchService } from './bench.service';
 import { familyOfCfg, MANAGED_FAMILIES, SHORT_FAMILIES, TierService } from './tiers.service';
@@ -180,7 +180,29 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
       key: `${LIFECYCLE_V1.id}@${LIFECYCLE_V1.version}`, on, config: LIFECYCLE_V1,
       tiers: this.tiers.snapshot().map((t) => ({ ...t, tier: t.tier as Tier })),
       bench: bench.bench, benchLastProcessed: bench.lastProcessedDate,
+      benchFamilies: this.benchFamilies(bench.bench),
     };
+  }
+
+  /**
+   * Display only (Strategies page "Bench" section): every family on the bench with its code, versions, side, trigger,
+   * the close-based parent of an intraday "_live" version, its first forward session, its rules and its bench counts.
+   */
+  benchFamilies(rows: { family: string; closed: number; open: number; pending: number; avgR: number; shrunkR: number; winRate: number }[] = []) {
+    const by = new Map(rows.map((r) => [r.family, r]));
+    return this.tiers.snapshot().filter((t) => t.tier === 'bench').map((t) => {
+      const cfgs = ALL_DAILY.filter((c) => familyOfCfg(c) === t.family);
+      const c = cfgs[cfgs.length - 1];
+      const r = by.get(t.family);
+      return {
+        family: t.family, code: CODES[t.family] ?? t.family.slice(0, 4).toUpperCase(), name: c?.name ?? t.family, short: c?.short ?? t.family,
+        versions: cfgs.map((x) => x.version), side: c?.side ?? 'long', trigger: c?.trigger ?? 'close', parent: c?.parent ?? null,
+        parentName: c?.parent ? (ALL_DAILY.find((x) => familyOfCfg(x) === c.parent && !x.trigger)?.short ?? c.parent) : null,
+        forwardFrom: CANDIDATE_FROM[t.family] ?? BENCH_CANDIDATE_FROM, since: t.since,
+        closed: r?.closed ?? 0, open: r?.open ?? 0, pending: r?.pending ?? 0, avgR: r?.avgR ?? null, shrunkR: r?.shrunkR ?? null, winRate: r?.winRate ?? null,
+        rulesText: c?.rulesText ?? null, source: c?.source ?? [],
+      };
+    }).sort((a, b) => a.family.localeCompare(b.family));
   }
 }
 

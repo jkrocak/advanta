@@ -48,6 +48,13 @@ describe('LifecycleService weekly review (in-memory MongoDB)', () => {
     expect(tiers.tierOf('range_reversion')).toBe('active');
     const ov = await svc.overview();
     expect(ov.tiers.filter((t: any) => t.tier === 'bench').map((t: any) => t.family).sort()).toEqual(['high52_live', 'ibs_reversion', 'rs_line_high', 'turtle_breakout', 'turtle_breakout_live', 'two_shelf_long', 'two_shelf_long_live', 'two_shelf_short', 'two_shelf_short_live', 'value_return', 'value_return_live', 'value_return_short', 'value_return_short_live']);
+    // display only: every bench family with code, versions, side, trigger, parent pairing, forward start and rules
+    const bf = ov.benchFamilies;
+    expect(bf.map((b: any) => b.family)).toEqual(ov.tiers.filter((t: any) => t.tier === 'bench').map((t: any) => t.family).sort());
+    expect(bf.find((b: any) => b.family === 'value_return_live')).toMatchObject({ code: 'VRNL', trigger: 'intraday', parent: 'value_return', parentName: 'Value return', side: 'long', forwardFrom: '2026-12-14', versions: ['1.0.0'] });
+    expect(bf.find((b: any) => b.family === 'two_shelf_short')).toMatchObject({ code: 'TSHS', side: 'short', trigger: 'close', parent: null, forwardFrom: '2026-12-14' });
+    expect(bf.find((b: any) => b.family === 'ibs_reversion')).toMatchObject({ code: 'IBSR', forwardFrom: '2026-12-09' });
+    for (const b of bf) expect(b.rulesText?.entry?.length).toBeGreaterThan(0);
   });
 
   it('a poor active strategy over 30+ trades goes to the bench with an audited reason; auto-apply off only proposes', async () => {

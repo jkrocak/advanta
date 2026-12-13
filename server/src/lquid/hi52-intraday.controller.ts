@@ -9,7 +9,7 @@ import { Hi52IntradayService } from './hi52-intraday.service';
 export class Hi52IntradayController {
   constructor(private readonly svc: Hi52IntradayService) {}
   @Get() async overview(@Query('limit') limit?: string) {
-    return { ...(await this.svc.mode()), rows: await this.svc.recent(Number(limit) || 100) };
+    return { ...(await this.svc.mode()), shadowRows: await this.svc.shadowCount(), rows: await this.svc.recent(Number(limit) || 100) };
   }
   /** body { mode: 'off' | 'shadow', reason } ('live' is refused until the live path exists); logged with who and why */
   @Post('mode') async mode(@CurrentUser() u: any, @Body() b: { mode?: string; reason?: string }) {

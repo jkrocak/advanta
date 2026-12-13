@@ -55,6 +55,11 @@ export class Hi52IntradayService {
     return this.mode();
   }
 
+  /** display: how many would-be entries the shadow has recorded so far */
+  async shadowCount(): Promise<number> {
+    return this.shadow.countDocuments({ kind: 'shadow' });
+  }
+
   async recent(limit = 100) {
     return this.shadow.find({}).sort({ createdAt: -1 }).limit(Math.min(500, Math.max(1, limit))).lean();
   }
