@@ -454,6 +454,10 @@ export const BenchTradeSchema = new Schema(
     exitReason: String,
     pnl: Number,
     r: Number,
+    /** 'short' for a bench short (docs/SHORT-SIDE-SPEC.md); absent = long */
+    side: String,
+    /** shorts: the estimated borrow fee charged at the cover (already inside pnl and r) */
+    borrowFee: Number,
   },
   { collection: 'lq_bench_trades', timestamps: true },
 );

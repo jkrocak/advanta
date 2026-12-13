@@ -32,5 +32,5 @@ export interface Setup {
   score: number; // ranks same-day signals (higher first)
   notes: string[];
   /** Per-trade plan for managed strategies (range_reversion): stop and target prices, ATR at the signal. */
-  plan?: { stop: number; target: number; atr: number; rewardRisk: number; /** record only (value_return): value levels at the signal */ levels?: { poc: number; val: number; vah: number } };
+  plan?: { stop: number; target: number; atr: number; rewardRisk: number; /** record only (value_return): value levels at the signal */ levels?: { poc: number; val: number; vah: number }; /** record only (two-shelf): the stacked pair at the signal */ shelves?: { lower: number; lowerLow: number; lowerHigh: number; upper: number; upperLow: number; upperHigh: number; gapRows: number } };
 }

@@ -10,7 +10,7 @@ import { ALL_DAILY } from './lquid.config';
 import { strategyKey } from './core/strategies';
 import { FamilyInput, LIFECYCLE_V1, LTrade, Review, reviewLifecycle, renderReport, Tier } from './core/lifecycle';
 import { BenchService } from './bench.service';
-import { familyOfCfg, MANAGED_FAMILIES, TierService } from './tiers.service';
+import { familyOfCfg, MANAGED_FAMILIES, SHORT_FAMILIES, TierService } from './tiers.service';
 import { fridayOnOrBefore } from './weighting.service';
 import { strategyFamily } from './core/weighting';
 
@@ -18,7 +18,7 @@ export const LIFECYCLE_SETTING = 'lifecycle';
 const TICK_MS = 10 * 60e3;
 /** repo root: server/dist/src/lquid -> four levels up (the checkout the API runs from); LQUID_DOCS_DIR overrides */
 const DOCS_DIR = () => process.env.LQUID_DOCS_DIR || path.resolve(__dirname, '../../../../docs');
-const CODES: Record<string, string> = { base_breakout: 'BRKO', pullback_rsi2: 'PRSI', pead: 'PEAD', cipher_confluence: 'CIPH', range_reversion: 'RNGR', double7_pullback: 'DBL7', high52_momentum: 'HI52', wolfe_wave: 'WLFW', ibs_reversion: 'IBSR', turtle_breakout: 'TRTL', rs_line_high: 'RSHI', value_return: 'VRTN' };
+const CODES: Record<string, string> = { base_breakout: 'BRKO', pullback_rsi2: 'PRSI', pead: 'PEAD', cipher_confluence: 'CIPH', range_reversion: 'RNGR', double7_pullback: 'DBL7', high52_momentum: 'HI52', wolfe_wave: 'WLFW', ibs_reversion: 'IBSR', turtle_breakout: 'TRTL', rs_line_high: 'RSHI', value_return: 'VRTN', value_return_short: 'VRTS', two_shelf_short: 'TSHS', two_shelf_long: 'TSHL' };
 
 /** The weekly slot due at `now` (ET): Friday from 8 PM (after the nightly job and the 7 PM weights recompute), or a weekend catch-up. */
 export function lifecycleSlot(now = new Date()): string | null {
@@ -104,7 +104,7 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
         entries = closedPos + openPos.filter((p) => strategyFamily(String(p.strategyId)) === family && String(p.entryDate) >= since).length;
       }
       const versions = [...new Set([...cfgs.map(strategyKey), ...trades.map((t) => t.version)])];
-      out.push({ family, tier: row.tier, tierSince: since, lastChange: row.lastChange, trades, entriesInTier: entries, versions, managed: true });
+      out.push({ family, tier: row.tier, tierSince: since, lastChange: row.lastChange, trades, entriesInTier: entries, versions, managed: true, ...(SHORT_FAMILIES.has(family) ? { noPromote: true } : {}) });
     }
     return out;
   }

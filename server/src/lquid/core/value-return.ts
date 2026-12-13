@@ -84,3 +84,42 @@ export function readValueReturn(bars: Bar[], atr14: number[], i: number, P: Valu
     rewardRisk: isFinite(rr) ? rr : null,
   };
 }
+
+/**
+ * value_return_short@1.0.0 (docs/VALUE-RETURN-SHORT-SPEC.md): the exact mirror. Same profile (the 64 sessions ending the
+ * day before the push window), same thresholds. A thin push ABOVE the value-area high that closes back inside; target
+ * the POC below; stop = highest high of the push sessions + 0.5 x ATR(14), at most 8% above the close. Session i's own
+ * high is ignored (mirror of the long ignoring session i's low).
+ */
+export function readValueReturnShort(bars: Bar[], atr14: number[], i: number, P: ValueReturnParams = VALUE_RETURN_PARAMS): ValueReturnRead {
+  const empty: ValueReturnRead = { ready: false, checks: [], allPass: false, profile: null, pushIdx: [], stop: null, stopPct: null, target: null, rewardRisk: null };
+  const start = i - P.pushBars - P.profileBars;
+  if (start < 0) return { ...empty, checks: [{ label: `${P.profileBars} sessions of profile before a ${P.pushBars}-session push window`, pass: false, value: `only ${i + 1} sessions` }] };
+  const base = bars.slice(start, i - P.pushBars);
+  const vp = volumeProfile(base, P.bins, P.valueArea);
+  if (!vp) return { ...empty, checks: [{ label: 'Volume profile of the base window', pass: false, value: 'no volume' }] };
+  const b = bars[i];
+  const atr = atr14[i];
+  const win = Array.from({ length: P.pushBars }, (_, k) => i - P.pushBars + k);
+  const pushIdx = win.filter((k) => bars[k].c > vp.vah);
+  const thinPush = pushIdx.some((k) => thinAt(vp, bars[k].c, P.thinFrac));
+  const back = b.c <= vp.vah;
+  const room = vp.poc < b.c;
+  const pushHigh = pushIdx.length ? Math.max(...pushIdx.map((k) => bars[k].h)) : NaN;
+  const stop = pushIdx.length && isFinite(atr) ? pushHigh + P.stopAtr * atr : NaN;
+  const stopPct = isFinite(stop) ? (stop - b.c) / b.c : NaN;
+  const rr = isFinite(stop) && stop > b.c ? (b.c - vp.poc) / (stop - b.c) : NaN;
+  const checks: ValueReturnCheck[] = [
+    { label: `The push: a close in the last ${P.pushBars} sessions above the value-area high, on a thin row (under ${P.thinFrac * 100}% of the busiest row) of the ${P.profileBars} sessions before it`, pass: pushIdx.length > 0 && thinPush, value: pushIdx.length ? `${pushIdx.map((k) => `${bars[k].d.slice(5)} ${f2(bars[k].c)}`).join(', ')} vs VAH ${f2(vp.vah)}${thinPush ? ' (thin)' : ' (not thin)'}` : `no close above VAH ${f2(vp.vah)}` },
+    { label: 'The failure: the signal close is back inside the value area (at or below the value-area high)', pass: back, value: `${f2(b.c)} vs VAH ${f2(vp.vah)}` },
+    { label: 'Room to the target: the busiest price (POC) is below the close', pass: room, value: `POC ${f2(vp.poc)}` },
+    { label: `Stop (push high + ${P.stopAtr} x ATR) no more than ${P.maxStopPct * 100}% above the close`, pass: isFinite(stopPct) && stopPct > 0 && stopPct <= P.maxStopPct, value: isFinite(stop) ? `${f2(stop)} (${(stopPct * 100).toFixed(1)}% above)` : 'n/a' },
+    { label: `Reward to risk to the POC at least ${P.minRewardRisk}:1`, pass: isFinite(rr) && rr >= P.minRewardRisk, value: isFinite(rr) ? `${f2(rr)}:1` : 'n/a' },
+    { label: `Price above $${P.minPrice}`, pass: b.c > P.minPrice, value: f2(b.c) },
+  ];
+  return {
+    ready: true, checks, allPass: checks.every((c) => c.pass),
+    profile: { lo: vp.lo, hi: vp.hi, poc: vp.poc, val: vp.val, vah: vp.vah },
+    pushIdx, stop: isFinite(stop) ? stop : null, stopPct: isFinite(stopPct) ? stopPct : null, target: vp.poc, rewardRisk: isFinite(rr) ? rr : null,
+  };
+}

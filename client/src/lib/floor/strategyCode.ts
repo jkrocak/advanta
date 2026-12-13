@@ -18,6 +18,9 @@ export const STRATEGY_CODES: Readonly<Record<string, string>> = {
   turtle_breakout: 'TRTL',
   rs_line_high: 'RSHI',
   value_return: 'VRTN',
+  value_return_short: 'VRTS',
+  two_shelf_short: 'TSHS',
+  two_shelf_long: 'TSHL',
   session_model: 'SESM',
   portfolio_alloc: 'PALC',
 }

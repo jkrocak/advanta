@@ -5,6 +5,7 @@ import { dailyOf, waveExitAt } from './core/cipher';
 import { exitSignalAt, signalAt, SignalContext, StrategyConfig, strategyKey } from './core/strategies';
 import { historyGate } from './core/portfolio';
 import { BenchTrade, fillBench, stepBench } from './core/bench';
+import { BenchShortTrade, fillShort, isShort, stepBenchShort } from './core/short';
 import { LTrade, statsOf } from './core/lifecycle';
 import { COST_PER_SIDE, ALL_DAILY, eligibleFrom } from './lquid.config';
 import { atomic } from './jobs/atomic';
@@ -75,11 +76,14 @@ export class BenchService {
       const cfg = CFG.get(t.strategyId);
       const x = bar(t.symbol);
       if (!cfg || !x) continue;
-      const closed = stepBench(t as unknown as BenchTrade, x.bar, this.exitSig(x.ctx, x.i, cfg, t.entryDate), cfg, d, COST_PER_SIDE);
+      // bench-only shorts (docs/SHORT-SIDE-SPEC.md) step through their own mirrored function; longs are unchanged
+      const closed = isShort(cfg)
+        ? stepBenchShort(t as unknown as BenchShortTrade, x.bar, d, COST_PER_SIDE)
+        : stepBench(t as unknown as BenchTrade, x.bar, this.exitSig(x.ctx, x.i, cfg, t.entryDate), cfg, d, COST_PER_SIDE);
       t.markModified('state');
       t.markModified('partials');
       await t.save();
-      if (closed) log.push(`bench ${t.strategyId} ${d} SELL ${t.symbol} (${t.exitReason}, ${(t.r ?? 0).toFixed(2)}R)`);
+      if (closed) log.push(`bench ${t.strategyId} ${d} ${isShort(cfg) ? 'COVER' : 'SELL'} ${t.symbol} (${t.exitReason}, ${(t.r ?? 0).toFixed(2)}R)`);
     }
     // 2) pending signals fill at this session's open (any tier: a signal already made is honoured; a retired family's is cancelled)
     for (const o of await this.trades.find({ status: 'pending', signalDate: { $lt: d } }).sort({ score: -1 })) {
@@ -87,6 +91,16 @@ export class BenchService {
       const x = bar(o.symbol);
       if (!cfg) continue;
       if (this.tiers.tierOf(familyOfCfg(cfg)) === 'retired') { Object.assign(o, { status: 'cancelled', statusReason: 'strategy retired' }); await o.save(); continue; }
+      if (isShort(cfg)) {
+        const sd = fillShort(o, cfg, x ? x.bar.o : null, COST_PER_SIDE);
+        if (sd.kind !== 'fill') { Object.assign(o, { status: 'cancelled', statusReason: x ? sd.reason : 'no bar' }); await o.save(); continue; }
+        Object.assign(o, { status: 'open', side: 'short', entryDate: d, entry: sd.entry, shares: sd.shares, state: sd.st, partials: [], lastClose: x!.bar.c, mark: x!.bar.c });
+        const closedS = stepBenchShort(o as unknown as BenchShortTrade, x!.bar, d, COST_PER_SIDE, true);
+        o.markModified('state');
+        await o.save();
+        log.push(`bench ${cfg.id} ${d} SELL SHORT ${sd.shares} ${o.symbol} @ ${sd.entry.toFixed(2)}${closedS ? ` and covered the same day (${o.exitReason})` : ''}`);
+        continue;
+      }
       const dec = fillBench(o, cfg, x ? x.bar.o : null, COST_PER_SIDE);
       if (dec.kind !== 'fill') { Object.assign(o, { status: 'cancelled', statusReason: dec.kind === 'drop' ? dec.reason : 'no bar' }); await o.save(); continue; }
       Object.assign(o, { status: 'open', entryDate: d, entry: dec.entry, shares: dec.shares, state: dec.st, partials: [], lastClose: x!.bar.c, mark: x!.bar.c });
@@ -107,7 +121,7 @@ export class BenchService {
         if (i == null || busy.has(s) || d < eligibleFrom(s)) continue;
         const sig = signalAt(ctx, i, cfg);
         if (!sig || historyGate(cfg.kind, ctx.bars[0].d, d)) continue;
-        await this.trades.create({ family: familyOfCfg(cfg), strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, status: 'pending', signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, plan: sig.plan ?? null, notes: sig.notes });
+        await this.trades.create({ family: familyOfCfg(cfg), strategyId: cfg.id, strategyVersion: cfg.version, symbol: s, status: 'pending', signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, plan: sig.plan ?? null, notes: sig.notes, ...(isShort(cfg) ? { side: 'short' } : {}) });
         n++;
       }
       if (n) log.push(`bench ${cfg.id} ${d}: ${n} signal${n === 1 ? '' : 's'} queued for the next open`);

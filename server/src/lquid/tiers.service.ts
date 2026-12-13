@@ -11,6 +11,8 @@ export const familyOfCfg = (c: { id: string; family?: string }) => c.family ?? c
 /** Every family the registry places (the daily strategies and the scouted candidates). Intraday rungs and the session model are pinned active. */
 export const MANAGED_FAMILIES: string[] = [...new Set(ALL_DAILY.map(familyOfCfg))];
 const CAND = new Set(CANDIDATES.map(familyOfCfg));
+/** Bench-only short families (docs/SHORT-SIDE-SPEC.md): never moved to active until a portfolio short spec exists. */
+export const SHORT_FAMILIES: ReadonlySet<string> = new Set(ALL_DAILY.filter((c) => c.side === 'short').map(familyOfCfg));
 
 /** Where a family sits before any change is logged: the originals are active from their first sleeve session, candidates start on the bench. */
 export function defaultPlacement(family: string): { tier: Tier; since: string; reason: string; kind: string } {
@@ -86,6 +88,7 @@ export class TierService {
   async set(family: string, to: Tier, o: { reason: string; by: string; kind: string; slot?: string; evidence?: any }): Promise<TierRow> {
     if (!MANAGED_FAMILIES.includes(family)) throw new Error(`unknown strategy family: ${family}`);
     if (!TIERS.includes(to)) throw new Error('tier must be active, bench or retired');
+    if (to === 'active' && SHORT_FAMILIES.has(family)) throw new Error(`${family} is a bench-only short strategy: it cannot be made active (docs/SHORT-SIDE-SPEC.md)`);
     await this.ready(true);
     const from = this.tierOf(family);
     if (from === to) return this.row(family);

@@ -82,7 +82,7 @@ describe('BenchService (in-memory MongoDB)', () => {
     expect(closed[0]).toMatchObject({ family: 'ibs_reversion', source: 'bench', version: 'ibs_reversion@1.0.0' });
     expect(statsOf(closed).n).toBe(1);
     const ov = await bench.overview();
-    expect(ov.bench.map((b) => b.family).sort()).toEqual(['ibs_reversion', 'rs_line_high', 'turtle_breakout', 'value_return']);
+    expect(ov.bench.map((b) => b.family).sort()).toEqual(['ibs_reversion', 'rs_line_high', 'turtle_breakout', 'two_shelf_long', 'two_shelf_short', 'value_return', 'value_return_short']);
     expect(ov.bench.find((b) => b.family === 'ibs_reversion')).toMatchObject({ closed: 1, open: 0 });
   });
 
@@ -106,5 +106,37 @@ describe('BenchService (in-memory MongoDB)', () => {
     await Log.create({ family: 'pead', from: 'active', to: 'bench', kind: 'manual', reason: 'x', by: 'y', at: new Date() });
     await expect(Log.updateOne({ family: 'pead' }, { $set: { reason: 'z' } })).rejects.toThrow(/append-only/);
     await expect(Log.deleteMany({})).rejects.toThrow(/append-only/);
+  });
+  it('shorts: lifecycle reads the stored side-aware R (never recomputed with long math), and the runner covers an open short with the mirrored step', async () => {
+    // a closed short that made money: stored R is positive even though the exit price is BELOW the entry
+    await Trade.create({ family: 'value_return_short', strategyId: 'value_return_short', strategyVersion: '1.0.0', symbol: 'Y', side: 'short', status: 'closed', signalDate: '2026-12-01', entryDate: '2026-12-02', entry: 100, exit: 95, exitDate: '2026-12-05', exitReason: 'target', shares: 10, pnl: 49.9, r: 1.25, borrowFee: 0.08 });
+    const tiers = new TierService(Tier, Log);
+    const all = bars([{ d: '2026-12-10', o: 101, h: 106, l: 100.5, c: 105, v: 1e6 }]);
+    const paper: any = { buildContexts: async () => mk(all, '2026-12-10') };
+    const bench = new BenchService(Trade, State, tiers, paper);
+    const closed = await bench.closedTrades();
+    const mine = closed.filter((c) => c.family === 'value_return_short');
+    expect(mine.map((c) => c.r)).toEqual([1.25]);
+    expect(statsOf(mine).meanR).toBeGreaterThan(0);
+    // an open short on X, entered 2026-12-09 at 100 with the stop at 104: the 2026-12-10 bar (high 106) stops it out
+    await State.create({ _id: 'bench', lastProcessedDate: '2026-12-09', at: new Date() });
+    await Trade.create({ family: 'value_return_short', strategyId: 'value_return_short', strategyVersion: '1.0.0', symbol: 'X', side: 'short', status: 'open', signalDate: '2026-12-08', entryDate: '2026-12-09', entry: 100, shares: 10, state: { side: 'short', entry: 100, stop: 104, initialStop: 104, target: 92, barsHeld: 1, pendingExit: null, timeStopBars: 10 }, partials: [] });
+    await bench.processAll();
+    const t = await Trade.findOne({ symbol: 'X', strategyId: 'value_return_short' }).lean() as any;
+    expect(t).toMatchObject({ status: 'closed', side: 'short', exitReason: 'stop', exitDate: '2026-12-10' });
+    expect(t.exit).toBeCloseTo(104 * 1.0005, 6); // covered at the stop (the open 101 was below it), plus cost
+    expect(t.r).toBeLessThan(-1); // a loss on a short: R negative, a little worse than -1 after costs and borrow
+    expect(t.borrowFee).toBeCloseTo((100 * 10 * 0.01 * 1) / 365, 9);
+  });
+
+  it('shorts can never be made active (portfolio); the registry places them on the bench from 2026-12-14', async () => {
+    const tiers = new TierService(Tier, Log);
+    await tiers.ready(true);
+    for (const f of ['value_return_short', 'two_shelf_short']) {
+      expect(tiers.tierOf(f)).toBe('bench');
+      expect(tiers.row(f).since).toBe('2026-12-14');
+      await expect(tiers.set(f, 'active', { reason: 'test', by: 'tester', kind: 'promote' })).rejects.toThrow(/bench-only short/);
+    }
+    expect(tiers.tierOf('two_shelf_long')).toBe('bench');
   });
 });

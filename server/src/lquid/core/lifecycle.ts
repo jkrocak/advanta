@@ -87,6 +87,8 @@ export interface FamilyInput {
   versions: string[];
   /** false = pinned (not tier-managed): reported only */
   managed: boolean;
+  /** true = may never be promoted to active (bench-only shorts, docs/SHORT-SIDE-SPEC.md); retire rules still apply */
+  noPromote?: boolean;
 }
 
 export interface Stats { n: number; meanR: number; shrunkR: number; winRate: number; se: number; blocks: number; negBlocks: number; sumR: number }
@@ -200,6 +202,7 @@ export function reviewLifecycle(input: FamilyInput[], today: string): Review {
       if (r.weeksInTier < P.minWeeksOnBench) return false;
       if (r.coolingDown) { notes.push(`${r.family}: qualifies for a desk but changed tier within ${C.cooldownWeeks} weeks; waits`); return false; }
       if (r.shortFlag) return false;
+      if (r.noPromote) { notes.push(`${r.family}: qualifies for a desk on its own record, but it is a bench-only short and cannot be promoted (docs/SHORT-SIDE-SPEC.md)`); return false; }
       return true;
     })
     .sort((a, b) => b.tierStats.shrunkR - a.tierStats.shrunkR);

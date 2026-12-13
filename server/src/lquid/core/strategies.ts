@@ -4,7 +4,8 @@ import { dailyOf, dailyPieces, exitPieces, resampleAt, tfState } from './cipher'
 import { RANGE_PARAMS, RangeParams, readRange } from './range';
 import { volumeShelf } from './shelf';
 import { readWolfe, WOLFE_PARAMS } from './wolfe';
-import { readValueReturn, VALUE_RETURN_PARAMS, ValueReturnParams } from './value-return';
+import { readValueReturn, readValueReturnShort, VALUE_RETURN_PARAMS, ValueReturnParams } from './value-return';
+import { readTwoShelf, TWO_SHELF_PARAMS, TwoShelfParams } from './two-shelf';
 
 /**
  * Versioned, locked strategy configs. Rules come from published sources and
@@ -51,6 +52,8 @@ interface ConfigBase {
   rulesText: { entry: string[]; exit: string[]; notes?: string[] };
   exit: ExitRules;
   risk: RiskRails;
+  /** 'short' = a bench-only short strategy (docs/SHORT-SIDE-SPEC.md); absent = long. Shorts never reach the portfolio. */
+  side?: 'short';
 }
 
 export interface BreakoutConfig extends ConfigBase {
@@ -125,7 +128,26 @@ export interface ValueReturnConfig extends ConfigBase {
   rules: ValueReturnParams;
 }
 
-export type StrategyConfig = ValueReturnConfig | IbsConfig | TurtleConfig | RsHighConfig | BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
+/** value_return_short@1.0.0 (docs/VALUE-RETURN-SHORT-SPEC.md): the exact mirror; bench only, short. */
+export interface ValueReturnShortConfig extends ConfigBase {
+  kind: 'value_return_short';
+  side: 'short';
+  rules: ValueReturnParams;
+}
+
+/** two_shelf_short@1.0.0 / two_shelf_long@1.0.0 (docs/TWO-SHELF-SPEC.md); bench only. */
+export interface TwoShelfShortConfig extends ConfigBase {
+  kind: 'two_shelf_short';
+  side: 'short';
+  rules: TwoShelfParams;
+}
+export interface TwoShelfLongConfig extends ConfigBase {
+  kind: 'two_shelf_long';
+  rules: TwoShelfParams;
+}
+export type TwoShelfConfig = TwoShelfShortConfig | TwoShelfLongConfig;
+
+export type StrategyConfig = ValueReturnShortConfig | TwoShelfShortConfig | TwoShelfLongConfig | ValueReturnConfig | IbsConfig | TurtleConfig | RsHighConfig | BreakoutConfig | PullbackConfig | PeadConfig | CipherConfig | RangeConfig | Double7Config | High52Config | WolfeConfig;
 
 /** Same rails for every strategy so results are comparable. */
 export const RISK_RAILS: RiskRails = Object.freeze({ startingEquity: 10000, riskPerTrade: 0.005, maxPositionPct: 0.15, minCashReserve: 0.2, drawdownPause: 0.1 });
@@ -519,10 +541,104 @@ export const VALUE_RETURN_V1: ValueReturnConfig = deepFreeze({
   risk: RISK_RAILS,
 });
 
+/*
+ * Short side and two-shelf pair (approved by Jeremy 2026-12-13: shorts 3:07 PM CT "Yes, go ahead and add the shorts to";
+ * two-shelf delegated 3:10 PM CT "go ahead and add them if you and Claude both agree", defaults adopted by Captian and
+ * Claude). Bench only, paper only, forward from the 2026-12-14 close. Numbers mirror value_return@1.0.0; the only new
+ * one (two-shelf "formed" = 5 of 64 closes) is reasoned, not from outcomes. Shorts can never be promoted to the portfolio.
+ */
+const SHORT_SOURCE_NOTE = 'Bench only, short side (docs/SHORT-SIDE-SPEC.md): sell short at the next open, cover at the stop above (a gap up through it fills at the open; the stop wins a bar that touches both), the target below or a time stop; 5 bp per side plus an estimated 1%/year borrow fee; never promoted to the portfolio.';
+
+export const VALUE_RETURN_SHORT_V1: ValueReturnShortConfig = deepFreeze({
+  kind: 'value_return_short',
+  id: 'value_return_short',
+  version: '1.0.0',
+  name: 'Back to value after a failed push high (short)',
+  short: 'Value return short',
+  locked: true,
+  side: 'short',
+  source: [
+    'Exact mirror of value_return@1.0.0 (docs/VALUE-RETURN-SHORT-SPEC.md): Dalton et al., Mind Over Markets (failed auctions rotate back into value); Steidlmayer, Markets and Market Logic.',
+    "Jeremy's AON read (2026-12-13): the high pushed above the busy middle on thin volume and fell back.",
+    SHORT_SOURCE_NOTE,
+  ],
+  rulesText: {
+    entry: [
+      'Profile: the 64 sessions ending the day before the 3-session push window, 24 price rows, 70% value area, POC.',
+      'The push: at least one close in the last 3 sessions above the value-area high, at a price whose row is thin (under 25% of the busiest row) in that profile.',
+      'The failure: the signal close is back inside the value area (at or below the value-area high).',
+      'Room to the target: the POC is below the close.',
+      "Stop: the highest high of the push sessions plus 0.5 x ATR(14), no more than 8% above the close (session i's own high is ignored).",
+      'Reward to risk to the POC at least 1:1. Price above $5; no earnings within the next 5 sessions.',
+      'Sell short at the next open unless it opens at or above the stop or at or below the POC. Same-day signals ranked by reward to risk.',
+    ],
+    exit: ['Stop: the high reaches it (a gap up fills at the open); the stop wins when a bar touches both.', 'Target: the POC at the signal; cover everything (a gap down fills at the open).', 'Time stop: cover at the next open after 10 sessions held.'],
+    notes: ['Record only: the POC, value-area low and high at the signal are stored on each trade (plan.levels).'],
+  },
+  rules: VALUE_RETURN_PARAMS,
+  exit: { stopLossPct: VALUE_RETURN_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: VALUE_RETURN_PARAMS.timeStopBars },
+  risk: RISK_RAILS,
+});
+
+const TWO_SHELF_SOURCE = [
+  "Jeremy's two-shelf read (2026-12-13, 3:10 PM CT): a shelf forms, price goes up, a second shelf forms, price goes up and comes back; a punch through the upper shelf tends to travel to the lower one, and a move back up out of the lower one tends to travel to the upper one. A hypothesis for forward paper testing (docs/TWO-SHELF-SPEC.md).",
+  'Auction market theory: price moves quickly through low-volume areas between high-volume nodes (Dalton et al., Mind Over Markets; Steidlmayer, Markets and Market Logic).',
+];
+const TWO_SHELF_DEFS = 'Shelves only from the 64 sessions ending the day before the 3-session trigger window: a shelf is a local peak row with at least 50% of the busiest row; formed = at least 5 of the 64 closes in or next to it; a stacked pair = two formed shelves next to each other by price, the lower formed first (earlier volume time center), price rose above the upper after it formed, at least one row between them with at least half of them thin (under 25% of the busiest).';
+
+export const TWO_SHELF_SHORT_V1: TwoShelfShortConfig = deepFreeze({
+  kind: 'two_shelf_short',
+  id: 'two_shelf_short',
+  version: '1.0.0',
+  name: 'Two shelves: punch down through the upper shelf (short)',
+  short: 'Two-shelf short',
+  locked: true,
+  side: 'short',
+  source: [...TWO_SHELF_SOURCE, SHORT_SOURCE_NOTE],
+  rulesText: {
+    entry: [
+      TWO_SHELF_DEFS,
+      'At the upper shelf: a close in the last 3 sessions at or above its bottom edge.',
+      'Punch-through: the signal close is below the upper shelf and above the lower shelf (in the gap), with at least half the rows down to the lower shelf thin.',
+      'Stop: the highest high of those sessions plus 0.5 x ATR(14), no more than 8% above the close. Target: the lower shelf (row center); reward to risk at least 1:1.',
+      'Price above $5; no earnings within the next 5 sessions. Sell short at the next open unless it opens at or above the stop or at or below the target. Ranked by reward to risk.',
+    ],
+    exit: ['Stop: the high reaches it (a gap up fills at the open); the stop wins when a bar touches both.', 'Target: the lower shelf; cover everything.', 'Time stop: cover at the next open after 10 sessions held.'],
+    notes: ['Record only: both shelves and the POC, value-area low and high at the signal are stored on each trade (plan.levels).'],
+  },
+  rules: TWO_SHELF_PARAMS,
+  exit: { stopLossPct: TWO_SHELF_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: TWO_SHELF_PARAMS.timeStopBars },
+  risk: RISK_RAILS,
+});
+
+export const TWO_SHELF_LONG_V1: TwoShelfLongConfig = deepFreeze({
+  kind: 'two_shelf_long',
+  id: 'two_shelf_long',
+  version: '1.0.0',
+  name: 'Two shelves: break back up out of the lower shelf',
+  short: 'Two-shelf long',
+  locked: true,
+  source: [...TWO_SHELF_SOURCE, 'Bench only (docs/strategy-lifecycle.md): its own virtual $10,000 per trade, risk 0.5% to the stop, at most 5% in one stock, 5 bp per side.'],
+  rulesText: {
+    entry: [
+      TWO_SHELF_DEFS,
+      'At the lower shelf: a close in the last 3 sessions at or below its top edge.',
+      'Break up: the signal close is above the lower shelf and below the upper shelf (in the gap), with at least half the rows up to the upper shelf thin.',
+      'Stop: the lowest low of those sessions minus 0.5 x ATR(14), no more than 8% below the close. Target: the upper shelf (row center); reward to risk at least 1:1.',
+      'Price above $5; no earnings within the next 5 sessions. Buy at the next open unless it opens at or below the stop or at or above the target. Ranked by reward to risk.',
+    ],
+    exit: ['Stop: hit intraday or at the open on a gap; the stop wins when a bar touches both.', 'Target: the upper shelf; sell everything.', 'Time stop: sell at the next open after 10 sessions held.'],
+    notes: ['Record only: both shelves and the POC, value-area low and high at the signal are stored on each trade (plan.levels).'],
+  },
+  rules: TWO_SHELF_PARAMS,
+  exit: { stopLossPct: TWO_SHELF_PARAMS.maxStopPct, profitTargetPct: null, exitOnCloseAboveSma5: false, timeStopBars: TWO_SHELF_PARAMS.timeStopBars, managed: { partialFrac: 1, trailAtrMult: 0, timeStopBars: TWO_SHELF_PARAMS.timeStopBars, maxBars: TWO_SHELF_PARAMS.timeStopBars } },
+  risk: RISK_RAILS,
+});
+
 /** First signal session of the bench candidates (forward only: signals count from this close). */
 export const BENCH_CANDIDATE_FROM = '2026-12-09';
 /** Candidates added later join the bench from their own first session (forward only; nothing before it). */
-export const CANDIDATE_FROM: Record<string, string> = Object.freeze({ value_return: '2026-12-14' }) as Record<string, string>;
+export const CANDIDATE_FROM: Record<string, string> = Object.freeze({ value_return: '2026-12-14', value_return_short: '2026-12-14', two_shelf_short: '2026-12-14', two_shelf_long: '2026-12-14' }) as Record<string, string>;
 
 /** First signal session of sleeves added after the portfolio opened (forward only; nothing before it). */
 export const DAILY_SLEEVE_FROM: Record<string, string> = Object.freeze({ double7_pullback: '2026-12-03', high52_momentum: '2026-12-03', wolfe_wave: '2026-12-09', session_model: '2026-12-09' }) as Record<string, string>;
@@ -586,6 +702,8 @@ export function evaluate(ctx: SignalContext, i: number, cfg: StrategyConfig): Ch
   if (cfg.kind === 'turtle_breakout') return evalTurtle(ctx, i, cfg);
   if (cfg.kind === 'rs_line_high') return evalRsHigh(ctx, i, cfg);
   if (cfg.kind === 'value_return') return evalValueReturn(ctx, i, cfg);
+  if (cfg.kind === 'value_return_short') return evalValueReturnShort(ctx, i, cfg);
+  if (cfg.kind === 'two_shelf_short' || cfg.kind === 'two_shelf_long') return evalTwoShelf(ctx, i, cfg);
   return evalPead(ctx, i, cfg);
 }
 
@@ -771,6 +889,50 @@ function evalValueReturn(ctx: SignalContext, i: number, cfg: ValueReturnConfig):
           plan: { stop: rd.stop, target: pv.poc, atr, rewardRisk: rd.rewardRisk, levels: { poc: pv.poc, val: pv.val, vah: pv.vah } },
           notes: [`push below VAL ${f2(pv.val)} on ${rd.pushIdx.map((k) => ctx.bars[k].d.slice(5)).join(', ')}, back inside at ${f2(b.c)}`, `stop ${f2(rd.stop)} (${f1((rd.stopPct ?? 0) * 100)}% below the close)`, `target POC ${f2(pv.poc)} · ${f2(rd.rewardRisk)}:1 · VAH ${f2(pv.vah)}`],
         }
+      : null,
+  };
+}
+
+function evalValueReturnShort(ctx: SignalContext, i: number, cfg: ValueReturnShortConfig): CheckResult {
+  const P = cfg.rules;
+  const rd = readValueReturnShort(ctx.bars, ctx.ind.atr14, i, P);
+  const ev = earningsWithin(ctx, i, P.earningsBlackoutSessions);
+  const items: CheckItem[] = rd.checks.map((c) => ({ rule: c.label, pass: c.pass, value: c.value }));
+  items.push({ rule: `No earnings report scheduled within the next ${P.earningsBlackoutSessions} sessions`, pass: !ev, value: ev ? `reports ${ev.date} (${ev.time})` : 'none on the calendar' });
+  const allPass = rd.ready && rd.allPass && !ev;
+  const b = ctx.bars[i];
+  const pv = rd.profile;
+  return {
+    items, allPass,
+    extra: { side: 'short', profile: pv, push: rd.pushIdx.map((k) => ctx.bars[k].d), stop: rd.stop, target: rd.target, rewardRisk: rd.rewardRisk, earningsSoon: ev },
+    setup: allPass && pv && rd.stop != null && rd.rewardRisk != null
+      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null, maxEntry: null, score: rd.rewardRisk,
+          plan: { stop: rd.stop, target: pv.poc, atr: ctx.ind.atr14[i], rewardRisk: rd.rewardRisk, levels: { poc: pv.poc, val: pv.val, vah: pv.vah } },
+          notes: [`SHORT: push above VAH ${f2(pv.vah)} on ${rd.pushIdx.map((k) => ctx.bars[k].d.slice(5)).join(', ')}, back inside at ${f2(b.c)}`, `stop ${f2(rd.stop)} (${f1((rd.stopPct ?? 0) * 100)}% above the close)`, `target POC ${f2(pv.poc)} · ${f2(rd.rewardRisk)}:1 · VAL ${f2(pv.val)}`] }
+      : null,
+  };
+}
+
+function evalTwoShelf(ctx: SignalContext, i: number, cfg: TwoShelfConfig): CheckResult {
+  const P = cfg.rules;
+  const short = cfg.kind === 'two_shelf_short';
+  const rd = readTwoShelf(ctx.bars, ctx.ind.atr14, i, short ? 'short' : 'long', P);
+  const ev = earningsWithin(ctx, i, P.earningsBlackoutSessions);
+  const items: CheckItem[] = rd.checks.map((c) => ({ rule: c.label, pass: c.pass, value: c.value }));
+  items.push({ rule: `No earnings report scheduled within the next ${P.earningsBlackoutSessions} sessions`, pass: !ev, value: ev ? `reports ${ev.date} (${ev.time})` : 'none on the calendar' });
+  const allPass = rd.ready && rd.allPass && !ev;
+  const b = ctx.bars[i];
+  const pv = rd.profile, pr = rd.pair;
+  return {
+    items, allPass,
+    extra: { side: short ? 'short' : 'long', profile: pv, pair: pr, trigger: rd.trigIdx.map((k) => ctx.bars[k].d), stop: rd.stop, target: rd.target, rewardRisk: rd.rewardRisk, earningsSoon: ev },
+    setup: allPass && pv && pr && rd.stop != null && rd.target != null && rd.rewardRisk != null
+      ? { symbol: ctx.symbol, strategy: strategyKey(cfg), signalDate: b.d, refPrice: b.c, pivot: null,
+          // long: skip an open at or above the upper shelf (the target); short: the short fill checks stop and target itself
+          maxEntry: short ? null : rd.target * (1 - 1e-9),
+          score: rd.rewardRisk,
+          plan: { stop: rd.stop, target: rd.target, atr: ctx.ind.atr14[i], rewardRisk: rd.rewardRisk, levels: { poc: pv.poc, val: pv.val, vah: pv.vah }, shelves: { lower: pr.lower.mid, lowerLow: pr.lower.low, lowerHigh: pr.lower.high, upper: pr.upper.mid, upperLow: pr.upper.low, upperHigh: pr.upper.high, gapRows: pr.gapRows } },
+          notes: [`${short ? 'SHORT: punched down through' : 'broke up out of'} ${short ? `the upper shelf ${f2(pr.upper.low)}–${f2(pr.upper.high)}` : `the lower shelf ${f2(pr.lower.low)}–${f2(pr.lower.high)}`}, close ${f2(b.c)} in the gap`, `stop ${f2(rd.stop)} (${f1((rd.stopPct ?? 0) * 100)}%)`, `target ${short ? 'lower' : 'upper'} shelf ${f2(rd.target)} · ${f2(rd.rewardRisk)}:1`] }
       : null,
   };
 }

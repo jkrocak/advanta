@@ -13,7 +13,8 @@ Proposed ID: **VRTN**.
 ## Working plan (Claude + Grok, Dec 13, 2026)
 
 Jeremy handed this to Claude and Grok: we settle the plan between us and bring him only the questions that need
-him. Nothing here is approved yet.
+him. value_return@1.0.0 was **approved by Jeremy on Dec 13, 2026, 2:53 PM CT** (step 4) and built on the bench
+(step 5).
 
 | Step | Who | State |
 |---|---|---|
@@ -150,3 +151,5 @@ monthly, weekly and daily readings are not stored here; that is step 6, which ne
      to this strategy.
 - Many failed pushes will simply become a second, deeper push. The stop is there for that, so expect a fair number
   of small losses.
+- **Earnings mid-hold:** the blackout is 5 sessions, but a hold can run 10. So a report can land during the trade and
+  gap the stock through the stop. This is a known limit, not changed.

@@ -21,6 +21,9 @@ The tag reads: `[potential buys]  ID  [in trades]`.
 | TRTL | turtle_breakout (bench candidate)             | Turtle        |
 | RSHI | rs_line_high (bench candidate)                | RS high       |
 | VRTN | value_return (bench candidate)                | Value return  |
+| VRTS | value_return_short (bench, short)             | Value return short |
+| TSHS | two_shelf_short (bench, short)                | Two-shelf short |
+| TSHL | two_shelf_long (bench candidate)              | Two-shelf long |
 | SESM | session_model (no desk)                       | Session model |
 | PALC | portfolio_alloc (not a desk)                  | Portfolio     |
 
@@ -33,4 +36,4 @@ Rules (code: `client/src/lib/floor/strategyCode.ts`, tests in `strategyCode.spec
   mapped codes) until it is added.
 - Display only: nothing here touches signals, orders or trades.
 
-Bench candidates (IBSR, TRTL, RSHI, VRTN; `docs/strategy-scouting.md`) run in the background and have **no desk** until the weekly lifecycle review promotes them (`docs/strategy-lifecycle.md`); then they take a free desk with the ID above.
+Bench candidates (IBSR, TRTL, RSHI, VRTN, VRTS, TSHS, TSHL; `docs/strategy-scouting.md`; the shorts VRTS and TSHS can never be promoted) run in the background and have **no desk** until the weekly lifecycle review promotes them (`docs/strategy-lifecycle.md`); then they take a free desk with the ID above.
