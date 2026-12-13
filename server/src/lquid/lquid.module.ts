@@ -34,6 +34,7 @@ import { SkepticService } from './skeptic.service';
 import { SkepticController } from './skeptic.controller';
 import { VariantsService } from './variants.service';
 import { VariantsController } from './variants.controller';
+import { PatternsController } from './patterns.controller';
 import { SessionService } from './session.service';
 import { SessionController } from './session.controller';
 import { WeightingService } from './weighting.service';
@@ -84,6 +85,6 @@ import { LifecycleController } from './lifecycle.controller';
     ]),
   ],
   providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SessionController, WeightingController, LifecycleController],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, PatternsController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

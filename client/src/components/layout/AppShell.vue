@@ -49,6 +49,7 @@ const nav = [
   { to: '/stocks', label: 'Stocks' },
   { to: '/strategy', label: 'Strategies' },
   { to: '/paper', label: 'Sleeves' },
+  { to: '/patterns', label: 'Patterns' },
   { to: '/journal', label: 'Journal' },
 ]
 const cryptoNav = [

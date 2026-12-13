@@ -45,4 +45,7 @@ export const lquidApi = {
   lifecycle: () => api.get('/lquid/lifecycle'), // strategy tiers + bench stats (docs/strategy-lifecycle.md)
   session: (days = 30) => api.get(`/lquid/session?days=${days}`), // session_model day log (read-only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
+  // Pattern scan: read-only research output (docs/PATTERN-SCAN.md)
+  patternRuns: () => api.get('/lquid/patterns/runs'),
+  patternScan: (date = 'latest') => api.get(`/lquid/patterns/${encodeURIComponent(date)}`),
 }
