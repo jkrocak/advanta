@@ -555,6 +555,7 @@ let bandGoal: { from: number; to: number; t0: number; out?: boolean } | null = n
 const BAND_GLIDE_MS = 700
 /** Dec 12: the rail follows a finger left and right; a flick glides on and slows; then it rotates as before (or stays, if a card is selected) */
 let bandDrag: { t0: number; ppm: number } | null = null
+let bandSelCheck = false // Dec 13: after a swipe settles, a selected card that left the view lets go (everything rotates again)
 function bandPpm(): number {
   const mid = W.value / 2
   let best: DOMRect | null = null
@@ -569,6 +570,7 @@ const bandSw = swipe({
     const ppm = bandDrag?.ppm ?? bandPpm(); bandDrag = null
     const fling = Math.max(-2500, Math.min(2500, v * 450)) // px the flick carries on
     if (Math.abs(fling) > 8 && !reduced) bandGoal = { from: bandT, to: bandT - fling / (ppm * B3.speed), t0: performance.now(), out: true }
+    bandSelCheck = wd.value?.from === 'band'
   },
 })
 function bandPick(i: number, symbol: string, e: MouseEvent) {
@@ -597,17 +599,20 @@ function bandTick(now: number) {
   for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
   const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
   bandPosAt = pos; bandLen = L
-  let mid = '', best = Infinity
+  let mid = '', best = Infinity, selOut: boolean | null = null
+  const selSym = bandSelCheck && !bandDrag && !bandGoal && wd.value?.from === 'band' ? wd.value.symbol : null
   items.forEach((it, i) => {
     const el = bandEls[i]
     if (!el) return
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
+    if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && (ang < a.a0 + 0.02 || ang > a.a1 - 0.02) // its middle has passed an end of the rail
     if (Math.abs(ang) < best && ang <= a.a1 - 0.02) { best = Math.abs(ang); mid = it.desk }
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
     if (el.style.visibility !== 'visible') el.style.visibility = 'visible' // cards start hidden (CSS) until placed: a new card never flashes unplaced
     el.style.transform = `${bandAxis(a)} rotateY(${ang}rad) translate3d(-50%, ${top}px, ${R}px)`
   })
   if (mid && mid !== bandNow.value) bandNow.value = mid
+  if (selSym) { bandSelCheck = false; if (selOut !== false) closeWd() }
 }
 if (R10) { onMounted(() => { bandRaf = requestAnimationFrame(bandTick) }); onBeforeUnmount(() => cancelAnimationFrame(bandRaf)) }
 const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
@@ -1126,7 +1131,12 @@ function laneSwipe(k: 'wait' | 'trades') {
     onMove: (d) => laneShift(k, d),
     onEnd: (d, v) => {
       laneShift(k, null)
-      if (Math.abs(d) > 40 || Math.abs(v) > 0.4) pages[k] = (k === 'wait' ? wPage.value.page : tPage.value.page) + (d < 0 ? 1 : -1) // up: next page; down: the one before (wraps)
+      if (Math.abs(d) > 40 || Math.abs(v) > 0.4) {
+        pages[k] = (k === 'wait' ? wPage.value.page : tPage.value.page) + (d < 0 ? 1 : -1) // up: next page; down: the one before (wraps)
+        // Dec 13: swiping the selected card off its page lets it go (the detail closes, everything rotates again)
+        const w = wd.value, shown: { symbol: string }[] = k === 'wait' ? wPage.value.shown : tPage.value.shown
+        if (w?.from === k && !shown.some((x) => x.symbol === w.symbol)) closeWd()
+      }
       touchUntil[k] = Date.now() + SWIPE_HOLD_MS
     },
   })
