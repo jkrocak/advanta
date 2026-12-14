@@ -41,6 +41,8 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 9:21 AM (Dec 14 trading day): Trade Rail on desktop: drag it left/right with the mouse (like a finger swipe; a click still
+  opens the stock) or move it with the mouse wheel / two-finger trackpad swipe.
 - 9:07 PM: Phone floor header wraps to two lines instead of running off the screen; index moves and the clock hidden on
   phones (Market sheet / the phone show them); Stocks / Crypto moved into the floor menu (Crypto entry added).
 - 9:00 PM: Jeremy: decisions go to the team. Rule 3 in CLAUDE.md (trading logic = owner's call) is unchanged: Claude's

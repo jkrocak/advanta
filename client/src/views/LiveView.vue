@@ -159,7 +159,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandDown" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -603,6 +603,22 @@ const bandSw = swipe({
     bandSelCheck = wd.value?.from === 'band'
   },
 })
+/** Dec 14: on a desktop a left-button mouse drag moves the rail like a finger (the swipe helper takes touch and pen only); a click still opens the stock */
+function bandDown(e: PointerEvent) {
+  if (e.pointerType !== 'mouse') return bandSw.down(e)
+  if (e.button !== 0) return
+  bandSw.down({ pointerType: 'pen', pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY } as PointerEvent)
+}
+/** Dec 14: a mouse wheel or a two-finger trackpad swipe over the rail moves it (sideways wins; else up/down) */
+function bandWheel(e: WheelEvent) {
+  const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
+  if (!raw || e.ctrlKey) return // ctrl+wheel is the browser's zoom
+  e.preventDefault()
+  const px = raw * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? W.value : 1)
+  bandGoal = null
+  bandT += px / (bandPpm() * B3.speed)
+  bandSelCheck = wd.value?.from === 'band'
+}
 function bandPick(i: number, symbol: string, e: MouseEvent) {
   bandHover.value = false // Dec 12: a tap ends the hover pause (a touch never "leaves"; the tap itself holds the rail while selected)
   const same = wd.value?.from === 'band' && wd.value.symbol === symbol
@@ -1716,7 +1732,7 @@ onBeforeUnmount(() => {
 /* v10 test (Dec 11): the half ticker across the room. Sizes in em (font-size = band height / 9). */
 .lf { touch-action: pan-x pan-y; } /* Dec 12: no browser pinch zoom on the floor */
 .lf.r10:not(.phone) { touch-action: none; } /* tablet v10: our own one-finger swipes and two-finger zoom and pan (a scrolling panel inside sets its own) */
-.lf-bcard { touch-action: none; }
+.lf-bcard { touch-action: none; user-select: none; -webkit-user-select: none; } /* Dec 14: a mouse drag moves the rail, it does not select text */
 .lf-band { position: absolute; z-index: 4; pointer-events: none; transform-style: preserve-3d; } /* preserve-3d: the cards depth-sort (no overflow clip, which would flatten them) */
 .lf-band > * { position: absolute; left: var(--ox); top: var(--oy); height: var(--bh); box-sizing: border-box; backface-visibility: hidden; transform-origin: 0 0; } /* origin at the corner: the -50% then centres the card on the arc */
 .lf-bseg { background: linear-gradient(180deg, rgba(10,18,14,.96), rgba(3,7,5,.98)); border-top: 1px solid rgba(92,255,152,.35); border-bottom: 1px solid rgba(92,255,152,.18); }
