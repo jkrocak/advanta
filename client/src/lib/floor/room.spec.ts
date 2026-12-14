@@ -27,3 +27,15 @@ describe('room9', () => {
     expect(room9('?room=procedural')).toBe(false)
   })
 })
+
+import { V10_DEFAULT, room10 } from './room'
+describe('room10 (default since Dec 14)', () => {
+  it('is the default floor; ?room=v9 and the older rooms opt out', () => {
+    expect(room10('')).toBe(V10_DEFAULT)
+    expect(room10('?room=v10')).toBe(true)
+    expect(room10('?room=r10')).toBe(true)
+    expect(room10('?room=v9')).toBe(false)
+    expect(room10('?room=v5')).toBe(false)
+    expect(room10('?room=baked')).toBe(false)
+  })
+})

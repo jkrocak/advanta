@@ -12,6 +12,7 @@
 import * as THREE from 'three'
 import type { TickerItem, TickerItems } from './ticker'
 import { tickerKey } from './ticker'
+import { room10 } from './room'
 import type { Projected } from './scene'
 import { drawStrip } from './tickerStrip'
 import type { DeskTone } from './deskTone'
@@ -51,11 +52,10 @@ export const ROOMS = {
   r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
 } as const
 export type RoomId = keyof typeof ROOMS
-/** The room from the page address: ?room=v10 (or r10) tries the new room; anything else is the default. */
+/** The room from the page address: r10 is the default since Dec 14 (room10() in room.ts); ?room=v9 brings back the desk room. */
 export function roomFromUrl(): RoomId {
-  if (typeof location === 'undefined') return 'r9'
-  const q = (new URLSearchParams(location.search).get('room') ?? '').toLowerCase().replace(/^v/, 'r')
-  return q in ROOMS ? (q as RoomId) : 'r9'
+  if (typeof location === 'undefined') return 'r10'
+  return room10(location.search) ? 'r10' : 'r9'
 }
 const IDLE_SCAN = { ok: true, stale: false, checked: null, lastAt: null, nextAt: null, marketOpen: false }
 interface Mon { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; canvas: AnyCanvas; tex: THREE.CanvasTexture; flash: number; lit: number }

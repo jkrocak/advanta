@@ -33,7 +33,14 @@ export function room9(search = typeof location === 'undefined' ? '' : location.s
   return room === 'v9' || (V9_DEFAULT && room !== 'v5' && room !== 'baked' && room !== 'procedural')
 }
 
-/** v10 (Dec 11, trial): the EXDAP upper-floor room, `?room=v10`. A v9-style floor (same code) with its own plate and layout. */
+/**
+ * v10: the EXDAP upper-floor room with the Trade Rail. A v9-style floor (same code) with its own plate and layout.
+ * Default since Dec 14 (Jeremy: "make that the main page"). `?room=v9` brings back the desk room; `?room=v5`, `baked`
+ * and `procedural` keep working as before. To roll the default back: V10_DEFAULT = false.
+ */
+export const V10_DEFAULT = true
 export function room10(search = typeof location === 'undefined' ? '' : location.search): boolean {
-  return /^[vr]10$/i.test(new URLSearchParams(search).get('room') ?? '')
+  const room = new URLSearchParams(search).get('room') ?? ''
+  if (/^[vr]10$/i.test(room)) return true
+  return V10_DEFAULT && room9(search) && room !== 'v9'
 }
