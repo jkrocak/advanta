@@ -28,7 +28,7 @@
         <div class="flex flex-wrap gap-1">
           <button v-for="f in FILTERS" :key="f.k" type="button" class="dx-chip" :class="{ on: filter === f.k }" @click="filter = f.k">{{ f.n != null ? `${f.label} ${f.n}` : f.label }}</button>
         </div>
-        <select :value="selectedId" class="dx-select lg:hidden" aria-label="Choose a strategy" data-testid="sd-select" @change="pick(($event.target as HTMLSelectElement).value)">
+        <select :value="pairBase?.id ?? selectedId" class="dx-select lg:hidden" aria-label="Choose a strategy" data-testid="sd-select" @change="pick(($event.target as HTMLSelectElement).value)">
           <option value="all">Whole portfolio (all trades)</option>
           <optgroup v-for="g in groups" :key="g.group" :label="g.label">
             <option v-for="it in g.items" :key="it.id" :value="it.id">{{ it.code }} · {{ it.short }}</option>
@@ -46,14 +46,15 @@
           <p v-else-if="!groups.length" class="text-sm muted">No strategy matches.</p>
           <div v-for="g in groups" :key="g.group" class="space-y-1">
             <div class="card-title !mb-1">{{ g.label }} <span class="muted">· {{ g.items.length }}</span></div>
-            <button v-for="it in g.items" :key="it.id" type="button" class="dx-item" :class="{ on: it.id === selectedId, twin: !!it.parent && it.group === 'bench' }" :data-testid="'sd-item-' + it.id" @click="pick(it.id)">
+            <button v-for="it in g.items" :key="it.id" type="button" class="dx-item" :class="{ on: it.id === selectedId || it.id === pairBase?.id }" :data-testid="'sd-item-' + it.id" @click="pick(it.id)">
               <span class="dx-code" :style="{ borderColor: colorOf(it) }">{{ it.code }}</span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-medium">{{ it.short }}</span>
                 <span class="block truncate text-[11px] muted">{{ miniLine(it) }}</span>
               </span>
               <span v-if="it.side === 'short'" class="dx-mini short">short</span>
-              <span v-if="it.trigger === 'intraday'" class="dx-mini live">live</span>
+              <span v-if="liveTwinOf(it, catalog)" class="dx-mini live" title="Runs two ways: buys at the next open after the close, and buys during the day when the conditions are met">close + live</span>
+              <span v-else-if="it.trigger === 'intraday'" class="dx-mini live">live</span>
               <span v-if="pnlOf(it.id) != null" class="text-[11px] font-semibold tabular-nums" :class="tone(pnlOf(it.id))">{{ signedUsd(pnlOf(it.id)!) }}</span>
             </button>
           </div>
@@ -85,7 +86,7 @@
         <div class="card space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <span class="dx-code lg" :style="{ borderColor: colorOf(sel) }">{{ sel.code }}</span>
-            <h2 class="min-w-0 flex-1 basis-48 text-xl font-semibold [overflow-wrap:anywhere]">{{ sel.name }}</h2>
+            <h2 class="min-w-0 flex-1 basis-48 text-xl font-semibold [overflow-wrap:anywhere]">{{ pair ? pair[0].it.name : sel.name }}</h2>
             <span class="dx-pill" :class="sel.group">{{ sel.status }}</span>
           </div>
           <div class="flex flex-wrap gap-1.5 text-xs">
@@ -95,12 +96,21 @@
             <span class="dx-badge">version {{ sel.version }}</span>
             <span v-if="sel.startsOn" class="dx-badge">forward from {{ day(sel.startsOn) }}</span>
           </div>
-          <p v-if="sel.parent && parentItem" class="text-sm">
+          <div v-if="pair" class="sd-when" role="group" aria-label="When it buys" data-testid="sd-when">
+            <span class="dx-sub !mb-0 self-center">When it buys</span>
+            <button v-for="w in pair" :key="w.it.id" type="button" class="sd-wbtn" :class="{ on: w.it.id === sel.id }" :aria-pressed="w.it.id === sel.id" :data-testid="'sd-when-' + w.k" @click="pick(w.it.id)">
+              <b>{{ w.label }}</b>
+              <span>{{ w.sub }}</span>
+              <small>{{ miniLine(w.it) }}</small>
+            </button>
+            <p class="basis-full text-xs muted">Same rules, two entry timings, each on its own paper ledger, so forward results show which timing works better.</p>
+          </div>
+          <p v-else-if="sel.parent && parentItem" class="text-sm">
             <span class="muted">Paired with </span>
             <button type="button" class="dx-link" @click="pick(parentItem.id)">{{ parentItem.code }} · {{ parentItem.short }}</button>
             <span class="muted"> ({{ parentItem.trigger === 'close' ? 'the same rules, decided on the close' : 'its parent' }}), so the two can be compared.</span>
           </p>
-          <p v-if="twins.length" class="text-sm">
+          <p v-if="twins.length && !pair" class="text-sm">
             <span class="muted">Also runs as: </span>
             <template v-for="(t, k) in twins" :key="t.id"><button type="button" class="dx-link" @click="pick(t.id)">{{ t.code }} · {{ t.short }}</button><span v-if="k < twins.length - 1" class="muted">, </span></template>
           </p>
@@ -221,7 +231,7 @@ import ExampleCard from '../components/strategy/ExampleCard.vue'
 import PageGuide from '../components/ui/PageGuide.vue'
 import { sleeveColor } from '../lib/sleeves'
 import { pct, usd } from '../format'
-import { buildCatalog, filterCatalog, grouped, type CatalogItem, type Filter } from '../lib/strategyGuide'
+import { baseOf, buildCatalog, collapseTwins, filterCatalog, grouped, isLiveTwin, liveTwinOf, type CatalogItem, type Filter } from '../lib/strategyGuide'
 import { artFor } from '../lib/strategyArt'
 import { fromBench, fromShadow, fromSleeve, type Example } from '../lib/strategyExamples'
 const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
@@ -237,7 +247,7 @@ const q = ref('')
 const filter = ref<Filter>('all')
 
 const catalog = computed<CatalogItem[]>(() => buildCatalog({ status: store.status, compare: store.compare ?? [], life: life.value, shadow: shadow.value }))
-const groups = computed(() => grouped(filterCatalog(catalog.value, filter.value, q.value)))
+const groups = computed(() => grouped(collapseTwins(filterCatalog(catalog.value, filter.value, q.value), catalog.value)))
 const count = (f: Filter) => filterCatalog(catalog.value, f, '').length
 const FILTERS = computed<{ k: Filter; label: string; n?: number }[]>(() => [
   { k: 'all', label: 'All' }, { k: 'portfolio', label: 'Portfolio', n: count('portfolio') }, { k: 'intraday', label: 'Intraday', n: count('intraday') }, { k: 'bench', label: 'Bench', n: count('bench') },
@@ -274,6 +284,17 @@ watch(() => route.hash, (h) => {
 const parentItem = computed(() => (sel.value?.parent ? catalog.value.find((x) => x.family === sel.value!.parent && x.group !== 'shadow' && x.id !== sel.value!.id) ?? null : null))
 const twins = computed(() => (sel.value ? catalog.value.filter((x) => x.parent === sel.value!.family && x.id !== sel.value!.id) : []))
 const art = computed(() => (sel.value?.guide ? artFor(sel.value.guide.art) : null))
+// a bench pair (close-based + its "_live" twin): one list entry, a switch for when it buys
+const pairBase = computed(() => (sel.value && isLiveTwin(sel.value) ? baseOf(sel.value, catalog.value) : null))
+const pair = computed(() => {
+  if (!sel.value) return null
+  const base = baseOf(sel.value, catalog.value), live = liveTwinOf(base, catalog.value)
+  if (!live) return null
+  return [
+    { k: 'close', it: base, label: 'After the close', sub: 'decides on the daily close, buys at the next open' },
+    { k: 'live', it: live, label: 'During the day', sub: 'buys as soon as the conditions are met' },
+  ]
+})
 
 // ---- the portfolio at a glance ----
 const pf = computed(() => (store.portfolio?.ready ? store.portfolio : null))
@@ -373,3 +394,13 @@ onMounted(() => {
   lquidApi.hi52Intraday().then((r) => (shadow.value = r.data)).catch(() => {})
 })
 </script>
+
+<style scoped>
+.sd-when { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.sd-wbtn { flex: 1 1 220px; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px solid #1C3324; background: rgba(7, 17, 10, .5); }
+.sd-wbtn b { font-size: 13.5px; color: #EDF5EF; }
+.sd-wbtn span { font-size: 12px; color: #C9D6CD; }
+.sd-wbtn small { font-size: 11px; color: #8FA396; }
+.sd-wbtn:hover, .sd-wbtn:focus-visible { border-color: #2c5a3c; outline: none; }
+.sd-wbtn.on { border-color: rgba(31, 166, 78, .7); background: rgba(31, 166, 78, .1); }
+</style>

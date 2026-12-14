@@ -82,3 +82,19 @@ describe('real examples', () => {
     expect(ex).toEqual([expect.objectContaining({ symbol: 'AAPL', status: 'shadow', entry: 181.2, stop: 166.7 })])
   })
 })
+
+import { baseOf, collapseTwins, isLiveTwin, liveTwinOf } from './strategyGuide'
+describe('bench pairs (close + live) show as one entry', () => {
+  const mk = (id: string, parent: string | null, trigger: 'close' | 'intraday') => ({ id, family: id, code: id.slice(0, 4).toUpperCase(), name: id, short: id, group: 'bench', status: '', version: '1.0.0', side: 'long', trigger, timeframe: 'daily', startsOn: null, parent, parentName: null, rulesText: null, source: [], stats: { closed: 0, winRate: null, avgR: null, open: 0, pending: 0 }, examplesFrom: 'bench', guide: null }) as any
+  const all = [mk('two_shelf_long', null, 'close'), mk('two_shelf_long_live', 'two_shelf_long', 'intraday'), mk('ibs_reversion', null, 'close')]
+  it('pairs a live twin with its parent', () => {
+    expect(isLiveTwin(all[1])).toBe(true)
+    expect(baseOf(all[1], all).id).toBe('two_shelf_long')
+    expect(liveTwinOf(all[0], all)?.id).toBe('two_shelf_long_live')
+    expect(liveTwinOf(all[2], all)).toBeNull()
+  })
+  it('the list keeps one entry per pair, even when only the live one matches a filter', () => {
+    expect(collapseTwins(all, all).map((x) => x.id)).toEqual(['two_shelf_long', 'ibs_reversion'])
+    expect(collapseTwins([all[1]], all).map((x) => x.id)).toEqual(['two_shelf_long'])
+  })
+})

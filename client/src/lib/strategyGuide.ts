@@ -251,3 +251,27 @@ export function grouped(items: CatalogItem[]): { group: Group; label: string; it
     return { group: g, label: GROUP_LABEL[g], items: xs }
   }).filter((x) => x.items.length)
 }
+
+/**
+ * Bench "_live" twins (Dec 14, Jeremy: "let's just have one there"): the same rules as their close-based parent, but they
+ * enter during the session. The list shows one entry per pair; the detail switches between the two entry timings.
+ */
+export const isLiveTwin = (x: CatalogItem) => x.group === 'bench' && !!x.parent && x.trigger === 'intraday'
+/** The close-based item of a pair (itself when it is not a live twin or the parent is missing). */
+export function baseOf(x: CatalogItem, all: CatalogItem[]): CatalogItem {
+  return isLiveTwin(x) ? all.find((p) => p.group === 'bench' && p.family === x.parent) ?? x : x
+}
+/** The live twin of a close-based bench item, if any. */
+export function liveTwinOf(x: CatalogItem, all: CatalogItem[]): CatalogItem | null {
+  return x.group === 'bench' && !isLiveTwin(x) ? all.find((t) => isLiveTwin(t) && t.parent === x.family) ?? null : null
+}
+/** One entry per pair: a matching live twin shows as its parent (kept in order, no duplicates). */
+export function collapseTwins(items: CatalogItem[], all: CatalogItem[]): CatalogItem[] {
+  const seen = new Set<string>()
+  const out: CatalogItem[] = []
+  for (const x of items) {
+    const b = baseOf(x, all)
+    if (!seen.has(b.id)) { seen.add(b.id); out.push(b) }
+  }
+  return out
+}
