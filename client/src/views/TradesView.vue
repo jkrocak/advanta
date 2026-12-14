@@ -4,6 +4,7 @@
       <h1 class="text-2xl font-semibold">Trades</h1>
       <span v-if="pf" class="text-xs muted">as of {{ day(pf.session) }} · paper · live from the portfolio</span>
     </div>
+    <PageGuide id="trades" />
     <div class="flex flex-wrap gap-1.5" role="tablist">
       <RouterLink v-for="t in tabs" :key="t.id" :to="{ query: { ...route.query, tab: t.id } }" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="tab === t.id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'" role="tab" :data-testid="`tab-${t.id}`">{{ t.label }} <span class="muted">{{ t.n }}</span></RouterLink>
     </div>
@@ -46,10 +47,10 @@
           <section v-if="show('open')" class="tv-sec" data-testid="sec-open">
             <header class="tv-sh"><i :style="{ background: C.open }" /><h2 :style="{ color: C.open }">Open</h2><span class="cnt">{{ openRows.length }} {{ openRows.length === 1 ? 'position' : 'positions' }}</span></header>
             <div v-if="!openRows.length" class="tv-empty">No open trades{{ sleeve ? ' for this strategy' : '' }}.</div>
-            <article v-for="o in openShown" :key="o._id" class="tv-row tv-open" :class="o.unrealized >= 0 ? 'rup' : 'rdn'" data-testid="open-row">
+            <article v-for="o in openShown" :key="o._id" class="tv-row tv-open tv-click" :class="o.unrealized >= 0 ? 'rup' : 'rdn'" data-testid="open-row" role="button" tabindex="0" :aria-label="`${o.symbol} open trade, details`" @click="pick('open', o)" @keydown.enter.prevent="pick('open', o)">
               <span class="tv-pill open"><i />Open</span>
               <div class="tv-sym">
-                <RouterLink :to="`/stocks/${o.symbol}`" class="tv-tk">{{ o.symbol }}</RouterLink>
+                <RouterLink :to="`/stocks/${o.symbol}`" class="tv-tk" @click.stop>{{ o.symbol }}</RouterLink>
                 <span class="tv-co" :title="`since ${day(o.entryDate)}`">{{ o.shares }} sh · {{ usd(o.entry) }} → {{ usd(o.price) }}</span>
               </div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(o.strategyId) }" />{{ o.sleeveName || shortOf(o.strategyId) }}</span>
@@ -68,9 +69,9 @@
           <component :is="wrap" v-if="show('pending')" v-bind="wrapProps"><section class="tv-sec" data-testid="sec-waiting">
             <header class="tv-sh"><i :style="{ background: C.pend }" /><h2 :style="{ color: C.pend }">Waiting for the open</h2><span class="cnt">{{ pendRows.length }} {{ pendRows.length === 1 ? 'order' : 'orders' }}<template v-if="pendSummary"> ({{ pendSummary }})</template></span></header>
             <div v-if="!pendRows.length" class="tv-empty">No orders waiting for the open.</div>
-            <article v-for="r in pendShown" :key="r._id" class="tv-row tv-pend" data-testid="pending-row">
+            <article v-for="r in pendShown" :key="r._id" class="tv-row tv-pend tv-click" data-testid="pending-row" role="button" tabindex="0" :aria-label="`${r.symbol} waiting order, details`" @click="pick('pending', r)" @keydown.enter.prevent="pick('pending', r)">
               <span class="tv-pill pend">◷ Waiting</span>
-              <div class="tv-sym"><RouterLink :to="`/stocks/${r.symbol}`" class="tv-tk">{{ r.symbol }}</RouterLink><span class="tv-co">signal {{ day(r.signalDate) }} @ {{ usd(r.refPrice) }}</span></div>
+              <div class="tv-sym"><RouterLink :to="`/stocks/${r.symbol}`" class="tv-tk" @click.stop>{{ r.symbol }}</RouterLink><span class="tv-co">signal {{ day(r.signalDate) }} @ {{ usd(r.refPrice) }}</span></div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(r.strategyId) }" />{{ shortOf(r.strategyId) }}</span>
               <div class="tv-wtext">fills at the next open<template v-if="r.reserved?.shares"> · {{ r.reserved.shares }} sh · {{ usd(r.reserved.cost, 0) }} held</template><template v-else> · no room held yet</template><template v-if="r.maxEntry != null"> · max {{ usd(r.maxEntry) }}</template></div>
               <span v-if="skOf(r)" class="tv-sk" :class="[skOf(r).verdict, { shadow: skOf(r).enforced === false }]" :title="(skOf(r).reasons || []).join(' · ')"><svg viewBox="0 0 24 24"><path :d="ICON.skeptic" /></svg>skeptic<template v-if="skOf(r).enforced === false"> shadow</template>: {{ skOf(r).verdict }}</span>
@@ -85,9 +86,9 @@
           <section v-if="show('closed')" class="tv-sec" data-testid="sec-closed">
             <header class="tv-sh"><i :style="{ background: closedColor }" /><h2 :style="{ color: closedColor }">Closed</h2><span class="cnt">{{ closedCount }}<template v-if="closedCount"> · realized <b :class="realized >= 0 ? 'up' : 'down'">{{ signed(realized) }}</b></template></span></header>
             <div v-if="!closedRows.length" class="tv-empty">No closed trades yet{{ sleeve ? ' for this strategy' : '' }}.</div>
-            <article v-for="c in closedShown" :key="c._id" class="tv-row tv-closed" :class="c.pnl >= 0 ? 'rup' : 'rdn'" data-testid="closed-row">
+            <article v-for="c in closedShown" :key="c._id" class="tv-row tv-closed tv-click" :class="c.pnl >= 0 ? 'rup' : 'rdn'" data-testid="closed-row" role="button" tabindex="0" :aria-label="`${c.symbol} closed trade, details`" @click="pick('closed', c)" @keydown.enter.prevent="pick('closed', c)">
               <span class="tv-pill" :class="c.pnl >= 0 ? 'win' : 'loss'">{{ c.pnl >= 0 ? '▲ Win' : '▼ Loss' }}</span>
-              <div class="tv-sym"><RouterLink :to="`/stocks/${c.symbol}`" class="tv-tk">{{ c.symbol }}</RouterLink><span class="tv-co">{{ c.shares }} sh · {{ usd(c.entry) }} → {{ usd(c.exit) }}</span></div>
+              <div class="tv-sym"><RouterLink :to="`/stocks/${c.symbol}`" class="tv-tk" @click.stop>{{ c.symbol }}</RouterLink><span class="tv-co">{{ c.shares }} sh · {{ usd(c.entry) }} → {{ usd(c.exit) }}</span></div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(c.strategyId) }" />{{ c.sleeveName || shortOf(c.strategyId) }}</span>
               <div class="tv-dv"><i :class="c.pnl >= 0 ? 'up' : 'down'" :style="c.pnl >= 0 ? { left: '50%', width: pnlHalf(c.pnl, closedRows, floor) + '%' } : { right: '50%', width: pnlHalf(c.pnl, closedRows, floor) + '%' }" /></div>
               <div class="tv-pnl" :class="c.pnl >= 0 ? 'up' : 'down'">{{ signed(c.pnl) }}<small><template v-if="c.r != null">{{ rr(c.r) }} · </template>{{ exitLabel(c.exitReason) }}<template v-if="held(c) != null"> · {{ held(c) }}d</template></small></div>
@@ -103,9 +104,9 @@
               <button v-for="r in reasonChips" :key="r.key" type="button" class="tv-rc" :class="{ on: reasonSel === r.key }" @click="reasonSel = reasonSel === r.key ? null : r.key"><span class="ic"><svg viewBox="0 0 24 24"><path :d="ICON[r.key]" /></svg></span>{{ REASON_LABEL[r.key] }}<b>{{ r.n }}</b></button>
             </div>
             <div v-if="!ntRows.length" class="tv-empty">Nothing skipped, vetoed or cancelled{{ sleeve ? ' for this strategy' : reasonSel ? ' for this reason' : '' }}.</div>
-            <article v-for="n in ntShown" :key="n.id" class="tv-row tv-nt" :style="{ '--c': C[n.kind] }" data-testid="nottaken-row">
+            <article v-for="n in ntShown" :key="n.id" class="tv-row tv-nt tv-click" :style="{ '--c': C[n.kind] }" data-testid="nottaken-row" role="button" tabindex="0" :aria-label="`${n.symbol} not taken, details`" @click="pick(n.kind, n)" @keydown.enter.prevent="pick(n.kind, n)">
               <span class="tv-pill" :style="{ color: C[n.kind], borderColor: C[n.kind] + '66', background: C[n.kind] + '1f' }">{{ KIND[n.kind] }}</span>
-              <div class="tv-sym"><RouterLink :to="`/stocks/${n.symbol}`" class="tv-tk">{{ n.symbol }}</RouterLink><span class="tv-co">{{ day(n.when) }}<template v-if="n.refPrice != null"> · {{ usd(n.refPrice) }}</template></span></div>
+              <div class="tv-sym"><RouterLink :to="`/stocks/${n.symbol}`" class="tv-tk" @click.stop>{{ n.symbol }}</RouterLink><span class="tv-co">{{ day(n.when) }}<template v-if="n.refPrice != null"> · {{ usd(n.refPrice) }}</template></span></div>
               <span class="tv-chip"><i :style="{ background: sleeveColor(n.strategyId) }" />{{ shortOf(n.strategyId) }}</span>
               <div class="tv-why" :title="REASON_LABEL[n.key]"><span class="ic" :style="{ background: C[n.kind] + '1a', color: C[n.kind] }"><svg viewBox="0 0 24 24"><path :d="ICON[n.key]" /></svg></span><span>{{ n.reason || REASON_LABEL[n.key] }}</span></div>
             </article>
@@ -146,6 +147,7 @@
       </ul>
       <p v-else class="text-sm muted">No entries or exits yet.</p>
     </div>
+    <TradeDrawer :row="selRow" :name="selRow ? nameOf(selRow.strategyId) : ''" @close="pick(null)" />
   </div>
 </template>
 
@@ -154,8 +156,11 @@ import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import ProvisionalList from '../components/ProvisionalList.vue'
 import SkepticLog from '../components/SkepticLog.vue'
 import VariantsView from '../components/VariantsView.vue'
+import PageGuide from '../components/ui/PageGuide.vue'
+import TradeDrawer from '../components/trade/TradeDrawer.vue'
+import { rowOf, type TradeKind, type TradeRow } from '../lib/tradeStory'
 import { lquidApi } from '../api'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import { usd, pct, r as rr } from '../format'
 import { day, sleeveColor } from '../lib/sleeves'
@@ -164,6 +169,7 @@ import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gaug
 
 const store = useLquidStore()
 const route = useRoute()
+const router = useRouter()
 const pf = computed(() => (store.portfolio?.ready ? store.portfolio : null))
 const boardTabs = ['all', 'open', 'pending', 'closed', 'skipped']
 const tab = computed(() => String(route.query.tab || 'all'))
@@ -239,6 +245,27 @@ const reasonChips = computed(() => {
     ? mergeCounts(...ntAll.value.map((n) => ({ [n.key]: 1 }) as Partial<Record<ReasonKey, number>>))
     : mergeCounts(countByReason(p?.skipReasons), countByReason(p?.vetoReasons), countByReason(p?.cancelReasons))
   return REASON_ORDER.filter((k) => (counts[k] ?? 0) > 0).map((k) => ({ key: k, n: counts[k] as number }))
+})
+
+// ---- trade detail panel: the selected trade follows ?t=<kind>:<id>, so a trade can be linked ----
+function pick(kind: TradeKind | 'skip' | 'veto' | 'cancel' | null, o?: any) {
+  const t = kind && o ? `${kind}:${String(o._id ?? o.id)}` : undefined
+  router.replace({ query: { ...route.query, t } }).catch(() => {})
+}
+const selRow = computed<TradeRow | null>(() => {
+  const q = String(route.query.t || '')
+  const k = q.indexOf(':')
+  if (k < 0 || !pf.value) return null
+  const kind = q.slice(0, k) as TradeKind, id = q.slice(k + 1)
+  const list: any[] = kind === 'open' ? pf.value.open || [] : kind === 'pending' ? pf.value.pending || [] : kind === 'closed' ? pf.value.closed || [] : ntAll.value.filter((n) => n.kind === kind)
+  const o = list.find((x) => String(x._id ?? x.id) === id)
+  if (!o) return null
+  if (kind === 'skip' || kind === 'veto' || kind === 'cancel') {
+    const src = (kind === 'skip' ? pf.value.skipped : kind === 'veto' ? pf.value.vetoed : pf.value.cancelled) || []
+    const raw = src.find((x: any) => String(x._id) === id)
+    return rowOf(kind, raw ?? { ...o, statusReason: o.reason, signalDate: o.when })
+  }
+  return rowOf(kind, o)
 })
 
 // ---- row helpers ----
@@ -332,6 +359,8 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-more { font-size: 12px; color: #8fa396; padding: 2px 4px; }
 .tv-more:hover { color: #edf5ef; }
 .tv-row { position: relative; overflow: hidden; display: grid; align-items: center; gap: 14px; border: 1px solid #1c3324; background: #101f15; border-radius: 12px; padding: 8px 14px 8px 18px; margin-bottom: 6px; }
+.tv-click { cursor: pointer; transition: border-color .15s; }
+.tv-click:hover, .tv-click:focus-visible { border-color: #2c5a3c; outline: none; }
 .tv-row:before { content: ''; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--c, #7dd3fc); }
 .tv-row.rup { --c: #3ed67a; } .tv-row.rdn { --c: #fb7185; }
 .tv-open { grid-template-columns: 78px 140px 120px minmax(190px, 1fr) 90px 100px; }

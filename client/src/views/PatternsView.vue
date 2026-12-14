@@ -10,6 +10,9 @@
       </label>
     </div>
 
+    <PageGuide id="patterns">
+      <template #art><StrategyArt :spec="profileArt" /></template>
+    </PageGuide>
     <div v-if="err" class="card muted">{{ err }}</div>
     <div v-else-if="!s" class="card muted">Loading…</div>
     <template v-else>
@@ -115,6 +118,10 @@
 </template>
 
 <script setup lang="ts">
+import PageGuide from '../components/ui/PageGuide.vue'
+import StrategyArt from '../components/strategy/StrategyArt.vue'
+import { artFor } from '../lib/strategyArt'
+const profileArt = artFor('profile')
 import { computed, onMounted, reactive, ref, shallowRef } from 'vue'
 import { lquidApi } from '../api'
 import PatternChart from '../components/PatternChart.vue'

@@ -19,7 +19,7 @@ export interface Guide {
   /** illustration key (lib/strategyArt.ts) */
   art: ArtKey
 }
-export type ArtKey = 'rsi2' | 'breakout' | 'pead' | 'cipher' | 'range' | 'double7' | 'high52' | 'wolfe' | 'ibs' | 'turtle' | 'rsline' | 'valueLong' | 'valueShort' | 'shelfShort' | 'shelfLong' | 'session'
+export type ArtKey = 'profile' | 'rsi2' | 'breakout' | 'pead' | 'cipher' | 'range' | 'double7' | 'high52' | 'wolfe' | 'ibs' | 'turtle' | 'rsline' | 'valueLong' | 'valueShort' | 'shelfShort' | 'shelfLong' | 'session'
 
 export const GUIDES: Record<string, Guide> = {
   pullback_rsi2: {

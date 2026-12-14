@@ -49,6 +49,7 @@
       <span class="lf-clock tabular-nums" :class="{ 'ml-auto': !pf?.ready }">{{ clock }}</span>
       <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
       <button v-if="!snd.chosen" class="lf-enable" @click.stop="soundSet(true)">Enable sound</button>
+      <button class="lf-fs lf-help" title="How to read the floor" aria-label="How to read the floor" data-testid="floor-help" @click.stop="helpOpen = true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5" /><path d="M7.9 7.6a2.2 2.2 0 1 1 3.1 2c-.7.3-1 .8-1 1.5v.4" /><circle cx="10" cy="14.2" r=".4" fill="currentColor" /></svg></button>
       <div class="lf-sndw" @click.stop>
         <button class="lf-fs" :class="{ on: snd.on }" :title="snd.on ? 'Sound on' : 'Sound off'" @click="sndOpen = !sndOpen">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"><path d="M3 8v4h3l4 3V5L6 8H3z" /><path v-if="snd.on" d="M13 7.5a3.5 3.5 0 010 5M15.2 5.5a6.5 6.5 0 010 9" /><path v-else d="M13.5 8l4 4M17.5 8l-4 4" /></svg>
@@ -273,6 +274,15 @@
       </div>
     </div>
     <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
+    <Teleport to="body">
+      <div v-if="helpOpen" class="lf-helpb" @click.self="helpOpen = false" @keydown.esc="helpOpen = false">
+        <div class="lf-helpp" role="dialog" aria-modal="true" aria-label="How to read the floor" data-testid="floor-help-panel">
+          <button type="button" class="lf-helpx" aria-label="Close" @click="helpOpen = false">✕</button>
+          <PageGuide id="floor" force-open />
+          <p class="mt-3 text-xs" style="color: #8FA396">Every strategy, with a drawing of what it looks for: <RouterLink to="/strategy" class="dx-link" @click="helpOpen = false">Strategies →</RouterLink> · every trade with its story: <RouterLink to="/trades" class="dx-link" @click="helpOpen = false">Trades →</RouterLink></p>
+        </div>
+      </div>
+    </Teleport>
   </div>
 </template>
 
@@ -283,6 +293,7 @@ import { swipe } from '../lib/live/swipe'
 import { useRoute } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
+import PageGuide from '../components/ui/PageGuide.vue'
 import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
@@ -667,6 +678,8 @@ const secTone = (sym: string) => { const x = sec.value?.sectors?.find((r) => r.s
 const secMax = computed(() => ({ day: Math.max(0.005, ...(sec.value?.sectors || []).map((x) => Math.abs(x.day))), week: Math.max(0.01, ...(sec.value?.sectors || []).map((x) => Math.abs(x.week))) }))
 const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(v) / max) * 50); return v >= 0 ? { left: '50%', width: w + '%' } : { left: 50 - w + '%', width: w + '%' } }
 const navOpen = ref(false)
+/** "How to read the floor" panel (lib/pageGuides.ts), opened from the ? in the header */
+const helpOpen = ref(false)
 const navLinks = [{ to: '/trades', label: 'Trades' }, { to: '/stocks', label: 'Stocks' }, { to: '/strategy', label: 'Strategies' }, { to: '/paper', label: 'Sleeves' }, { to: '/lab', label: 'Lab' }]
 const dashOpen = ref(false)
 let dashTimer: any
@@ -1716,6 +1729,10 @@ onBeforeUnmount(() => {
 .portrait .lf-snd { right: -40px; }
 .lf-enable { white-space: nowrap; font-size: 12px; padding: 4px 10px; border-radius: 999px; color: #3ED67A; background: rgba(62,214,122,.08); border: 1px solid rgba(62,214,122,.25); }
 .lf-sndw { position: relative; }
+.lf-helpb { position: fixed; inset: 0; z-index: 90; background: rgba(3, 8, 5, .6); display: flex; align-items: center; justify-content: center; padding: 16px; }
+.lf-helpp { position: relative; width: min(880px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #0B1810; border: 1px solid #1C3324; border-radius: 16px; padding: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
+.lf-helpx { position: absolute; right: 12px; top: 10px; z-index: 1; width: 30px; height: 30px; border-radius: 9px; border: 1px solid #1C3324; color: #C9D6CD; background: #0B1810; }
+.lf-helpx:hover, .lf-helpx:focus-visible { border-color: #1FA64E; outline: none; }
 .lf-fs.on { color: #3ED67A; }
 .lf-snd { position: absolute; right: 0; top: 38px; z-index: 12; width: 250px; display: flex; flex-direction: column; gap: 8px; padding: 12px 14px; border-radius: 14px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 40px rgba(0,0,0,.5); font-size: 13px; }
 .lf-snd input[type=range] { flex: 1; accent-color: #3ED67A; }

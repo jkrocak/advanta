@@ -53,7 +53,43 @@ export function profileOf(bars: ArtBar[], lo: number, hi: number, rows = 24): nu
 
 const sma = (xs: number[], n: number) => xs.map((_, i) => (i + 1 < n ? NaN : xs.slice(i + 1 - n, i + 1).reduce((a, b) => a + b, 0) / n))
 
+/** Not a strategy: how to read volume at price (Patterns and stock pages). A long busy range, a fast thin spike, a return. */
+function profileExplainArt(): Omit<ArtSpec, 'key'> {
+  const c = path([[0, 101], [6, 104.5], [11, 101.5], [17, 104.8], [23, 102], [29, 104.2], [33, 103.4], [36, 108.6], [38, 110.2], [41, 106.8], [44, 104.2], [52, 103.6]], 29, 0.3)
+  const bars = candles(c, 31, 0.45, (i) => (i >= 34 && i <= 41 ? 0.45 : 1.25))
+  const lo = Math.min(...bars.map((b) => b.l)), hi = Math.max(...bars.map((b) => b.h))
+  const prof = profileOf(bars, lo, hi)
+  const step = (hi - lo) / prof.length
+  const poc = prof.indexOf(Math.max(...prof))
+  // value area: grow from the busiest row toward the busier neighbour until 70% of the volume is inside
+  const total = prof.reduce((a, v) => a + v, 0)
+  let a = poc, z = poc, sum = prof[poc]
+  while (sum < 0.7 * total && (a > 0 || z < prof.length - 1)) {
+    const dn = a > 0 ? prof[a - 1] : -1, up = z < prof.length - 1 ? prof[z + 1] : -1
+    if (up >= dn) sum += prof[++z]; else sum += prof[--a]
+  }
+  const val = lo + a * step, vah = lo + (z + 1) * step, pocY = lo + (poc + 0.5) * step
+  return { side: 'long', timeframe: 'daily', bars, profile: prof,
+    zones: [
+      { y0: val, y1: vah, label: 'value area: 70% of all volume', tone: 'value' },
+      { y0: vah + step, y1: hi, label: 'thin: little traded up here', tone: 'thin', from: 33, to: 43 },
+    ],
+    marks: [
+      { i: 8, y: pocY, n: 1, tone: 'target' },
+      { i: 38, y: bars[38].h + 0.7, n: 2, tone: 'warn' },
+      { i: 47, y: bars[47].l - 0.7, n: 3, tone: 'level' },
+    ],
+    lines: [{ y: pocY, label: 'busiest price (POC)', tone: 'target', dashed: true }],
+    segs: [],
+    steps: [
+      'The bars on the right add up the shares traded at each price. The longest bar is the busiest price, the POC.',
+      'Thin zones traded little, so price tends to move through them fast, in both directions.',
+      'The value area holds 70% of the volume. Price that leaves it often comes back; the edges act as floors and ceilings.',
+    ] }
+}
+
 const ART: Record<ArtKey, () => Omit<ArtSpec, 'key'>> = {
+  profile: profileExplainArt,
   rsi2: () => {
     const c = path([[0, 88], [30, 100], [34, 103], [37, 97.5], [38, 97], [44, 103], [48, 104]], 11)
     const bars = candles(c)

@@ -11,6 +11,31 @@
         <button class="btn-ghost !px-2.5 !py-0.5" :disabled="!pos.next" :title="pos.next ? `Next: ${pos.next} (→)` : 'Last in the list'" data-testid="nav-next" @click="go(pos.next)"><span class="hidden sm:inline">{{ pos.next || 'Next' }}</span><span class="sm:hidden">Next</span> ›</button>
       </div>
     </div>
+    <PageGuide id="stock" />
+    <section v-if="a && story" class="card" data-testid="stock-plain">
+      <div class="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
+        <div>
+          <h2 class="card-title">In plain words</h2>
+          <ul class="sv-lines">
+            <li v-for="(l, k) in story.lines" :key="k" :class="'sv-' + l.tone">{{ l.text }}</li>
+          </ul>
+        </div>
+        <div>
+          <h2 class="card-title">How close each strategy is</h2>
+          <ul class="space-y-1">
+            <li v-for="s in story.strategies" :key="s.id">
+              <RouterLink :to="`/strategy#${strategyAnchor(s.id)}`" class="sv-row" :title="`${s.name}: ${s.met} of ${s.of} rules pass${s.signal ? ' · signal today' : ''}. Open how it works.`" :data-testid="'close-' + s.id">
+                <span class="dx-code" :style="{ borderColor: sleeveColor(s.id) }">{{ strategyCode(s.id) }}</span>
+                <span class="sv-name">{{ s.short }}</span>
+                <span class="sv-bar" aria-hidden="true"><i :style="{ width: (s.of ? (s.met / s.of) * 100 : 0) + '%' }" :class="{ sig: s.signal }" /></span>
+                <span class="sv-n tabular-nums">{{ s.signal ? 'signal' : `${s.met}/${s.of}` }}</span>
+              </RouterLink>
+            </li>
+          </ul>
+          <p class="mt-2 text-xs muted">Bars fill as more of a strategy's rules pass; a full bar is a signal. The checklists are lower down.</p>
+        </div>
+      </div>
+    </section>
     <StockRead v-if="a" :a="a" :headline="store.headline" />
     <div v-else class="card muted">{{ err || 'Loading…' }}</div>
   </div>
@@ -22,7 +47,11 @@ import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import StockRead from '../components/StockRead.vue'
-import { arrowTarget, backHref, navPosition, readNav, type StockNav } from '../lib/stocknav'
+import PageGuide from '../components/ui/PageGuide.vue'
+import { stockStory } from '../lib/stockStory'
+import { sleeveColor } from '../lib/sleeves'
+import { strategyCode } from '../lib/floor/strategyCode'
+import { arrowTarget, backHref, navPosition, readNav, strategyAnchor, type StockNav } from '../lib/stocknav'
 import { readFavs, toggleFavIn } from '../lib/favs'
 
 const route = useRoute()
@@ -31,6 +60,7 @@ const store = useLquidStore()
 if (!store.status) store.loadStatus().catch(() => {})
 const a = ref<any>(null)
 const err = ref('')
+const story = computed(() => (a.value ? stockStory(a.value) : null))
 // the list the user came from (router history state; none on a direct link)
 const nav = ref<StockNav | null>(null)
 const pos = computed(() => navPosition(nav.value, String(route.params.symbol || '')))
@@ -65,3 +95,18 @@ watch(
   { immediate: true },
 )
 </script>
+
+<style scoped>
+.sv-lines { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 14.5px; }
+.sv-lines li { padding-left: 12px; border-left: 3px solid #1C3324; }
+.sv-lines .sv-up { border-left-color: rgba(62, 214, 122, .6); }
+.sv-lines .sv-down { border-left-color: rgba(253, 164, 175, .6); }
+.sv-lines .sv-warn { border-left-color: rgba(252, 211, 77, .6); }
+.sv-row { display: flex; align-items: center; gap: 8px; padding: 4px 6px; border-radius: 8px; }
+.sv-row:hover, .sv-row:focus-visible { background: rgba(255, 255, 255, .04); outline: none; }
+.sv-name { width: 112px; flex: none; font-size: 13px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sv-bar { flex: 1; height: 8px; border-radius: 99px; background: #1C3324; overflow: hidden; min-width: 40px; }
+.sv-bar i { display: block; height: 100%; border-radius: 99px; background: rgba(143, 211, 255, .7); }
+.sv-bar i.sig { background: #3ED67A; }
+.sv-n { width: 44px; flex: none; text-align: right; font-size: 12px; color: #C9D6CD; }
+</style>

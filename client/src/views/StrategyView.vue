@@ -7,10 +7,10 @@
 
     <!-- overview: one tile per group, click to filter -->
     <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="sd-tiles">
-      <button v-for="t in tiles" :key="t.f" type="button" class="sd-tile" :class="{ on: filter === t.f }" @click="filter = filter === t.f ? 'all' : t.f">
-        <span class="sd-tk">{{ t.label }}</span>
-        <b class="sd-tv">{{ t.n }}</b>
-        <span class="sd-ts">{{ t.sub }}</span>
+      <button v-for="t in tiles" :key="t.f" type="button" class="dx-tile" :class="{ on: filter === t.f }" @click="filter = filter === t.f ? 'all' : t.f">
+        <span class="dx-tk">{{ t.label }}</span>
+        <b class="dx-tv">{{ t.n }}</b>
+        <span class="dx-ts">{{ t.sub }}</span>
       </button>
     </div>
 
@@ -22,11 +22,11 @@
     <div class="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
       <!-- the list -->
       <aside class="space-y-3" data-testid="sd-list">
-        <input v-model="q" type="search" placeholder="Find a strategy (name or code)" class="sd-search" aria-label="Find a strategy" />
+        <input v-model="q" type="search" placeholder="Find a strategy (name or code)" class="dx-search" aria-label="Find a strategy" />
         <div class="flex flex-wrap gap-1">
-          <button v-for="f in FILTERS" :key="f.k" type="button" class="sd-chip" :class="{ on: filter === f.k }" @click="filter = f.k">{{ f.label }}</button>
+          <button v-for="f in FILTERS" :key="f.k" type="button" class="dx-chip" :class="{ on: filter === f.k }" @click="filter = f.k">{{ f.label }}</button>
         </div>
-        <select v-model="selectedId" class="sd-select lg:hidden" aria-label="Choose a strategy">
+        <select v-model="selectedId" class="dx-select lg:hidden" aria-label="Choose a strategy">
           <optgroup v-for="g in groups" :key="g.group" :label="g.label">
             <option v-for="it in g.items" :key="it.id" :value="it.id">{{ it.code }} · {{ it.short }}</option>
           </optgroup>
@@ -36,14 +36,14 @@
           <p v-else-if="!groups.length" class="text-sm muted">No strategy matches.</p>
           <div v-for="g in groups" :key="g.group" class="space-y-1">
             <div class="card-title !mb-1">{{ g.label }} <span class="muted">· {{ g.items.length }}</span></div>
-            <button v-for="it in g.items" :key="it.id" type="button" class="sd-item" :class="{ on: it.id === selectedId, twin: !!it.parent && it.group === 'bench' }" :data-testid="'sd-item-' + it.id" @click="pick(it.id)">
-              <span class="sd-code" :style="{ borderColor: colorOf(it) }">{{ it.code }}</span>
+            <button v-for="it in g.items" :key="it.id" type="button" class="dx-item" :class="{ on: it.id === selectedId, twin: !!it.parent && it.group === 'bench' }" :data-testid="'sd-item-' + it.id" @click="pick(it.id)">
+              <span class="dx-code" :style="{ borderColor: colorOf(it) }">{{ it.code }}</span>
               <span class="min-w-0 flex-1">
                 <span class="block truncate text-sm font-medium">{{ it.short }}</span>
                 <span class="block truncate text-[11px] muted">{{ miniLine(it) }}</span>
               </span>
-              <span v-if="it.side === 'short'" class="sd-mini short">short</span>
-              <span v-if="it.trigger === 'intraday'" class="sd-mini live">live</span>
+              <span v-if="it.side === 'short'" class="dx-mini short">short</span>
+              <span v-if="it.trigger === 'intraday'" class="dx-mini live">live</span>
             </button>
           </div>
         </nav>
@@ -53,25 +53,25 @@
       <section v-if="sel" class="min-w-0 space-y-4" data-testid="sd-detail">
         <div class="card space-y-3">
           <div class="flex flex-wrap items-center gap-2">
-            <span class="sd-code lg" :style="{ borderColor: colorOf(sel) }">{{ sel.code }}</span>
+            <span class="dx-code lg" :style="{ borderColor: colorOf(sel) }">{{ sel.code }}</span>
             <h2 class="min-w-0 flex-1 basis-48 text-xl font-semibold [overflow-wrap:anywhere]">{{ sel.name }}</h2>
-            <span class="sd-pill" :class="sel.group">{{ sel.status }}</span>
+            <span class="dx-pill" :class="sel.group">{{ sel.status }}</span>
           </div>
           <div class="flex flex-wrap gap-1.5 text-xs">
-            <span class="sd-badge" :class="sel.side">{{ sel.side === 'short' ? 'Short (bets on a fall)' : 'Long (buys)' }}</span>
-            <span class="sd-badge">{{ triggerText(sel) }}</span>
-            <span class="sd-badge">{{ sel.timeframe }} bars</span>
-            <span class="sd-badge">version {{ sel.version }}</span>
-            <span v-if="sel.startsOn" class="sd-badge">forward from {{ day(sel.startsOn) }}</span>
+            <span class="dx-badge" :class="sel.side">{{ sel.side === 'short' ? 'Short (bets on a fall)' : 'Long (buys)' }}</span>
+            <span class="dx-badge">{{ triggerText(sel) }}</span>
+            <span class="dx-badge">{{ sel.timeframe }} bars</span>
+            <span class="dx-badge">version {{ sel.version }}</span>
+            <span v-if="sel.startsOn" class="dx-badge">forward from {{ day(sel.startsOn) }}</span>
           </div>
           <p v-if="sel.parent && parentItem" class="text-sm">
             <span class="muted">Paired with </span>
-            <button type="button" class="sd-link" @click="pick(parentItem.id)">{{ parentItem.code }} · {{ parentItem.short }}</button>
+            <button type="button" class="dx-link" @click="pick(parentItem.id)">{{ parentItem.code }} · {{ parentItem.short }}</button>
             <span class="muted"> ({{ parentItem.trigger === 'close' ? 'the same rules, decided on the close' : 'its parent' }}), so the two can be compared.</span>
           </p>
           <p v-if="twins.length" class="text-sm">
             <span class="muted">Also runs as: </span>
-            <template v-for="(t, k) in twins" :key="t.id"><button type="button" class="sd-link" @click="pick(t.id)">{{ t.code }} · {{ t.short }}</button><span v-if="k < twins.length - 1" class="muted">, </span></template>
+            <template v-for="(t, k) in twins" :key="t.id"><button type="button" class="dx-link" @click="pick(t.id)">{{ t.code }} · {{ t.short }}</button><span v-if="k < twins.length - 1" class="muted">, </span></template>
           </p>
         </div>
 
@@ -86,14 +86,14 @@
             <div class="space-y-3">
               <p class="text-[15px] leading-relaxed">{{ sel.guide.plain }}</p>
               <div>
-                <div class="sd-sub">What it waits for</div>
-                <ol class="sd-ol"><li v-for="(x, k) in sel.guide.looksFor" :key="k">{{ x }}</li></ol>
+                <div class="dx-sub">What it waits for</div>
+                <ol class="dx-ol"><li v-for="(x, k) in sel.guide.looksFor" :key="k">{{ x }}</li></ol>
               </div>
             </div>
             <div class="space-y-3">
-              <div><div class="sd-sub">How a trade ends</div><p class="text-sm">{{ sel.guide.exits }}</p></div>
-              <div class="sd-why"><div class="sd-sub">Why it might work</div><p class="text-sm">{{ sel.guide.why }}</p></div>
-              <div class="sd-risk"><div class="sd-sub">What can go wrong</div><p class="text-sm">{{ sel.guide.risk }}</p></div>
+              <div><div class="dx-sub">How a trade ends</div><p class="text-sm">{{ sel.guide.exits }}</p></div>
+              <div class="dx-why"><div class="dx-sub">Why it might work</div><p class="text-sm">{{ sel.guide.why }}</p></div>
+              <div class="dx-risk"><div class="dx-sub">What can go wrong</div><p class="text-sm">{{ sel.guide.risk }}</p></div>
             </div>
           </div>
         </div>
@@ -104,11 +104,11 @@
             <RouterLink v-if="sel.group === 'portfolio' || sel.group === 'intraday'" :to="`/paper?s=${sel.id}`" class="ml-auto text-xs text-lq-soft hover:underline">Full results →</RouterLink>
           </div>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <div class="sd-stat"><span>Closed trades</span><b>{{ sel.stats.closed }}</b></div>
-            <div class="sd-stat"><span>Win rate</span><b>{{ sel.stats.winRate == null ? '—' : Math.round(sel.stats.winRate * 100) + '%' }}</b></div>
-            <div class="sd-stat"><span>Average R</span><b :class="tone(sel.stats.avgR)">{{ sel.stats.avgR == null ? '—' : (sel.stats.avgR > 0 ? '+' : '') + sel.stats.avgR.toFixed(2) }}</b></div>
-            <div class="sd-stat"><span>Open now</span><b>{{ sel.stats.open }}</b></div>
-            <div class="sd-stat"><span>{{ sel.group === 'shadow' ? 'Would-be entries' : 'Waiting to fill' }}</span><b>{{ sel.stats.pending }}</b></div>
+            <div class="dx-stat"><span>Closed trades</span><b>{{ sel.stats.closed }}</b></div>
+            <div class="dx-stat"><span>Win rate</span><b>{{ sel.stats.winRate == null ? '—' : Math.round(sel.stats.winRate * 100) + '%' }}</b></div>
+            <div class="dx-stat"><span>Average R</span><b :class="tone(sel.stats.avgR)">{{ sel.stats.avgR == null ? '—' : (sel.stats.avgR > 0 ? '+' : '') + sel.stats.avgR.toFixed(2) }}</b></div>
+            <div class="dx-stat"><span>Open now</span><b>{{ sel.stats.open }}</b></div>
+            <div class="dx-stat"><span>{{ sel.group === 'shadow' ? 'Would-be entries' : 'Waiting to fill' }}</span><b>{{ sel.stats.pending }}</b></div>
           </div>
           <p class="text-xs muted">{{ resultsNote(sel) }}</p>
         </div>
@@ -125,8 +125,8 @@
         <details class="card" data-testid="sd-rules">
           <summary class="cursor-pointer select-none card-title !mb-0">The exact rules (locked)</summary>
           <div v-if="sel.rulesText" class="mt-3 grid gap-4 md:grid-cols-2">
-            <div><div class="sd-sub">Entry</div><ol class="sd-ol"><li v-for="x in sel.rulesText.entry" :key="x">{{ x }}</li></ol></div>
-            <div><div class="sd-sub">Exit</div><ul class="list-disc space-y-1.5 pl-5 text-sm"><li v-for="x in sel.rulesText.exit" :key="x">{{ x }}</li></ul></div>
+            <div><div class="dx-sub">Entry</div><ol class="dx-ol"><li v-for="x in sel.rulesText.entry" :key="x">{{ x }}</li></ol></div>
+            <div><div class="dx-sub">Exit</div><ul class="list-disc space-y-1.5 pl-5 text-sm"><li v-for="x in sel.rulesText.exit" :key="x">{{ x }}</li></ul></div>
           </div>
           <details class="mt-3 text-xs muted"><summary class="cursor-pointer select-none">Sources and notes</summary>
             <ul class="mt-2 list-disc space-y-1 pl-5"><li v-for="x in [...sel.source, ...(sel.rulesText?.notes || [])]" :key="x">{{ x }}</li></ul>
@@ -262,40 +262,3 @@ onMounted(() => {
   lquidApi.hi52Intraday().then((r) => (shadow.value = r.data)).catch(() => {})
 })
 </script>
-
-<style scoped>
-.sd-tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: rgba(16, 31, 21, .8); border: 1px solid #1C3324; transition: border-color .15s; }
-.sd-tile:hover, .sd-tile:focus-visible, .sd-tile.on { border-color: #1FA64E; outline: none; }
-.sd-tk { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #8FA396; font-weight: 600; }
-.sd-tv { font-size: 1.4rem; font-variant-numeric: tabular-nums; }
-.sd-ts { font-size: 11px; color: #8FA396; }
-.sd-search, .sd-select { width: 100%; background: #07110A; border: 1px solid #1C3324; border-radius: 10px; padding: 7px 10px; font-size: 13px; color: #EDF5EF; }
-.sd-search:focus, .sd-select:focus { outline: none; border-color: #1FA64E; }
-.sd-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid #1C3324; color: #8FA396; }
-.sd-chip.on { color: #07110A; background: #3ED67A; border-color: #3ED67A; font-weight: 600; }
-.sd-chip:focus-visible { outline: 2px solid #1FA64E; outline-offset: 1px; }
-.sd-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px; border: 1px solid transparent; text-align: left; }
-.sd-item:hover, .sd-item:focus-visible { background: rgba(255, 255, 255, .03); outline: none; border-color: #1C3324; }
-.sd-item.on { background: rgba(31, 166, 78, .1); border-color: rgba(31, 166, 78, .5); }
-.sd-item.twin { padding-left: 22px; }
-.sd-code { flex: none; font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 6px; border: 1px solid #8FA396; border-left-width: 3px; background: rgba(255, 255, 255, .03); color: #EDF5EF; }
-.sd-code.lg { font-size: 13px; padding: 3px 8px; }
-.sd-mini { flex: none; font-size: 9.5px; padding: 0 5px; border-radius: 99px; border: 1px solid #1C3324; }
-.sd-mini.short { color: #FDA4AF; border-color: rgba(253, 164, 175, .4); }
-.sd-mini.live { color: #3ED67A; border-color: rgba(62, 214, 122, .4); }
-.sd-pill { font-size: 12px; padding: 2px 10px; border-radius: 99px; border: 1px solid #1C3324; color: #C9D6CD; }
-.sd-pill.portfolio, .sd-pill.intraday { color: #3ED67A; border-color: rgba(62, 214, 122, .45); }
-.sd-pill.shadow { color: #FCD34D; border-color: rgba(252, 211, 77, .5); }
-.sd-badge { padding: 2px 9px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid #1C3324; color: #C9D6CD; }
-.sd-badge.short { color: #FDA4AF; border-color: rgba(253, 164, 175, .4); }
-.sd-link { color: #3ED67A; font-weight: 600; }
-.sd-link:hover, .sd-link:focus-visible { text-decoration: underline; outline: none; }
-.sd-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #8FA396; font-weight: 600; margin-bottom: 4px; }
-.sd-ol { list-style: decimal; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
-.sd-why { border-left: 3px solid rgba(62, 214, 122, .5); padding-left: 10px; }
-.sd-risk { border-left: 3px solid rgba(253, 164, 175, .5); padding-left: 10px; }
-.sd-stat { background: rgba(7, 17, 10, .6); border: 1px solid #1C3324; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; }
-.sd-stat span { font-size: 11px; color: #8FA396; }
-.sd-stat b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
-@media (prefers-reduced-motion: reduce) { .sd-tile { transition: none; } }
-</style>

@@ -863,7 +863,7 @@ export class PaperService implements OnModuleInit {
     const cfgOf = (id: string) => SLEEVES.find((c) => c.id === id) as any;
     const open = openPos.map((p) => ({ ...PaperService.openRow(p, cfgOf(p.strategyId)), sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId }));
     const closedList = [...closedPos].sort((a, b) => String(b.exitDate ?? '').localeCompare(String(a.exitDate ?? ''))).slice(0, 100)
-      .map((p) => ({ _id: p._id, symbol: p.symbol, strategyId: p.strategyId, sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId, entryDate: p.entryDate, exitDate: p.exitDate, shares: p.shares, entry: p.entry, exit: p.exit, pnl: p.pnl, r: p.r ?? null, exitReason: p.exitReason ?? null }));
+      .map((p) => ({ _id: p._id, symbol: p.symbol, strategyId: p.strategyId, sleeveName: cfgOf(p.strategyId)?.short ?? p.strategyId, entryDate: p.entryDate, exitDate: p.exitDate, shares: p.shares, entry: p.entry, exit: p.exit, pnl: p.pnl, r: p.r ?? null, exitReason: p.exitReason ?? null, stop: p.state?.initialStop ?? p.state?.stop ?? null, target: p.state?.target ?? null }));
     const hs = openPos.map(PaperService.holdingOf);
     const equity = bookEquity(pf.cash, hs);
     const invested = hs.reduce((a, h) => a + h.value, 0);

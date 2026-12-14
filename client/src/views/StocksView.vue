@@ -5,6 +5,7 @@
       <span class="text-sm muted" data-testid="asof"><span v-if="stale" class="pill mr-1 text-lq-text bg-white/10 ring-white/25">stale</span>{{ rowsAll.length }} stocks · {{ asOfShort }}</span>
     </div>
 
+    <PageGuide id="stocks" />
     <!-- presets + saved views -->
     <div class="-mx-3 flex items-center gap-2 overflow-x-auto px-3 pb-1 text-sm sm:mx-0 sm:flex-wrap sm:overflow-visible sm:px-0 sm:pb-0 [&>*]:shrink-0">
       <span class="muted text-xs uppercase tracking-wider">Views</span>
@@ -159,6 +160,7 @@
 </template>
 
 <script setup lang="ts">
+import PageGuide from '../components/ui/PageGuide.vue'
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'

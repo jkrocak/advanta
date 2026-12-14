@@ -26,3 +26,44 @@
   .lbl { @apply mb-0.5 block text-[11px] font-semibold uppercase tracking-wider text-lq-muted; }
   .inp { @apply w-full rounded-lg border border-lq-line bg-lq-deep px-2 py-1.5 text-sm text-lq-text outline-none focus:border-lq-hi; }
 }
+
+/* Dashboard building blocks (Strategies dashboard, Dec 13; shared by every page since Dec 14): tiles that filter,
+   a searchable list, chips, code chips, stat tiles, plain-words callouts. Plain CSS so pages can mix them freely. */
+@layer components {
+  .dx-tile { text-align: left; display: flex; flex-direction: column; gap: 2px; padding: 10px 12px; border-radius: 14px; background: rgba(16, 31, 21, .8); border: 1px solid #1C3324; transition: border-color .15s; min-width: 0; }
+  .dx-tile:hover, .dx-tile:focus-visible, .dx-tile.on { border-color: #1FA64E; outline: none; }
+  .dx-tk { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #8FA396; font-weight: 600; }
+  .dx-tv { font-size: 1.4rem; font-weight: 700; font-variant-numeric: tabular-nums; }
+  .dx-ts { font-size: 11px; color: #8FA396; }
+  .dx-search, .dx-select { width: 100%; background: #07110A; border: 1px solid #1C3324; border-radius: 10px; padding: 7px 10px; font-size: 13px; color: #EDF5EF; }
+  .dx-search:focus, .dx-select:focus { outline: none; border-color: #1FA64E; }
+  .dx-chip { font-size: 11.5px; padding: 2px 9px; border-radius: 99px; border: 1px solid #1C3324; color: #8FA396; }
+  .dx-chip:hover { color: #EDF5EF; }
+  .dx-chip.on { color: #07110A; background: #3ED67A; border-color: #3ED67A; font-weight: 600; }
+  .dx-chip:focus-visible { outline: 2px solid #1FA64E; outline-offset: 1px; }
+  .dx-item { width: 100%; display: flex; align-items: center; gap: 8px; padding: 7px 8px; border-radius: 10px; border: 1px solid transparent; text-align: left; }
+  .dx-item:hover, .dx-item:focus-visible { background: rgba(255, 255, 255, .03); outline: none; border-color: #1C3324; }
+  .dx-item.on { background: rgba(31, 166, 78, .1); border-color: rgba(31, 166, 78, .5); }
+  .dx-item.twin { padding-left: 22px; }
+  .dx-code { flex: none; font: 700 10.5px ui-monospace, SFMono-Regular, Menlo, monospace; padding: 2px 5px; border-radius: 6px; border: 1px solid #8FA396; border-left-width: 3px; background: rgba(255, 255, 255, .03); color: #EDF5EF; }
+  .dx-code.lg { font-size: 13px; padding: 3px 8px; }
+  .dx-mini { flex: none; font-size: 9.5px; padding: 0 5px; border-radius: 99px; border: 1px solid #1C3324; }
+  .dx-mini.short { color: #FDA4AF; border-color: rgba(253, 164, 175, .4); }
+  .dx-mini.live { color: #3ED67A; border-color: rgba(62, 214, 122, .4); }
+  .dx-pill { font-size: 12px; padding: 2px 10px; border-radius: 99px; border: 1px solid #1C3324; color: #C9D6CD; white-space: nowrap; }
+  .dx-pill.portfolio, .dx-pill.intraday, .dx-pill.good { color: #3ED67A; border-color: rgba(62, 214, 122, .45); }
+  .dx-pill.shadow, .dx-pill.warn { color: #FCD34D; border-color: rgba(252, 211, 77, .5); }
+  .dx-pill.bad { color: #FDA4AF; border-color: rgba(253, 164, 175, .45); }
+  .dx-badge { padding: 2px 9px; border-radius: 99px; background: rgba(255, 255, 255, .04); border: 1px solid #1C3324; color: #C9D6CD; }
+  .dx-badge.short { color: #FDA4AF; border-color: rgba(253, 164, 175, .4); }
+  .dx-link { color: #3ED67A; font-weight: 600; }
+  .dx-link:hover, .dx-link:focus-visible { text-decoration: underline; outline: none; }
+  .dx-sub { font-size: 11px; text-transform: uppercase; letter-spacing: .12em; color: #8FA396; font-weight: 600; margin-bottom: 4px; }
+  .dx-ol { list-style: decimal; padding-left: 20px; display: flex; flex-direction: column; gap: 5px; font-size: 14px; }
+  .dx-why { border-left: 3px solid rgba(62, 214, 122, .5); padding-left: 10px; }
+  .dx-risk { border-left: 3px solid rgba(253, 164, 175, .5); padding-left: 10px; }
+  .dx-stat { background: rgba(7, 17, 10, .6); border: 1px solid #1C3324; border-radius: 12px; padding: 8px 10px; display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+  .dx-stat > span { font-size: 11px; color: #8FA396; }
+  .dx-stat > b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
+}
+@media (prefers-reduced-motion: reduce) { .dx-tile { transition: none; } }

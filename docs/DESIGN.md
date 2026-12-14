@@ -54,6 +54,12 @@ Pages (`client/src/router/index.ts`): `/` the live floor (bare layout), `/stocks
 
 Display only: the plain-language text restates the locked rules and never replaces them.
 
+**Dashboard pattern across the app (Dec 14):** the Strategies dashboard's building blocks are global CSS (`dx-*` in `main.css`: tiles, list items, code chips, pills, stat tiles, plain-words callouts) and are reused on every page.
+- **How to read this page** (`components/ui/PageGuide.vue`, text in `lib/pageGuides.ts`): a short guide on Trades, Sleeves, Stocks, a stock page, Patterns (with a drawn volume-at-price explainer), Journal, and the floor (the ? in the floor header). Each step has a small drawn cue matching what is on the page. It opens on the first visit and remembers if hidden (this browser only).
+- **Trade detail panel** (`components/trade/TradeDrawer.vue`, story in `lib/tradeStory.ts`): click any trade on Trades (open, waiting, closed, not taken) or Sleeves. It shows the trade on its chart with entry, stop and target; the risk and reward in R; the trade in plain words; and why its strategy bought it, with the setup drawn. Trades keeps the selection in `?t=<kind>:<id>`.
+- **Sleeves** is list + detail like Strategies: the list on the left (a select on phones), then plain words, the tiles, open trades drawn on their charts, and the tables.
+- **Stock page**: "In plain words" (`lib/stockStory.ts`) plus a bar per strategy for how many of its rules pass; each bar links to that strategy.
+
 ## The live floor (`/`, `LiveView.vue` + `components/live/TradingFloor.vue`)
 
 - **One screen, no scroll** at TV size (1920x1080) and on a phone. Two lanes of cards: **Potential Buys** on the left (`.lf-wc`, 62 px cards: ring, strategy dot, timeframe, symbol, price, small chart) and **In Trades** on the right (`.lf-tc`: symbol, % red/green with $ under it, sorted by $ P&L, best first). Pending daily orders are muted (`.pending`), paging rotates by importance with pins, the detail pops out beside the card.
