@@ -41,6 +41,8 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 9:41 AM: Potential buys and In trades on desktop: drag up/down with the mouse or use the wheel / trackpad to turn
+  pages (as the tablet swipe does). Standing rule from Jeremy: any change also checks the related features (all tables, all swipes).
 - 9:40 AM: Three Dec 12 files owned by root (candleChart.ts, swipe.ts, swipe.spec.ts) replaced by identical dev-owned copies
   (Jeremy's OK); the rail's mouse drag moved into the shared swipe helper (`mouse` option, tested).
 - 9:21 AM (Dec 14 trading day): Trade Rail on desktop: drag it left/right with the mouse (like a finger swipe; a click still

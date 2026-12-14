@@ -83,7 +83,7 @@
     </TradingFloor>
 
     <!-- LEFT: potential buys -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)" @wheel="laneWheel('wait', $event)">
       <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
       <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
@@ -105,7 +105,7 @@
     </section>
 
     <!-- RIGHT: trades we are in -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)">
+    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)" @wheel="laneWheel('trades', $event)">
       <div class="lf-lhead">
         <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
       <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
@@ -1197,15 +1197,30 @@ function laneSwipe(k: 'wait' | 'trades') {
     onMove: (d) => laneShift(k, d),
     onEnd: (d, v) => {
       laneShift(k, null)
-      if (Math.abs(d) > 40 || Math.abs(v) > 0.4) {
-        pages[k] = (k === 'wait' ? wPage.value.page : tPage.value.page) + (d < 0 ? 1 : -1) // up: next page; down: the one before (wraps)
-        // Dec 13: swiping the selected card off its page lets it go (the detail closes, everything rotates again)
-        const w = wd.value, shown: { symbol: string }[] = k === 'wait' ? wPage.value.shown : tPage.value.shown
-        if (w?.from === k && !shown.some((x) => x.symbol === w.symbol)) closeWd()
-      }
+      if (Math.abs(d) > 40 || Math.abs(v) > 0.4) lanePage(k, d < 0 ? 1 : -1) // up: next page; down: the one before (wraps)
       touchUntil[k] = Date.now() + SWIPE_HOLD_MS
     },
+    mouse: true, // Dec 14: on a desktop a mouse drag up/down pages the list like a finger (a click still opens the card)
   })
+}
+function lanePage(k: 'wait' | 'trades', dir: 1 | -1) {
+  pages[k] = (k === 'wait' ? wPage.value.page : tPage.value.page) + dir
+  // Dec 13: swiping the selected card off its page lets it go (the detail closes, everything rotates again)
+  const w = wd.value, shown: { symbol: string }[] = k === 'wait' ? wPage.value.shown : tPage.value.shown
+  if (w?.from === k && !shown.some((x) => x.symbol === w.symbol)) closeWd()
+}
+/** Dec 14: the mouse wheel (or a two-finger trackpad swipe) over a side list turns one page per notch; a trackpad's stream of small steps adds up, then waits a beat */
+const laneWheelAcc = { wait: 0, trades: 0 }, laneWheelAt = { wait: 0, trades: 0 }
+function laneWheel(k: 'wait' | 'trades', e: WheelEvent) {
+  if (!laneSwOn.value || e.ctrlKey || (k === 'wait' ? wPage.value.pages : tPage.value.pages) < 2) return
+  e.preventDefault()
+  touchUntil[k] = Date.now() + SWIPE_HOLD_MS
+  const now = performance.now()
+  if (now - laneWheelAt[k] < 450) return // one page per gesture
+  laneWheelAcc[k] += e.deltaY * (e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? 400 : 1)
+  if (Math.abs(laneWheelAcc[k]) < 40) return
+  lanePage(k, laneWheelAcc[k] > 0 ? 1 : -1)
+  laneWheelAcc[k] = 0; laneWheelAt[k] = now
 }
 const sw = { wait: laneSwipe('wait'), trades: laneSwipe('trades') }
 /* ---- Dec 12: two fingers pinch-zoom the floor (1x to 4x) and pan it while zoomed; one finger stays for the swipes.
@@ -1621,6 +1636,7 @@ onBeforeUnmount(() => {
 .phone .lf-ttools select, .phone .lf-tdir { height: 36px; font-size: 12px; }
 .phone .lf-tdir { width: 36px; line-height: 36px; }
 .lf-cards { display: flex; flex-direction: column; gap: 8px; }
+.lf.r10:not(.phone) .lf-cards { user-select: none; -webkit-user-select: none; } /* Dec 14: a mouse drag pages the list, it does not select text */
 .lf.v9 .lf-lane { border-radius: calc(4 * var(--u)); }
 /* v9 side-wall screens (Dec 9, Jeremy t2907u): 3x3 cards per page, rows stretched to fill the wall screen, bigger type. */
 .lf.v9 .lf-lane { padding: calc(10 * var(--u)) calc(18 * var(--u)) calc(10 * var(--u)); overflow: hidden; }
