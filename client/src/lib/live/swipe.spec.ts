@@ -36,4 +36,12 @@ describe('swipe', () => {
     s.down(ev('pointerdown', 100, 100)); s.move(ev('pointermove', 160, 100)); s.up(ev('pointerup', 160, 100))
     expect(onEnd).toHaveBeenLastCalledWith(60, expect.any(Number))
   })
+  it('with mouse set: a left-button drag swipes; another button does not', () => {
+    const onMove = vi.fn(), onEnd = vi.fn(), s = swipe({ axis: 'x', mouse: true, onMove, onEnd })
+    const m = (type: string, x: number, button = 0) => ({ ...ev(type, x, 100, 'mouse'), button }) as unknown as PointerEvent
+    s.down(m('pointerdown', 100, 2)); s.move(m('pointermove', 180, 2)); s.up(m('pointerup', 180, 2))
+    expect(onMove).not.toHaveBeenCalled()
+    s.down(m('pointerdown', 100)); s.move(m('pointermove', 140)); s.up(m('pointerup', 140))
+    expect(onEnd).toHaveBeenCalledWith(40, expect.any(Number))
+  })
 })

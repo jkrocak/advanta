@@ -41,6 +41,8 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 9:40 AM: Three Dec 12 files owned by root (candleChart.ts, swipe.ts, swipe.spec.ts) replaced by identical dev-owned copies
+  (Jeremy's OK); the rail's mouse drag moved into the shared swipe helper (`mouse` option, tested).
 - 9:21 AM (Dec 14 trading day): Trade Rail on desktop: drag it left/right with the mouse (like a finger swipe; a click still
   opens the stock) or move it with the mouse wheel / two-finger trackpad swipe.
 - 9:07 PM: Phone floor header wraps to two lines instead of running off the screen; index moves and the clock hidden on

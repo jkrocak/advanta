@@ -1,5 +1,5 @@
 /**
- * One-finger swipe on one axis (touch and pen only; a mouse keeps its clicks and hover). Display only.
+ * One-finger swipe on one axis (touch and pen; a left-button mouse drag too when `mouse` is set). Display only.
  * The gesture starts once the finger has moved `slop` px mostly along the axis; then it follows the finger (onMove with
  * the distance), and on release onEnd gets the distance and the speed (px/ms). A swipe never counts as a tap: the
  * click that follows it is swallowed by `guard` (bind it as a capture-phase click listener).
@@ -7,6 +7,8 @@
 export interface SwipeOpts {
   axis: 'x' | 'y'
   slop?: number
+  /** Dec 14: also follow a left-button mouse drag (desktop); a plain click still goes through */
+  mouse?: boolean
   onStart?: () => void
   onMove: (d: number) => void
   onEnd: (d: number, v: number) => void
@@ -20,7 +22,7 @@ export function swipe(o: SwipeOpts) {
   const across = (e: PointerEvent) => (o.axis === 'x' ? e.clientY - y0 : e.clientX - x0)
   return {
     down(e: PointerEvent) {
-      if (e.pointerType === 'mouse' || st !== 'idle') return
+      if ((e.pointerType === 'mouse' && (!o.mouse || e.button !== 0)) || st !== 'idle') return
       st = 'wait'; id = e.pointerId; x0 = e.clientX; y0 = e.clientY; d = 0; samples = []
     },
     move(e: PointerEvent) {

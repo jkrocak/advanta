@@ -159,7 +159,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandDown" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -594,6 +594,7 @@ function bandPpm(): number {
 }
 const bandSw = swipe({
   axis: 'x',
+  mouse: true, // Dec 14: on a desktop the mouse drags the rail too (a click still opens the stock)
   onStart: () => { bandGoal = null; bandDrag = { t0: bandT, ppm: bandPpm() } },
   onMove: (d) => { if (bandDrag) bandT = bandDrag.t0 - d / (bandDrag.ppm * B3.speed) },
   onEnd: (_d, v) => {
@@ -603,12 +604,6 @@ const bandSw = swipe({
     bandSelCheck = wd.value?.from === 'band'
   },
 })
-/** Dec 14: on a desktop a left-button mouse drag moves the rail like a finger (the swipe helper takes touch and pen only); a click still opens the stock */
-function bandDown(e: PointerEvent) {
-  if (e.pointerType !== 'mouse') return bandSw.down(e)
-  if (e.button !== 0) return
-  bandSw.down({ pointerType: 'pen', pointerId: e.pointerId, clientX: e.clientX, clientY: e.clientY } as PointerEvent)
-}
 /** Dec 14: a mouse wheel or a two-finger trackpad swipe over the rail moves it (sideways wins; else up/down) */
 function bandWheel(e: WheelEvent) {
   const raw = Math.abs(e.deltaX) > Math.abs(e.deltaY) ? e.deltaX : e.deltaY
