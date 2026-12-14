@@ -744,10 +744,20 @@ const readyStocks = computed(() => new Set(waiting.value.filter((w) => closeness
 const line = computed(() => lines.value[lineIx.value % Math.max(1, lines.value.length)] ?? '')
 
 /* ---------- sparks ---------- */
+// Dec 14: the last 30 closes come from one batch call per tick (/lquid/sparks) instead of a full stock analysis per symbol
+let sparkQueue: string[] = []
+let sparkTimer: ReturnType<typeof setTimeout> | null = null
 async function loadSpark(sym: string) {
   if (sparks[sym]) return
   sparks[sym] = []
-  try { sparks[sym] = ((await lquidApi.stock(sym)).data.chart || []).slice(-30).map((b: any) => b.c) } catch { /* flat */ }
+  sparkQueue.push(sym)
+  if (sparkTimer) return
+  sparkTimer = setTimeout(async () => {
+    const batch = sparkQueue
+    sparkQueue = []
+    sparkTimer = null
+    try { const d = (await lquidApi.sparks(batch, 30)).data || {}; for (const x of batch) if (d[x]?.length) sparks[x] = d[x] } catch { /* flat */ }
+  }, 30)
 }
 /** A mini chart needs at least two different prices; fewer would draw a flat line that looks broken (Qucy, round 7). */
 const hasSpark = (v: number[] | undefined) => new Set((v || []).filter((x) => Number.isFinite(x))).size >= 2

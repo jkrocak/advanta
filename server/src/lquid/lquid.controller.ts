@@ -118,6 +118,22 @@ export class LquidController {
     return { ...scan, rows, closestRule: 'in a trade first, then the highest fraction of entry conditions met, then strategy order (oldest sleeve first), then symbol A–Z' };
   }
 
+  /**
+   * Small price lines for many stocks in one call (display only, Dec 14): the last `n` completed daily closes of each
+   * symbol from the stored bars (no outside fetch). ?symbols=AAPL,NVDA (at most 300) &n=30 (5..120). Unknown symbols are left out.
+   */
+  @Get('sparks')
+  async sparks(@Query('symbols') symbols?: string, @Query('n') n?: string) {
+    const k = Math.min(120, Math.max(5, Math.round(Number(n)) || 30));
+    const list = [...new Set(String(symbols ?? '').split(',').map((x) => x.trim().toUpperCase()).filter((x) => /^[A-Z0-9.^=-]{1,12}$/.test(x)))].slice(0, 300);
+    const out: Record<string, number[]> = {};
+    for (const s of list) {
+      const bars = await this.data.getBars(s).catch(() => []);
+      if (bars.length) out[s] = bars.slice(-k).map((b) => b.c);
+    }
+    return out;
+  }
+
   @Get('stocks/:symbol')
   async stock(@Param('symbol') symbol: string, @Query('days') days?: string) {
     // days (display only): how many daily bars the chart carries, 60..800 (default 260); the market wall's weekly index chart asks for ~700

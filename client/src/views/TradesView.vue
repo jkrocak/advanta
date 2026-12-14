@@ -291,12 +291,8 @@ const asked = new Set<string>()
 async function loadSparks(syms: string[]) {
   const todo = syms.filter((s) => !asked.has(s))
   todo.forEach((s) => asked.add(s))
-  const worker = async () => {
-    for (let s = todo.shift(); s; s = todo.shift()) {
-      try { sparks[s] = ((await lquidApi.stock(s)).data.chart || []).slice(-30).map((b: any) => b.c).filter((v: any) => isFinite(v)) } catch { sparks[s] = [] }
-    }
-  }
-  await Promise.all([worker(), worker(), worker()])
+  if (!todo.length) return
+  try { const d = (await lquidApi.sparks(todo, 30)).data || {}; for (const s of todo) sparks[s] = (d[s] || []).filter((v: any) => isFinite(v)) } catch { todo.forEach((s) => (sparks[s] = [])) }
 }
 const sparkD = (pts: number[]) => {
   const lo = Math.min(...pts), hi = Math.max(...pts), span = hi - lo || 1

@@ -90,6 +90,7 @@
           <div class="min-w-0 flex-1">
             <div class="flex items-baseline gap-2"><span class="text-base font-semibold">{{ r.symbol }}</span><span v-if="r.lowConfidence" class="rounded bg-white/10 px-1 text-[10px] muted" title="Under 2 years of history: low confidence">&lt;2y</span><span class="truncate text-xs muted">{{ r.name }}</span></div>
           </div>
+          <Sparkline v-if="(spk[r.symbol] || []).length > 2" :points="spk[r.symbol]" :w="84" :h="28" :tone="trendOf(spk[r.symbol])" :title="`Last ${spk[r.symbol].length} closes`" />
           <div class="text-right"><div class="font-semibold tabular-nums">{{ usd(r.close) }}</div><div class="text-xs tabular-nums" :class="r.change1d >= 0 ? 'up' : 'down'">{{ pct(r.change1d, 1, true) }}</div></div>
         </div>
         <div class="mt-2 flex items-center justify-between gap-2">
@@ -172,8 +173,9 @@
 
 <script setup lang="ts">
 import PageGuide from '../components/ui/PageGuide.vue'
+import Sparkline from '../components/Sparkline.vue'
 import MarketTabs from '../components/layout/MarketTabs.vue'
-import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch, reactive } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { lquidApi } from '../api'
 import DataTable from '../components/DataTable.vue'
@@ -240,7 +242,18 @@ const phoneAll = computed(() => (top.value ? shownRows.value : sortMode.value ==
 // Cards or Table on wider screens (phones always get cards): Top 10 opens as cards, All as the table; ?lay= overrides
 const layout = computed<'cards' | 'table'>(() => (route.query.lay === 'cards' || route.query.lay === 'table' ? (route.query.lay as 'cards' | 'table') : top.value ? 'cards' : 'table'))
 function setLayout(v: 'cards' | 'table') { router.replace({ query: mergeQuery(route.query, { lay: v }) }) }
+// small price line per card: the last 30 closes, fetched in one batch for the cards on screen
+const spk = reactive<Record<string, number[]>>({})
+const spkAsked = new Set<string>()
+const trendOf = (p: number[]) => (p.length > 1 ? (p[p.length - 1] >= p[0] ? 'up' : 'down') : null)
+function loadSpk(syms: string[]) {
+  const todo = syms.filter((x) => !spkAsked.has(x))
+  if (!todo.length) return
+  todo.forEach((x) => spkAsked.add(x))
+  lquidApi.sparks(todo, 30).then((r) => Object.assign(spk, r.data || {})).catch(() => todo.forEach((x) => spkAsked.delete(x)))
+}
 const phoneRows = computed(() => (top.value ? phoneAll.value : phoneAll.value.slice(0, phoneMax.value)))
+watch(phoneRows, (rows) => loadSpk(rows.map((r: any) => r.symbol)), { immediate: true })
 const sheetRows = computed(() => {
   const r = sheet.value
   if (!r) return []

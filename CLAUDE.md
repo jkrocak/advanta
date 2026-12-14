@@ -85,6 +85,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 
 ## Working Style
 
+- **Worklog:** [docs/WORKLOG.md](docs/WORKLOG.md) is the shared short record for Jeremy, Grok and Claude: Now, Next, Waiting on Jeremy, and a dated log (newest first). Update it after every piece of work: one line per item.
 - Keep responses short. Bullets over paragraphs.
 - Small, targeted changes: read the file, edit, deploy. No broad exploration for a one-file fix.
 - After every live change, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked (build, health, headless look, console errors).

@@ -14,6 +14,8 @@ export const userApi = {
 export const lquidApi = {
   status: () => api.get('/lquid/status'),
   stocks: () => api.get('/lquid/stocks'),
+  /** last n daily closes for many stocks in one call (display only) */
+  sparks: (symbols: string[], n = 30) => api.get<Record<string, number[]>>('/lquid/sparks', { params: { symbols: symbols.join(','), n } }),
   stock: (symbol: string, days?: number) => api.get(`/lquid/stocks/${encodeURIComponent(symbol)}`, days ? { params: { days } } : undefined),
   compare: () => api.get('/lquid/compare'),
   exposure: () => api.get('/lquid/exposure'),

@@ -1,0 +1,57 @@
+# lquid worklog
+
+Short shared notes for Jeremy, Grok and Claude: where lquid stands, what's next, what's waiting on a decision, and what
+happened (newest first). One line per item where possible; details live in the linked docs and in git (`git log`).
+Times are Central (CT). Update this file with every piece of work.
+
+## Now
+
+- **Site = the floor.** The v10 room (Trade Rail) is the main page. Strategies and Market open as sheets over it; links
+  inside stay on the floor. Old pages still work for direct links. Detail: [UX-CONSOLIDATION.md](UX-CONSOLIDATION.md).
+- **Strategies sheet:** whole-portfolio tiles, every strategy in one list (portfolio desks, intraday, bench, practice), each with
+  How it works (drawn), Trades, Money and positions, Exact rules. Bench close/live pairs show as one entry.
+- **Trading:** paper only, one shared $10,000, 9 portfolio desks + session model + range 1h/4h. 13 strategies on the bench
+  (own ledgers, off the floor), counting from Dec 14. HI52 intraday runs in SHADOW (records only). Skeptic in shadow.
+- **Health:** server type check clean, 588/588 server tests; client 298/298. Nightly job, bench, job queue and
+  transactions reviewed Dec 13: no defects found in the trading paths.
+
+## Next (Claude, UI; in order)
+
+1. "Watching" group in Strategies: pattern ideas Claude / Grok spot, drawn, with the stocks showing them now. Ideas only
+   until Jeremy approves a strategy (forward-only, no backtests).
+2. Money tab: fewer, clearer tables (keep filters and CSV).
+3. Phones: a quick way into the sheets from the floor.
+
+## Waiting on Jeremy
+
+- **Login hardening** (top item from the Dec 13 backend review): no limit on failed logins and the response time reveals
+  which emails exist. Proposed: ~5 tries / 15 min per address and per email, same timing for every failure. 3 smaller items after it.
+- **Bench pairs:** keep both entry timings (after the close vs during the day) or stop one? Both run until decided.
+- **Bench size:** 13 strategies vs the soft limit of 8.
+- **HI52 intraday live:** only after a clean shadow week (from Dec 14).
+- **Hourly data:** 2-year Yahoo hourly fetch or Alpaca keys, Jeremy's call.
+- **Pattern model step 6** (pattern readings on every order) and the ARM-style short (9 questions): parked.
+
+## Log
+
+**Dec 14**
+- 8:10 PM: `GET /api/lquid/sparks` (last N closes for many stocks, stored bars only, one call). Screener cards get a
+  30-day price line; the trade board and the floor use it instead of one full stock analysis per symbol (fewer, lighter server calls).
+- 8:00 PM: Market screener Cards / Table switch (cards: trend, RSI(2), sector, news veto). Worklog started.
+- 7:55 PM: Dashboard-only: Market sheet over the floor; floor links stay on the floor (router guard); Full view button on a
+  floor stock; Lab off the menu.
+- 7:44 PM: Tap the strategy strip under the Trade Rail → Strategies sheet on that strategy. Portfolio details off the menu.
+- 7:02 PM: Bench pairs (close + live) shown as one entry with a "When it buys" switch.
+- 6:47 PM: Three places: Floor, Strategies (Trades + Sleeves folded in, old URLs redirect), Market (Stocks, Patterns, Journal).
+- 6:35 PM: v10 room made the default floor (`?room=v9` for the desk room).
+- 6:28 PM: Page guides, trade detail panel (chart, R bar, plain-words story), stock "In plain words", Sleeves as list +
+  detail. Issue: the Strategies page went out without its shared styles 6:25–6:28 PM (an edit that silently didn't apply); fixed.
+- Backend review (Dec 13 evening): clean; login hardening is the top finding (above).
+
+**Dec 13**
+- 4:40 PM: Strategies dashboard (list, plain words, drawn setups, real examples).
+- HI52 intraday (high52_momentum@1.1.0) built in SHADOW; Strategies page bench section.
+- Intraday "_live" bench versions (enter when conditions are met; Jeremy 3:31 PM CT).
+- Short side on the bench + value_return_short, two_shelf_short, two_shelf_long (Jeremy approved shorts 3:07 PM CT).
+- value_return@1.0.0 on the bench (Jeremy approved 2:53 PM CT).
+- Pattern model designed then parked (strategies first): [ml/pattern-model-plan.md](ml/pattern-model-plan.md).
