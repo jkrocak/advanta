@@ -6,6 +6,7 @@
         <nav v-if="navOpen" class="lf-nav">
           <button data-testid="menu-strategies" @click="openPanel('strategies'); navOpen = false">Strategies</button>
           <button data-testid="menu-market" @click="openPanel('market'); navOpen = false">Market</button>
+          <RouterLink to="/crypto" data-testid="menu-crypto">Crypto</RouterLink>
         </nav>
       </div>
       <ViewSwitch class="lf-vs" />
@@ -1800,6 +1801,11 @@ onBeforeUnmount(() => {
 @media (prefers-reduced-motion: reduce) { .lf-pbar { animation: none; } .lf-pop-enter-active, .lf-pop-leave-active { transition: opacity .2s; } }
 .lf-navw { position: relative; flex: none; }
 .lf-brand { flex: none; } /* phones: the header overflows; the menu button must never shrink to nothing */
+/* phones (Dec 14): the header wraps to two lines instead of running off the screen; index moves and the clock are on the
+   Market sheet and the phone itself; Stocks / Crypto moved into the menu */
+.phone .lf-top { height: auto; min-height: 52px; flex-wrap: wrap; row-gap: 6px; padding-top: 7px; padding-bottom: 7px; }
+.phone .lf-idx, .phone .lf-clock, .phone .lf-vs, .phone .lf-p3 { display: none; }
+.phone .lf-hk { margin-left: auto; }
 .lf-tabbar { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 40; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px; border-radius: 16px; border: 1px solid #1C3324; background: rgba(8, 20, 13, .94); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(8px); }
 .lf-tabbar button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px; border-radius: 11px; font-size: 11.5px; font-weight: 600; color: #C9D6CD; }
 .lf-tabbar button:active, .lf-tabbar button:focus-visible { background: rgba(31, 166, 78, .14); color: #EDF5EF; outline: none; }
