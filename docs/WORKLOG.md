@@ -24,8 +24,6 @@ Times are Central (CT). Update this file with every piece of work.
 
 ## Waiting on Jeremy
 
-- **Login hardening** (top item from the Dec 13 backend review): no limit on failed logins and the response time reveals
-  which emails exist. Proposed: ~5 tries / 15 min per address and per email, same timing for every failure. 3 smaller items after it.
 - **Bench pairs:** keep both entry timings (after the close vs during the day) or stop one? Both run until decided.
 - **Bench size:** 13 strategies vs the soft limit of 8.
 - **HI52 intraday live:** only after a clean shadow week (from Dec 14).
@@ -35,6 +33,10 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 8:21 PM: Login hardened (Jeremy: go ahead): 5 failed tries per 15 min per client address and per email → 429; an unknown
+  email takes as long as a wrong password (no account probing); bad refresh requests get 401 instead of a 500; profile update
+  validates its number; the API reads the client address from Caddy (trust proxy loopback). Checked live. Trade-off: someone
+  hammering Jeremy's email can lock that email for 15 minutes.
 - 8:10 PM: `GET /api/lquid/sparks` (last N closes for many stocks, stored bars only, one call). Screener cards get a
   30-day price line; the trade board and the floor use it instead of one full stock analysis per symbol (fewer, lighter server calls).
 - 8:00 PM: Market screener Cards / Table switch (cards: trend, RSI(2), sector, news veto). Worklog started.

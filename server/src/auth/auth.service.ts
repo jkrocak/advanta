@@ -2,6 +2,11 @@ import { Injectable, UnauthorizedException, ConflictException } from '@nestjs/co
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as bcrypt from 'bcryptjs';
+import { randomBytes } from 'crypto';
+import { Types } from 'mongoose';
+
+/** compared against when the email is unknown, so a wrong email takes as long as a wrong password (no account probing) */
+const DUMMY_HASH = bcrypt.hashSync(randomBytes(16).toString('hex'), 12);
 import { UsersService } from '../users/users.service';
 import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
@@ -32,10 +37,8 @@ export class AuthService {
 
   async login(dto: LoginDto) {
     const user = await this.usersService.findByEmail(dto.email);
-    if (!user) throw new UnauthorizedException('Invalid credentials');
-
-    const valid = await bcrypt.compare(dto.password, user.passwordHash);
-    if (!valid) throw new UnauthorizedException('Invalid credentials');
+    const valid = await bcrypt.compare(dto.password, user?.passwordHash ?? DUMMY_HASH);
+    if (!user || !valid) throw new UnauthorizedException('Invalid credentials');
 
     const tokens = await this.generateTokens(user._id.toString(), user.email);
     await this.storeRefreshToken(user._id.toString(), tokens.refreshToken);
@@ -43,7 +46,8 @@ export class AuthService {
   }
 
   async refresh(userId: string, refreshToken: string) {
-    const user = await this.usersService.findById(userId);
+    if (!userId || !refreshToken || !Types.ObjectId.isValid(String(userId))) throw new UnauthorizedException();
+    const user = await this.usersService.findById(String(userId));
     if (!user || !user.refreshTokenHash) throw new UnauthorizedException();
 
     const valid = await bcrypt.compare(refreshToken, user.refreshTokenHash);
