@@ -1,5 +1,5 @@
 <template>
-  <nav v-if="!crypto" class="flex flex-wrap items-center gap-1.5" aria-label="Market" data-testid="market-tabs">
+  <nav v-if="!crypto && route.path !== '/'" class="flex flex-wrap items-center gap-1.5" aria-label="Market" data-testid="market-tabs">
     <span class="mr-1 text-xs font-semibold uppercase tracking-[.14em] text-lq-muted">Market</span>
     <RouterLink v-for="t in TABS" :key="t.to" :to="t.to" class="dx-chip !px-3 !py-1 !text-[13px]" :class="{ on: t.on(route.path) }" :data-testid="'mt-' + t.key">{{ t.label }}</RouterLink>
     <span class="ml-1 text-xs muted">{{ hint }}</span>

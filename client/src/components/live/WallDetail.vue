@@ -20,6 +20,9 @@
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="4" width="14" height="12" rx="2" /><path d="M6 8h5M6 11h8M6 13.5h6M13 8h1.5" /></svg>
           <i v-if="d.newsCount" class="wd-dot">{{ d.newsCount }}</i>
         </button>
+        <button type="button" class="wd-btn" data-testid="wall-full-btn" :title="`Full view of ${d.symbol}: in plain words, how close each strategy is, the volume shelf and the checklists`" :aria-label="`Full view of ${d.symbol}`" @click="$emit('full')">
+          <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M11.5 3.5h5v5M16.5 3.5l-6 6M8.5 5H5a1.5 1.5 0 0 0-1.5 1.5v8.5A1.5 1.5 0 0 0 5 16.5h8.5A1.5 1.5 0 0 0 15 15v-3.5" /></svg>
+        </button>
         <button type="button" class="wd-btn" data-testid="wall-detail-close" title="Back to the main screen" aria-label="Back to the main screen" @click="$emit('close')">
           <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" aria-hidden="true"><path d="M5.5 5.5l9 9M14.5 5.5l-9 9" /></svg>
         </button>
@@ -114,7 +117,7 @@ export interface WallDetailData {
   chart?: { D: CandleBar[]; W: CandleBar[]; M: CandleBar[]; levels: { v: number; k: LevelKind }[]; entryAt: string | null; loading?: boolean } | null
 }
 const props = defineProps<{ d: WallDetailData; newsOpen?: boolean }>()
-defineEmits<{ (e: 'news'): void; (e: 'close'): void }>()
+defineEmits<{ (e: 'news'): void; (e: 'close'): void; (e: 'full'): void }>()
 const gid = `wdg-${Math.random().toString(36).slice(2, 8)}`
 const tone = (v: number) => (Math.round(v * 10000) === 0 ? '' : v > 0 ? 'up' : 'down')
 

@@ -4,8 +4,8 @@
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
         <nav v-if="navOpen" class="lf-nav">
-          <button @click="openPanel(); navOpen = false">Strategies</button>
-          <RouterLink v-for="n in navLinks" :key="n.to" :to="n.to">{{ n.label }}</RouterLink>
+          <button data-testid="menu-strategies" @click="openPanel('strategies'); navOpen = false">Strategies</button>
+          <button data-testid="menu-market" @click="openPanel('market'); navOpen = false">Market</button>
         </nav>
       </div>
       <ViewSwitch class="lf-vs" />
@@ -76,7 +76,7 @@
     <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" :boards="floorBoards" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk">
       <template #wall>
         <Transition name="wdf">
-          <WallDetail v-if="wd && wdData" :d="wdData" :news-open="newsOpen" @news="openNews" @close="closeWd" />
+          <WallDetail v-if="wd && wdData" :d="wdData" :news-open="newsOpen" @news="openNews" @close="closeWd" @full="openPanel('market', { sym: wdData.symbol })" />
         </Transition>
       </template>
     </TradingFloor>
@@ -166,7 +166,7 @@
     <!-- slim footer: how many potential buys meet every condition right now -->
     <footer class="lf-foot" :style="footStyle">
       <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
-      <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel(bandNowDesk.id)" @keydown.enter.prevent="openPanel(bandNowDesk.id)">
+      <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel('strategies', { s: bandNowDesk.id })" @keydown.enter.prevent="openPanel('strategies', { s: bandNowDesk.id })">
         <i class="bar" />
         <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
         <div v-if="!bandNowDesk.n" class="kv idle"><span>Open trades</span><b>No open trades</b></div>
@@ -276,8 +276,9 @@
     <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
     <Teleport to="body">
       <div v-if="panelOpen" class="lf-panelb" @click.self="closePanel">
-        <div class="lf-panel" role="dialog" aria-modal="true" aria-label="Strategies" data-testid="floor-panel">
-          <StrategyView panel @close="closePanel" />
+        <div class="lf-panel" role="dialog" aria-modal="true" :aria-label="panelKind === 'market' ? 'Market' : 'Strategies'" data-testid="floor-panel">
+          <MarketPanel v-if="panelKind === 'market'" @close="closePanel" />
+          <StrategyView v-else panel @close="closePanel" />
         </div>
       </div>
     </Teleport>
@@ -302,6 +303,8 @@ import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
 import PageGuide from '../components/ui/PageGuide.vue'
 const StrategyView = defineAsyncComponent(() => import('./StrategyView.vue'))
+const MarketPanel = defineAsyncComponent(() => import('./MarketPanel.vue'))
+import { panelQuery, type PanelKind } from '../lib/floorPanels'
 import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
@@ -689,19 +692,19 @@ const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(
 const navOpen = ref(false)
 /** "How to read the floor" panel (lib/pageGuides.ts), opened from the ? in the header */
 const helpOpen = ref(false)
-const navLinks = [{ to: '/stocks', label: 'Market' }, { to: '/lab', label: 'Lab' }] // Dec 14: Strategies opens over the floor (openPanel); the portfolio opens from the wall
 /**
- * Strategies over the floor (Dec 14, Jeremy: a dashboard site, not an app to navigate): the hub opens as a sheet on top
- * of the running floor, from the menu or by tapping the strategy strip under the Trade Rail. State in the URL (?panel=strategies&s=<id>).
+ * Dashboard-only (Dec 14, Jeremy: "a dashboard based site where I can pick and choose what details I want"): Strategies
+ * and Market open as a sheet over the running floor (?panel=strategies|market), from the menu, the strategy strip under
+ * the Trade Rail, or a stock's "Full view". Any stock / Market / Strategies link inside stays on the floor (lib/floorPanels.ts).
+ * The portfolio opens from the wall; Lab stays reachable at /lab but is off the menu.
  */
-const KEEP_Q = ['room', 'roomDay', 'preview', 'floorWorker', 'perf']
-const panelOpen = computed(() => route.query.panel === 'strategies')
-function openPanel(id?: string) {
-  const keep = Object.fromEntries(KEEP_Q.filter((k) => route.query[k] != null).map((k) => [k, route.query[k]]))
-  router.replace({ query: { ...keep, panel: 'strategies', ...(id ? { s: id } : {}) } }).catch(() => {})
+const panelKind = computed<PanelKind | null>(() => (route.query.panel === 'strategies' || route.query.panel === 'market' ? route.query.panel : null))
+const panelOpen = computed(() => !!panelKind.value)
+function openPanel(kind: PanelKind, extra: Record<string, string> = {}) {
+  router.replace({ query: panelQuery(route.query, kind, kind === 'market' && !extra.mt ? { mt: 'stocks', ...extra } : extra) }).catch(() => {})
 }
 function closePanel() {
-  router.replace({ query: Object.fromEntries(KEEP_Q.filter((k) => route.query[k] != null).map((k) => [k, route.query[k]])) }).catch(() => {})
+  router.replace({ query: panelQuery(route.query, null) }).catch(() => {})
 }
 const dashOpen = ref(false)
 let dashTimer: any

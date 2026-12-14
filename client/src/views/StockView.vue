@@ -56,7 +56,10 @@ import { strategyCode } from '../lib/floor/strategyCode'
 import { arrowTarget, backHref, navPosition, readNav, strategyHref, type StockNav } from '../lib/stocknav'
 import { readFavs, toggleFavIn } from '../lib/favs'
 
+/** symbol: given when the stock opens in the Market sheet over the floor (no route param there) */
+const props = defineProps<{ symbol?: string }>()
 const route = useRoute()
+const sym = computed(() => String(props.symbol ?? route.params.symbol ?? '').toUpperCase())
 const router = useRouter()
 const store = useLquidStore()
 if (!store.status) store.loadStatus().catch(() => {})
@@ -65,7 +68,7 @@ const err = ref('')
 const story = computed(() => (a.value ? stockStory(a.value) : null))
 // the list the user came from (router history state; none on a direct link)
 const nav = ref<StockNav | null>(null)
-const pos = computed(() => navPosition(nav.value, String(route.params.symbol || '')))
+const pos = computed(() => navPosition(nav.value, sym.value))
 const back = computed(() => backHref(nav.value))
 function go(sym: string | null) {
   if (!sym || !nav.value) return
@@ -74,7 +77,7 @@ function go(sym: string | null) {
 // favourite star: same browser-local list as the Stocks screener
 const ls = () => (typeof window === 'undefined' ? null : window.localStorage)
 const fav = ref(false)
-function flipFav() { fav.value = toggleFavIn(ls(), String(route.params.symbol || '')) }
+function flipFav() { fav.value = toggleFavIn(ls(), sym.value) }
 function onKey(e: KeyboardEvent) {
   const t = arrowTarget(e, pos.value)
   if (t) { e.preventDefault(); go(t) }
@@ -82,7 +85,7 @@ function onKey(e: KeyboardEvent) {
 onMounted(() => window.addEventListener('keydown', onKey))
 onBeforeUnmount(() => window.removeEventListener('keydown', onKey))
 watch(
-  () => route.params.symbol,
+  sym,
   async (s) => {
     nav.value = readNav(typeof window === 'undefined' ? null : window.history.state)
     fav.value = readFavs(ls()).has(String(s || ''))

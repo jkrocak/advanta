@@ -1,6 +1,7 @@
 import { createRouter, createWebHistory } from 'vue-router'
 import { useAuthStore } from '../stores/auth'
 import { homeFor, modeForPath, useViewModeStore } from '../stores/viewMode'
+import { floorTarget } from '../lib/floorPanels'
 
 const router = createRouter({
   history: createWebHistory(),
@@ -23,11 +24,14 @@ const router = createRouter({
   ],
 })
 
-router.beforeEach((to) => {
+router.beforeEach((to, from) => {
   const authStore = useAuthStore()
   if (!to.meta.public && !authStore.isAuthenticated) return '/login'
   if (to.meta.public && authStore.isAuthenticated) return '/'
   if (to.meta.public) return
+  // on the floor, stock / Market / Strategies links open as a sheet over it (lib/floorPanels.ts)
+  const fl = floorTarget(to, from)
+  if (fl) return fl
   // Stocks / Crypto: the page you open sets the view (the Journal keeps the current one); a remembered Crypto view opens at /crypto
   const vm = useViewModeStore()
   const own = modeForPath(to.path)
