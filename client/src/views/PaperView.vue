@@ -126,6 +126,9 @@
       <EquityChart :curve="p.equityCurve || []" />
     </div>
 
+    <details v-if="p?.account" class="sl-tables" :open="!embedded || tablesOpen" data-testid="sl-tables" @toggle="tablesOpen = ($event.target as HTMLDetailsElement).open">
+      <summary class="sl-sum"><span>Detailed tables</span><small>open {{ p.open.length }} · pending {{ p.pending.length }} · closed {{ p.totals?.closed ?? p.closed.length }} · orders {{ p.totals?.orders ?? p.recentOrders.length }} · ledger {{ p.totals?.ledger ?? p.ledger.length }} · sort, filter, CSV</small></summary>
+      <div class="mt-4 space-y-5">
     <div v-if="p?.account" class="card overflow-hidden px-0 pb-0">
       <div class="card-title px-4">Open positions ({{ p.open.length }})</div>
       <DataTable :cols="openColsX" :rows="p.open" prefix="o_" clickable @row="(r: any) => openTrade('open', r)" :default-sort="{ key: 'pnl', dir: 'desc' }" csv-name="lquid-open-positions" :row-key="(r: any) => r._id" empty-text="No open positions.">
@@ -207,6 +210,8 @@
         </template>
       </DataTable>
     </div>
+      </div>
+    </details>
       </section>
     </div>
     <TradeDrawer :row="drawer" :name="p?.strategy?.short || nameOf(id)" @close="drawer = null" />
@@ -236,6 +241,8 @@ import ExampleCard from '../components/strategy/ExampleCard.vue'
 
 /** embedded: the Money tab of the Strategies hub (no title, list or plain words: the hub has them) */
 defineProps<{ embedded?: boolean }>()
+/** the detailed tables fold away inside the Strategies hub (the Trades tab shows the same trades drawn) */
+const tablesOpen = ref(false)
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
 const route = useRoute()
@@ -366,6 +373,13 @@ watch(
 </script>
 
 <style scoped>
+.sl-sum { cursor: pointer; list-style: none; display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 12px 16px; border: 1px solid #1C3324; border-radius: 16px; background: rgba(16, 31, 21, .8); }
+.sl-sum::-webkit-details-marker { display: none; }
+.sl-sum span { font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #EDF5EF; }
+.sl-sum span::before { content: '▸ '; color: #3ED67A; }
+.sl-tables[open] .sl-sum span::before { content: '▾ '; }
+.sl-sum small { font-size: 12px; color: #8FA396; }
+.sl-sum:hover, .sl-sum:focus-visible { border-color: #2c5a3c; outline: none; }
 .sl-ex { text-align: left; border-radius: 12px; display: block; min-width: 0; cursor: pointer; }
 .sl-ex:hover :deep(.ex), .sl-ex:focus-visible :deep(.ex) { border-color: #2c5a3c; }
 .sl-ex:focus-visible { outline: 2px solid #1FA64E; outline-offset: 2px; }

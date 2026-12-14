@@ -19,8 +19,8 @@ Times are Central (CT). Update this file with every piece of work.
 
 1. "Watching" group in Strategies: pattern ideas Claude / Grok spot, drawn, with the stocks showing them now. Ideas only
    until Jeremy approves a strategy (forward-only, no backtests).
-2. Money tab: fewer, clearer tables (keep filters and CSV).
-3. Phones: a quick way into the sheets from the floor.
+2. Floor header on phones: the chips overflow the right edge (pre-existing); pick what shows on a phone.
+3. Watch the first trading day on the new layout (Mon Dec 14): open fill, bench, HI52 shadow, sheets with real data.
 
 ## Waiting on Jeremy
 
@@ -33,6 +33,9 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 8:28 PM: Phones: the floor menu button was squeezed to zero width (no way into anything); fixed. New phone bottom bar:
+  Portfolio, Strategies, Market. Money tab: the five tables (open, pending, closed, orders, ledger) fold into one
+  "Detailed tables" row (counts shown; sort, filter, CSV unchanged) under the tiles and the drawn open trades.
 - 8:21 PM: Login hardened (Jeremy: go ahead): 5 failed tries per 15 min per client address and per email → 429; an unknown
   email takes as long as a wrong password (no account probing); bad refresh requests get 401 instead of a 500; profile update
   validates its number; the API reads the client address from Caddy (trust proxy loopback). Checked live. Trade-off: someone

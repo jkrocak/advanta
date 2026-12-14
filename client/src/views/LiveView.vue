@@ -164,6 +164,12 @@
     </section>
 
     <!-- slim footer: how many potential buys meet every condition right now -->
+    <!-- phones: the sheets one tap away (Dec 14; the strategy strip and the wall are not on the phone layout) -->
+    <nav v-if="phone" class="lf-tabbar" aria-label="Open" data-testid="phone-bar" @click.stop>
+      <button type="button" @click="openDash"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M3 15l4-5 3 3 6-7" /><path d="M3 17h14" /></svg>Portfolio</button>
+      <button type="button" data-testid="pbar-strategies" @click="openPanel('strategies')"><svg viewBox="0 0 20 20" aria-hidden="true"><rect x="3" y="4" width="14" height="3" rx="1" /><rect x="3" y="9" width="14" height="3" rx="1" /><rect x="3" y="14" width="9" height="3" rx="1" /></svg>Strategies</button>
+      <button type="button" data-testid="pbar-market" @click="openPanel('market')"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M4 16V9M8 16V5M12 16v-5M16 16V7" /></svg>Market</button>
+    </nav>
     <footer class="lf-foot" :style="footStyle">
       <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
       <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel('strategies', { s: bandNowDesk.id })" @keydown.enter.prevent="openPanel('strategies', { s: bandNowDesk.id })">
@@ -1792,7 +1798,13 @@ onBeforeUnmount(() => {
 @keyframes lf-pbar { to { transform: scaleX(0); } }
 .lf-pmore { pointer-events: none; text-align: center; font-size: 12px; color: #8FA396; }
 @media (prefers-reduced-motion: reduce) { .lf-pbar { animation: none; } .lf-pop-enter-active, .lf-pop-leave-active { transition: opacity .2s; } }
-.lf-navw { position: relative; }
+.lf-navw { position: relative; flex: none; }
+.lf-brand { flex: none; } /* phones: the header overflows; the menu button must never shrink to nothing */
+.lf-tabbar { position: fixed; left: 10px; right: 10px; bottom: calc(10px + env(safe-area-inset-bottom)); z-index: 40; display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 5px; border-radius: 16px; border: 1px solid #1C3324; background: rgba(8, 20, 13, .94); box-shadow: 0 10px 30px rgba(0, 0, 0, .45); backdrop-filter: blur(8px); }
+.lf-tabbar button { display: flex; flex-direction: column; align-items: center; gap: 2px; padding: 6px 0 5px; border-radius: 11px; font-size: 11.5px; font-weight: 600; color: #C9D6CD; }
+.lf-tabbar button:active, .lf-tabbar button:focus-visible { background: rgba(31, 166, 78, .14); color: #EDF5EF; outline: none; }
+.lf-tabbar svg { width: 20px; height: 20px; fill: none; stroke: #3ED67A; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.phone { padding-bottom: 76px; }
 .lf-brand { cursor: pointer; }
 .lf-caret { width: 12px; height: 12px; fill: none; stroke: #8FA396; stroke-width: 1.6; }
 .lf-nav { position: absolute; left: 0; top: 40px; z-index: 12; min-width: 190px; display: flex; flex-direction: column; padding: 6px; border-radius: 12px; background: #0C1810; border: 1px solid #1C3324; box-shadow: 0 16px 40px rgba(0,0,0,.5); }

@@ -17,6 +17,7 @@ Everything else opens as a sheet over the running floor (`?panel=strategies|mark
 | Menu → Market | Market sheet: Stocks, Patterns, Journal |
 | Tap a stock, then the Full view button | Market sheet on that stock |
 | Tap the portfolio on the wall | Portfolio details (unchanged) |
+| Phone: bottom bar | Portfolio, Strategies, Market |
 | Any stock / Strategies / Market link inside a sheet | switches the sheet; you never leave the floor (`lib/floorPanels.ts`) |
 
 The same views still work as pages for direct links (`/strategy`, `/stocks`, `/stocks/:symbol`, `/patterns`,
@@ -30,6 +31,7 @@ The same views still work as pages for direct links (`/strategy`, `/stocks`, `/s
 3. Three places: Floor, Strategies hub (Trades and Sleeves inside), Market (Stocks, Patterns, Journal).
 4. Bench pairs (close-based + `_live`) are one list entry with a "When it buys" switch.
 5. Strategies and Market open over the floor; Portfolio details and Lab off the floor menu; Full view on a floor stock.
+7. Batch price lines (`/api/lquid/sparks`); login hardened; Money tab tables folded; phone bottom bar (Portfolio, Strategies, Market).
 6. Market screener: Cards / Table switch (Top 10 opens as cards, All as the table); cards add trend, RSI(2), sector and a news-veto flag. Filters, saved views, columns and CSV unchanged.
 
 ## Next (in order)
