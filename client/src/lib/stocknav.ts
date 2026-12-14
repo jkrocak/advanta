@@ -55,3 +55,6 @@ export function arrowTarget(e: { key: string; altKey?: boolean; ctrlKey?: boolea
 
 /** Anchor id of a strategy's section on the Strategies page. */
 export const strategyAnchor = (id: string) => `s-${id}`
+/** The Strategies hub (Dec 14: Trades and Sleeves live inside it): one strategy, optionally on a tab (overview, trades, money, rules). */
+export const strategyHref = (id: string, view?: 'overview' | 'trades' | 'money' | 'rules' | 'compare', extra: Record<string, string> = {}) =>
+  `/strategy?${new URLSearchParams({ s: id, ...(view ? { view } : {}), ...extra }).toString()}`

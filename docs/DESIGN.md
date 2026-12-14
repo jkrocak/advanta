@@ -60,6 +60,10 @@ Display only: the plain-language text restates the locked rules and never replac
 - **Sleeves** is list + detail like Strategies: the list on the left (a select on phones), then plain words, the tiles, open trades drawn on their charts, and the tables.
 - **Stock page**: "In plain words" (`lib/stockStory.ts`) plus a bar per strategy for how many of its rules pass; each bar links to that strategy.
 
+**Three places (Dec 14, Jeremy: condensed views, less jumping around):** the menu is **Floor** (`/`, the v10 room), **Strategies** (`/strategy`) and **Market** (`/stocks`).
+- **Strategies hub** (`StrategyView.vue`): portfolio tiles on top (equity, today, open, waiting, closed, not taken; click to open that list), the list on the left with **Whole portfolio** first, then each strategy with tabs **How it works** (drawn, plain words, results, real examples), **Trades** (the trade board for that strategy, or its bench / practice rows as charts), **Money and positions** (the sleeve: tiles, open trades drawn, tables, ledger) and **Exact rules**. URL `?s=<id>&view=<overview|trades|money|rules>`. `TradesView` and `PaperView` render inside it (`embedded`); `/trades` and `/paper` redirect here, old `#s-<id>` links too.
+- **Market** (`MarketTabs.vue`): one tab strip over Stocks, a stock page, Patterns and Journal (hidden in Crypto mode).
+
 ## The live floor (`/`, `LiveView.vue` + `components/live/TradingFloor.vue`)
 
 - **One screen, no scroll** at TV size (1920x1080) and on a phone. Two lanes of cards: **Potential Buys** on the left (`.lf-wc`, 62 px cards: ring, strategy dot, timeframe, symbol, price, small chart) and **In Trades** on the right (`.lf-tc`: symbol, % red/green with $ under it, sorted by $ P&L, best first). Pending daily orders are muted (`.pending`), paging rotates by importance with pins, the detail pops out beside the card.

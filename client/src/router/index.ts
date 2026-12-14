@@ -11,13 +11,14 @@ const router = createRouter({
     { path: '/stocks', component: () => import('../views/StocksView.vue') },
     { path: '/stocks/:symbol', component: () => import('../views/StockView.vue') },
     { path: '/strategy', component: () => import('../views/StrategyView.vue') },
-    { path: '/trades', component: () => import('../views/TradesView.vue') },
+    // Dec 14: Trades and Sleeves live inside the Strategies hub; the old addresses keep working
+    { path: '/trades', redirect: (to) => ({ path: '/strategy', query: { ...to.query, sleeve: undefined, s: String(to.query.sleeve || 'all'), view: 'trades' } }) },
     { path: '/live', redirect: (to) => ({ path: '/', query: to.query }) },
     { path: '/lab', component: () => import('../views/LabView.vue') },
     { path: '/patterns', component: () => import('../views/PatternsView.vue') }, // pattern scan: research only (docs/PATTERN-SCAN.md)
     { path: '/journal', component: () => import('../views/JournalView.vue') },
     { path: '/crypto', component: () => import('../views/CryptoView.vue') }, // watch + manual holdings only
-    { path: '/paper', component: () => import('../views/PaperView.vue') },
+    { path: '/paper', redirect: (to) => (to.query.s ? { path: '/strategy', query: { ...to.query, view: 'money' } } : { path: '/strategy', query: { s: 'all', view: 'trades', tab: 'sleeves' } }) },
     { path: '/:pathMatch(.*)*', redirect: '/' },
   ],
 })

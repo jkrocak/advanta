@@ -8,6 +8,7 @@
       <div v-if="data" class="muted text-xs tabular-nums">{{ data.count }} days · {{ data.first }} → {{ data.last }}</div>
     </div>
 
+    <MarketTabs />
     <PageGuide id="journal" />
     <div v-if="err" class="card text-sm"><span class="down">Could not load the journal:</span> <span class="muted">{{ err }}</span></div>
     <div v-else-if="!data" class="card muted text-sm">Loading the journal…</div>
@@ -157,6 +158,7 @@
 
 <script setup lang="ts">
 import PageGuide from '../components/ui/PageGuide.vue'
+import MarketTabs from '../components/layout/MarketTabs.vue'
 import { computed, nextTick, onMounted, ref } from 'vue'
 import { lquidApi } from '../api'
 import HalvingPanel from '../components/journal/HalvingPanel.vue'

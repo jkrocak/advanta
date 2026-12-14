@@ -680,7 +680,7 @@ const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(
 const navOpen = ref(false)
 /** "How to read the floor" panel (lib/pageGuides.ts), opened from the ? in the header */
 const helpOpen = ref(false)
-const navLinks = [{ to: '/trades', label: 'Trades' }, { to: '/stocks', label: 'Stocks' }, { to: '/strategy', label: 'Strategies' }, { to: '/paper', label: 'Sleeves' }, { to: '/lab', label: 'Lab' }]
+const navLinks = [{ to: '/strategy', label: 'Strategies' }, { to: '/stocks', label: 'Market' }, { to: '/lab', label: 'Lab' }] // Dec 14: Trades and Sleeves live in Strategies; Stocks, Patterns and Journal in Market
 const dashOpen = ref(false)
 let dashTimer: any
 function openDash() { dashOpen.value = true; clearTimeout(dashTimer); dashTimer = setTimeout(closeDash, 5 * 60_000) }

@@ -2,22 +2,22 @@
   <div class="card" data-testid="open-card">
     <div class="flex items-baseline justify-between gap-2">
       <div class="card-title">Open trades</div>
-      <RouterLink to="/trades?tab=open" class="text-xs text-lq-soft hover:underline">details →</RouterLink>
+      <RouterLink to="/strategy?s=all&view=trades&tab=open" class="text-xs text-lq-soft hover:underline">details →</RouterLink>
     </div>
     <div class="mt-1 flex items-end gap-4">
-      <RouterLink to="/trades?tab=open" class="text-4xl font-semibold tabular-nums hover:underline" data-testid="open-count">{{ pf.open.length }}</RouterLink>
+      <RouterLink to="/strategy?s=all&view=trades&tab=open" class="text-4xl font-semibold tabular-nums hover:underline" data-testid="open-count">{{ pf.open.length }}</RouterLink>
       <div class="pb-1 text-sm muted">
-        <RouterLink to="/trades?tab=pending" class="hover:underline">{{ pf.pending.length }} waiting for the next open</RouterLink><br />
-        <RouterLink to="/trades?tab=skipped" class="hover:underline">{{ skippedTotal }} skipped for lack of room</RouterLink>
+        <RouterLink to="/strategy?s=all&view=trades&tab=pending" class="hover:underline">{{ pf.pending.length }} waiting for the next open</RouterLink><br />
+        <RouterLink to="/strategy?s=all&view=trades&tab=skipped" class="hover:underline">{{ skippedTotal }} skipped for lack of room</RouterLink>
       </div>
     </div>
     <div v-if="bySleeve.length" class="mt-2 flex flex-wrap gap-1.5">
-      <RouterLink v-for="s in bySleeve" :key="s.id" :to="`/trades?tab=open&sleeve=${s.id}`" class="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-xs hover:bg-white/10">
+      <RouterLink v-for="s in bySleeve" :key="s.id" :to="`/strategy?s=${s.id}&view=trades&tab=open`" class="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2 py-0.5 text-xs hover:bg-white/10">
         <span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(s.id) }" />{{ s.short }} {{ s.open }}
       </RouterLink>
     </div>
     <!-- open trades per session, stacked by strategy -->
-    <RouterLink to="/trades?tab=activity" class="mt-3 block" :title="'Open trades at each close, by strategy'">
+    <RouterLink to="/strategy?s=all&view=trades&tab=activity" class="mt-3 block" :title="'Open trades at each close, by strategy'">
       <svg :viewBox="`0 0 ${W} ${H}`" class="h-16 w-full" preserveAspectRatio="none" role="img" aria-label="Open trades over time">
         <line :x1="0" :x2="W" :y1="H - 0.5" :y2="H - 0.5" stroke="#1C3324" />
         <g v-for="(c, k) in cols" :key="c.d">

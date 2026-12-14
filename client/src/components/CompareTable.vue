@@ -2,7 +2,7 @@
   <div>
     <!-- phone: one tile per strategy -->
     <div class="space-y-2 sm:hidden" data-testid="sleeve-tiles">
-      <RouterLink v-for="r in rows" :key="r.id" :to="`/paper?s=${r.id}`" class="block rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line">
+      <RouterLink v-for="r in rows" :key="r.id" :to="`/strategy?s=${r.id}&view=money`" class="block rounded-xl bg-white/[0.03] p-3 ring-1 ring-lq-line">
         <div class="flex items-center gap-2.5">
           <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: sleeveColor(r.id) }" />
           <span class="min-w-0 flex-1 truncate font-semibold">{{ r.short || r.name }}</span>
@@ -25,7 +25,7 @@
       </RouterLink>
     </div>
     <div class="card hidden overflow-hidden p-0 sm:block">
-      <DataTable :cols="cols" :rows="rows" prefix="c_" :default-size="25" clickable :row-key="(r: any) => r.id" @row="(r: any) => $router.push(`/paper?s=${r.id}`)">
+      <DataTable :cols="cols" :rows="rows" prefix="c_" :default-size="25" clickable :row-key="(r: any) => r.id" @row="(r: any) => $router.push(`/strategy?s=${r.id}&view=money`)">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'name'">
             <span class="mr-1.5 inline-block h-2.5 w-2.5 rounded-full" :style="{ background: sleeveColor(row.id) }" /><span class="font-semibold">{{ row.name }}</span>

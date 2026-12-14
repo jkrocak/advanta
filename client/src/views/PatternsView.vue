@@ -10,6 +10,7 @@
       </label>
     </div>
 
+    <MarketTabs />
     <PageGuide id="patterns">
       <template #art><StrategyArt :spec="profileArt" /></template>
     </PageGuide>
@@ -119,6 +120,7 @@
 
 <script setup lang="ts">
 import PageGuide from '../components/ui/PageGuide.vue'
+import MarketTabs from '../components/layout/MarketTabs.vue'
 import StrategyArt from '../components/strategy/StrategyArt.vue'
 import { artFor } from '../lib/strategyArt'
 const profileArt = artFor('profile')

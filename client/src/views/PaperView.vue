@@ -1,13 +1,13 @@
 <template>
   <div class="space-y-4" data-testid="sleeves-page">
-    <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+    <div v-if="!embedded" class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 class="text-2xl font-semibold">Sleeves</h1>
       <span class="text-sm muted">each strategy's slice of the shared $10,000 paper portfolio · simulated fills only</span>
     </div>
-    <PageGuide id="sleeves" />
-    <div class="grid gap-4 lg:grid-cols-[290px_minmax(0,1fr)]">
+    <PageGuide v-if="!embedded" id="sleeves" />
+    <div class="grid gap-4" :class="{ 'lg:grid-cols-[290px_minmax(0,1fr)]': !embedded }">
       <!-- the list -->
-      <aside class="space-y-2" data-testid="sl-list">
+      <aside v-if="!embedded" class="space-y-2" data-testid="sl-list">
         <label class="block lg:hidden">
           <span class="sr-only">Strategy</span>
           <select class="dx-select" :value="archive || frozen ? '' : id" data-testid="sleeve-select" @change="(e: any) => e.target.value && router.push(`/paper?s=${e.target.value}`)">
@@ -33,7 +33,7 @@
       <!-- the detail -->
       <section class="min-w-0 space-y-5" data-testid="sl-detail">
         <div class="card space-y-2">
-          <div class="flex flex-wrap items-center gap-2">
+          <div v-if="!embedded" class="flex flex-wrap items-center gap-2">
             <span class="dx-code lg" :style="{ borderColor: sleeveColor(id) }">{{ strategyCode(id) }}</span>
             <h2 class="min-w-0 flex-1 basis-48 text-xl font-semibold [overflow-wrap:anywhere]">{{ p?.strategy?.name || nameOf(id) }}</h2>
             <span v-if="frozen" class="dx-pill">archived · read-only</span>
@@ -41,21 +41,21 @@
           </div>
           <p class="muted text-sm"><span v-if="p?.strategy">{{ p.strategy.key ?? `${p.strategy.id}@${p.strategy.version}` }}{{ p.strategy.rung && p.strategy.rung !== 'daily' ? ` · ${p.strategy.rung} bars` : '' }} · </span>Forward test since {{ p?.account?.startedOn || '—' }} · {{ frozen ? 'final' : 'last processed' }} {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? 'bar' : 'session' }} {{ p?.account?.lastProcessedDate || '—' }}{{ frozen ? ' (archived)' : '' }}. Simulated fills only, nothing is sent to a broker.</p>
           <p class="inline-block rounded-lg border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-xs text-amber-200" data-testid="paper-note">PAPER · {{ p?.strategy?.rung && p.strategy.rung !== 'daily' ? PAPER_NOTE_INTRADAY : PAPER_NOTE }}</p>
-          <p v-if="p?.sleeve" class="text-sm" data-testid="sleeve-note">This strategy is a sleeve of the one shared portfolio: it draws from the same cash, at most {{ pct(p.alloc?.maxSleevePct, 0) }} of equity, one trade at most {{ pct(p.alloc?.maxPositionPct, 0) }}. <RouterLink to="/" class="text-lq-soft hover:underline">Portfolio →</RouterLink><template v-if="p.archivedAccount"> · <RouterLink :to="`/paper?s=${id}&archive=1`" class="muted underline">archived $10k account (before {{ String(p.archivedAccount.archivedAt).slice(0, 10) }})</RouterLink></template></p>
+          <p v-if="p?.sleeve" class="text-sm" data-testid="sleeve-note">This strategy is a sleeve of the one shared portfolio: it draws from the same cash, at most {{ pct(p.alloc?.maxSleevePct, 0) }} of equity, one trade at most {{ pct(p.alloc?.maxPositionPct, 0) }}. <RouterLink to="/" class="text-lq-soft hover:underline">Portfolio →</RouterLink><template v-if="p.archivedAccount"> · <RouterLink :to="strategyHref(id, 'money', { archive: '1' })" class="muted underline">archived $10k account (before {{ String(p.archivedAccount.archivedAt).slice(0, 10) }})</RouterLink></template></p>
           <div v-else-if="p?.control" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm" data-testid="control-note">
             <div class="font-semibold text-lq-text" data-testid="archive-head">Archived {{ archDate || 'Dec 4, 2026' }} — final state, read-only</div>
             <div class="muted">Retired random-entry account. Everything below is frozen at its final bar before archive ({{ p.account?.lastProcessedDate || '—' }}); nothing here updates. Its comparison now lives on each range strategy's own trades as the counterpart.</div>
           </div>
           <div v-else-if="p?.archived" class="rounded-lg border border-white/10 bg-white/5 px-3 py-2 text-sm" data-testid="archive-note">
             <div class="font-semibold text-lq-text" data-testid="archive-head">Archived {{ archDate || '—' }} — final state, read-only</div>
-            <div class="muted">The per-strategy $10,000 account from before the shared portfolio, frozen at its final bar before archive ({{ p.account?.lastProcessedDate || '—' }}); nothing here updates. {{ p.account?.archiveNote }} <RouterLink :to="`/paper?s=${id}`" class="text-lq-soft hover:underline">current sleeve →</RouterLink></div>
+            <div class="muted">The per-strategy $10,000 account from before the shared portfolio, frozen at its final bar before archive ({{ p.account?.lastProcessedDate || '—' }}); nothing here updates. {{ p.account?.archiveNote }} <RouterLink :to="strategyHref(id, 'money')" class="text-lq-soft hover:underline">current sleeve →</RouterLink></div>
           </div>
         </div>
 
-        <div v-if="guide && !frozen" class="card" data-testid="sl-plain">
+        <div v-if="guide && !frozen && !embedded" class="card" data-testid="sl-plain">
           <div class="flex flex-wrap items-baseline gap-2">
             <h3 class="card-title !mb-0">In plain words</h3>
-            <RouterLink :to="`/strategy#${strategyAnchor(id)}`" class="dx-link ml-auto text-xs" data-testid="sl-how">How it works, drawn →</RouterLink>
+            <RouterLink :to="strategyHref(id, 'overview')" class="dx-link ml-auto text-xs" data-testid="sl-how">How it works, drawn →</RouterLink>
           </div>
           <p class="mt-2 text-[15px] leading-relaxed">{{ guide.plain }}</p>
           <div class="mt-3 grid gap-4 md:grid-cols-2">
@@ -70,7 +70,7 @@
       <div class="card"><div class="card-title">P&amp;L</div><div class="text-xl font-semibold tabular-nums" :class="p.account.pnl > 0 ? 'up' : p.account.pnl < 0 ? 'down' : ''">{{ usd(p.account.pnl) }}</div><div class="text-sm muted">closed {{ usd(p.account.realized, 0) }} · open {{ usd(p.account.unrealized, 0) }}</div></div>
       <div class="card"><div class="card-title">Closed trades</div><div class="text-xl font-semibold">{{ p.scorecard.trades }}</div><div class="text-sm muted">{{ p.scorecard.wins }} wins · win rate {{ p.scorecard.winRate == null ? '—' : pct(p.scorecard.winRate, 0) }}</div></div>
       <div class="card"><div class="card-title">Average R</div><div class="text-xl font-semibold">{{ rr(p.scorecard.avgR) }}</div><div class="text-sm muted">total {{ rr(p.scorecard.totalR) }}</div></div>
-      <RouterLink :to="`/trades?tab=skipped&sleeve=${id}`" class="card hover:bg-white/5"><div class="card-title">Skipped</div><div class="text-xl font-semibold">{{ p.skippedTotal ?? 0 }}</div><div class="text-sm muted">signals with no room</div></RouterLink>
+      <RouterLink :to="strategyHref(id, 'trades', { tab: 'skipped' })" class="card hover:bg-white/5"><div class="card-title">Skipped</div><div class="text-xl font-semibold">{{ p.skippedTotal ?? 0 }}</div><div class="text-sm muted">signals with no room</div></RouterLink>
     </div>
 
         <div v-if="p?.account && p.open?.length" class="card space-y-3" data-testid="sl-open-drawn">
@@ -227,13 +227,15 @@ import { METRIC_TIPS as T, PAPER_NOTE, PAPER_NOTE_INTRADAY } from '../lib/metric
 import { ctxLine } from '../lib/context'
 import { sleeveColor } from '../lib/sleeves'
 import { strategyCode } from '../lib/floor/strategyCode'
-import { strategyAnchor } from '../lib/stocknav'
+import { strategyHref } from '../lib/stocknav'
 import { guideFor } from '../lib/strategyGuide'
 import { rowOf, toExample, type TradeKind, type TradeRow } from '../lib/tradeStory'
 import PageGuide from '../components/ui/PageGuide.vue'
 import TradeDrawer from '../components/trade/TradeDrawer.vue'
 import ExampleCard from '../components/strategy/ExampleCard.vue'
 
+/** embedded: the Money tab of the Strategies hub (no title, list or plain words: the hub has them) */
+defineProps<{ embedded?: boolean }>()
 const store = useLquidStore()
 const newsLine = (n: any) => (n ? `${n.storiesRecent} stories${n.volumeRatio != null ? `, ${n.volumeRatio.toFixed(1)}× normal` : ''}, sent ${n.sentiment == null ? '—' : n.sentiment.toFixed(2)}${n.bad?.length ? `, bad: ${n.bad.map((b: any) => b.category).join('/')}` : ''}${n.absorption ? ', absorbed' : ''}${n.positiveConfirm ? ', confirms' : ''}` : '—')
 const route = useRoute()

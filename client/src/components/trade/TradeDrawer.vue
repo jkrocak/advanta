@@ -10,7 +10,7 @@
         <div class="td-strat">
           <span class="dx-code" :style="{ borderColor: sleeveColor(row.strategyId) }">{{ strategyCode(row.strategyId) }}</span>
           <span class="min-w-0 truncate text-sm">{{ name }}</span>
-          <RouterLink :to="`/strategy#${strategyAnchor(row.strategyId)}`" class="dx-link ml-auto text-xs" data-testid="td-strategy-link">How it works →</RouterLink>
+          <RouterLink :to="strategyHref(row.strategyId)" class="dx-link ml-auto text-xs" data-testid="td-strategy-link">How it works →</RouterLink>
         </div>
 
         <ExampleCard :ex="ex" />
@@ -50,7 +50,7 @@
 
         <footer class="td-f">
           <RouterLink :to="'/stocks/' + row.symbol" class="dx-link text-sm">Open {{ row.symbol }} →</RouterLink>
-          <RouterLink :to="`/trades?sleeve=${row.strategyId}`" class="dx-link text-sm">All {{ name }} trades →</RouterLink>
+          <RouterLink :to="strategyHref(row.strategyId, 'trades')" class="dx-link text-sm">All {{ name }} trades →</RouterLink>
         </footer>
       </aside>
     </div>
@@ -67,7 +67,7 @@ import { guideFor } from '../../lib/strategyGuide'
 import { artFor } from '../../lib/strategyArt'
 import { sleeveColor } from '../../lib/sleeves'
 import { strategyCode } from '../../lib/floor/strategyCode'
-import { strategyAnchor } from '../../lib/stocknav'
+import { strategyHref } from '../../lib/stocknav'
 import { usd } from '../../format'
 
 const props = defineProps<{ row: TradeRow | null; name: string }>()

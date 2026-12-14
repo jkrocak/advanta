@@ -11,6 +11,7 @@
         <button class="btn-ghost !px-2.5 !py-0.5" :disabled="!pos.next" :title="pos.next ? `Next: ${pos.next} (→)` : 'Last in the list'" data-testid="nav-next" @click="go(pos.next)"><span class="hidden sm:inline">{{ pos.next || 'Next' }}</span><span class="sm:hidden">Next</span> ›</button>
       </div>
     </div>
+    <MarketTabs />
     <PageGuide id="stock" />
     <section v-if="a && story" class="card" data-testid="stock-plain">
       <div class="grid gap-5 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,1fr)]">
@@ -24,7 +25,7 @@
           <h2 class="card-title">How close each strategy is</h2>
           <ul class="space-y-1">
             <li v-for="s in story.strategies" :key="s.id">
-              <RouterLink :to="`/strategy#${strategyAnchor(s.id)}`" class="sv-row" :title="`${s.name}: ${s.met} of ${s.of} rules pass${s.signal ? ' · signal today' : ''}. Open how it works.`" :data-testid="'close-' + s.id">
+              <RouterLink :to="strategyHref(s.id)" class="sv-row" :title="`${s.name}: ${s.met} of ${s.of} rules pass${s.signal ? ' · signal today' : ''}. Open how it works.`" :data-testid="'close-' + s.id">
                 <span class="dx-code" :style="{ borderColor: sleeveColor(s.id) }">{{ strategyCode(s.id) }}</span>
                 <span class="sv-name">{{ s.short }}</span>
                 <span class="sv-bar" aria-hidden="true"><i :style="{ width: (s.of ? (s.met / s.of) * 100 : 0) + '%' }" :class="{ sig: s.signal }" /></span>
@@ -48,10 +49,11 @@ import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import StockRead from '../components/StockRead.vue'
 import PageGuide from '../components/ui/PageGuide.vue'
+import MarketTabs from '../components/layout/MarketTabs.vue'
 import { stockStory } from '../lib/stockStory'
 import { sleeveColor } from '../lib/sleeves'
 import { strategyCode } from '../lib/floor/strategyCode'
-import { arrowTarget, backHref, navPosition, readNav, strategyAnchor, type StockNav } from '../lib/stocknav'
+import { arrowTarget, backHref, navPosition, readNav, strategyHref, type StockNav } from '../lib/stocknav'
 import { readFavs, toggleFavIn } from '../lib/favs'
 
 const route = useRoute()

@@ -17,7 +17,7 @@ export type GuideVis =
 
 export interface GuideStep { text: string; vis?: GuideVis }
 export interface PageGuideDef { id: PageId; title: string; summary: string; steps: GuideStep[]; terms?: { term: string; means: string }[] }
-export type PageId = 'trades' | 'sleeves' | 'stocks' | 'stock' | 'patterns' | 'journal' | 'floor'
+export type PageId = 'strategies' | 'trades' | 'sleeves' | 'stocks' | 'stock' | 'patterns' | 'journal' | 'floor'
 
 /** Plain meanings of the words that show up on many pages. */
 export const TERMS: Record<string, string> = {
@@ -32,6 +32,19 @@ export const TERMS: Record<string, string> = {
 }
 
 export const PAGE_GUIDES: Record<PageId, PageGuideDef> = {
+  strategies: {
+    id: 'strategies',
+    title: 'How to read Strategies',
+    summary: 'Every strategy, its trades and its money in one place. Pick the whole portfolio or one strategy on the left, then a tab.',
+    steps: [
+      { text: 'The tiles at the top are the whole portfolio. Click Open, Waiting, Closed or Not taken to see that list.', vis: { kind: 'dot', color: '#7DD3FC' } },
+      { text: 'Whole portfolio: every trade from every desk, and the desks side by side.', vis: { kind: 'key', text: 'ALL' } },
+      { text: 'One strategy: How it works (drawn, in plain words, with real examples), its Trades, its Money and positions, and the Exact rules.', vis: { kind: 'key', text: 'DBL7' } },
+      { text: 'On a trade the bar runs from the stop (red) to the target (green); the dot is the price now. Click any trade for its chart and story.', vis: { kind: 'gauge' } },
+      { text: 'Bench strategies trade on their own paper ledger, off the floor, until their record earns a desk. Practice rows only record.', vis: { kind: 'dot', color: '#FCD34D' } },
+    ],
+    terms: [{ term: 'R', means: TERMS.R }, { term: 'Sleeve', means: TERMS.sleeve }, { term: 'Bench', means: TERMS.bench }, { term: 'Veto', means: TERMS.veto }],
+  },
   trades: {
     id: 'trades',
     title: 'How to read Trades',

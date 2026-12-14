@@ -1,34 +1,34 @@
 <template>
-  <div class="mx-auto max-w-7xl space-y-4 tv">
-    <div class="flex flex-wrap items-baseline gap-x-3">
+  <div class="space-y-4 tv" :class="embedded ? 'tv-emb' : 'mx-auto max-w-7xl'">
+    <div v-if="!embedded" class="flex flex-wrap items-baseline gap-x-3">
       <h1 class="text-2xl font-semibold">Trades</h1>
       <span v-if="pf" class="text-xs muted">as of {{ day(pf.session) }} · paper · live from the portfolio</span>
     </div>
-    <PageGuide id="trades" />
+    <PageGuide v-if="!embedded" id="trades" />
     <div class="flex flex-wrap gap-1.5" role="tablist">
       <RouterLink v-for="t in tabs" :key="t.id" :to="{ query: { ...route.query, tab: t.id } }" class="rounded-lg px-3 py-1.5 text-sm ring-1 ring-lq-line" :class="tab === t.id ? 'bg-white/10 text-lq-text' : 'text-lq-muted hover:text-lq-text'" role="tab" :data-testid="`tab-${t.id}`">{{ t.label }} <span class="muted">{{ t.n }}</span></RouterLink>
     </div>
-    <div v-if="sleeve" class="flex items-center gap-2 text-sm">
+    <div v-if="sleeve && !sleeveId" class="flex items-center gap-2 text-sm">
       <span class="inline-flex items-center gap-1.5 rounded-full bg-white/5 px-2.5 py-1"><span class="h-2 w-2 rounded-full" :style="{ background: sleeveColor(sleeve) }" />{{ nameOf(sleeve) }}</span>
       <RouterLink :to="{ query: { ...route.query, sleeve: undefined } }" class="text-xs text-lq-soft hover:underline">show all strategies</RouterLink>
-      <RouterLink :to="`/paper?s=${sleeve}`" class="text-xs text-lq-soft hover:underline">strategy detail →</RouterLink>
+      <RouterLink :to="strategyHref(sleeve, 'money')" class="text-xs text-lq-soft hover:underline">strategy detail →</RouterLink>
     </div>
     <div v-if="!pf" class="card muted">Loading…</div>
 
     <!-- the visual status board: All, Open, Waiting, Closed, Not taken -->
     <template v-else-if="boardTabs.includes(tab)">
       <!-- status tiles: one colour per status; click to focus -->
-      <section class="tv-tiles" data-testid="trade-tiles">
+      <section v-if="!embedded || sleeveId" class="tv-tiles" data-testid="trade-tiles">
         <RouterLink v-for="t in tiles" :key="t.key" :to="{ query: { ...route.query, tab: t.id } }" class="tv-tile" :style="{ '--c': t.color }" :data-testid="`tile-${t.id}`">
           <div class="tv-k"><i :style="{ background: t.color }" />{{ t.label }}</div>
           <div class="tv-n">{{ t.n }}</div>
           <div class="tv-s" :class="t.tone">{{ t.sub }}</div>
         </RouterLink>
       </section>
-      <div class="tv-allbar" aria-hidden="true"><i v-for="t in tiles" :key="t.key" :style="{ flex: Math.max(t.n, 0.0001), background: t.color }" /></div>
+      <div v-if="!embedded || sleeveId" class="tv-allbar" aria-hidden="true"><i v-for="t in tiles" :key="t.key" :style="{ flex: Math.max(t.n, 0.0001), background: t.color }" /></div>
 
       <!-- strategy filter chips (counts = open trades) -->
-      <div class="tv-strats" data-testid="strategy-chips">
+      <div v-if="!sleeveId" class="tv-strats" data-testid="strategy-chips">
         <span class="tv-lbl">Strategy</span>
         <RouterLink :to="{ query: { ...route.query, sleeve: undefined } }" class="tv-sp" :class="{ on: !sleeve }">All</RouterLink>
         <RouterLink v-for="c in chips" :key="c.id" :to="{ query: { ...route.query, sleeve: c.id } }" class="tv-sp" :class="{ on: sleeve === c.id, fresh: isNewSleeve(c.id, today) }">
@@ -125,7 +125,7 @@
       <div class="card-title">Money by strategy (cap {{ pct(pf.alloc.maxSleevePct, 0) }} of equity each)</div>
       <ul class="space-y-2">
         <li v-for="s in pf.sleeves" :key="s.id">
-          <RouterLink :to="`/paper?s=${s.id}`" class="flex items-center gap-3 text-sm hover:underline">
+          <RouterLink :to="strategyHref(s.id, 'money')" class="flex items-center gap-3 text-sm hover:underline">
             <span class="h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: sleeveColor(s.id) }" />
             <span class="min-w-0 flex-1 truncate">{{ s.name }} <span class="muted text-xs">{{ s.rung }}</span></span>
             <span class="relative hidden h-1.5 w-32 overflow-hidden rounded bg-white/10 sm:block"><span class="absolute inset-y-0 left-0" :style="{ width: `${Math.min(1, s.pctOfEquity / pf.alloc.maxSleevePct) * 100}%`, background: sleeveColor(s.id) }" /></span>
@@ -159,6 +159,7 @@ import VariantsView from '../components/VariantsView.vue'
 import PageGuide from '../components/ui/PageGuide.vue'
 import TradeDrawer from '../components/trade/TradeDrawer.vue'
 import { rowOf, type TradeKind, type TradeRow } from '../lib/tradeStory'
+import { strategyHref } from '../lib/stocknav'
 import { lquidApi } from '../api'
 import { useRoute, useRouter } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
@@ -167,13 +168,15 @@ import { day, sleeveColor } from '../lib/sleeves'
 import { strategyCode } from '../lib/floor/strategyCode'
 import { REASON_LABEL, REASON_ORDER, countByReason, daysBetween, exitLabel, gauge, isNewSleeve, mergeCounts, notTakenRows, pnlHalf, sleeveChips, weightLine, benchLine, type ReasonKey } from '../lib/trades'
 
+/** embedded: inside the Strategies hub (no page title or guide); sleeveId: show one strategy only (the hub's selection) */
+const props = defineProps<{ embedded?: boolean; sleeveId?: string | null }>()
 const store = useLquidStore()
 const route = useRoute()
 const router = useRouter()
 const pf = computed(() => (store.portfolio?.ready ? store.portfolio : null))
 const boardTabs = ['all', 'open', 'pending', 'closed', 'skipped']
 const tab = computed(() => String(route.query.tab || 'all'))
-const sleeve = computed(() => (route.query.sleeve ? String(route.query.sleeve) : null))
+const sleeve = computed(() => props.sleeveId ?? (route.query.sleeve ? String(route.query.sleeve) : null))
 const nameOf = (id: string) => pf.value?.sleeves?.find((s: any) => s.id === id)?.name ?? id
 const shortOf = (id: string) => pf.value?.sleeves?.find((s: any) => s.id === id)?.short ?? id
 const bySleeve = (rows: any[]) => (sleeve.value ? rows.filter((r) => (r.strategyId ?? r.sleeve) === sleeve.value) : rows)
@@ -237,7 +240,7 @@ const tabs = computed(() => [
   { id: 'variants', label: 'Variants', n: '' },
   { id: 'sleeves', label: 'By strategy', n: '' },
   { id: 'activity', label: 'Activity', n: '' },
-])
+].filter((t) => !props.sleeveId || !['skeptic', 'variants', 'sleeves'].includes(t.id))) // one strategy: its own lists only
 // per-reason counts (pf.skipReasons plus the same aggregates for vetoes and cancels)
 const reasonChips = computed(() => {
   const p = pf.value
@@ -413,7 +416,9 @@ onBeforeUnmount(() => clearInterval(poll))
 .tv-legend i { width: 9px; height: 9px; border-radius: 50%; display: inline-block; margin-right: 4px; }
 
 @media (max-width: 1559px) { .tv-cols { grid-template-columns: minmax(0, 1fr); } }
-@media (min-width: 1300px) { .tv { width: min(1760px, calc(100vw - 64px)); max-width: none; margin-left: 50%; transform: translateX(-50%); } }
+@media (min-width: 1300px) { .tv:not(.tv-emb) { width: min(1760px, calc(100vw - 64px)); max-width: none; margin-left: 50%; transform: translateX(-50%); } }
+.tv-emb .tv-cols { grid-template-columns: minmax(0, 1fr); }
+.tv-emb .tv-tiles { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); }
 @media (max-width: 720px) {
   .tv-tiles { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 6px; }
   .tv-tile { grid-column: span 2; padding: 10px 12px; }

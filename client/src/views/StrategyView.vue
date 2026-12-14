@@ -2,15 +2,15 @@
   <div class="space-y-4" data-testid="strategies">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
       <h1 class="text-2xl font-semibold">Strategies</h1>
-      <span class="text-sm muted">every strategy lquid runs, in plain words, with a picture of the setup and real examples · paper only · rules locked</span>
+      <span class="text-sm muted">every strategy, its trades and its money in one place · forward paper trading only · rules locked</span>
     </div>
 
-    <!-- overview: one tile per group, click to filter -->
-    <div class="grid grid-cols-2 gap-2 sm:grid-cols-4" data-testid="sd-tiles">
-      <button v-for="t in tiles" :key="t.f" type="button" class="dx-tile" :class="{ on: filter === t.f }" @click="filter = filter === t.f ? 'all' : t.f">
-        <span class="dx-tk">{{ t.label }}</span>
-        <b class="dx-tv">{{ t.n }}</b>
-        <span class="dx-ts">{{ t.sub }}</span>
+    <!-- the portfolio at a glance: click a tile to open that list -->
+    <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 xl:grid-cols-6" data-testid="sd-kpis">
+      <button v-for="k in kpis" :key="k.key" type="button" class="dx-tile" :class="{ on: k.on }" :data-testid="'kpi-' + k.key" @click="k.go()">
+        <span class="dx-tk">{{ k.label }}</span>
+        <b class="dx-tv" :class="k.tone">{{ k.value }}</b>
+        <span class="dx-ts" :class="k.subTone">{{ k.sub }}</span>
       </button>
     </div>
 
@@ -19,19 +19,29 @@
       <span v-for="c in limits" :key="c.k" class="rounded-full bg-white/5 px-2.5 py-1 ring-1 ring-white/10" :title="c.tip"><span class="muted">{{ c.k }}</span> <b class="font-semibold">{{ c.v }}</b></span>
     </div>
 
-    <div class="grid gap-4 lg:grid-cols-[320px_minmax(0,1fr)]">
+    <PageGuide id="strategies" />
+
+    <div class="grid gap-4 lg:grid-cols-[300px_minmax(0,1fr)]">
       <!-- the list -->
       <aside class="space-y-3" data-testid="sd-list">
         <input v-model="q" type="search" placeholder="Find a strategy (name or code)" class="dx-search" aria-label="Find a strategy" />
         <div class="flex flex-wrap gap-1">
-          <button v-for="f in FILTERS" :key="f.k" type="button" class="dx-chip" :class="{ on: filter === f.k }" @click="filter = f.k">{{ f.label }}</button>
+          <button v-for="f in FILTERS" :key="f.k" type="button" class="dx-chip" :class="{ on: filter === f.k }" @click="filter = f.k">{{ f.n != null ? `${f.label} ${f.n}` : f.label }}</button>
         </div>
-        <select v-model="selectedId" class="dx-select lg:hidden" aria-label="Choose a strategy">
+        <select :value="selectedId" class="dx-select lg:hidden" aria-label="Choose a strategy" data-testid="sd-select" @change="pick(($event.target as HTMLSelectElement).value)">
+          <option value="all">Whole portfolio (all trades)</option>
           <optgroup v-for="g in groups" :key="g.group" :label="g.label">
             <option v-for="it in g.items" :key="it.id" :value="it.id">{{ it.code }} · {{ it.short }}</option>
           </optgroup>
         </select>
-        <nav class="hidden max-h-[72vh] space-y-3 overflow-y-auto pr-1 lg:block">
+        <nav class="hidden max-h-[74vh] space-y-3 overflow-y-auto pr-1 lg:block">
+          <button type="button" class="dx-item" :class="{ on: selectedId === 'all' }" data-testid="sd-item-all" @click="pick('all')">
+            <span class="dx-code" style="border-color: #3ED67A">ALL</span>
+            <span class="min-w-0 flex-1">
+              <span class="block truncate text-sm font-medium">Whole portfolio</span>
+              <span class="block truncate text-[11px] muted">{{ allLine }}</span>
+            </span>
+          </button>
           <p v-if="!catalog.length" class="text-sm muted">Loading strategies…</p>
           <p v-else-if="!groups.length" class="text-sm muted">No strategy matches.</p>
           <div v-for="g in groups" :key="g.group" class="space-y-1">
@@ -44,13 +54,34 @@
               </span>
               <span v-if="it.side === 'short'" class="dx-mini short">short</span>
               <span v-if="it.trigger === 'intraday'" class="dx-mini live">live</span>
+              <span v-if="pnlOf(it.id) != null" class="text-[11px] font-semibold tabular-nums" :class="tone(pnlOf(it.id))">{{ signedUsd(pnlOf(it.id)!) }}</span>
             </button>
           </div>
         </nav>
       </aside>
 
-      <!-- the detail -->
-      <section v-if="sel" class="min-w-0 space-y-4" data-testid="sd-detail">
+      <!-- the whole portfolio -->
+      <section v-if="selectedId === 'all'" class="min-w-0 space-y-4" data-testid="sd-detail">
+        <div class="card space-y-3">
+          <div class="flex flex-wrap items-center gap-2">
+            <span class="dx-code lg" style="border-color: #3ED67A">ALL</span>
+            <h2 class="min-w-0 flex-1 basis-48 text-xl font-semibold">Whole portfolio</h2>
+            <span class="dx-pill good">paper · one shared $10,000</span>
+          </div>
+          <div class="flex flex-wrap gap-1" role="tablist">
+            <button v-for="v in ALL_VIEWS" :key="v.k" type="button" role="tab" class="dx-chip" :class="{ on: view === v.k }" :aria-selected="view === v.k" :data-testid="'view-' + v.k" @click="setView(v.k)">{{ v.label }}</button>
+          </div>
+        </div>
+        <TradesView v-if="view === 'trades'" embedded />
+        <div v-else class="card" data-testid="sd-compare">
+          <h3 class="card-title">Every portfolio desk side by side</h3>
+          <CompareTable v-if="store.compare?.length" :rows="store.compare.filter((r: any) => r.sleeve)" />
+          <p v-else class="text-sm muted">Loading…</p>
+        </div>
+      </section>
+
+      <!-- one strategy -->
+      <section v-else-if="sel" class="min-w-0 space-y-4" data-testid="sd-detail">
         <div class="card space-y-3">
           <div class="flex flex-wrap items-center gap-2">
             <span class="dx-code lg" :style="{ borderColor: colorOf(sel) }">{{ sel.code }}</span>
@@ -73,91 +104,130 @@
             <span class="muted">Also runs as: </span>
             <template v-for="(t, k) in twins" :key="t.id"><button type="button" class="dx-link" @click="pick(t.id)">{{ t.code }} · {{ t.short }}</button><span v-if="k < twins.length - 1" class="muted">, </span></template>
           </p>
+          <div class="flex flex-wrap gap-1" role="tablist">
+            <button v-for="v in views" :key="v.k" type="button" role="tab" class="dx-chip" :class="{ on: view === v.k }" :aria-selected="view === v.k" :data-testid="'view-' + v.k" @click="setView(v.k)">{{ v.n ? `${v.label} ${v.n}` : v.label }}</button>
+          </div>
         </div>
 
-        <div v-if="art" class="card space-y-2" data-testid="sd-art">
-          <h3 class="card-title !mb-0">The setup, drawn</h3>
-          <StrategyArt :spec="art" />
-        </div>
+        <!-- overview: how it works, drawn; results; real examples -->
+        <template v-if="view === 'overview'">
+          <div v-if="art" class="card space-y-2" data-testid="sd-art">
+            <h3 class="card-title !mb-0">The setup, drawn</h3>
+            <StrategyArt :spec="art" />
+          </div>
 
-        <div v-if="sel.guide" class="card" data-testid="sd-plain">
-          <h3 class="card-title">In plain words</h3>
-          <div class="grid gap-5 lg:grid-cols-2">
-            <div class="space-y-3">
-              <p class="text-[15px] leading-relaxed">{{ sel.guide.plain }}</p>
-              <div>
-                <div class="dx-sub">What it waits for</div>
-                <ol class="dx-ol"><li v-for="(x, k) in sel.guide.looksFor" :key="k">{{ x }}</li></ol>
+          <div v-if="sel.guide" class="card" data-testid="sd-plain">
+            <h3 class="card-title">In plain words</h3>
+            <div class="grid gap-5 lg:grid-cols-2">
+              <div class="space-y-3">
+                <p class="text-[15px] leading-relaxed">{{ sel.guide.plain }}</p>
+                <div>
+                  <div class="dx-sub">What it waits for</div>
+                  <ol class="dx-ol"><li v-for="(x, k) in sel.guide.looksFor" :key="k">{{ x }}</li></ol>
+                </div>
+              </div>
+              <div class="space-y-3">
+                <div><div class="dx-sub">How a trade ends</div><p class="text-sm">{{ sel.guide.exits }}</p></div>
+                <div class="dx-why"><div class="dx-sub">Why it might work</div><p class="text-sm">{{ sel.guide.why }}</p></div>
+                <div class="dx-risk"><div class="dx-sub">What can go wrong</div><p class="text-sm">{{ sel.guide.risk }}</p></div>
               </div>
             </div>
-            <div class="space-y-3">
-              <div><div class="dx-sub">How a trade ends</div><p class="text-sm">{{ sel.guide.exits }}</p></div>
-              <div class="dx-why"><div class="dx-sub">Why it might work</div><p class="text-sm">{{ sel.guide.why }}</p></div>
-              <div class="dx-risk"><div class="dx-sub">What can go wrong</div><p class="text-sm">{{ sel.guide.risk }}</p></div>
+          </div>
+
+          <div class="card space-y-3" data-testid="sd-results">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <h3 class="card-title !mb-0">Results so far (forward paper trades)</h3>
+              <button v-if="hasMoney" type="button" class="dx-link ml-auto text-xs" @click="setView('money')">Money and positions →</button>
+            </div>
+            <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
+              <div class="dx-stat"><span>Closed trades</span><b>{{ sel.stats.closed }}</b></div>
+              <div class="dx-stat"><span>Win rate</span><b>{{ sel.stats.winRate == null ? '—' : Math.round(sel.stats.winRate * 100) + '%' }}</b></div>
+              <div class="dx-stat"><span>Average R</span><b :class="tone(sel.stats.avgR)">{{ sel.stats.avgR == null ? '—' : (sel.stats.avgR > 0 ? '+' : '') + sel.stats.avgR.toFixed(2) }}</b></div>
+              <div class="dx-stat"><span>Open now</span><b>{{ sel.stats.open }}</b></div>
+              <div class="dx-stat"><span>{{ sel.group === 'shadow' ? 'Would-be entries' : 'Waiting to fill' }}</span><b>{{ sel.stats.pending }}</b></div>
+            </div>
+            <p class="text-xs muted">{{ resultsNote(sel) }}</p>
+          </div>
+
+          <div class="card space-y-3" data-testid="sd-examples">
+            <div class="flex flex-wrap items-baseline gap-2">
+              <h3 class="card-title !mb-0">Real examples</h3>
+              <button v-if="examples.length" type="button" class="dx-link ml-auto text-xs" @click="setView('trades')">Every trade →</button>
+            </div>
+            <p v-if="exState === 'loading'" class="text-sm muted">Loading examples…</p>
+            <p v-else-if="!examples.length" class="text-sm muted">{{ emptyExamples(sel) }}</p>
+            <div v-else class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+              <ExampleCard v-for="e in examples" :key="e.symbol + (e.entryDate ?? '')" :ex="e" />
             </div>
           </div>
-        </div>
+        </template>
 
-        <div class="card space-y-3" data-testid="sd-results">
-          <div class="flex flex-wrap items-baseline gap-2">
-            <h3 class="card-title !mb-0">Results so far (forward paper trades)</h3>
-            <RouterLink v-if="sel.group === 'portfolio' || sel.group === 'intraday'" :to="`/paper?s=${sel.id}`" class="ml-auto text-xs text-lq-soft hover:underline">Full results →</RouterLink>
+        <!-- trades: the portfolio board for this strategy, or its bench / practice rows drawn -->
+        <template v-else-if="view === 'trades'">
+          <TradesView v-if="hasMoney" embedded :sleeve-id="sel.id" />
+          <div v-else class="card space-y-3" data-testid="sd-bench-trades">
+            <h3 class="card-title !mb-0">{{ sel.group === 'shadow' ? 'What it would have bought' : 'Every trade on its own paper ledger' }}</h3>
+            <p v-if="allState === 'loading'" class="text-sm muted">Loading trades…</p>
+            <p v-else-if="!allTrades.length" class="text-sm muted">{{ emptyExamples(sel) }}</p>
+            <template v-else>
+              <div class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
+                <ExampleCard v-for="e in allTrades.slice(0, shown)" :key="e.symbol + (e.entryDate ?? '') + e.status" :ex="e" />
+              </div>
+              <button v-if="allTrades.length > shown" type="button" class="btn-ghost text-xs" @click="shown += 12">Show 12 more ({{ allTrades.length - shown }} left)</button>
+            </template>
+            <p class="text-xs muted">{{ resultsNote(sel) }}</p>
           </div>
-          <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
-            <div class="dx-stat"><span>Closed trades</span><b>{{ sel.stats.closed }}</b></div>
-            <div class="dx-stat"><span>Win rate</span><b>{{ sel.stats.winRate == null ? '—' : Math.round(sel.stats.winRate * 100) + '%' }}</b></div>
-            <div class="dx-stat"><span>Average R</span><b :class="tone(sel.stats.avgR)">{{ sel.stats.avgR == null ? '—' : (sel.stats.avgR > 0 ? '+' : '') + sel.stats.avgR.toFixed(2) }}</b></div>
-            <div class="dx-stat"><span>Open now</span><b>{{ sel.stats.open }}</b></div>
-            <div class="dx-stat"><span>{{ sel.group === 'shadow' ? 'Would-be entries' : 'Waiting to fill' }}</span><b>{{ sel.stats.pending }}</b></div>
-          </div>
-          <p class="text-xs muted">{{ resultsNote(sel) }}</p>
-        </div>
+        </template>
 
-        <div class="card space-y-3" data-testid="sd-examples">
-          <h3 class="card-title !mb-0">Real examples</h3>
-          <p v-if="exState === 'loading'" class="text-sm muted">Loading examples…</p>
-          <p v-else-if="!examples.length" class="text-sm muted">{{ emptyExamples(sel) }}</p>
-          <div v-else class="grid gap-3 sm:grid-cols-2 2xl:grid-cols-3">
-            <ExampleCard v-for="e in examples" :key="e.symbol + (e.entryDate ?? '')" :ex="e" />
-          </div>
-        </div>
+        <PaperView v-else-if="view === 'money' && hasMoney" embedded />
 
-        <details class="card" data-testid="sd-rules">
-          <summary class="cursor-pointer select-none card-title !mb-0">The exact rules (locked)</summary>
-          <div v-if="sel.rulesText" class="mt-3 grid gap-4 md:grid-cols-2">
+        <!-- rules -->
+        <div v-else class="card space-y-3" data-testid="sd-rules">
+          <h3 class="card-title !mb-0">The exact rules (locked)</h3>
+          <div v-if="sel.rulesText" class="grid gap-4 md:grid-cols-2">
             <div><div class="dx-sub">Entry</div><ol class="dx-ol"><li v-for="x in sel.rulesText.entry" :key="x">{{ x }}</li></ol></div>
             <div><div class="dx-sub">Exit</div><ul class="list-disc space-y-1.5 pl-5 text-sm"><li v-for="x in sel.rulesText.exit" :key="x">{{ x }}</li></ul></div>
           </div>
-          <details class="mt-3 text-xs muted"><summary class="cursor-pointer select-none">Sources and notes</summary>
-            <ul class="mt-2 list-disc space-y-1 pl-5"><li v-for="x in [...sel.source, ...(sel.rulesText?.notes || [])]" :key="x">{{ x }}</li></ul>
-          </details>
-        </details>
+          <p v-else class="text-sm muted">The rules text loads from the server.</p>
+          <div class="text-xs muted"><div class="dx-sub">Sources and notes</div>
+            <ul class="mt-1 list-disc space-y-1 pl-5"><li v-for="x in [...sel.source, ...(sel.rulesText?.notes || [])]" :key="x">{{ x }}</li></ul>
+          </div>
+        </div>
       </section>
-      <section v-else class="card muted">Pick a strategy on the left.</section>
-    </div>
 
-    <details v-if="store.compare?.length" class="card">
-      <summary class="cursor-pointer select-none card-title !mb-0">Compare the portfolio desks side by side</summary>
-      <div class="mt-3"><CompareTable :rows="store.compare.filter((r: any) => r.sleeve)" /></div>
-    </details>
+      <!-- an archived or retired account (old links) -->
+      <section v-else-if="selectedId && catalog.length" class="min-w-0 space-y-4" data-testid="sd-detail">
+        <PaperView embedded />
+      </section>
+      <section v-else class="card muted">Loading…</section>
+    </div>
   </div>
 </template>
 
 <script setup lang="ts">
-import { computed, onMounted, ref, shallowRef, watch } from 'vue'
+/**
+ * The Strategies hub (Dec 14): every strategy lquid runs with its trades and money in one place. The list on the left
+ * (plus "Whole portfolio"), and per strategy: How it works (drawn; results; real examples), Trades (the trade board for
+ * that strategy, or its bench rows), Money and positions (the sleeve's positions, orders and ledger) and Exact rules.
+ * URL: ?s=<id>&view=<overview|trades|money|rules>; the old /trades and /paper pages redirect here. Display only.
+ */
+import { computed, defineAsyncComponent, onMounted, ref, shallowRef, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useLquidStore } from '../stores/lquid'
 import { lquidApi } from '../api'
 import CompareTable from '../components/CompareTable.vue'
 import StrategyArt from '../components/strategy/StrategyArt.vue'
 import ExampleCard from '../components/strategy/ExampleCard.vue'
+import PageGuide from '../components/ui/PageGuide.vue'
 import { sleeveColor } from '../lib/sleeves'
-import { pct } from '../format'
-import { strategyAnchor } from '../lib/stocknav'
+import { pct, usd } from '../format'
 import { buildCatalog, filterCatalog, grouped, type CatalogItem, type Filter } from '../lib/strategyGuide'
 import { artFor } from '../lib/strategyArt'
 import { fromBench, fromShadow, fromSleeve, type Example } from '../lib/strategyExamples'
+const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
+const PaperView = defineAsyncComponent(() => import('./PaperView.vue'))
 
+type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare'
 const store = useLquidStore()
 const route = useRoute()
 const router = useRouter()
@@ -165,28 +235,70 @@ const life = shallowRef<any>(null)
 const shadow = shallowRef<any>(null)
 const q = ref('')
 const filter = ref<Filter>('all')
-const selectedId = ref<string>('')
 
-const FILTERS: { k: Filter; label: string }[] = [
-  { k: 'all', label: 'All' }, { k: 'portfolio', label: 'Portfolio' }, { k: 'intraday', label: 'Intraday desks' }, { k: 'bench', label: 'Bench' },
-  { k: 'intradayTrigger', label: 'Enters during the day' }, { k: 'short', label: 'Shorts' }, { k: 'shadow', label: 'Practice' },
-]
 const catalog = computed<CatalogItem[]>(() => buildCatalog({ status: store.status, compare: store.compare ?? [], life: life.value, shadow: shadow.value }))
 const groups = computed(() => grouped(filterCatalog(catalog.value, filter.value, q.value)))
+const count = (f: Filter) => filterCatalog(catalog.value, f, '').length
+const FILTERS = computed<{ k: Filter; label: string; n?: number }[]>(() => [
+  { k: 'all', label: 'All' }, { k: 'portfolio', label: 'Portfolio', n: count('portfolio') }, { k: 'intraday', label: 'Intraday', n: count('intraday') }, { k: 'bench', label: 'Bench', n: count('bench') },
+  { k: 'intradayTrigger', label: 'Enters during the day' }, { k: 'short', label: 'Shorts' }, { k: 'shadow', label: 'Practice' },
+])
+
+// ---- selection and tab follow the URL (?s=<id>&view=<view>); old #s-<id> links are moved to ?s= ----
+const selectedId = computed(() => String(route.query.s || 'all'))
 const sel = computed(() => catalog.value.find((x) => x.id === selectedId.value) ?? null)
+const hasMoney = computed(() => !!sel.value && (sel.value.group === 'portfolio' || sel.value.group === 'intraday'))
+const views = computed(() => {
+  const out: { k: View; label: string; n?: number }[] = [{ k: 'overview', label: 'How it works' }, { k: 'trades', label: 'Trades', n: sel.value ? sel.value.stats.open + sel.value.stats.closed + sel.value.stats.pending : 0 }]
+  if (hasMoney.value) out.push({ k: 'money', label: 'Money and positions' })
+  out.push({ k: 'rules', label: 'Exact rules' })
+  return out
+})
+const ALL_VIEWS: { k: View; label: string }[] = [{ k: 'trades', label: 'Every trade' }, { k: 'compare', label: 'Desks side by side' }]
+const view = computed<View>(() => {
+  const v = String(route.query.view || '') as View
+  if (selectedId.value === 'all') return v === 'compare' ? 'compare' : 'trades'
+  return views.value.some((x) => x.k === v) ? v : 'overview'
+})
+function pick(id: string) {
+  const keep = route.query.view && id !== 'all' && route.query.view !== 'compare' ? String(route.query.view) : undefined
+  router.replace({ query: { s: id, view: keep } }).catch(() => {})
+}
+function setView(v: View) {
+  router.replace({ query: { s: selectedId.value, view: v } }).catch(() => {})
+}
+watch(() => route.hash, (h) => {
+  if (h && h.startsWith('#s-')) router.replace({ query: { ...route.query, s: decodeURIComponent(h.slice(3)) }, hash: '' }).catch(() => {})
+}, { immediate: true })
+
 const parentItem = computed(() => (sel.value?.parent ? catalog.value.find((x) => x.family === sel.value!.parent && x.group !== 'shadow' && x.id !== sel.value!.id) ?? null : null))
 const twins = computed(() => (sel.value ? catalog.value.filter((x) => x.parent === sel.value!.family && x.id !== sel.value!.id) : []))
 const art = computed(() => (sel.value?.guide ? artFor(sel.value.guide.art) : null))
 
-const tiles = computed(() => {
-  const n = (g: string) => catalog.value.filter((x) => x.group === g).length
+// ---- the portfolio at a glance ----
+const pf = computed(() => (store.portfolio?.ready ? store.portfolio : null))
+const signedUsd = (v: number, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${usd(Math.abs(v), d)}`
+const tone = (x: number | null | undefined) => (x == null || x === 0 ? '' : x > 0 ? 'up' : 'down')
+const goTrades = (tab?: string) => router.replace({ query: { s: 'all', view: 'trades', tab } }).catch(() => {})
+const kpis = computed(() => {
+  const p = pf.value
+  const openPnl = (p?.open ?? []).reduce((a: number, o: any) => a + (o.unrealized ?? 0), 0)
+  const realized = (p?.sleeves ?? []).reduce((a: number, s: any) => a + (s.realized ?? 0), 0)
+  const notTaken = (p?.orderCounts?.skipped ?? 0) + (p?.orderCounts?.vetoed ?? 0) + (p?.orderCounts?.cancelled ?? 0)
+  const tab = String(route.query.tab || '')
+  const onAll = selectedId.value === 'all' && view.value === 'trades'
   return [
-    { f: 'portfolio' as Filter, label: 'Portfolio desks', n: n('portfolio'), sub: 'trade the shared $10,000' },
-    { f: 'intraday' as Filter, label: 'Intraday desks', n: n('intraday'), sub: '1h, 4h and futures' },
-    { f: 'bench' as Filter, label: 'Bench', n: n('bench'), sub: 'own paper ledger, off the floor' },
-    { f: 'shadow' as Filter, label: 'Practice', n: n('shadow'), sub: 'records only, changes nothing' },
+    { key: 'equity', label: 'Equity', value: p ? usd(p.equity, 0) : '—', tone: '', sub: p ? `${pct(p.returnPct, 2, true)} since ${p.startedOn ?? 'start'}` : 'loading', subTone: tone(p?.returnPct), on: false, go: () => goTrades() },
+    { key: 'today', label: 'Today', value: p?.today ? signedUsd(p.today.change) : '—', tone: tone(p?.today?.change), sub: p?.today ? pct(p.today.changePct, 2, true) : 'no change yet', subTone: tone(p?.today?.change), on: false, go: () => goTrades() },
+    { key: 'open', label: 'Open trades', value: String(p?.open?.length ?? '—'), tone: '', sub: p ? `open P&L ${signedUsd(openPnl)}` : '', subTone: tone(openPnl), on: onAll && tab === 'open', go: () => goTrades('open') },
+    { key: 'pending', label: 'Waiting', value: String(p?.pending?.length ?? '—'), tone: '', sub: 'fill at the next open', subTone: '', on: onAll && tab === 'pending', go: () => goTrades('pending') },
+    { key: 'closed', label: 'Closed', value: String(p?.closedTotal ?? '—'), tone: '', sub: p ? `realized ${signedUsd(realized)}` : '', subTone: tone(realized), on: onAll && tab === 'closed', go: () => goTrades('closed') },
+    { key: 'skipped', label: 'Not taken', value: p ? String(notTaken) : '—', tone: '', sub: 'skipped, vetoed, cancelled', subTone: '', on: onAll && tab === 'skipped', go: () => goTrades('skipped') },
   ]
 })
+const allLine = computed(() => (pf.value ? `${pf.value.open?.length ?? 0} open · ${pf.value.pending?.length ?? 0} waiting · ${pf.value.closedTotal ?? 0} closed` : 'every trade, every desk'))
+const pnlOf = (id: string): number | null => { const c = (store.compare ?? []).find((r: any) => r.id === id && r.sleeve); return c && typeof c.pnl === 'number' ? c.pnl : null }
+
 const alloc = computed(() => store.status?.alloc)
 const limits = computed(() => {
   const a = alloc.value
@@ -204,7 +316,6 @@ const limits = computed(() => {
 
 const colorOf = (it: CatalogItem) => sleeveColor(it.group === 'bench' && it.parent ? it.parent : it.id)
 const day = (d: string) => new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric' }).format(new Date(d.slice(0, 10) + 'T12:00:00'))
-const tone = (x: number | null) => (x == null ? '' : x > 0 ? 'up' : x < 0 ? 'down' : '')
 const triggerText = (it: CatalogItem) => (it.trigger === 'intraday' ? 'Enters during the session' : it.trigger === 'bars' ? `Decides on each ${it.timeframe} bar` : 'Decides on the daily close')
 function miniLine(it: CatalogItem) {
   if (it.group === 'shadow') return `${it.stats.pending} would-be entries · practice`
@@ -218,46 +329,46 @@ function resultsNote(it: CatalogItem) {
   return 'R = profit in units of the risk taken (entry to stop). A few trades judge nothing; the lifecycle review needs 30.'
 }
 function emptyExamples(it: CatalogItem) {
-  if (it.examplesFrom === 'session') return 'This desk trades index futures; its days are on the Sleeves page.'
-  if (it.startsOn && it.startsOn > new Date().toISOString().slice(0, 10)) return `No trades yet: it starts on ${day(it.startsOn)}. The picture above shows what it looks for.`
-  return 'No trades yet. The picture above shows what it looks for.'
+  if (it.examplesFrom === 'session') return 'This desk trades index futures; its days are under Money and positions.'
+  if (it.startsOn && it.startsOn > new Date().toISOString().slice(0, 10)) return `No trades yet: it starts on ${day(it.startsOn)}. The picture under How it works shows what it looks for.`
+  return 'No trades yet. The picture under How it works shows what it looks for.'
 }
 
-// selection follows the URL hash (#s-<id>), so links from stock pages keep working
-function pick(id: string) {
-  selectedId.value = id
-  router.replace({ hash: '#' + strategyAnchor(id) }).catch(() => {})
-}
-watch([() => route.hash, () => catalog.value.length], ([h]) => {
-  const id = h && h.startsWith('#s-') ? decodeURIComponent(h.slice(3)) : ''
-  if (id && catalog.value.some((x) => x.id === id)) selectedId.value = id
-  else if (!selectedId.value && catalog.value.length) selectedId.value = catalog.value[0].id
-}, { immediate: true })
-watch(selectedId, (id) => { if (id && route.hash !== '#' + strategyAnchor(id)) router.replace({ hash: '#' + strategyAnchor(id) }).catch(() => {}) })
-
-// real examples for the selected strategy
+// ---- real examples (overview) and every bench / practice trade (trades tab) ----
 const examples = shallowRef<Example[]>([])
 const exState = ref<'idle' | 'loading'>('idle')
+const allTrades = shallowRef<Example[]>([])
+const allState = ref<'idle' | 'loading'>('idle')
+const shown = ref(12)
 let benchRows: Promise<any[]> | null = null
 let token = 0
-watch(sel, async (it) => {
+async function examplesFor(it: CatalogItem, max: number): Promise<Example[]> {
+  if (it.examplesFrom === 'paper') return fromSleeve((await lquidApi.paper(it.id)).data, max)
+  if (it.examplesFrom === 'bench') { benchRows ??= lquidApi.lifecycleBench(300).then((r) => r.data ?? []).catch(() => []); return fromBench(await benchRows, it.family, max) }
+  if (it.examplesFrom === 'shadow') return fromShadow((await lquidApi.hi52Shadow(Math.max(20, max))).data?.rows ?? [], max)
+  return []
+}
+watch([sel, view], async ([it, v]) => {
   const my = ++token
   examples.value = []
-  if (!it) return
-  exState.value = 'loading'
+  allTrades.value = []
+  shown.value = 12
+  if (!it || (v !== 'overview' && v !== 'trades')) return
+  const forAll = v === 'trades'
+  if (forAll && hasMoney.value) return // the trade board loads its own data
+  const st = forAll ? allState : exState
+  st.value = 'loading'
   try {
-    let out: Example[] = []
-    if (it.examplesFrom === 'paper') out = fromSleeve((await lquidApi.paper(it.id)).data)
-    else if (it.examplesFrom === 'bench') { benchRows ??= lquidApi.lifecycleBench(300).then((r) => r.data ?? []).catch(() => []); out = fromBench(await benchRows, it.family) }
-    else if (it.examplesFrom === 'shadow') out = fromShadow((await lquidApi.hi52Shadow(20)).data?.rows ?? [])
-    if (my === token) examples.value = out
+    const out = await examplesFor(it, forAll ? 300 : 3)
+    if (my === token) (forAll ? allTrades : examples).value = out
   } catch { /* quiet: the empty state explains */ }
-  if (my === token) exState.value = 'idle'
+  if (my === token) st.value = 'idle'
 }, { immediate: true })
 
 onMounted(() => {
   store.loadStatus().catch(() => {})
   store.loadCompare().catch(() => {})
+  store.loadPortfolio().catch(() => {})
   lquidApi.lifecycle().then((r) => (life.value = r.data)).catch(() => {})
   lquidApi.hi52Intraday().then((r) => (shadow.value = r.data)).catch(() => {})
 })

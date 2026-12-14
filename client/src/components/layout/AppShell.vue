@@ -9,7 +9,7 @@
         </RouterLink>
         <ViewSwitch />
         <nav class="order-last -mx-1 flex w-full items-center gap-1 overflow-x-auto whitespace-nowrap text-sm sm:order-none sm:mx-0 sm:w-auto">
-          <RouterLink v-for="n in navItems" :key="n.to" :to="n.to" class="rounded-lg px-3 py-1.5 text-lq-muted hover:text-lq-text" active-class="!text-lq-text bg-white/5" :exact="n.to === '/'">{{ n.label }}</RouterLink>
+          <RouterLink v-for="n in navItems" :key="n.to" :to="n.to" class="rounded-lg px-3 py-1.5 text-lq-muted hover:text-lq-text" :class="{ '!text-lq-text bg-white/5': isOn(n) }" :data-testid="'nav-' + n.label.toLowerCase()">{{ n.label }}</RouterLink>
         </nav>
         <div class="ml-auto flex items-center gap-4 text-xs">
           <span v-if="mkt && !crypto" class="hidden md:inline muted">
@@ -43,19 +43,17 @@ import { useAuthStore } from '../../stores/auth'
 import { useLquidStore } from '../../stores/lquid'
 import { usd, num, pct } from '../../format'
 
+// Dec 14: three places. The floor; Strategies (every strategy, its trades and money); Market (stocks, patterns, journal).
 const nav = [
-  { to: '/', label: 'Dashboard' },
-  { to: '/trades', label: 'Trades' },
-  { to: '/stocks', label: 'Stocks' },
-  { to: '/strategy', label: 'Strategies' },
-  { to: '/paper', label: 'Sleeves' },
-  { to: '/patterns', label: 'Patterns' },
-  { to: '/journal', label: 'Journal' },
+  { to: '/', label: 'Floor', match: ['/'] },
+  { to: '/strategy', label: 'Strategies', match: ['/strategy'] },
+  { to: '/stocks', label: 'Market', match: ['/stocks', '/patterns', '/journal'] },
 ]
 const cryptoNav = [
-  { to: '/crypto', label: 'Crypto' },
-  { to: '/journal', label: 'Journal' },
+  { to: '/crypto', label: 'Crypto', match: ['/crypto'] },
+  { to: '/journal', label: 'Journal', match: ['/journal'] },
 ]
+const isOn = (n: { to: string; match: string[] }) => n.match.some((m) => (m === '/' ? route.path === '/' : route.path === m || route.path.startsWith(m + '/')))
 const vm = useViewModeStore()
 const crypto = computed(() => vm.mode === 'crypto')
 const navItems = computed(() => (crypto.value ? cryptoNav : nav))
