@@ -27,6 +27,10 @@
         <button class="rounded-full px-3 py-1" :class="sortMode === 'closest' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-closest" @click="setSort('closest')">Closest</button>
         <button class="rounded-full px-3 py-1" :class="sortMode === 'az' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="sort-az" @click="setSort('az')">A–Z</button>
       </div>
+      <div class="hidden rounded-full p-0.5 ring-1 ring-lq-line sm:inline-flex" title="Cards: one tile per stock. Table: every column, sortable, with CSV export.">
+        <button class="rounded-full px-3 py-1" :class="layout === 'cards' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="lay-cards" @click="setLayout('cards')">Cards</button>
+        <button class="rounded-full px-3 py-1" :class="layout === 'table' ? 'bg-white/10 text-lq-text' : 'text-lq-muted'" data-testid="lay-table" @click="setLayout('table')">Table</button>
+      </div>
     </div>
 
     <!-- active filters, result count, reset -->
@@ -76,7 +80,7 @@
     </details>
 
     <!-- phone: one tile per stock -->
-    <div class="space-y-2 sm:hidden" data-testid="stock-tiles">
+    <div :class="layout === 'cards' ? 'sv-cards' : 'space-y-2 sm:hidden'" data-testid="stock-tiles">
       <p v-if="!scan && !err" class="card muted text-sm">Loading…</p>
       <p v-else-if="err" class="card text-sm text-rose-300">{{ err }}</p>
       <p v-else-if="!phoneRows.length" class="card text-center text-sm muted">No stocks match these filters.</p>
@@ -96,11 +100,17 @@
           </button>
           <span v-if="r.stage" class="truncate rounded-full px-2 py-0.5 text-[11px] ring-1" :class="STAGE_CLASS[r.stage]">{{ STAGE_LABEL[r.stage] }}</span>
         </div>
+        <div class="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1 text-[11px] muted">
+          <span :class="r.aboveSma200 ? 'up' : 'down'" :title="T.trend">{{ r.aboveSma200 ? '▲ above 200-day' : '▼ below 200-day' }}</span>
+          <span v-if="r.rsi2 != null" :title="T.rsi2">RSI(2) <b class="text-lq-text" :class="{ up: r.rsi2 < 5 }">{{ num(r.rsi2, 0) }}</b></span>
+          <span v-if="r.sector" class="truncate">{{ r.sector }}</span>
+          <span v-if="r.news?.veto" class="pill text-rose-300 bg-white/5 ring-white/10">news veto</span>
+        </div>
       </article>
       <button v-if="!top && phoneAll.length > phoneMax" class="btn-ghost w-full text-sm" @click="phoneMax += 50">Show 50 more ({{ phoneAll.length - phoneMax }} left)</button>
     </div>
 
-    <div class="card hidden overflow-hidden p-0 sm:block">
+    <div class="card hidden overflow-hidden p-0" :class="{ 'sm:block': layout === 'table' }">
       <DataTable ref="table" :cols="cols" :rows="shownRows" :default-sort="top ? null : { key: 'symbol', dir: 'asc' }" :loading="!scan && !err" :error="err" csv-name="lquid-stocks" :row-key="(r: any) => r.symbol" clickable empty-text="No stocks match these filters. Clear a filter or pick another view." @row="(r: any) => openStock(r.symbol, table?.sorted ?? shownRows)">
         <template #cell="{ col, row, value }">
           <template v-if="col.key === 'fav'"><button class="text-base leading-none" :class="favs.has(row.symbol) ? 'text-amber-300' : 'text-lq-muted/40 hover:text-amber-200'" :title="favs.has(row.symbol) ? 'Remove from favourites' : 'Add to favourites'" @click.stop="toggleFav(row.symbol)">{{ favs.has(row.symbol) ? '★' : '☆' }}</button></template>
@@ -227,6 +237,9 @@ const shortRule = (r: string) => String(r).replace(/^Daily: /, '').split(/[:(]/)
 // phone tiles: same order as the table (Top 10 = server order; All = A–Z unless Closest)
 const phoneMax = ref(50)
 const phoneAll = computed(() => (top.value ? shownRows.value : sortMode.value === 'closest' ? filtered.value : [...filtered.value].sort((a, b) => a.symbol.localeCompare(b.symbol))))
+// Cards or Table on wider screens (phones always get cards): Top 10 opens as cards, All as the table; ?lay= overrides
+const layout = computed<'cards' | 'table'>(() => (route.query.lay === 'cards' || route.query.lay === 'table' ? (route.query.lay as 'cards' | 'table') : top.value ? 'cards' : 'table'))
+function setLayout(v: 'cards' | 'table') { router.replace({ query: mergeQuery(route.query, { lay: v }) }) }
 const phoneRows = computed(() => (top.value ? phoneAll.value : phoneAll.value.slice(0, phoneMax.value)))
 const sheetRows = computed(() => {
   const r = sheet.value
@@ -358,3 +371,14 @@ onMounted(async () => {
 })
 onBeforeUnmount(() => { clearTimeout(qTimer); window.removeEventListener('keydown', onKey); document.removeEventListener('click', onDoc) })
 </script>
+
+<style scoped>
+.sv-cards { display: grid; gap: 8px; grid-template-columns: minmax(0, 1fr); }
+@media (min-width: 640px) { .sv-cards { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (min-width: 1100px) { .sv-cards { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (min-width: 1500px) { .sv-cards { grid-template-columns: repeat(4, minmax(0, 1fr)); } }
+.sv-cards > p, .sv-cards > button { grid-column: 1 / -1; }
+.sv-cards > article { cursor: pointer; }
+.sv-cards > article:hover { box-shadow: inset 0 0 0 1px #2c5a3c; }
+</style>
+

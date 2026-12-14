@@ -30,10 +30,11 @@ The same views still work as pages for direct links (`/strategy`, `/stocks`, `/s
 3. Three places: Floor, Strategies hub (Trades and Sleeves inside), Market (Stocks, Patterns, Journal).
 4. Bench pairs (close-based + `_live`) are one list entry with a "When it buys" switch.
 5. Strategies and Market open over the floor; Portfolio details and Lab off the floor menu; Full view on a floor stock.
+6. Market screener: Cards / Table switch (Top 10 opens as cards, All as the table); cards add trend, RSI(2), sector and a news-veto flag. Filters, saved views, columns and CSV unchanged.
 
 ## Next (in order)
 
-1. Market screener as visual cards (mini chart + closeness bar) instead of the wide table, keeping every filter and saved view.
+1. Screener cards: a small price line per card (needs a light batch price endpoint; one stock call per card is too heavy).
 2. "Watching" group in Strategies: patterns Claude and Grok spot, drawn, with the stocks showing them now; marked as
    ideas until Jeremy approves a strategy (forward-only; no backtests).
 3. Money tab: fold the four tables (open, pending, closed, orders, ledger) into one filterable list with the drawn charts.
