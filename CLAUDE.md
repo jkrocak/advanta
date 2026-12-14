@@ -88,6 +88,7 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - **Worklog:** [docs/WORKLOG.md](docs/WORKLOG.md) is the shared short record for Jeremy, Grok and Claude: Now, Next, Waiting on Jeremy, and a dated log (newest first). Update it after every piece of work: one line per item.
 - Keep responses short. Bullets over paragraphs.
 - Small, targeted changes: read the file, edit, deploy. No broad exploration for a one-file fix.
+- **Related features too:** when a change is asked for, look for features of the same kind across the app and update them when it fits (one table → check the other tables; a gesture on one list → the other lists). Say which ones changed and which were left alone.
 - After every live change, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked (build, health, headless look, console errors).
 - For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first. Match the existing look.
 - Commit only files you changed, with a clear message. Do not commit `dist/`, `node_modules`, logs or anything from `~/lquid-backups`.
