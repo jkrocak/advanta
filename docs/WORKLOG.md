@@ -22,10 +22,19 @@ Times are Central (CT). Update this file with every piece of work.
 2. Floor header on phones: the chips overflow the right edge (pre-existing); pick what shows on a phone.
 3. Watch the first trading day on the new layout (Mon Dec 14): open fill, bench, HI52 shadow, sheets with real data.
 
+## Decisions (team; no trading-logic change)
+
+- **Dec 14, bench pairs: keep both entry timings.** Reason: "after the close" and "during the day" side by side is how we
+  learn which timing works. Goal: pick the better one on forward results. Exit: the lifecycle review judges each on its own
+  record (30+ closed trades) and retires the weaker one.
+- **Dec 14, bench size: no change.** A strategy and its `_live` twin count as one family, so the bench holds 8 families,
+  at its limit of 8 (docs/strategy-scouting.md). The next scouted idea waits for a slot.
+
 ## Waiting on Jeremy
 
-- **Bench pairs:** keep both entry timings (after the close vs during the day) or stop one? Both run until decided.
-- **Bench size:** 13 strategies vs the soft limit of 8.
+- **Delegation in CLAUDE.md:** Jeremy said (Dec 14) Claude and Grok should make strategy decisions. Hard rule 3 in
+  CLAUDE.md still says trading-logic changes are the owner's call; Claude was not allowed to rewrite that rule itself.
+  If Jeremy wants it, he edits rule 3 (suggested wording in the Dec 14 chat).
 - **HI52 intraday live:** only after a clean shadow week (from Dec 14).
 - **Hourly data:** 2-year Yahoo hourly fetch or Alpaca keys, Jeremy's call.
 - **Pattern model step 6** (pattern readings on every order) and the ARM-style short (9 questions): parked.

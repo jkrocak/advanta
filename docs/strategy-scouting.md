@@ -3,7 +3,7 @@
 How lquid looks for new strategies, and what is queued. Scouting feeds the **bench** (`strategy-lifecycle.md`): a scouted idea is built as a locked strategy version, starts on the bench with its own paper ledger, and is promoted to a desk only on forward results. Nothing here is advice; paper only.
 
 ## Process (weekly)
-1. The Friday lifecycle review (docs/strategy-reviews/) lists the bench, its stats, any scouting additions since the last report, and the **next queued idea** while the bench has room (at most 8 families on the bench).
+1. The Friday lifecycle review (docs/strategy-reviews/) lists the bench, its stats, any scouting additions since the last report, and the **next queued idea** while the bench has room (at most 8 families on the bench; a strategy and its `_live` twin count as one family, Dec 14).
 2. If the bench has room and an idea is queued, build it as a new strategy version: config in `core/strategies.ts` with sources and `rulesText`, tests, a 4-character ID in `client/src/lib/floor/strategyCode.ts` and `docs/floor/strategy-ids.md`, an entry in `CANDIDATES` (`lquid.config.ts`), and the first placement on the bench (the registry logs it as `scouted`). Rules are fixed before any lquid data is looked at.
 3. New ideas come from published sources only: books and papers, widely documented trading rules, and the lquid weekly journal's own questions. Add them to the queue below with their source.
 4. A candidate that never trades (12 weeks, under 3 entries) or stays poor after an adjusted version is retired by the review; one that earns it is promoted. No candidate is ever tuned on a backtest.
