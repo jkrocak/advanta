@@ -1,6 +1,7 @@
 <template>
   <div class="space-y-4" data-testid="strategies">
     <div class="flex flex-wrap items-baseline gap-x-3 gap-y-1">
+      <button v-if="panel" type="button" class="sd-back" data-testid="panel-close" @click="emit('close')">← Floor</button>
       <h1 class="text-2xl font-semibold">Strategies</h1>
       <span class="text-sm muted">every strategy, its trades and its money in one place · forward paper trading only · rules locked</span>
     </div>
@@ -238,6 +239,9 @@ const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
 const PaperView = defineAsyncComponent(() => import('./PaperView.vue'))
 
 type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare'
+/** panel: shown over the floor (Dec 14); its URL keys stay next to the floor's own */
+const props = defineProps<{ panel?: boolean }>()
+const emit = defineEmits<{ (e: 'close'): void }>()
 const store = useLquidStore()
 const route = useRoute()
 const router = useRouter()
@@ -256,7 +260,11 @@ const FILTERS = computed<{ k: Filter; label: string; n?: number }[]>(() => [
 
 // ---- selection and tab follow the URL (?s=<id>&view=<view>); old #s-<id> links are moved to ?s= ----
 const selectedId = computed(() => String(route.query.s || 'all'))
-const sel = computed(() => catalog.value.find((x) => x.id === selectedId.value) ?? null)
+// an exact id, or a floor desk id that names a family (e.g. a desk that merges versions)
+const sel = computed(() => catalog.value.find((x) => x.id === selectedId.value) ?? catalog.value.find((x) => x.family === selectedId.value && x.group !== 'shadow') ?? null)
+/** the floor's URL keys survive every change made here when the hub is a panel over it */
+const base = () => (props.panel ? Object.fromEntries(['panel', 'room', 'roomDay', 'preview', 'floorWorker', 'perf'].filter((k) => route.query[k] != null).map((k) => [k, route.query[k]])) : {})
+const go = (query: Record<string, any>) => router.replace({ query: { ...base(), ...query } }).catch(() => {})
 const hasMoney = computed(() => !!sel.value && (sel.value.group === 'portfolio' || sel.value.group === 'intraday'))
 const views = computed(() => {
   const out: { k: View; label: string; n?: number }[] = [{ k: 'overview', label: 'How it works' }, { k: 'trades', label: 'Trades', n: sel.value ? sel.value.stats.open + sel.value.stats.closed + sel.value.stats.pending : 0 }]
@@ -272,10 +280,10 @@ const view = computed<View>(() => {
 })
 function pick(id: string) {
   const keep = route.query.view && id !== 'all' && route.query.view !== 'compare' ? String(route.query.view) : undefined
-  router.replace({ query: { s: id, view: keep } }).catch(() => {})
+  go({ s: id, view: keep })
 }
 function setView(v: View) {
-  router.replace({ query: { s: selectedId.value, view: v } }).catch(() => {})
+  go({ s: selectedId.value, view: v })
 }
 watch(() => route.hash, (h) => {
   if (h && h.startsWith('#s-')) router.replace({ query: { ...route.query, s: decodeURIComponent(h.slice(3)) }, hash: '' }).catch(() => {})
@@ -300,7 +308,7 @@ const pair = computed(() => {
 const pf = computed(() => (store.portfolio?.ready ? store.portfolio : null))
 const signedUsd = (v: number, d = 0) => `${v > 0 ? '+' : v < 0 ? '−' : ''}${usd(Math.abs(v), d)}`
 const tone = (x: number | null | undefined) => (x == null || x === 0 ? '' : x > 0 ? 'up' : 'down')
-const goTrades = (tab?: string) => router.replace({ query: { s: 'all', view: 'trades', tab } }).catch(() => {})
+const goTrades = (tab?: string) => go({ s: 'all', view: 'trades', tab })
 const kpis = computed(() => {
   const p = pf.value
   const openPnl = (p?.open ?? []).reduce((a: number, o: any) => a + (o.unrealized ?? 0), 0)
@@ -396,6 +404,8 @@ onMounted(() => {
 </script>
 
 <style scoped>
+.sd-back { font-size: 13px; padding: 4px 12px; border-radius: 99px; border: 1px solid #1C3324; color: #C9D6CD; align-self: center; }
+.sd-back:hover, .sd-back:focus-visible { border-color: #1FA64E; color: #EDF5EF; outline: none; }
 .sd-when { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
 .sd-wbtn { flex: 1 1 220px; text-align: left; display: flex; flex-direction: column; gap: 1px; padding: 8px 12px; border-radius: 12px; border: 1px solid #1C3324; background: rgba(7, 17, 10, .5); }
 .sd-wbtn b { font-size: 13.5px; color: #EDF5EF; }

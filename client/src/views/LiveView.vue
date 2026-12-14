@@ -4,7 +4,7 @@
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
         <nav v-if="navOpen" class="lf-nav">
-          <button @click="openDash(); navOpen = false">Portfolio details</button>
+          <button @click="openPanel(); navOpen = false">Strategies</button>
           <RouterLink v-for="n in navLinks" :key="n.to" :to="n.to">{{ n.label }}</RouterLink>
         </nav>
       </div>
@@ -166,7 +166,7 @@
     <!-- slim footer: how many potential buys meet every condition right now -->
     <footer class="lf-foot" :style="footStyle">
       <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
-      <div v-if="bandOn && bandNowDesk" class="lf-now" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now">
+      <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel(bandNowDesk.id)" @keydown.enter.prevent="openPanel(bandNowDesk.id)">
         <i class="bar" />
         <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
         <div v-if="!bandNowDesk.n" class="kv idle"><span>Open trades</span><b>No open trades</b></div>
@@ -275,6 +275,13 @@
     </div>
     <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
     <Teleport to="body">
+      <div v-if="panelOpen" class="lf-panelb" @click.self="closePanel">
+        <div class="lf-panel" role="dialog" aria-modal="true" aria-label="Strategies" data-testid="floor-panel">
+          <StrategyView panel @close="closePanel" />
+        </div>
+      </div>
+    </Teleport>
+    <Teleport to="body">
       <div v-if="helpOpen" class="lf-helpb" @click.self="helpOpen = false" @keydown.esc="helpOpen = false">
         <div class="lf-helpp" role="dialog" aria-modal="true" aria-label="How to read the floor" data-testid="floor-help-panel">
           <button type="button" class="lf-helpx" aria-label="Close" @click="helpOpen = false">✕</button>
@@ -287,13 +294,14 @@
 </template>
 
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, reactive, ref, shallowRef, watch } from 'vue'
+import { computed, onBeforeUnmount, onBeforeUpdate, onMounted, onUpdated, reactive, ref, shallowRef, watch, defineAsyncComponent } from 'vue'
 import { perfAdd, perfEvent, perfTime } from '../lib/live/perf'
 import { swipe } from '../lib/live/swipe'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import LquidMark from '../components/LquidMark.vue'
 import ViewSwitch from '../components/layout/ViewSwitch.vue'
 import PageGuide from '../components/ui/PageGuide.vue'
+const StrategyView = defineAsyncComponent(() => import('./StrategyView.vue'))
 import BtcOwnedBar from '../components/live/BtcOwnedBar.vue'
 import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
@@ -339,6 +347,7 @@ const BARO_ON = true // market wall: the barometer card once per pass (VIX, cryp
 const PB_MARKS = false // Potential Buys cards: the green check / met-of count (e.g. 2/3) after the sector; Jeremy: off (true brings them back)
 const PAGE_RESUME_MS = 30_000 // after a page dot is clicked, auto-rotation resumes this long after the last click
 const route = useRoute()
+const router = useRouter()
 const preview = route.query.preview === '1'
 const reduced = typeof window !== 'undefined' && !!window.matchMedia?.('(prefers-reduced-motion: reduce)').matches
 
@@ -680,7 +689,20 @@ const barStyle = (v: number, max: number) => { const w = Math.min(50, (Math.abs(
 const navOpen = ref(false)
 /** "How to read the floor" panel (lib/pageGuides.ts), opened from the ? in the header */
 const helpOpen = ref(false)
-const navLinks = [{ to: '/strategy', label: 'Strategies' }, { to: '/stocks', label: 'Market' }, { to: '/lab', label: 'Lab' }] // Dec 14: Trades and Sleeves live in Strategies; Stocks, Patterns and Journal in Market
+const navLinks = [{ to: '/stocks', label: 'Market' }, { to: '/lab', label: 'Lab' }] // Dec 14: Strategies opens over the floor (openPanel); the portfolio opens from the wall
+/**
+ * Strategies over the floor (Dec 14, Jeremy: a dashboard site, not an app to navigate): the hub opens as a sheet on top
+ * of the running floor, from the menu or by tapping the strategy strip under the Trade Rail. State in the URL (?panel=strategies&s=<id>).
+ */
+const KEEP_Q = ['room', 'roomDay', 'preview', 'floorWorker', 'perf']
+const panelOpen = computed(() => route.query.panel === 'strategies')
+function openPanel(id?: string) {
+  const keep = Object.fromEntries(KEEP_Q.filter((k) => route.query[k] != null).map((k) => [k, route.query[k]]))
+  router.replace({ query: { ...keep, panel: 'strategies', ...(id ? { s: id } : {}) } }).catch(() => {})
+}
+function closePanel() {
+  router.replace({ query: Object.fromEntries(KEEP_Q.filter((k) => route.query[k] != null).map((k) => [k, route.query[k]])) }).catch(() => {})
+}
 const dashOpen = ref(false)
 let dashTimer: any
 function openDash() { dashOpen.value = true; clearTimeout(dashTimer); dashTimer = setTimeout(closeDash, 5 * 60_000) }
@@ -833,7 +855,7 @@ function closeWd() { clearTimeout(wdTimer); wd.value = null; newsOpen.value = fa
 function onPick(p: { symbol: string; side: 'buy' | 'trade' | 'desk' }) { if (wallDetailOn.value) openWd(p.symbol, p.side, p.side === 'desk' ? 'desk' : 'wall') }
 function openNews() { newsOpen.value = true; wdArm() }
 function wdActivity() { if (wd.value) wdArm() }
-function wdKey(e: KeyboardEvent) { if (e.key === 'Escape') { if (newsOpen.value) newsOpen.value = false; else if (wd.value) closeWd() } else wdActivity() }
+function wdKey(e: KeyboardEvent) { if (e.key === 'Escape' && panelOpen.value) { if (!document.querySelector('[data-testid=trade-drawer]')) closePanel(); return } if (e.key === 'Escape') { if (newsOpen.value) newsOpen.value = false; else if (wd.value) closeWd() } else wdActivity() }
 const wdKind = computed<'buy' | 'trade'>(() => {
   const w = wd.value
   if (!w) return 'buy'
@@ -1729,6 +1751,11 @@ onBeforeUnmount(() => {
 .portrait .lf-snd { right: -40px; }
 .lf-enable { white-space: nowrap; font-size: 12px; padding: 4px 10px; border-radius: 999px; color: #3ED67A; background: rgba(62,214,122,.08); border: 1px solid rgba(62,214,122,.25); }
 .lf-sndw { position: relative; }
+.lf-tap { cursor: pointer; }
+.lf-tap:hover, .lf-tap:focus-visible { border-color: var(--sc); outline: none; }
+.lf-panelb { position: fixed; inset: 0; z-index: 55; background: rgba(3, 8, 5, .55); display: flex; justify-content: center; align-items: flex-start; padding: 14px; overflow: hidden; }
+.lf-panel { width: min(1500px, 100%); height: calc(100vh - 28px); overflow-y: auto; background: #07110A; border: 1px solid #1C3324; border-radius: 18px; padding: 16px 20px 28px; box-shadow: 0 24px 70px rgba(0, 0, 0, .55); }
+@media (max-width: 640px) { .lf-panelb { padding: 0; } .lf-panel { height: 100vh; border-radius: 0; padding: 12px; } }
 .lf-helpb { position: fixed; inset: 0; z-index: 90; background: rgba(3, 8, 5, .6); display: flex; align-items: center; justify-content: center; padding: 16px; }
 .lf-helpp { position: relative; width: min(880px, 100%); max-height: calc(100vh - 32px); overflow-y: auto; background: #0B1810; border: 1px solid #1C3324; border-radius: 16px; padding: 14px; box-shadow: 0 20px 60px rgba(0, 0, 0, .5); }
 .lf-helpx { position: absolute; right: 12px; top: 10px; z-index: 1; width: 30px; height: 30px; border-radius: 9px; border: 1px solid #1C3324; color: #C9D6CD; background: #0B1810; }
