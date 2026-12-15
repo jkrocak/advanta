@@ -2,7 +2,7 @@
 
 LQUID (styled `lquid`, site https://lquid.ai) is a paper-trading app: a locked set of rule-based strategies run forward, on paper only, as sleeves of one shared $10,000 portfolio over a 250-stock universe. The app shows them on a live "trading floor" (the v10 room with the Trade Rail, the main page) plus two sections: **Strategies** (every strategy with how it works, its trades and its money; Trades and Sleeves live here) and **Market** (Stocks, each stock, Patterns, Journal). Goal: find a real edge and magnify it ([docs/BUSINESS-GOAL.md](docs/BUSINESS-GOAL.md)). Nothing here is live trading and nothing is advice.
 
-LQUID is its own product. It shares a dev server with other apps but no code, branches, keys, databases or pm2 apps. Never read, edit or restart anything outside this repo, `/srv/lquid`, the `advanta-api` pm2 app and `/home/dev/lquid-*` (backups, worktrees, `lquid-active`).
+LQUID is its own product. It shares a dev server with other apps but no code, branches, keys, databases or pm2 apps. Never read, edit or restart anything outside this repo, `/srv/lquid`, the `advanta-api` pm2 app, `/home/dev/lquid-*` (backups, `lquid-active`), the Helix checkout `/home/dev/.helix/repos/lquid` and its build folders `/home/dev/.helix/repos/lquid.builds/`. The old checkout `~/projects/advanta` and `~/projects/lquid-worktrees` are no longer edited; the old checkout stays because it holds `server/.env`.
 
 Product naming: **Advanta** is the repo and project name; **LQUID** is the product.
 
@@ -10,41 +10,38 @@ Product naming: **Advanta** is the repo and project name; **LQUID** is the produ
 
 1. **Never read `server/.env*`, and never print a secret, key or token** (not in chat, logs, commits, docs or Jira). Do not open `.env` files, `~/.ssh`, `~/.pm2/dump.pm2` or any credential file. The variable names are listed in [docs/DEPLOY.md](docs/DEPLOY.md). If you need a value changed, ask the owner.
 2. **The owner makes root and env changes:** Caddy, systemd, users, packages, `server/.env`, firewall, DNS. If a task needs one, write the exact steps for the owner and stop.
-3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when the owner decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
+3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when the owner decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. On the Helix board, a ticket that changes trading logic states its reason, goal and exit in the ticket before its size is approved (while a ticket holds the site, its server code runs against the real paper accounts). Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
 4. **Nothing random goes into trading.** Entries, exits, sizing and ranking are deterministic and pre-registered. The random control accounts (`random_1h`, `random_4h`) were retired on Dec 4, 2026 (archived, not deleted). The `counterpart` field on real range_reversion trades is measurement only: a seeded comparison stock stored on the real position record. It has no account, no orders and never feeds a decision.
 5. **Keep the paper accounts and their history intact.** Never reset, delete, rewrite, backfill or re-run them. Frozen positions stay frozen. No scripts under `server/scripts/` that write to the database unless the owner asked for that exact run.
 6. **Never force-push or rewrite history.** No `--force`, `--no-verify`, `rebase`, `reset --hard`, `commit --amend` on pushed commits. Rollback is a new commit or a deploy rollback ([docs/GIT.md](docs/GIT.md)).
-7. **Deploy first.** This is a dev and internal app: check your work (build, a quick headless look, console errors), put it live with `scripts/lq`, then report. There is no QC wait for dev work. Full QC only at a release, which the owner calls.
+7. **Builds never deploy.** A Helix build commits on its own ticket branch, runs the tests and shows its work with `scripts/lq shot --local`. It never runs `lq deploy`, `lq client`, `lq api`, `lq use`, `lq merge` or `lq push`, and never restarts the API. Helix puts work on the site, merges it on acceptance and pushes (see "How Work Happens" below).
 8. **Do not touch other things on the server:** other pm2 apps, other checkouts, Caddy, ports you did not start. LQUID uses API port 3010 (127.0.0.1) only.
 
 ## How The Server Is Laid Out
 
 | What | Where |
 |------|-------|
-| Main checkout (edit here) | `~/projects/advanta`, branch `lquid-mvp` |
-| Feature branches | worktrees in `~/projects/lquid-worktrees/<name>` |
+| Main checkout | `/home/dev/.helix/repos/lquid`, branch `lquid-mvp` (Helix's checkout; accepted work is merged here) |
+| Ticket branches | `idea/lq-N`, one Helix build folder each: `/home/dev/.helix/repos/lquid.builds/lq-N` |
+| Old checkout | `~/projects/advanta` and `~/projects/lquid-worktrees/` (history; not edited; holds `server/.env`, linked into every checkout) |
 | Live pointer (like a switch) | `~/lquid-active` -> the checkout that is live (default: main checkout) |
 | API | pm2 `advanta-api`, runs `~/lquid-active/server/dist/src/main.js`, port 3010, MongoDB |
 | Client (static) | built in `<checkout>/client/dist`, copied to `/srv/lquid/`, served by Caddy at lquid.ai (no site gate since Dec 13; the app sign-in is the login, sign-up closed) |
 | Backups and deploy log | `~/lquid-backups/` (`deploys.log` lists every deploy) |
 
-## Daily Loop (edit in place, see it live)
+## How Work Happens (Helix)
 
-```bash
-cd ~/projects/advanta            # you are on lquid-mvp
-# ...edit client/src or server/src...
-scripts/lq deploy --fast         # ~35 s: client (vite) + API (tsc) built, backed up, live, health-checked
-scripts/lq client --fast         # client only, ~13 s (most UI work)
-scripts/lq api                   # API only, auto-rollback if unhealthy
-scripts/lq check                 # health + live id (curl);  scripts/lq shot  = headless look
-git add <files> && git commit    # then: scripts/lq push   (normal push, never force)
-```
+Work is planned and tracked on the Helix board (`.helix/`). One ticket, one branch, one build folder:
 
-If the session runs as root, run `lq` as dev in a clean login shell: `runuser -l dev -c 'cd ~/projects/advanta && scripts/lq client'` (a plain `runuser -u dev` keeps root's VS Code `NODE_OPTIONS` and the build fails).
+1. A ticket is shaped and sized in its Helix chat; a person approves the size. A ticket that changes trading logic states its reason, goal and exit before approval (hard rule 3).
+2. Moving it to In progress starts its build: Claude works in `/home/dev/.helix/repos/lquid.builds/lq-N` on branch `idea/lq-N`, does what the acceptance criteria ask, runs the tests (`npx vitest run` in `server/` and `client/`), commits on that branch and moves the ticket to review.
+3. Showing the work: `scripts/lq shot --local` takes headless screenshots of the build folder's own `client/dist` (build it first with `cd client && npx vite build`). Nothing live is read or changed.
+4. Helix runs the site: `scripts/lq use idea/lq-N` puts a ticket's branch on lquid.ai, `scripts/lq check` confirms health, and the build that holds the site may run `scripts/lq deploy --fast` (the pipeline's refresh). On acceptance Helix merges the branch into `lquid-mvp`, puts `lquid-mvp` back on the site and pushes. `scripts/lq where <branch>` shows which folder `lq use` would put live, without changing anything.
+5. Builds never deploy, merge or push themselves (hard rule 7). Helix sets `LQ_MAIN` and `LQ_WORKTREES` so `scripts/lq` finds its folders (`.helix/pipeline.json`).
 
-`lq deploy` without `--fast` also runs `vue-tsc` on the client (about 20 s longer). Use it before pushing anything large. Run `scripts/lq` with no arguments for the full command list. All details: [docs/DEPLOY.md](docs/DEPLOY.md).
+If the session runs as root, run `lq` as dev in a clean login shell: `runuser -l dev -c 'cd /home/dev/.helix/repos/lquid && scripts/lq status'` (a plain `runuser -u dev` keeps root's VS Code `NODE_OPTIONS` and the build fails).
 
-Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and worktree; edit there; `scripts/lq use <name>` points the live site at it; `scripts/lq use lquid-mvp` points it back. Merge with `scripts/lq merge <name>`. Rules: [docs/GIT.md](docs/GIT.md).
+Manual fallback (only when Helix is not available and the owner asks for it): `scripts/lq new|use|merge|push` and `scripts/lq deploy --fast` still work as before; export `LQ_MAIN=/home/dev/.helix/repos/lquid LQ_WORKTREES=/home/dev/.helix/repos/lquid.builds` first, since `lq` keeps the old checkout as its default. Run `scripts/lq` with no arguments for the full command list. Details: [docs/DEPLOY.md](docs/DEPLOY.md) and [docs/GIT.md](docs/GIT.md).
 
 ## Stack
 
@@ -85,17 +82,17 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 
 ## Working Style
 
-- **Worklog:** [docs/WORKLOG.md](docs/WORKLOG.md) is the shared short record for Jeremy, Grok and Claude: Now, Next, Waiting on Jeremy, and a dated log (newest first). Update it after every piece of work: one line per item.
+- **Open work lives on the Helix board.** Builds do not add lines to [docs/WORKLOG.md](docs/WORKLOG.md) or [docs/floor/BACKLOG.md](docs/floor/BACKLOG.md); both keep their history up to Dec 15, 2026. A decision from a chat goes into its ticket.
 - Keep responses short. Bullets over paragraphs.
-- Small, targeted changes: read the file, edit, deploy. No broad exploration for a one-file fix.
+- Small, targeted changes: read the file, edit, test, commit. No broad exploration for a one-file fix.
 - **Related features too:** when a change is asked for, look for features of the same kind across the app and update them when it fits (one table → check the other tables; a gesture on one list → the other lists). Say which ones changed and which were left alone.
-- After every live change, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked (build, health, headless look, console errors).
+- At the end of a build, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked (tests, build, headless look, console errors).
 - For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first. Match the existing look.
 - Commit only files you changed, with a clear message. Do not commit `dist/`, `node_modules`, logs or anything from `~/lquid-backups`.
 - Add to [docs/LQUID-DAILY-LOG.md](docs/LQUID-DAILY-LOG.md) only when asked or when a trading-relevant fact changes.
 - Long-running tasks (renders, builds, big tests): say when one starts, with a rough time estimate when you can give one, then post short updates at milestones (about halfway, nearly done, final review). Keep them to one line.
 - Ask the user only when there is no clear path, a business or trading decision is needed, or a root or env step is required.
-- Standing approval: make display, UI, floor and tooling changes as you see fit, and commit and push them (normal push) without asking first. Then report what changed. The Hard Rules still apply: trading logic, the paper accounts, root and env changes stay with the owner.
+- Scope: a build does what its ticket's acceptance criteria ask. Anything more becomes a new ticket. Builds commit on their own branch; Helix merges and pushes after a person accepts the ticket. The Hard Rules still apply: trading logic, the paper accounts, root and env changes stay with the owner.
 - Questions: first answer them yourself from the code, docs and data available. Do not guess and do not invent anything. If it is truly a question for the user, ask it in a simple form; the user will ask for more detail if needed.
 - One question at a time: ask the most important one first and say how many others are waiting.
 - Reviews and findings: one item at a time. Name the areas in one line (for example "issues in the ticker, the desks and the header"), then give only the highest item and wait for direction. Later items often change after that discussion, so do not list them all.

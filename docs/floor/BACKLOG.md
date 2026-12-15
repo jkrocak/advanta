@@ -1,7 +1,9 @@
 # Floor backlog (waiting for the owner's go)
 
-Items the owner has asked for but not yet released for work. Build them only after the owner says go; then move
-each one to "Done" with the date. Display only: nothing here changes trading.
+> **Since Dec 15, 2026 open work lives on the Helix board** (`.helix/board/`, shown in Helix). New items go there as
+> tickets, not here. This file keeps its history below.
+
+Items the owner asked for before the move to Helix. Display only: nothing here changes trading.
 
 ## Open items (already known)
 

@@ -5,10 +5,13 @@
 #   lq deploy [--fast]              build client + API from the ACTIVE checkout, put both live (the usual command)
 #   lq client [--fast]              client only: build (vue-tsc + vite; --fast = vite only), back up /srv/lquid, rsync
 #   lq api                          API only: build to dist-next, swap dist, pm2 restart, health check (auto-rollback)
-#   lq check                        health + live-site read (curl). `lq shot` adds a headless browser look
-#   lq shot                         headless Chromium on the real /srv/lquid files (console errors + screenshots)
-#   lq new <name> [base]            new feature branch + worktree under /home/dev/projects/lquid-worktrees/<name>
-#   lq use <name|lquid-mvp>         point the live site (client + API) at a worktree; lquid-mvp = back to the main checkout
+#   lq check                        health + live-site read (curl); exits 1 when the API health is not 200. `lq shot` adds a headless look
+#   lq shot [--local] [sizes] [ms]  headless Chromium on the real /srv/lquid files (console errors + screenshots);
+#                                   --local = this checkout's own client/dist instead (a build shows its work without going live)
+#   lq new <name> [base]            new feature branch + worktree under $LQ_WORKTREES/<name> (manual fallback; Helix makes ticket folders)
+#   lq use <branch|lquid-mvp>       point the live site (client + API) at a branch's worktree (idea/lq-12, an old feature name);
+#                                   lquid-mvp = back to the main checkout. Helix runs this; builds never do
+#   lq where <branch|lquid-mvp>     dry run: print the folder lq use would put live; changes nothing
 #   lq merge <name>                 merge a feature branch into lquid-mvp (main checkout, normal merge, never force)
 #   lq push                         git push origin lquid-mvp (normal, no force)
 #   lq deps <name>                  give a worktree its own node_modules (run after a branch changes package-lock.json)
@@ -17,12 +20,14 @@
 #   lq rollback client|api|list     undo the last client or API deploy (see docs/DEPLOY.md)
 #   lq init                         one-time: create ~/lquid-active and point pm2 advanta-api at it (already done)
 #
+# Folders: LQ_MAIN = the main checkout, LQ_WORKTREES = the worktree folder (Helix sets both; defaults below).
 # Never reads server/.env*. Worktrees get a symlink to the main checkout's server/.env (a link, not a read).
 # A restart is refused while a trading job is actively running (queue running>0) unless LQ_FORCE=1. See docs/JOBS.md.
 set -euo pipefail
 
-MAIN=/home/dev/projects/advanta
-WT=/home/dev/projects/lquid-worktrees
+MAIN=${LQ_MAIN:-/home/dev/projects/advanta}
+WT=${LQ_WORKTREES:-/home/dev/projects/lquid-worktrees}
+SELF=$(cd "$(dirname "$(readlink -f "${BASH_SOURCE[0]}")")/.." && pwd)   # the checkout this script is in
 ACTIVE=/home/dev/lquid-active
 SRV=/srv/lquid
 BK=/home/dev/lquid-backups
@@ -38,6 +43,20 @@ ts() { date -u +%Y%m%d-%H%M%S; }
 ct() { TZ=America/Chicago date '+%a %b %-d %-I:%M:%S %p CT'; }
 root() { if [ -L "$ACTIVE" ] && [ -d "$ACTIVE" ]; then readlink -f "$ACTIVE"; else echo "$MAIN"; fi; }
 describe() { local r=$1; echo "$(git -C "$r" rev-parse --abbrev-ref HEAD) $(git -C "$r" rev-parse --short HEAD)$([ -n "$(git -C "$r" status --porcelain 2>/dev/null)" ] && echo '+uncommitted')"; }
+
+resolve() { # branch name -> the folder lq use would put live; lquid-mvp = the main checkout
+  local n=$1 p="" b="" found=""
+  if [ "$n" = "$MAINBRANCH" ]; then echo "$MAIN"; return 0; fi
+  while IFS= read -r line; do
+    case "$line" in
+      "worktree "*) p=${line#worktree } ;;
+      "branch "*) b=${line#branch refs/heads/}; [ "$b" = "$n" ] && { found=$p; break; } ;;
+    esac
+  done < <(git -C "$MAIN" worktree list --porcelain 2>/dev/null)
+  if [ -n "$found" ]; then echo "$found"; return 0; fi
+  [ -d "$WT/$n" ] && { echo "$WT/$n"; return 0; }                     # an old feature folder git does not list
+  return 1
+}
 
 lock() {
   [ -n "${LQ_LOCKED:-}" ] && return 0
@@ -62,6 +81,7 @@ guard() {
 
 health() { # prints a one-line summary; returns 0 when the API answers 200
   local code body
+  rm -f /tmp/lq-health.json   # a failed call must not leave the last good answer for uptime_note
   code=$(curl -s -o /tmp/lq-health.json -w '%{http_code}' --max-time 10 "$API/api/lquid/health" || true)
   if [ "$code" = 200 ]; then
     body=$(python3 -c 'import json;d=json.load(open("/tmp/lq-health.json"));i=d.get("info") or {};f=i.get("newsFeed") or {};print("ok=%s mode=%s %s; skeptic=%s; news feed %sh old%s"%(d.get("ok"),d.get("mode"),d.get("checks",{}).get("paperAccounts",{}).get("detail",""),(i.get("skeptic") or {}).get("mode","?"),f.get("ageHours","?")," (STALE for the skeptic)" if f.get("stale") else "")+(lambda m:"" if not m or "error" in m or not (m.get("inWindow") or m.get("stale")) else "; session_model read %sm ago%s"%(m.get("ageMin","?")," (STALE)" if m.get("stale") else ""))(i.get("sessionModel")))' 2>/dev/null || echo "(unparsed)")
@@ -185,15 +205,30 @@ cmd_deploy() { lock; local fast=0; [ "${1:-}" = --fast ] && fast=1; guard
   echo "deployed $(ct): $(describe "$r")"
 }
 
-cmd_check() {
-  echo "$(ct)"; health || true
+cmd_check() { # prints everything, then exits 1 if the API health is not 200 (Helix reads the exit code)
+  local ok=0 code
+  echo "$(ct)"; health || ok=1
   uptime_note
   echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$API/api/lquid/status" || true); echo "API /status without a login: HTTP $code (401 is correct)"
   pm2 describe "$APP" 2>/dev/null | grep -E "status|uptime|restarts|exec cwd|script path" | sed 's/│//g' | tr -s ' ' || true
+  [ "$ok" = 0 ] || { echo "CHECK FAILED: API health is not 200" >&2; return 1; }
 }
 
-cmd_shot() { local r; r=$(root); PW_TOOLS=${PW_TOOLS:-/home/dev/AlignWave} LQ_ROOT=$SRV node "$r/scripts/lq-shot.mjs" "$@"; }
+cmd_shot() { # --local: this checkout's own client/dist (nothing live is read or changed); otherwise the live /srv/lquid
+  local r files
+  if [ "${1:-}" = --local ]; then shift; r=$SELF; files=$SELF/client/dist
+    [ -f "$files/index.html" ] || die "no $files/index.html. Build it first: (cd $SELF/client && npx vite build)"
+  else r=$(root); files=$SRV; fi
+  echo "lq shot on $files"
+  PW_TOOLS=${PW_TOOLS:-/home/dev/AlignWave} LQ_ROOT=$files node "$r/scripts/lq-shot.mjs" "$@"
+}
+
+cmd_where() {
+  local n=${1:-} d; [ -n "$n" ] || die "usage: lq where <branch|$MAINBRANCH>"
+  d=$(resolve "$n") || die "no worktree for branch $n (lq use $n would fail)"
+  echo "$n -> $d  [$(describe "$d")]"
+}
 
 cmd_status() {
   local r; r=$(root)
@@ -222,9 +257,9 @@ cmd_new() {
 cmd_use() {
   lock; guard
   local n=${1:-} d prev
-  [ -n "$n" ] || die "usage: lq use <name|$MAINBRANCH>"
-  if [ "$n" = "$MAINBRANCH" ]; then d=$MAIN; else d=$WT/$n; fi
-  [ -d "$d" ] || die "no checkout at $d (create it: lq new $n)"
+  [ -n "$n" ] || die "usage: lq use <branch|$MAINBRANCH>"
+  d=$(resolve "$n") || die "no worktree for branch $n in git worktree list of $MAIN or under $WT (create one: lq new $n)"
+  [ -d "$d" ] || die "no checkout at $d"
   [ "$(git -C "$d" rev-parse --abbrev-ref HEAD)" != HEAD ] || die "$d is on a detached HEAD"
   prev=$(root); prep_wt "$d"
   build_client "$d" 0; build_api "$d"
@@ -258,7 +293,7 @@ cmd_merge() {
 
 cmd_push() { cd "$MAIN"; [ "$(git rev-parse --abbrev-ref HEAD)" = "$MAINBRANCH" ] || die "main checkout is not on $MAINBRANCH"; git push origin "$MAINBRANCH"; git rev-parse --short HEAD; }
 
-cmd_deps() { lock; local n=${1:-}; local d=$WT/$n; [ -d "$d" ] || die "no worktree $d"
+cmd_deps() { lock; local n=${1:-} d; d=$(resolve "$n") || die "no worktree for branch $n"; [ "$d" != "$MAIN" ] || die "the main checkout already has its own node_modules"
   for p in client server; do [ -L "$d/$p/node_modules" ] && rm "$d/$p/node_modules"; ( cd "$d/$p" && npm ci --no-audit --no-fund >/tmp/lq-deps-$p.log 2>&1 ) || { tail -20 /tmp/lq-deps-$p.log; die "npm ci failed in $p"; }; done
   echo "$n now has its own node_modules"; }
 
@@ -296,7 +331,7 @@ cmd_init() {
 c=${1:-status}; shift || true
 case "$c" in
   status) cmd_status;; deploy) cmd_deploy "$@";; client) cmd_client "$@";; api) cmd_api;; check) cmd_check;; shot) cmd_shot "$@";;
-  new) cmd_new "$@";; use) cmd_use "$@";; merge) cmd_merge "$@";; push) cmd_push;; deps) cmd_deps "$@";; test) cmd_test;;
+  new) cmd_new "$@";; use) cmd_use "$@";; where) cmd_where "$@";; merge) cmd_merge "$@";; push) cmd_push;; deps) cmd_deps "$@";; test) cmd_test;;
   logs) cmd_logs "$@";; rollback) cmd_rollback "$@";; init) cmd_init;;
-  *) sed -n '2,22p' "$0"; exit 1;;
+  *) sed -n '2,25p' "$0"; exit 1;;
 esac

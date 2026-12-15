@@ -1,8 +1,12 @@
 # lquid worklog
 
-Short shared notes for Jeremy, Grok and Claude: where lquid stands, what's next, what's waiting on a decision, and what
+> **Since Dec 15, 2026 open work lives on the Helix board** (`.helix/board/`, shown in Helix). Builds no longer add lines
+> here. This file keeps its history below as it was on the move to Helix; "Now", "Next" and "Waiting on Jeremy" are that
+> day's state, not a live list.
+
+Short shared notes for Jeremy, Grok and Claude: where lquid stood, what was next, what was waiting on a decision, and what
 happened (newest first). One line per item where possible; details live in the linked docs and in git (`git log`).
-Times are Central (CT). Update this file with every piece of work.
+Times are Central (CT).
 
 ## Now
 
