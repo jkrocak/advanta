@@ -100,3 +100,10 @@ Feature branches (a couple at once): `scripts/lq new <name>` makes a branch and 
 - One question at a time: ask the most important one first and say how many others are waiting.
 - Reviews and findings: one item at a time. Name the areas in one line (for example "issues in the ticker, the desks and the header"), then give only the highest item and wait for direction. Later items often change after that discussion, so do not list them all.
 - Screenshots: judge from the conversation whether the user is at a screen watching the app. If they are, send none unless they ask for a preview, mock-up or example; then send the fewest that answer it. If they say they are away (not at the desk, on a phone or tablet, remote), send screenshots when they help, still few.
+
+<!-- helix:start · managed by Helix: this block is replaced when Helix updates its instructions -->
+## Helix
+This project is planned and tracked in Helix, EXDAP's project workspace. The board (tickets and units of work) is in `.helix/`; how it works and the rules for changing it are in `.helix/HELIX.md`:
+
+@.helix/HELIX.md
+<!-- helix:end -->
