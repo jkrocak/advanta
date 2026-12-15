@@ -23,7 +23,7 @@ Change tickets only through the Helix command line, never by editing the ticket 
     move <ID> backlog|ready|in-progress|review
     start <ID>                             approve the proposed size if needed and move to In progress: the build starts
     check <ID> <n> [<n> ...]               tick acceptance criteria (the ticket's checklist) by number; uncheck to undo
-    attach <ID> <file> --caption "..."       a screenshot or short video of the work
+    attach <ID> <file> --caption "..."       a screenshot or short video of the work, as users see it
 
 Approving sizes and accepting work are people's decisions (they decide the bill). In a Helix chat you are talking with the person who runs the project: when they tell you to approve, start, build or move a ticket, do it straight away (`start <ID>` approves and starts the build in one step; `approve <ID>`; `move <ID> <column>`) and say what you did. Never approve on your own judgment; a ticket needs a size before it can be approved. Accepting is always theirs. Run each Helix command on its own (no pipes or `&&`).
 
@@ -37,6 +37,7 @@ Helix commits and pushes board changes itself. Don't commit `.helix/` changes by
 ## Builds
 - Moving a ticket to In progress starts its build: Helix runs Claude in the ticket's chat, in its own git worktree on branch `idea/<ticket>`, one build per project at a time. The board shows the build's state; the ticket's chat shows each step.
 - A build does what the acceptance criteria ask, runs the tests, commits on its branch, attaches a screenshot or short video, and moves the ticket to review. A build never deploys or publishes, whatever the project's own instructions say about deploying: the work is reviewed first, and the person deploys after accepting it. Helix pushes the branch, and merges it into the project branch when the ticket is accepted.
+- **Pictures and clips show the product as its users see it:** pages, screens and flows. Never code, terminals, command output, logs, file paths, settings, keys or other internals, and nothing about how it was built or tested (that goes in the build's reply; test counts or coverage only when the ticket is about a screen that shows them). Work with nothing a user can see attaches nothing and says why (`move <ID> review --no-media "..."`).
 - If a build needs a decision the ticket doesn't settle, it asks and stops; the ticket stays in progress until the person answers in its chat.
 
 ## The live site
