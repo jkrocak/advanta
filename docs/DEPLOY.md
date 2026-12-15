@@ -2,9 +2,30 @@
 
 Everything below runs on the dev server as user `dev`. The helper is `scripts/lq` (in the repo). The server clock is UTC; Central Time is UTC-6.
 
+## Helix runs the site
+
+lquid is run from Helix. The main checkout is Helix's: `/home/dev/.helix/repos/lquid` on `lquid-mvp`. Each ticket is built in its own folder, `/home/dev/.helix/repos/lquid.builds/lq-N`, on branch `idea/lq-N`. `.helix/pipeline.json` tells Helix how to drive `scripts/lq`:
+
+| Helix step | Command (Helix runs it in the main checkout) |
+|------------|----------------------------------------------|
+| Folders | `LQ_MAIN={root}` (main checkout), `LQ_WORKTREES={builds}` (build folders). Without them `lq` keeps the old defaults `~/projects/advanta` and `~/projects/lquid-worktrees`. |
+| Links | `server/.env` in every checkout links to `/home/dev/projects/advanta/server/.env` (never opened); build folders link `client/node_modules` and `server/node_modules` to the main checkout's. |
+| Setup | `npm ci` in `client/` and `server/` of the main checkout. |
+| Show a branch | `scripts/lq use {branch}` (a ticket branch such as `idea/lq-12`, or `lquid-mvp` for the main checkout). Same build, backup, health check and automatic rollback as before. |
+| Refresh | `scripts/lq deploy --fast`, only by the build that holds the site. |
+| Check | `scripts/lq check`: exits 1 when the API health is not 200. |
+
+On acceptance Helix merges the ticket branch into `lquid-mvp`, puts `lquid-mvp` back on the site (or the next ticket in progress) and pushes. Builds never run `lq deploy`, `lq use`, `lq merge` or `lq push`, and never restart the API. A build shows its work with `scripts/lq shot --local` (its own `client/dist`, nothing live read or changed).
+
+`scripts/lq where <branch>` prints the folder `lq use` would put live and changes nothing, for example `LQ_MAIN=/home/dev/.helix/repos/lquid LQ_WORKTREES=/home/dev/.helix/repos/lquid.builds scripts/lq where idea/lq-12`.
+
+Cut-over (once, after LQ-1 is accepted): Helix runs `scripts/lq use lquid-mvp` from its own checkout. That moves `~/lquid-active` from `~/projects/advanta` to `/home/dev/.helix/repos/lquid` (same pm2 app, same `/srv/lquid`, health-checked with automatic rollback). After that the old checkout is not edited; it stays because it holds `server/.env`.
+
+The live pointer, backups, deploy lock, `/srv/lquid` and the pm2 app below are unchanged.
+
 ## How it runs
 
-- **API:** pm2 app `advanta-api`, defined by `ecosystem.lquid.config.js`. It runs `/home/dev/lquid-active/server/dist/src/main.js` with that directory as its cwd, on `127.0.0.1:3010`, `NODE_ENV=production`. `~/lquid-active` is a symlink to the live checkout (default `~/projects/advanta`). The API reads its own `server/.env`; nothing here ever opens it.
+- **API:** pm2 app `advanta-api`, defined by `ecosystem.lquid.config.js`. It runs `/home/dev/lquid-active/server/dist/src/main.js` with that directory as its cwd, on `127.0.0.1:3010`, `NODE_ENV=production`. `~/lquid-active` is a symlink to the live checkout (the Helix main checkout after the cut-over; `~/projects/advanta` before it). The API reads its own `server/.env`; nothing here ever opens it.
 - **Client:** static files built by Vite into `<checkout>/client/dist`, then copied with `rsync -a --delete` into `/srv/lquid/`. Caddy serves `/srv/lquid` at https://lquid.ai (no site gate since Dec 13, 2026: the app sign-in is the only login and sign-up is closed) and forwards `/api` to port 3010. The client polls `/version.json` and an open dashboard reloads itself after a deploy.
 - **API watch.** `pm2 watch` is on for `advanta-api`. It watches only the live `server/dist` tree (the compiled build) with a 3 s delay, and ignores `dist-prev`, `dist-tmp`, `dist-next`, `node_modules`, logs, data, client, worktrees and backups. `lq api` / `lq deploy` build into `dist-next` and swap it in as `dist`, so watch fires only after a finished build, not mid-compile. The client stays static (rebuild + rsync).
 - Ports used by other apps on this server (3001, 3002, 3005, 3101, 3102, 5174) are not LQUID's. Never use them.
@@ -16,11 +37,13 @@ scripts/lq status           # active checkout, pm2 cwd, live client id, health, 
 scripts/lq deploy [--fast]  # client + API from the active checkout (the usual command)
 scripts/lq client [--fast]  # client only (vue-tsc + vite; --fast = vite only)
 scripts/lq api              # API only
-scripts/lq check            # curl: health, live id, /status 401, pm2 line
+scripts/lq check            # curl: health, live id, /status 401, pm2 line; exit 1 when health is not 200
 scripts/lq shot [sizes] [ms]# headless Chromium on /srv/lquid; sizes tv,phone,tabL; prints console errors, screenshots to /tmp/lq-shots
+scripts/lq shot --local ... # the same on this checkout's own client/dist (build first: cd client && npx vite build); LQ_OUT=<dir> picks the folder
+scripts/lq where <branch>   # dry run of lq use: which folder would go live
 scripts/lq test             # vitest, server then client
 scripts/lq logs [n]         # last n API log lines
-scripts/lq new|use|merge|push|deps ...   # branches, see GIT.md
+scripts/lq new|use|merge|push|deps ...   # branches, see GIT.md (Helix runs use, merge and push; by hand only as a fallback)
 scripts/lq rollback list|client|api
 ```
 
@@ -40,7 +63,7 @@ scripts/lq rollback list|client|api
 
 ## Pointing the live site at a branch
 
-`scripts/lq use <name>` builds that worktree (client and API), copies the client to `/srv/lquid`, flips `~/lquid-active` to it, and restarts the API from it (pm2 is recreated from the ecosystem file). `scripts/lq use lquid-mvp` goes back. If the API is unhealthy after a switch, `lq` flips back and restores the client by itself. Only one checkout is live at a time. The paper accounts live in MongoDB, not in a checkout, so switching never changes them, but a feature branch's server code does run against the real database: no trading-logic change on a feature branch goes live without Jeremy's decision.
+Helix does this for ticket branches. `scripts/lq use <branch>` finds the branch's folder through `git worktree list` of the main checkout (so `idea/lq-12` finds its Helix build folder, and an old feature name finds its old worktree; a folder under `LQ_WORKTREES` with that name is the fallback), builds that worktree (client and API), copies the client to `/srv/lquid`, flips `~/lquid-active` to it, and restarts the API from it (pm2 is recreated from the ecosystem file). `scripts/lq use lquid-mvp` goes back. If the API is unhealthy after a switch, `lq` flips back and restores the client by itself. Only one checkout is live at a time. The paper accounts live in MongoDB, not in a checkout, so switching never changes them, but a feature branch's server code does run against the real database: no trading-logic change on a feature branch goes live without Jeremy's decision, and a ticket that changes trading logic states its reason, goal and exit in the ticket before its size is approved.
 
 ## Health checks
 
