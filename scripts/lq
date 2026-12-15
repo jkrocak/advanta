@@ -70,6 +70,30 @@ health() { # prints a one-line summary; returns 0 when the API answers 200
   echo "API health HTTP $code"; return 1
 }
 
+uptime_note() { # API start from health.info.process vs the last lq restart in deploys.log; flags a restart lq did not make
+  python3 - "$BK/deploys.log" <<'PY' 2>/dev/null || true
+import json, sys, datetime as dt, zoneinfo
+try:
+    p = (json.load(open("/tmp/lq-health.json")).get("info") or {}).get("process") or {}
+    st = dt.datetime.fromisoformat(p["startedAt"].replace("Z", "+00:00"))
+except Exception:
+    sys.exit(0)
+last = None
+try:
+    for line in open(sys.argv[1]):
+        f = line.split()
+        if len(f) > 1 and f[1] in ("api", "use", "rollback-api"):
+            last = dt.datetime.fromisoformat(f[0].replace("Z", "+00:00"))
+except Exception:
+    pass
+ct = st.astimezone(zoneinfo.ZoneInfo("America/Chicago"))
+note = "API up since %s CT (%sh %sm, pid %s)" % (ct.strftime("%a %b %-d %-I:%M %p"), p.get("uptimeMin", 0) // 60, p.get("uptimeMin", 0) % 60, p.get("pid"))
+if last is not None and (st - last).total_seconds() > 120:
+    note += "; NOT from an lq deploy (last lq restart %s CT): check ~/.pm2/pm2.log and lq logs" % last.astimezone(ct.tzinfo).strftime("%a %b %-d %-I:%M %p")
+print(note)
+PY
+}
+
 watching() { pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print(any(p["name"]=="'"$APP"'" and bool(p["pm2_env"].get("watch")) for p in json.load(sys.stdin)))' 2>/dev/null | grep -q True; }
 
 restart_api() { # after a dist swap. With pm2 watch on, the swap itself restarts the API (3 s watch delay): wait for the new pid, do not restart twice
@@ -163,6 +187,7 @@ cmd_deploy() { lock; local fast=0; [ "${1:-}" = --fast ] && fast=1; guard
 
 cmd_check() {
   echo "$(ct)"; health || true
+  uptime_note
   echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
   code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 10 "$API/api/lquid/status" || true); echo "API /status without a login: HTTP $code (401 is correct)"
   pm2 describe "$APP" 2>/dev/null | grep -E "status|uptime|restarts|exec cwd|script path" | sed 's/│//g' | tr -s ' ' || true
@@ -178,6 +203,7 @@ cmd_status() {
   echo "pm2 runs:   $(pm2 describe "$APP" 2>/dev/null | awk -F'│' '/exec cwd/{gsub(/ /,"",$3);print $3}')   (status: $(pm2 jlist 2>/dev/null | python3 -c 'import sys,json;print([p["pm2_env"]["status"] for p in json.load(sys.stdin) if p["name"]=="'"$APP"'"])'))"
   echo "live client: $(cat "$SRV/version.json" 2>/dev/null)"
   health || true
+  uptime_note
   echo "--- worktrees"; git -C "$MAIN" worktree list | while read -r p h b; do [ "$p" = "$r" ] && echo "* $p $h $b" || echo "  $p $h $b"; done
   echo "--- last deploys"; tail -n 6 "$BK/deploys.log" 2>/dev/null || true
 }

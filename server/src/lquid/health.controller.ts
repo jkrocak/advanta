@@ -59,8 +59,18 @@ export function sessionInfo(rows: { symbol?: string; date?: string; status?: str
 }
 
 /**
+ * The API process itself (info only, never part of `ok`): pid, when it started and minutes up. Lets `lq check` and the
+ * 4-hour reviews see a restart that did not come from an `lq` deploy (for example a pm2 daemon restart), which the job
+ * queue would recover silently (docs/JOBS.md).
+ */
+export function processInfo(uptimeSec: number = process.uptime(), now = Date.now(), pid = process.pid) {
+  const up = Math.max(0, Number.isFinite(uptimeSec) ? uptimeSec : 0);
+  return { pid, startedAt: new Date(Math.round(now - up * 1000)).toISOString(), uptimeMin: Math.floor(up / 60) };
+}
+
+/**
  * Minimal health check for monitoring (no auth; the site gate still applies from outside).
- * Exposes no account values, only freshness and job status. `info` (skeptic mode, news feed age, session_model heartbeat) is context for checks, not part of `ok`.
+ * Exposes no account values, only freshness and job status. `info` (skeptic mode, news feed age, session_model heartbeat, API process start) is context for checks, not part of `ok`.
  */
 @Controller('lquid/health')
 export class HealthController {
@@ -126,6 +136,6 @@ export class HealthController {
     } catch (e) {
       jobs = { error: (e as Error).message };
     }
-    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, session: sessionOf(), jobs, info: await this.info(), at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
+    return { ok: Object.values(checks).every((c) => c.ok), mode: TRADING_MODE, session: sessionOf(), jobs, info: { ...(await this.info()), process: processInfo() }, at: new Date().toISOString(), expectedSession: expected, checks, ms: Date.now() - started };
   }
 }

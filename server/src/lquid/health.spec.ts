@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { jobOk, feedInfo, sessionInfo, INTRADAY_RUNNING_LIMIT_MS } from "./health.controller";
+import { jobOk, feedInfo, sessionInfo, processInfo, INTRADAY_RUNNING_LIMIT_MS } from "./health.controller";
 import { healthExpectedSession } from "./market-time";
 
 // Fri 2026-12-04; ET = UTC-5
@@ -76,5 +76,18 @@ describe("sessionInfo (session_model heartbeat, info only)", () => {
     expect(sessionInfo([], Date.parse("2026-12-09T23:00:00Z"))).toMatchObject({ inWindow: false, stale: false });
     expect(sessionInfo([], Date.parse("2026-12-12T17:30:00Z")).stale).toBe(false);
     expect(sessionInfo([], now, true)).toMatchObject({ off: true, stale: false });
+  });
+});
+
+describe("processInfo (API process start, info only)", () => {
+  const now = at("2026-12-10T09:30:00Z").getTime();
+  it("start time and whole minutes up from the uptime", () => {
+    expect(processInfo(3 * 3600 + 22 * 60 + 7, now, 42)).toEqual({ pid: 42, startedAt: "2026-12-10T06:07:53.000Z", uptimeMin: 202 });
+  });
+  it("a fresh process is 0 minutes up", () => {
+    expect(processInfo(12.4, now, 1).uptimeMin).toBe(0);
+  });
+  it("a bad uptime reads as just started", () => {
+    expect(processInfo(NaN, now, 1)).toEqual({ pid: 1, startedAt: "2026-12-10T09:30:00.000Z", uptimeMin: 0 });
   });
 });
