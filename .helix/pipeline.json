@@ -1,0 +1,17 @@
+{
+  "branch": "lquid-mvp",
+  "ticketBranch": "idea/{id}",
+  "env": { "LQ_MAIN": "{root}", "LQ_WORKTREES": "{builds}" },
+  "links": {
+    "server/.env": "/home/dev/projects/advanta/server/.env",
+    "client/node_modules": "{root}/client/node_modules",
+    "server/node_modules": "{root}/server/node_modules"
+  },
+  "setup": ["npm --prefix client ci --no-audit --no-fund", "npm --prefix server ci --no-audit --no-fund"],
+  "serve": {
+    "url": "https://lquid.ai",
+    "show": "scripts/lq use {branch}",
+    "refresh": "scripts/lq deploy --fast",
+    "check": "scripts/lq check"
+  }
+}
