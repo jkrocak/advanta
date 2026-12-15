@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-15
 approved_by: Jeremy (temporary) (in chat: "Yes")
-submitted:
+submitted: 2026-12-15
 accepted:
 accepted_by:
 final_units:
@@ -49,17 +49,17 @@ Changes:
 Cut-over: once this ticket is accepted, Helix runs scripts/lq use lquid-mvp from its own checkout, which moves the live site from /home/dev/projects/advanta to /home/dev/.helix/repos/lquid (same pm2 app, same /srv/lquid, health-checked with automatic rollback). After that, the old checkout is no longer edited; it is kept because it holds server/.env.
 
 ## Acceptance criteria
-- [ ] Helix pipeline file .helix/pipeline.json added as in the description
-- [ ] scripts/lq reads the main checkout and worktree folders from LQ_MAIN and LQ_WORKTREES (defaults stay the current paths)
-- [ ] lq use accepts a Helix ticket branch such as idea/lq-12 and finds its build folder; lq use lquid-mvp means the main checkout
-- [ ] New lq where <branch> prints the folder lq use would put live and changes nothing
-- [ ] lq check exits with an error when the API health check fails
-- [ ] New lq shot --local takes screenshots of the checkout's own built client so a build can show its work without being live
-- [ ] CLAUDE.md describes the Helix way of working: Helix folders are allowed places; builds commit on their own branch and never deploy; Helix shows the work on the site and merges and pushes it (replacing the daily loop and the standing commit-and-push approval)
-- [ ] CLAUDE.md: a ticket that changes trading logic states its reason and goal and exit in the ticket before its size is approved
-- [ ] docs/DEPLOY.md and docs/GIT.md describe the Helix checkout and ticket branches and say Helix runs lq use and the merge and push; manual lq new / merge / push kept as a fallback
-- [ ] docs/WORKLOG.md and docs/floor/BACKLOG.md point to the Helix board for open work; builds no longer add worklog lines; history kept
-- [ ] Server and client tests pass and lq where is checked on the main checkout and on a build folder
+- [x] Helix pipeline file .helix/pipeline.json added as in the description
+- [x] scripts/lq reads the main checkout and worktree folders from LQ_MAIN and LQ_WORKTREES (defaults stay the current paths)
+- [x] lq use accepts a Helix ticket branch such as idea/lq-12 and finds its build folder; lq use lquid-mvp means the main checkout
+- [x] New lq where <branch> prints the folder lq use would put live and changes nothing
+- [x] lq check exits with an error when the API health check fails
+- [x] New lq shot --local takes screenshots of the checkout's own built client so a build can show its work without being live
+- [x] CLAUDE.md describes the Helix way of working: Helix folders are allowed places; builds commit on their own branch and never deploy; Helix shows the work on the site and merges and pushes it (replacing the daily loop and the standing commit-and-push approval)
+- [x] CLAUDE.md: a ticket that changes trading logic states its reason and goal and exit in the ticket before its size is approved
+- [x] docs/DEPLOY.md and docs/GIT.md describe the Helix checkout and ticket branches and say Helix runs lq use and the merge and push; manual lq new / merge / push kept as a fallback
+- [x] docs/WORKLOG.md and docs/floor/BACKLOG.md point to the Helix board for open work; builds no longer add worklog lines; history kept
+- [x] Server and client tests pass and lq where is checked on the main checkout and on a build folder
 
 ## History
 - 2026-12-15 created, 2 units proposed (Claude (Helix chat))
@@ -67,3 +67,6 @@ Cut-over: once this ticket is accepted, Helix runs scripts/lq use lquid-mvp from
 - 2026-12-15 approved at 2 units (Jeremy (temporary) (in chat: "Yes"))
 - 2026-12-15 backlog → ready (Claude (Helix chat))
 - 2026-12-15 ready → in-progress (Claude (Helix chat))
+- 2026-12-15 ticked criteria 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (Claude (Helix chat))
+- 2026-12-15 ticked criterion 11 (Claude (Helix chat))
+- 2026-12-15 in-progress → review (Claude (Helix chat))
