@@ -6,9 +6,9 @@ units: 2
 approved: 2026-12-15
 approved_by: Jeremy (temporary) (in chat: "Yes")
 submitted: 2026-12-15
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-15
+accepted_by: Jeremy (temporary)
+final_units: 2
 batch: no
 needs:
 blocks:
@@ -70,3 +70,4 @@ Cut-over: once this ticket is accepted, Helix runs scripts/lq use lquid-mvp from
 - 2026-12-15 ticked criteria 1, 2, 3, 4, 5, 6, 7, 8, 9, 10 (Claude (Helix chat))
 - 2026-12-15 ticked criterion 11 (Claude (Helix chat))
 - 2026-12-15 in-progress → review (Claude (Helix chat))
+- 2026-12-15 accepted (Jeremy (temporary)), 2 units
