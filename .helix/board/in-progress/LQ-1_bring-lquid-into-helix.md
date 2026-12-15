@@ -3,8 +3,8 @@ id: LQ-1
 title: Bring lquid into Helix
 type: feature
 units: 2
-approved:
-approved_by:
+approved: 2026-12-15
+approved_by: Jeremy (temporary) (in chat: "Yes")
 submitted:
 accepted:
 accepted_by:
@@ -64,3 +64,6 @@ Cut-over: once this ticket is accepted, Helix runs scripts/lq use lquid-mvp from
 ## History
 - 2026-12-15 created, 2 units proposed (Claude (Helix chat))
 - 2026-12-15 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-15 approved at 2 units (Jeremy (temporary) (in chat: "Yes"))
+- 2026-12-15 backlog → ready (Claude (Helix chat))
+- 2026-12-15 ready → in-progress (Claude (Helix chat))
