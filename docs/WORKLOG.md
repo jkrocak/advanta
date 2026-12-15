@@ -40,6 +40,7 @@ Times are Central (CT). Update this file with every piece of work.
 
 ## Log
 
+- Dec 15, 12:45 PM CT (Claude, exdap session): committed the live-but-uncommitted health `info.process` / `lq` restart-note work (from Dec 10) and two untracked notes, ahead of moving lquid onto Helix. Old merged worktrees still hold untracked leftovers (node_modules, .claude/, `lquid-floor-visuals/docs/floor-visuals`, `lquid-openfill/server/scripts/openfill-mark-controls.ts`); left as they were.
 **Dec 14**
 - 9:12 PM: **Performance view** (Strategies → Whole portfolio, now its first tab; the floor's Strategies menu opens on it):
   lquid against the S&P 500 and Nasdaq-100 since the start (hover for any day), drawdown under it, six headline tiles, and
