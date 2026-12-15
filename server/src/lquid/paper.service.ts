@@ -20,6 +20,7 @@ import { atomic } from './jobs/atomic';
 import { etDateOf } from './market-time';
 import { capBinds, capOfReason } from './core/capbinds';
 import { skipTrail } from './core/skiptrail';
+import { benchOnDays, rStats } from './perf';
 import { SkepticService } from './skeptic.service';
 import { WeightingService } from './weighting.service';
 import { SESSION_ID, SESSION_V1 } from './core/session-config';
@@ -888,6 +889,7 @@ export class PaperService implements OnModuleInit {
         id: c.id, name: c.name, short: c.short, rung: (c as any).rung ?? 'daily', ...((c as any).noDesk ? { noDesk: true } : {}), cost, value, pctOfEquity: equity ? cost / equity : 0,
         open: mine.length, pending: pending.filter((o) => o.strategyId === c.id).length, skipped: skipped.filter((o) => o.strategyId === c.id).length,
         realized: closedMine.reduce((a, p) => a + (p.pnl ?? 0), 0), unrealized: mine.reduce((a, p) => a + p.shares * ((p.mark ?? p.lastClose) - p.entry), 0), closed: closedMine.length,
+        ...rStats(closedMine), // performance view (display only)
       };
     });
     // open trades per session by sleeve (from entry / exit dates; intraday entries count on their session)
@@ -943,6 +945,8 @@ export class PaperService implements OnModuleInit {
       openRisk, openRiskPct: equity ? openRisk / equity : 0,
       paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
       benchmarks: [bench(series?.spy, 'SPY'), bench(series?.qqq, 'QQQ')].filter(Boolean),
+      // performance view (display only): S&P 500 / Nasdaq-100 closes on each equity-curve day
+      benchCurve: { spy: benchOnDays(curve.map((c) => c.date), series?.spy), qqq: benchOnDays(curve.map((c) => c.date), series?.qqq) },
       sleeves, open, controlOpen, pending, skipped: skipped.slice(0, 100), skipReasons: skipAgg.map((x: any) => ({ reason: x._id, n: x.n })),
       closed: closedList, closedTotal: closedPos.length, vetoed: vetoList.map(slim), cancelled: cancelList.map(slim),
       orderCounts: { skipped: skipAgg.reduce((a: number, x: any) => a + x.n, 0), vetoed: nVetoed, cancelled: nCancelled },

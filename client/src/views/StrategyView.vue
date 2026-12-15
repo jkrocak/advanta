@@ -74,7 +74,11 @@
             <button v-for="v in ALL_VIEWS" :key="v.k" type="button" role="tab" class="dx-chip" :class="{ on: view === v.k }" :aria-selected="view === v.k" :data-testid="'view-' + v.k" @click="setView(v.k)">{{ v.label }}</button>
           </div>
         </div>
-        <TradesView v-if="view === 'trades'" embedded />
+        <template v-if="view === 'performance'">
+          <PerformanceCard v-if="pf" :pf="pf" @pick="pick" />
+          <p v-else class="card text-sm muted">Loading…</p>
+        </template>
+        <TradesView v-else-if="view === 'trades'" embedded />
         <div v-else class="card" data-testid="sd-compare">
           <h3 class="card-title">Every portfolio desk side by side</h3>
           <CompareTable v-if="store.compare?.length" :rows="store.compare.filter((r: any) => r.sleeve)" />
@@ -237,8 +241,9 @@ import { artFor } from '../lib/strategyArt'
 import { fromBench, fromShadow, fromSleeve, type Example } from '../lib/strategyExamples'
 const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
 const PaperView = defineAsyncComponent(() => import('./PaperView.vue'))
+const PerformanceCard = defineAsyncComponent(() => import('../components/strategy/PerformanceCard.vue'))
 
-type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare'
+type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare' | 'performance'
 /** panel: shown over the floor (Dec 14); its URL keys stay next to the floor's own */
 const props = defineProps<{ panel?: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -272,10 +277,10 @@ const views = computed(() => {
   out.push({ k: 'rules', label: 'Exact rules' })
   return out
 })
-const ALL_VIEWS: { k: View; label: string }[] = [{ k: 'trades', label: 'Every trade' }, { k: 'compare', label: 'Desks side by side' }]
+const ALL_VIEWS: { k: View; label: string }[] = [{ k: 'performance', label: 'Performance' }, { k: 'trades', label: 'Every trade' }, { k: 'compare', label: 'Desks side by side' }]
 const view = computed<View>(() => {
   const v = String(route.query.view || '') as View
-  if (selectedId.value === 'all') return v === 'compare' ? 'compare' : 'trades'
+  if (selectedId.value === 'all') return v === 'compare' || v === 'trades' ? v : 'performance' // Dec 14: Performance first
   return views.value.some((x) => x.k === v) ? v : 'overview'
 })
 function pick(id: string) {
@@ -317,7 +322,7 @@ const kpis = computed(() => {
   const tab = String(route.query.tab || '')
   const onAll = selectedId.value === 'all' && view.value === 'trades'
   return [
-    { key: 'equity', label: 'Equity', value: p ? usd(p.equity, 0) : '—', tone: '', sub: p ? `${pct(p.returnPct, 2, true)} since ${p.startedOn ?? 'start'}` : 'loading', subTone: tone(p?.returnPct), on: false, go: () => goTrades() },
+    { key: 'equity', label: 'Equity', value: p ? usd(p.equity, 0) : '—', tone: '', sub: p ? `${pct(p.returnPct, 2, true)} since ${p.startedOn ?? 'start'}` : 'loading', subTone: tone(p?.returnPct), on: selectedId.value === 'all' && view.value === 'performance', go: () => go({ s: 'all', view: 'performance' }) },
     { key: 'today', label: 'Today', value: p?.today ? signedUsd(p.today.change) : '—', tone: tone(p?.today?.change), sub: p?.today ? pct(p.today.changePct, 2, true) : 'no change yet', subTone: tone(p?.today?.change), on: false, go: () => goTrades() },
     { key: 'open', label: 'Open trades', value: String(p?.open?.length ?? '—'), tone: '', sub: p ? `open P&L ${signedUsd(openPnl)}` : '', subTone: tone(openPnl), on: onAll && tab === 'open', go: () => goTrades('open') },
     { key: 'pending', label: 'Waiting', value: String(p?.pending?.length ?? '—'), tone: '', sub: 'fill at the next open', subTone: '', on: onAll && tab === 'pending', go: () => goTrades('pending') },

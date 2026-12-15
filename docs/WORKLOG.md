@@ -8,7 +8,7 @@ Times are Central (CT). Update this file with every piece of work.
 
 - **Site = the floor.** The v10 room (Trade Rail) is the main page. Strategies and Market open as sheets over it; links
   inside stay on the floor. Old pages still work for direct links. Detail: [UX-CONSOLIDATION.md](UX-CONSOLIDATION.md).
-- **Strategies sheet:** whole-portfolio tiles, every strategy in one list (portfolio desks, intraday, bench, practice), each with
+- **Strategies sheet:** opens on Performance (vs S&P 500 / Nasdaq-100, drawdown, where the result comes from); whole-portfolio tiles, every strategy in one list (portfolio desks, intraday, bench, practice), each with
   How it works (drawn), Trades, Money and positions, Exact rules. Bench close/live pairs show as one entry.
 - **Trading:** paper only, one shared $10,000, 9 portfolio desks + session model + range 1h/4h. 13 strategies on the bench
   (own ledgers, off the floor), counting from Dec 14. HI52 intraday runs in SHADOW (records only). Skeptic in shadow.
@@ -41,6 +41,10 @@ Times are Central (CT). Update this file with every piece of work.
 ## Log
 
 **Dec 14**
+- 9:12 PM: **Performance view** (Strategies → Whole portfolio, now its first tab; the floor's Strategies menu opens on it):
+  lquid against the S&P 500 and Nasdaq-100 since the start (hover for any day), drawdown under it, six headline tiles, and
+  each desk's dollars and R record, marked "too early" under 30 closed trades. Portfolio details links to it. API adds the
+  index closes per curve day and R totals per desk (display only). Tests: server 594/594, client 303/303.
 - 9:41 AM: Potential buys and In trades on desktop: drag up/down with the mouse or use the wheel / trackpad to turn
   pages (as the tablet swipe does). Standing rule from Jeremy: any change also checks the related features (all tables, all swipes).
 - 9:40 AM: Three Dec 12 files owned by root (candleChart.ts, swipe.ts, swipe.spec.ts) replaced by identical dev-owned copies

@@ -13,6 +13,7 @@
       <div class="flex flex-wrap gap-2 text-xs" data-testid="bench">
         <span v-for="b in pf.benchmarks" :key="b.symbol" class="rounded-full bg-white/5 px-2.5 py-1" :title="`${b.symbol} close ${b.from} → ${b.to}`">{{ b.symbol === 'SPY' ? 'S&P 500' : 'Nasdaq-100' }} <span :class="tone(b.returnPct)">{{ pct(b.returnPct, 2, true) }}</span></span>
         <span class="rounded-full bg-white/5 px-2.5 py-1">Portfolio <span :class="tone(pf.returnPct)">{{ pct(pf.returnPct, 2, true) }}</span></span>
+        <RouterLink to="/strategy?s=all&view=performance" class="self-center text-lq-soft hover:underline" data-testid="perf-link">Performance, drawn →</RouterLink>
       </div>
     </section>
     <div v-else class="card muted">{{ pfErr || 'Loading…' }}</div>

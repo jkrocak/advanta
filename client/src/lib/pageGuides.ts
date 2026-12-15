@@ -38,7 +38,7 @@ export const PAGE_GUIDES: Record<PageId, PageGuideDef> = {
     summary: 'Every strategy, its trades and its money in one place. Pick the whole portfolio or one strategy on the left, then a tab.',
     steps: [
       { text: 'The tiles at the top are the whole portfolio. Click Open, Waiting, Closed or Not taken to see that list.', vis: { kind: 'dot', color: '#7DD3FC' } },
-      { text: 'Whole portfolio: every trade from every desk, and the desks side by side.', vis: { kind: 'key', text: 'ALL' } },
+      { text: 'Whole portfolio: Performance (lquid against the S&P 500 and Nasdaq-100, drawdown, where the result comes from), every trade, and the desks side by side.', vis: { kind: 'key', text: 'ALL' } },
       { text: 'One strategy: How it works (drawn, in plain words, with real examples), its Trades, its Money and positions, and the Exact rules.', vis: { kind: 'key', text: 'DBL7' } },
       { text: 'On a trade the bar runs from the stop (red) to the target (green); the dot is the price now. Click any trade for its chart and story.', vis: { kind: 'gauge' } },
       { text: 'Bench strategies trade on their own paper ledger, off the floor, until their record earns a desk. Practice rows only record.', vis: { kind: 'dot', color: '#FCD34D' } },

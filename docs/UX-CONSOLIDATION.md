@@ -32,6 +32,7 @@ The same views still work as pages for direct links (`/strategy`, `/stocks`, `/s
 4. Bench pairs (close-based + `_live`) are one list entry with a "When it buys" switch.
 5. Strategies and Market open over the floor; Portfolio details and Lab off the floor menu; Full view on a floor stock.
 7. Batch price lines (`/api/lquid/sparks`); login hardened; Money tab tables folded; phone bottom bar (Portfolio, Strategies, Market).
+8. Performance view first under Strategies → Whole portfolio: equity vs S&P 500 / Nasdaq-100, drawdown, per-desk dollars and R with a 30-trade "too early" mark (`components/strategy/PerformanceCard.vue`, `lib/perf.ts`).
 6. Market screener: Cards / Table switch (Top 10 opens as cards, All as the table); cards add trend, RSI(2), sector and a news-veto flag. Filters, saved views, columns and CSV unchanged.
 
 ## Next (in order)
