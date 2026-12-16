@@ -41,6 +41,23 @@ Unverified claims: the sources describe the rules and their authors' results. No
 | 50-day over 200-day average crossover (golden cross) with a market filter | widely published trend rule (Faber, "A Quantitative Approach to Tactical Asset Allocation", 2007, for the 10-month average variant) | slow trend |
 | Intraday: first-hour opening range breakout on the 15-minute bars we already store | Toby Crabel (1990) | intraday momentum (second round) |
 
+## Ideas from Jeremy (notes only: not queued, not built)
+Jeremy's own setups for the short-term half of his money. They are not published-rule bench candidates (above), and no
+work starts until Jeremy decides; a strategy built from one gets its own spec with a reason, goal and exit (CLAUDE.md hard rule 3).
+
+**Volume-profile shelf ladder** (noted Dec 16, 2026; Jeremy wants to see how the ALAB channel strategy does first)
+- **Setup:** after a big downtrend, price holds on a high-volume shelf and goes sideways.
+- **Entries:** one buy ladder on that upper shelf. A second ladder only if price drops through the thin-volume gap to the
+  next shelf down.
+- **Risk:** no stop, only on stocks Jeremy is comfortable owning long term.
+- **Breakout:** if price breaks out above the shelf, keep a runner toward the prior highs.
+- **Testing:** run it alongside the ALAB channel ladder ([ALAB-CHANNEL.md](ALAB-CHANNEL.md)); the two might be combined
+  later. It might also suit another stock Jeremy holds that is acting similarly.
+- **Context:** this sleeve is Jeremy's short-term half (the other half sits with a long-term advisor), aiming for 10-20%
+  swing trades.
+- **Related here:** the shelves and thin gaps are the same volume-at-price reads as the two-shelf pair (TSHS / TSHL) and
+  the Patterns page; those have stops and fixed targets, this would not.
+
 ## Log
 | Date | Added | Note |
 |---|---|---|

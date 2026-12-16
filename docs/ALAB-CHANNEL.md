@@ -87,3 +87,9 @@ A tranche a cap shrinks or blocks is logged with the reason; a blocked one is al
 4. "Below the channel" is set by the close, so a tranche touched during the session that closes under 175 still fills.
 5. "Breakout above 240" is logged on a daily close above 240.
 6. At $10,000 equity a tranche is about $375, so 1 or 2 ALAB shares at about $200 (whole shares, per the spec).
+
+## Related idea (note only)
+
+A volume-profile shelf ladder (two ladders on stacked high-volume shelves, no stop, a runner on a breakout) is noted in
+[strategy-scouting.md](strategy-scouting.md#ideas-from-jeremy-notes-only-not-queued-not-built). Jeremy wants to see how
+this channel ladder does first; the two might be combined later.
