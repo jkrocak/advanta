@@ -11,7 +11,7 @@ import { BENCH_CANDIDATE_FROM, CANDIDATE_FROM, strategyKey } from './core/strate
 import { FamilyInput, LIFECYCLE_V1, LTrade, Review, reviewLifecycle, renderReport, Tier } from './core/lifecycle';
 import { BenchService } from './bench.service';
 import { familyOfCfg, MANAGED_FAMILIES, PINNED_FAMILIES, SHORT_FAMILIES, TierService } from './tiers.service';
-import { ALAB_CHANNEL_V1 } from './core/alab-channel';
+import { ALAB_CHANNEL_V2 } from './core/alab-channel-v2';
 import { fridayOnOrBefore } from './weighting.service';
 import { strategyFamily } from './core/weighting';
 
@@ -101,10 +101,10 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
       let entries: number;
       if (row.tier === 'bench') entries = await this.bench.entriesSince(family, since);
       else {
-        const closedPos = await this.positions.countDocuments({ account: PORTFOLIO_ACCOUNT, status: 'closed', strategyId: { $in: [...cfgs.map((c) => c.id), ...(family === ALAB_CHANNEL_V1.id ? [family] : [])] }, entryDate: { $gte: since } });
+        const closedPos = await this.positions.countDocuments({ account: PORTFOLIO_ACCOUNT, status: 'closed', strategyId: { $in: [...cfgs.map((c) => c.id), ...(family === ALAB_CHANNEL_V2.id ? [family] : [])] }, entryDate: { $gte: since } });
         entries = closedPos + openPos.filter((p) => strategyFamily(String(p.strategyId)) === family && String(p.entryDate) >= since).length;
       }
-      const versions = [...new Set([...cfgs.map(strategyKey), ...(family === ALAB_CHANNEL_V1.id ? [`${ALAB_CHANNEL_V1.id}@${ALAB_CHANNEL_V1.version}`] : []), ...trades.map((t) => t.version)])];
+      const versions = [...new Set([...cfgs.map(strategyKey), ...(family === ALAB_CHANNEL_V2.id ? [`${ALAB_CHANNEL_V2.id}@${ALAB_CHANNEL_V2.version}`] : []), ...trades.map((t) => t.version)])];
       out.push({ family, tier: row.tier, tierSince: since, lastChange: row.lastChange, trades, entriesInTier: entries, versions, managed: !PINNED_FAMILIES.has(family), ...(SHORT_FAMILIES.has(family) ? { noPromote: true } : {}) });
     }
     return out;
@@ -117,7 +117,7 @@ export class LifecycleService implements OnModuleInit, OnModuleDestroy {
     const scouted = (await this.tiers.history(200))
       .filter((l: any) => l.kind === 'scouted' && (!before || iso(l.at) > before))
       .map((l: any) => ({ family: String(l.family), at: iso(l.at), note: String(l.reason) }));
-    const names = { ...Object.fromEntries(ALL_DAILY.map((c) => [familyOfCfg(c), c.short])), [ALAB_CHANNEL_V1.id]: ALAB_CHANNEL_V1.short };
+    const names = { ...Object.fromEntries(ALL_DAILY.map((c) => [familyOfCfg(c), c.short])), [ALAB_CHANNEL_V2.id]: ALAB_CHANNEL_V2.short };
     return { rv, before, scouted, names };
   }
 

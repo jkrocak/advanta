@@ -213,7 +213,7 @@ const ART: Record<ArtKey, () => Omit<ArtSpec, 'key'>> = {
         { y: 205, label: 'B1 205', tone: 'entry', from: 38, dashed: true }, { y: 195, label: 'B2 195', tone: 'entry', from: 38, dashed: true },
         { y: 185, label: 'B3 185', tone: 'entry', from: 38, dashed: true }, { y: 175, label: 'B4 175 (a close under = stop adding, hold)', tone: 'entry', from: 38, dashed: true },
       ],
-      segs: [], steps: ['ALAB swings between about 175 and 240 (lows Nov 5, Nov 20, Dec 11; highs Nov 11, Nov 19, Dec 1).', 'Dips buy a quarter of the stake at 205, 195, 185 and 175. A close under 175 stops the buying; the shares are held (no stop).', 'Rallies sell in steps at 218, 229 and 240; 250 sells the rest. Then the ladder resets.'] }
+      segs: [], steps: ['ALAB swings between about 175 and 240 (lows Nov 5, Nov 20, Dec 11; highs Nov 11, Nov 19, Dec 1).', 'Daily layer: dips buy at 205, 195, 185 and 175. A close under 175 stops all buying; the shares are held (no stop).', 'Rallies sell in steps at 218, 229 and 240; 250 sells the rest. Then the ladder resets.', 'Inside each day, a second ladder of small 4-hour trades (buys at 210, 200, 190, 180; each sells about 4.5% higher).'] }
   },
   session: () => {
     const c = path([[0, 100], [12, 101.2], [16, 99.8], [28, 100.6], [34, 98.6], [38, 98.9], [40, 99.9], [48, 101.2]], 43, 0.15)

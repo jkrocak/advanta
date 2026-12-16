@@ -103,7 +103,7 @@ describe('alab_channel (ALAB channel ladder)', () => {
   const st = { ...status, strategies: [...status.strategies, { id: 'alab_channel', name: 'ALAB channel ladder', short: 'ALAB channel', version: '1.0.0', rulesText: rules, source: [], startsOn: '2026-12-17', tier: 'active' }] }
   it('is a portfolio strategy with its own guide and the channel drawn with the locked levels', () => {
     const x = buildCatalog({ status: st, compare, life }).find((c) => c.id === 'alab_channel')!
-    expect(x).toMatchObject({ group: 'portfolio', code: 'ALCH', status: 'Active · ALAB only, ladder on the daily bar', startsOn: '2026-12-17' })
+    expect(x).toMatchObject({ group: 'portfolio', code: 'ALCH', status: 'Active · ALAB only, daily + 4-hour ladders', startsOn: '2026-12-17' })
     expect(x.guide?.art).toBe('channel')
     const a = artFor('channel')
     expect(a.lines.map((l) => l.y)).toEqual([250, 240, 229, 218, 207.5, 205, 195, 185, 175])

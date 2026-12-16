@@ -1,21 +1,26 @@
-# ALAB channel ladder: alab_channel@1.0.0 (paper only)
+# ALAB channel ladder: alab_channel@2.0.0 (paper only)
 
-Requested by Jeremy, Wed Dec 16, 2026, 2:23 PM CT. A strategy for ALAB only that trades the sideways channel it has
-been in since Nov 5, 2026: scale in with 25% tranches on dips, scale out in tranches on rallies, no stop loss (Jeremy is
-happy to hold ALAB long term).
+The ALAB-only channel strategy, one package of two ladders: small 4-hour trades plus bigger daily trades inside the
+sideways channel ALAB has been in since Nov 5, 2026. No stop loss (Jeremy is happy to hold ALAB long term).
+
+- **2.0.0 (active):** Jeremy, Wed Dec 16, 2026, 3:03 PM CT: "multiple levels and four of them look at the daily and four
+  of them look at the four hour ... put it all together into one package ... get it ready for tomorrow." Replaced 1.0.0
+  before the first forward session.
+- **1.0.0 (history, never active in trading):** Jeremy, 2:23 PM CT, the daily ladder alone (section at the end). It went
+  live at 2:56 PM CT but never traded: its first session would have been Dec 17. Its code stays (`core/alab-channel.ts`).
 
 ## Trading-logic record (CLAUDE.md hard rule 3)
 
-- **Reason:** Jeremy asked for an ALAB channel test.
-- **Goal:** see whether laddering a channel Jeremy identifies works in forward paper trading.
-- **Exit:** retire the sleeve if the channel breaks down for good or Jeremy ends the test. How:
+- **Reason:** Jeremy asked for an ALAB channel test (v2: capture the intraday swings too).
+- **Goal:** see how much of ALAB's sideways action laddering can capture in forward paper trading.
+- **Exit:** retire the sleeve if the channel breaks down for good or Jeremy ends the test:
   `POST /api/lquid/lifecycle/tier` with `{ "family": "alab_channel", "tier": "retired", "reason": "..." }` (audit-logged).
-  Retired = no new buys; shares already held keep selling at the ladder's sell levels (there is no stop to exit on).
+  Retired = no new buys in either layer; shares already held keep selling by their own rules.
 - **Nothing else changes:** no other strategy, cap, universe entry or portfolio rule.
 
 Levels were fixed from the channel's structure on Dec 16, 2026 and locked. Nothing was tuned on past results and no
-historical simulation was run. Judge it only by forward paper trading. Any change to a level or rule ships as a new
-version (alab_channel@1.1.0) in its own sleeve; 1.0.0 stays as it is.
+historical simulation was run. Judged only by forward paper trading, from **Dec 17, 2026** (`forwardFrom`). Any change
+ships as a new version in its own sleeve.
 
 ## The channel (ALAB daily bars, Yahoo, read Dec 16, 2026)
 
@@ -24,69 +29,95 @@ version (alab_channel@1.1.0) in its own sleeve; 1.0.0 stays as it is.
   Nov 20 low 176.78, Dec 11 low 174.36; Nov 25 wicked to 167.14 but closed at 190.34). **Midline 207.5.** Horizontal.
 - Typical swing about 55 to 65 dollars; average daily range in the channel about 18.6 dollars (9%). Dec 16 close 209.16.
 
-## Rules (as built)
+## Rules (2.0.0, as built)
+
+**Stake.** X = 15% of portfolio equity (the one-stock cap), fixed in dollars when the first buy of a cycle fills. Half for
+each layer; each layer has 4 slices of 25% of its half = **12.5% of X**, about $187.50 at $10,000. A **cycle** runs from
+the sleeve's first buy to the moment it holds no shares in either layer; then X resets.
+
+**Daily layer (bigger swings)** — v1's ladder on this layer's own shares, on ALAB's completed daily bar:
 
 | | Level | Size |
 |---|---|---|
-| B1 / B2 / B3 / B4 | buy at or below 205 / 195 / 185 / 175 | 25% of X each |
+| D1 / D2 / D3 / D4 | buy when the day trades at or below 205 / 195 / 185 / 175 | 12.5% of X each |
 | S1 / S2 / S3 | sell at or above 218 / 229 / 240 | one selling unit |
-| S4 | sell at or above 250 | everything left |
+| S4 | sell at or above 250 | everything left in this layer |
 
-- **X** = 15% of portfolio equity (the one-stock cap), fixed in dollars when a cycle's first buy fills. Tranche = 25% of X,
-  whole shares rounded down.
-- **Fills:** each tranche once per cycle, in order; a session that trades through several levels fills each. Buys fill at
-  the level or at the open if it opens below; sells at the level or at the open if it opens above. 5 bp cost per side.
-- **Below the channel:** a daily close under 175. Then no new buys, hold, no selling. Adding resumes after a daily close
-  back at or above 175.
-- **Selling unit** = shares bought in the cycle ÷ buys filled in the cycle (rounded down). The sell that brings the sells
-  filled up to the buys filled, or S4, sells everything left.
-- **Same session:** if a session touches an unfilled buy level and an unfilled sell level, the buys fill and nothing is
-  sold that session (logged); sells can fill from the next session.
-- **Re-entry:** a cycle ends when shares are back to zero after at least one buy; the ladders reset and the next touch of
-  205 or lower starts a new cycle with a new X. No buying a breakout.
-- **No stop loss,** no trailing stop, no time stop.
+Fills at the level, or at the open if it gaps through. Selling unit = this layer's shares bought ÷ its buys filled; the
+sell that brings its sells up to its buys, or S4, sells the rest. Same-session rule: a session that touches an unfilled
+daily buy and sell level fills the buys and sells nothing. The ladder resets when this layer is flat.
 
-## Sizing without a stop
+**4-hour layer (smaller swings)** — on lquid's 4-hour bars:
 
-The portfolio allocator sizes by risk to the stop and rejects a missing stop. This sleeve sizes each tranche by its
-dollars (25% of X) instead, still limited by the portfolio's per-trade (5%), strategy (20%), cash-floor / deployed (80%)
-and one-stock (15%) caps, read from portfolio_alloc@1.0.0 and never changed (`sizeTranche` in
-`server/src/lquid/core/alab-channel.ts`). The risk-per-trade and open-risk limits need a stop and do not apply; this
-sleeve's open risk counts as 0 toward the 4% open-risk cap. A drawdown pause blocks new tranche buys (sells continue).
-A tranche a cap shrinks or blocks is logged with the reason; a blocked one is also a "not taken" (skipped) order.
+| Slice | Buys on a 4-hour close at or below | Sells its own shares on a 4-hour close at or above |
+|---|---|---|
+| H1 / H2 / H3 / H4 | 210 / 200 / 190 / 180 (fill at that close) | its buy close + 4.5%, or 240 if lower |
+
+Each slice holds one buy at a time and can buy again after it sells. The layers keep their own shares: neither sells the
+other's.
+
+**Both layers.** A daily close under 175 pauses every new buy in both layers and holds (no selling) until a daily close
+back at or above 175. Long only, ALAB only, no stop loss, no trailing or time stop. 5 bp cost per side.
+
+## Sizing: fractional shares
+
+**Fractional shares, rounded down to 4 decimals.** lquid's paper engine supports them for these orders: positions,
+orders and ledger rows store shares as plain numbers, cash moves by shares × price, and the session model's sleeve in the
+same shared portfolio has traded fractional units since Dec 9. Whole shares would not work here: a $187.50 slice buys
+0 shares of a $200 stock (1 share would be about 107% of the slice). A slice the caps leave under **$10** of room is
+skipped and logged (the session model's floor). The fractional amount shows as e.g. "0.9417 sh".
+
+Each slice is sized by its dollars (there is no stop), still limited by the portfolio's per-trade (5%), strategy (20%),
+cash-floor / deployed (80%) and one-stock (15%) caps, read from portfolio_alloc@1.0.0 and never changed
+(`sizeSlice` in `core/alab-channel-v2.ts`). The risk-per-trade and open-risk limits need a stop and do not apply; the
+sleeve's open risk counts 0. A drawdown pause blocks new buys (sells continue). A slice a cap blocks is also a
+"not taken" (skipped) order.
 
 ## How it runs
 
-- **Where:** a sleeve of the shared portfolio (`SLEEVES` in `paper.service.ts`), run by the nightly job: step 2b of each
-  session in `PaperService.portfolioDay`, after the open fills and before the mark to market, inside the same transaction.
-  No new scheduler job. Daily bars (spec section 10): a buy level is touched when the day's low is at or below it, a sell
-  level when the day's high is at or above it.
-- **Forward only:** the first session it may trade is Dec 17, 2026. It is evaluated only on sessions the nightly processes
-  after it is live; earlier sessions are never back-filled.
-- **One position per cycle:** shares grow with buys and shrink with sells (`partials`, each with its own P&L); average
-  cost; the position closes when the cycle sells out (P&L in dollars, `r` empty: no stop means no 1R).
-- **State:** the ladder lives on the portfolio account (`sleeveState.alab_channel`).
-- **Log (spec section 12):** `lq_alab_channel` (append-only): every fill (date, cycle, tranche, level, fill price, shares,
-  dollars, version), every skip and its reason, state changes (below entered / cleared with the close, above 240, cycle
-  start, cycle complete with bought, sold, realized and days held) and a daily row (close, shares, average cost, value,
-  unrealized and realized P&L, tranches filled). Ledger rows and orders carry the version.
-- **Registry:** the `alab_channel` family is in the tier registry, **active and pinned**: the Friday lifecycle review
-  reports it but never moves it, and it never takes one of the floor's desk slots. It cannot be put on the bench.
-- **App:** Strategies (How it works: the channel drawn with the locked levels and the ladder now; Trades; Money and
-  positions; Exact rules), the Performance view (dollars and closed cycles, no R), and the floor like the newer
-  strategies: its open ALAB position rides the Trade Rail and the In trades list with code ALCH (no desk on the older
-  baked floors, like the session model). `GET /api/lquid/alab-channel` is the read-only view.
+- **Daily layer: the nightly job,** step 2b of each session in `PaperService.portfolioDay` (after the open fills, before
+  the mark to market, same transaction). It also sets the below / above flags from the close.
+- **4-hour layer: the market-hours intraday job** (`IntradayService.processLadderLocked`, every hour on weekdays), after
+  the 1h / 4h range sleeves and before the portfolio marks, in the same portfolio lock and transaction:
+  `PaperService.alab4hPass` steps each completed ALAB 4-hour bar not yet processed (from Dec 17 on).
+- **One position per cycle** for both layers together: shares grow with buys and shrink with sales (each sale keeps its
+  own P&L in `partials`, tagged `4h H1`, `daily S2`, ...); it closes when the cycle sells out (P&L in dollars, `r` empty:
+  no stop means no 1R).
+- **State:** on the portfolio account (`sleeveState.alab_channel`, version 2.0.0; a stored state of any other version
+  starts fresh).
+- **Log:** `lq_alab_channel` (append-only), tagged by layer and slice: every fill (date, cycle, layer, slice, level,
+  price, shares, dollars, version), skip and reason, state change (below entered / cleared, above 240, cycle start /
+  complete with its totals, daily-layer reset) and a daily row (close, shares, average cost, value, P&L, the daily
+  ladder and the 4-hour slices).
+- **Registry:** family `alab_channel`, active and pinned (the Friday review never moves it; no desk slot; no bench).
+- **App:** Strategies (How it works: the channel drawn and the ladder now, with both layers; Trades; Money and positions;
+  Exact rules), the Performance view (dollars and closed cycles, no R), and the floor's Trade Rail / In trades with code
+  ALCH. `GET /api/lquid/alab-channel` is the read-only view.
 
-## Interpretations (where the spec left room)
+## Mechanics changes and interpretations (2.0.0)
 
-1. Daily bars in the nightly, not intraday checks: the app's intraday price checks are built for signal strategies, and
-   the spec allows daily bars. A level touched during the day is filled at the level that night.
-2. The same-session rule counts a buy level as touched even when that buy could not fill (no room, below the channel).
-3. If a buy fills after some sells in the same cycle (for example B1, B2, S1, then B3), the sells already filled stay
-   filled and the selling unit is recomputed from all shares bought in the cycle.
-4. "Below the channel" is set by the close, so a tranche touched during the session that closes under 175 still fills.
-5. "Breakout above 240" is logged on a daily close above 240.
-6. At $10,000 equity a tranche is about $375, so 1 or 2 ALAB shares at about $200 (whole shares, per the spec).
+1. **4-hour bars are lquid's own:** two per session, 09:30–13:30 ET and 13:30–16:00 ET (the last is 2.5 hours), built
+   from the stored Yahoo 1-hour regular-session bars, as the range_reversion_4h sleeve uses. A bar counts once its last
+   hour is complete; the intraday job runs about 2 minutes after each hour, so the slices are checked at about 13:32 and
+   16:02 ET.
+2. **A slice never re-buys on the bar it sold.** Example: H1 bought at a 199 close targets 207.96; a 208.50 close sells it,
+   and 208.50 is still under H1's 210. Selling and re-buying at the same close would only pay two costs. It can buy again
+   from the next 4-hour bar.
+3. **Sells before buys** within a 4-hour bar (different slices can sell and buy on the same bar).
+4. **The 4.5% is measured from the slice's buy close** (before the 5 bp cost), and the 240 cap applies to that target.
+5. **The below-175 pause comes from the nightly's daily close** and holds both layers until a daily close at or above 175.
+   The 4-hour layer reads the last nightly flag, so the 13:30 ET bar of the next session already sees it.
+6. **Cycle and X:** one cycle for the sleeve (both layers). The daily ladder resets when the daily layer is flat; the
+   cycle ends only when both layers are flat.
+7. **Daily layer** as 1.0.0 except fractional shares and the 12.5% slice; its rules are otherwise unchanged (daily bars,
+   fill at the level or the open, same-session rule).
+
+## 1.0.0 (history)
+
+Daily ladder only: X = 15% of equity; buys of 25% of X at 205 / 195 / 185 / 175; sells at 218 / 229 / 240 and 250 (the
+rest); same pause, same-session rule and selling unit; whole shares. Put live Dec 16 2:56 PM CT; replaced by 2.0.0 at
+Jeremy's request before its first forward session, so it never traded. The rules as written then: the git history of
+this file (commit 51c6afe).
 
 ## Related idea (note only)
 
