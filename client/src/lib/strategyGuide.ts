@@ -19,7 +19,7 @@ export interface Guide {
   /** illustration key (lib/strategyArt.ts) */
   art: ArtKey
 }
-export type ArtKey = 'profile' | 'rsi2' | 'breakout' | 'pead' | 'cipher' | 'range' | 'double7' | 'high52' | 'wolfe' | 'ibs' | 'turtle' | 'rsline' | 'valueLong' | 'valueShort' | 'shelfShort' | 'shelfLong' | 'session'
+export type ArtKey = 'profile' | 'rsi2' | 'breakout' | 'pead' | 'cipher' | 'range' | 'double7' | 'high52' | 'wolfe' | 'ibs' | 'turtle' | 'rsline' | 'valueLong' | 'valueShort' | 'shelfShort' | 'shelfLong' | 'session' | 'channel'
 
 export const GUIDES: Record<string, Guide> = {
   pullback_rsi2: {
@@ -150,6 +150,14 @@ export const GUIDES: Record<string, Guide> = {
     risk: 'The sweep continues; nothing is held overnight.',
     art: 'session',
   },
+  alab_channel: {
+    plain: 'ALAB only: buys in four steps on dips inside its 175 to 240 channel and sells in four steps on rallies. No stop loss.',
+    looksFor: ['ALAB trades at or below 205, then 195, 185 and 175: each buys a quarter of 15% of the portfolio.', 'No new buys after a daily close under 175 (holds instead), until a close back at or above 175.', 'Sells a share of the position at 218, 229 and 240, and everything left at 250.'],
+    exits: 'Sells in steps at 218, 229, 240 and 250 (the last one sells everything left). No stop loss: it holds through dips.',
+    why: 'Jeremy spotted ALAB swinging between about 175 and 240 since Nov 5, 2026; buying near the floor and selling near the ceiling works while the channel holds.',
+    risk: 'The channel breaks down and ALAB keeps falling: with no stop the shares are held at a loss.',
+    art: 'channel',
+  },
 }
 
 /** The guide for any id: the family (versions and "_live" twins share their parent's guide). */
@@ -195,9 +203,10 @@ export function buildCatalog(o: { status?: any; compare?: any[]; life?: any; sha
   const stat = (id: string) => { const r: any = cmp.get(id); return r ? { closed: r.scorecard?.trades ?? 0, winRate: r.scorecard?.winRate ?? null, avgR: r.scorecard?.avgR ?? null, open: r.open ?? 0, pending: r.pending ?? 0, pnl: r.pnl ?? null } : { ...S0 } }
   for (const s of o.status?.strategies ?? []) {
     const intraday = s.id === 'session_model'
+    const ladder = s.id === 'alab_channel'
     out.push({
       id: s.id, family: s.family ?? s.id, code: strategyCode(s.id), name: s.name, short: s.short ?? s.name, group: intraday ? 'intraday' : 'portfolio',
-      status: intraday ? 'Active · 15-minute futures' : 'Active desk', version: s.version, side: 'long', trigger: intraday ? 'bars' : 'close', timeframe: intraday ? '15 min' : 'daily',
+      status: intraday ? 'Active · 15-minute futures' : ladder ? (s.tier && s.tier !== 'active' ? `${s.tier[0].toUpperCase()}${s.tier.slice(1)} · ALAB channel ladder` : 'Active · ALAB only, ladder on the daily bar') : 'Active desk', version: s.version, side: 'long', trigger: intraday ? 'bars' : 'close', timeframe: intraday ? '15 min' : 'daily',
       startsOn: s.startsOn ?? null, parent: null, parentName: null, rulesText: s.rulesText ?? null, source: s.source ?? [], stats: stat(s.id), examplesFrom: intraday ? 'session' : 'paper', guide: guideFor(s.id),
     })
   }

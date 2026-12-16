@@ -83,6 +83,7 @@
           </div>
           <p v-if="p.open.length > 6" class="text-xs muted">The other {{ p.open.length - 6 }} are in the table below.</p>
         </div>
+    <AlabLadderCard v-if="id === 'alab_channel'" />
     <div v-if="id === 'session_model' && sess" class="card space-y-3" data-testid="session-log">
       <div class="card-title">Session log (forward only, from {{ sess.startedOn }})</div>
       <p class="text-xs muted">Sessions in US Central time: Asia {{ sess.sessionsCt.asia }}, London {{ sess.sessionsCt.london }}, New York {{ sess.sessionsCt.newYork }}; the trigger bar must close by 11:00 CT. One row per day and instrument; the long side is traded on paper, the short mirror is only recorded. Counts below are setups seen, not results.</p>
@@ -225,6 +226,7 @@ import { lquidApi } from '../api'
 import { useLquidStore } from '../stores/lquid'
 import DataTable from '../components/DataTable.vue'
 const EquityChart = defineAsyncComponent(() => import('../components/EquityChart.vue'))
+const AlabLadderCard = defineAsyncComponent(() => import('../components/strategy/AlabLadderCard.vue'))
 import RowFilters from '../components/RowFilters.vue'
 import { usd, pct, num, r as rr } from '../format'
 import { filterRows, type Col } from '../lib/table'

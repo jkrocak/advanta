@@ -49,6 +49,7 @@ export const lquidApi = {
   hi52Shadow: (limit = 20) => api.get(`/lquid/hi52-intraday?limit=${limit}`), // the latest HI52 shadow rows (examples)
   lifecycleBench: (limit = 300) => api.get(`/lquid/lifecycle/bench?limit=${limit}`), // recent bench trades (examples)
   session: (days = 30) => api.get(`/lquid/session?days=${days}`), // session_model day log (read-only)
+  alabChannel: (limit = 120) => api.get(`/lquid/alab-channel?limit=${limit}`), // alab_channel@1.0.0: the ladder, cycles and log (read-only)
   labFirstLook: (days = 7) => api.get(`/lquid/lab/first-look?days=${days}`),
   // Pattern scan: read-only research output (docs/PATTERN-SCAN.md)
   patternRuns: () => api.get('/lquid/patterns/runs'),

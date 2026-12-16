@@ -96,3 +96,14 @@ describe('stockStory', () => {
     expect(s.lines.some((l) => l.text === 'Bad news flagged: new buys are vetoed for now (lawsuit).' && l.tone === 'down')).toBe(true)
   })
 })
+
+describe('a trade with no stop (alab_channel)', () => {
+  it('says there is no stop, explains the sells, and draws no R plan', () => {
+    const t = rowOf('open', { _id: 'h', symbol: 'ALAB', strategyId: 'alab_channel', shares: 3, entry: 200, target: 229, price: 210, unrealized: 30, openR: null, entryDate: '2026-12-17', partials: [{ shares: 1, price: 218 }], state: { ladder: true } })
+    const s = tradeStory(t, 'ALAB channel', 'Sells in steps at 218, 229, 240 and 250.')
+    expect(s.plan).toBeNull()
+    expect(s.lines).toContain('Part was already sold at its sell levels; the rest is held.')
+    expect(s.lines).toContain('No stop loss. Sells in steps at 218, 229, 240 and 250.')
+    expect(s.lines.join(' ')).not.toContain('1R')
+  })
+})

@@ -24,10 +24,11 @@ import { benchOnDays, rStats } from './perf';
 import { SkepticService } from './skeptic.service';
 import { WeightingService } from './weighting.service';
 import { SESSION_ID, SESSION_V1 } from './core/session-config';
+import { ALAB_CHANNEL_ID, ALAB_CHANNEL_V1, alabKey, ChannelEvent, ChannelState, eventText, initialState as alabInitial, stepChannelDay } from './core/alab-channel';
 import { addHolding, allocKey, Book, bookEquity, drawdownCheck, historyGate, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, PORTFOLIO_START, rankSignals, sizeEntry, skipText, withPortfolioLock } from './core/portfolio';
 
 /** Sleeves of the shared portfolio: the daily strategies, then the intraday range rungs. Controls are separate. */
-export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...ALL_DAILY, ...LADDER.filter((c) => c.kind === 'range_reversion'), SESSION_V1 as unknown as StrategyConfig];
+export const SLEEVES: (StrategyConfig | LadderConfig)[] = [...ALL_DAILY, ...LADDER.filter((c) => c.kind === 'range_reversion'), SESSION_V1 as unknown as StrategyConfig, ALAB_CHANNEL_V1 as unknown as StrategyConfig];
 export const DAILY_IDS = ALL_DAILY.map((c) => c.id);
 const DAILY_CFG = new Map(ALL_DAILY.map((c) => [c.id, c]));
 export const CONTROL_IDS = LADDER.filter((c) => c.kind === 'random_control').map((c) => c.id);
@@ -90,6 +91,7 @@ export class PaperService implements OnModuleInit {
     @Optional() @InjectModel('DailyBars') private readonly dailyBars?: Model<any>,
     @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
     @Optional() @Inject(TierService) private readonly tiers?: TierService,
+    @Optional() @InjectModel('AlabChannelLog') private readonly alabLog?: Model<any>,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -155,6 +157,7 @@ export class PaperService implements OnModuleInit {
     const d = this.strategy(id);
     if (d) return { cfg: d, ladder: false, key: strategyKey(d), account: accountFor(d) };
     if (id === SESSION_ID) return { cfg: SESSION_V1 as unknown as StrategyConfig, ladder: false, key: `${SESSION_ID}@${SESSION_V1.version}`, account: SESSION_ID };
+    if (id === ALAB_CHANNEL_ID) return { cfg: ALAB_CHANNEL_V1 as unknown as StrategyConfig, ladder: false, key: alabKey(), account: ALAB_CHANNEL_ID };
     const l = LADDER.find((c) => c.id === id);
     return l ? { cfg: l, ladder: true, key: ladderKey(l), account: l.id } : null;
   }
@@ -239,7 +242,7 @@ export class PaperService implements OnModuleInit {
 
   static holdingOf(p: any): Holding {
     const px = p.mark ?? p.lastClose;
-    return { sleeve: p.strategyId, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * px, risk: p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry)), intraday: !DAILY_IDS.includes(p.strategyId) && p.strategyId !== SESSION_ID };
+    return { sleeve: p.strategyId, symbol: p.symbol, cost: p.shares * p.entry, value: p.shares * px, risk: p.shares * Math.max(0, p.entry - (p.state?.stop ?? p.entry)), intraday: !DAILY_IDS.includes(p.strategyId) && p.strategyId !== SESSION_ID && p.strategyId !== ALAB_CHANNEL_ID };
   }
   static reservationOf(o: any): Holding | null {
     const r = o.reserved;
@@ -399,6 +402,9 @@ export class PaperService implements OnModuleInit {
         await stepEntryBar(pos, x, cfg, fillContext);
       },
     });
+    // 2b) alab_channel@1.0.0 (docs/ALAB-CHANNEL.md): the ALAB ladder on this session's daily bar (after the open fills)
+    await this.alabChannelDay(d, ctxs, acct, wallet, allOpen, log);
+
     // 3) mark to market + portfolio drawdown pause
     const equity = cash + markValue();
     const hwm = Math.max(acct.hwm, equity);
@@ -435,6 +441,101 @@ export class PaperService implements OnModuleInit {
       log.push(`${cfg.id} ${d} RESERVE ${o.symbol}: ${reserved.shares} shares (${reserved.binding})`);
     }
     return log;
+  }
+
+  /**
+   * alab_channel@1.0.0 (docs/ALAB-CHANNEL.md), one session: step the ALAB ladder on its completed daily bar and apply the
+   * fills to cash, the ledger and the sleeve's one position per cycle (shares grow with buys and shrink with sells; it
+   * closes when a cycle sells out). The ladder state lives on the portfolio account (sleeveState.alab_channel); every
+   * fill, skip, state change and a daily row go to lq_alab_channel. Runs inside the nightly's transaction.
+   */
+  private async alabChannelDay(d: string, ctxs: Ctxs, acct: any, wallet: { cash: number }, allOpen: any[], log: string[]) {
+    const C = ALAB_CHANNEL_V1;
+    const P = PORTFOLIO_ACCOUNT;
+    if (d < C.forwardFrom) return;
+    const ctx = ctxs.get(C.symbol);
+    const i = ctx?.idx.get(d);
+    if (!ctx || i == null) { log.push(`${C.id} ${d}: no ${C.symbol} bar for this session; not evaluated`); return; }
+    const b = ctx.bars[i];
+    const prev: ChannelState = acct.sleeveState?.[C.id] ?? alabInitial(C);
+    const isOpen = (x: any) => x.status === 'open';
+    let pos: any = allOpen.find((p) => isOpen(p) && p.strategyId === C.id) ?? null;
+    const holdings = allOpen.filter(isOpen).map(PaperService.holdingOf);
+    const book: Book = { equity: bookEquity(wallet.cash, holdings), cash: wallet.cash, holdings, paused: !!acct.paused };
+    await this.tiers?.ready();
+    const canBuy = this.tiers ? this.tiers.isActive(C.id) : true;
+    const { state, events } = stepChannelDay(prev, { d, o: b.o, h: b.h, l: b.l, c: b.c }, { book, alloc: PORTFOLIO_ALLOC_V1, costPerSide: COST_PER_SIDE, canBuy }, C);
+    const ladderState = (st: ChannelState) => ({ ladder: true, version: C.version, cycle: st.cycle, X: st.X, buysFilled: st.buysFilled, sellsFilled: st.sellsFilled, bought: st.bought, boughtCost: st.boughtCost, sold: st.sold, soldProceeds: st.soldProceeds, realized: st.realized, avgCost: st.avgCost, below: st.below, nextBuy: C.buys.find((t) => !st.buysFilled.includes(t.id))?.level ?? null, nextSell: C.sells.find((t) => !st.sellsFilled.includes(t.id))?.level ?? null, target: C.sells.find((t) => !st.sellsFilled.includes(t.id))?.level ?? null });
+    const rows: any[] = [];
+    for (const e of events as ChannelEvent[]) {
+      const text = eventText(e, C);
+      log.push(`${C.id} ${d} ${text}`);
+      rows.push({ date: d, kind: e.kind === 'state' ? e.what : e.kind, cycle: e.cycle, ...(e.kind === 'state' ? { close: e.close, note: e.note, summary: e.summary ?? null } : { tranche: e.tranche, level: e.level }), ...(e.kind === 'buy' || e.kind === 'sell' ? { raw: e.raw, price: e.price, shares: e.shares, dollars: e.dollars } : {}), ...(e.kind === 'buy' ? { X: e.X, equity: e.equity, binding: e.binding, limits: e.limits, shrunk: e.shrunk } : {}), ...(e.kind === 'sell' ? { pnl: e.pnl, all: e.all } : {}), ...(e.kind === 'skip' ? { reason: e.reason } : {}), text, version: C.version, at: new Date() });
+      if (e.kind === 'buy') {
+        wallet.cash -= e.dollars;
+        const sizing = { equity: e.equity, X: e.X, tranche: e.tranche, dollars: e.X * C.trancheFrac, binding: e.binding, limits: e.limits, alloc: allocKey(), sizedBy: 'dollars (no stop)' };
+        await this.orders.create({ account: P, symbol: C.symbol, side: 'buy', strategyId: C.id, strategyVersion: C.version, signalDate: d, refPrice: e.level, status: 'filled', fillDate: d, fillPrice: e.price, shares: e.shares, sizing, fillSource: 'alab-ladder-daily', notes: [text] });
+        await this.ledger.create({ account: P, sleeve: C.id, date: d, kind: 'buy', symbol: C.symbol, shares: e.shares, price: e.price, amount: -e.dollars, cashAfter: wallet.cash, memo: `${alabKey()} ${text}` });
+        if (!pos) {
+          pos = new this.positions({ account: P, symbol: C.symbol, strategyId: C.id, strategyVersion: C.version, signalDate: d, entryDate: d, entry: e.price, shares: 0, state: {}, lastClose: b.c, mark: b.c, markAt: d, status: 'open', notes: [`cycle ${e.cycle}: X = $${e.X.toFixed(2)}`], sizing, fillSource: 'alab-ladder-daily', partials: [] });
+          allOpen.push(pos);
+        }
+      } else if (e.kind === 'sell' && pos) {
+        wallet.cash += e.dollars;
+        pos.partials = [...(pos.partials ?? []), { date: d, shares: e.shares, price: e.price, pnl: e.pnl, reason: `${e.tranche} at ${e.level}` }];
+        pos.markModified?.('partials');
+        await this.ledger.create({ account: P, sleeve: C.id, date: d, kind: 'sell', symbol: C.symbol, shares: e.shares, price: e.price, amount: e.dollars, cashAfter: wallet.cash, memo: `${alabKey()} ${text}` });
+      } else if (e.kind === 'skip' && !/^(below the channel|strategy retired|same-session rule)/.test(e.reason)) {
+        // a buy the portfolio had no room for is a "not taken" order like any other strategy's (below-channel, retired and same-session skips are logged only)
+        await this.orders.create({ account: P, symbol: C.symbol, side: 'buy', strategyId: C.id, strategyVersion: C.version, signalDate: d, refPrice: e.level, status: 'skipped', statusReason: e.reason, notes: [text] });
+      } else if (e.kind === 'state' && e.what === 'cycle-complete' && pos && e.summary) {
+        const sm = e.summary;
+        Object.assign(pos, { status: 'closed', exitDate: d, entry: sm.boughtCost / sm.bought, exit: sm.soldProceeds / sm.sold, shares: sm.bought, pnl: sm.realized, r: null, exitReason: `ladder sold out (cycle ${e.cycle}, ${sm.days} days)`, lastClose: b.c, mark: b.c, markAt: d, state: { ...ladderState({ ...state, buysFilled: [], sellsFilled: [] }), cycle: e.cycle, closedSummary: sm } });
+        pos.markModified?.('state');
+        await pos.save();
+        pos = null;
+      }
+    }
+    if (pos && isOpen(pos)) {
+      Object.assign(pos, { shares: state.held, entry: state.avgCost, lastClose: b.c, mark: b.c, markAt: d, state: ladderState(state) });
+      pos.markModified?.('state');
+      await pos.save();
+    }
+    acct.sleeveState = { ...(acct.sleeveState ?? {}), [C.id]: state };
+    acct.markModified?.('sleeveState');
+    if (this.alabLog) {
+      const closed = await this.positions.find({ account: P, strategyId: C.id, status: 'closed' }, { pnl: 1 }).lean<any[]>();
+      const value = state.held * b.c;
+      rows.push({ date: d, kind: 'day', cycle: state.cycle, close: b.c, held: state.held, avgCost: state.held ? state.avgCost : null, value, unrealized: state.held ? value - state.held * state.avgCost : 0, realizedCycle: state.open ? state.realized : 0, realizedClosed: closed.reduce((a, x) => a + (x.pnl ?? 0), 0), buysFilled: state.buysFilled, sellsFilled: state.sellsFilled, below: state.below, above: state.above, version: C.version, at: new Date() });
+      await this.alabLog.insertMany(rows);
+    }
+  }
+
+  /** alab_channel's registry tier (active / retired), for the status payload. */
+  async alabTier(): Promise<string> {
+    await this.tiers?.ready();
+    return this.tiers ? this.tiers.tierOf(ALAB_CHANNEL_ID) : 'active';
+  }
+
+  /** Read-only view for the Strategies page: the locked config, the ladder now, the open cycle, closed cycles and the log. */
+  async alabChannel(limit = 120) {
+    const C = ALAB_CHANNEL_V1;
+    const pf = await this.accounts.findOne({ name: PORTFOLIO_ACCOUNT }, { sleeveState: 1 }).lean<any>();
+    const state: ChannelState = pf?.sleeveState?.[C.id] ?? alabInitial(C);
+    const [open, closed, events, days] = await Promise.all([
+      this.positions.findOne({ account: PORTFOLIO_ACCOUNT, strategyId: C.id, status: 'open' }).lean<any>(),
+      this.positions.find({ account: PORTFOLIO_ACCOUNT, strategyId: C.id, status: 'closed' }).sort({ exitDate: -1 }).lean<any[]>(),
+      this.alabLog ? this.alabLog.find({ kind: { $ne: 'day' } }).sort({ date: -1, at: -1 }).limit(Math.min(500, Math.max(1, limit))).lean<any[]>() : [],
+      this.alabLog ? this.alabLog.find({ kind: 'day' }).sort({ date: -1 }).limit(60).lean<any[]>() : [],
+    ]);
+    await this.tiers?.ready();
+    return {
+      key: alabKey(), config: C, tier: this.tiers ? this.tiers.tierOf(C.id) : 'active', state,
+      ladder: { buys: C.buys.map((t) => ({ ...t, filled: state.buysFilled.includes(t.id) })), sells: C.sells.map((t) => ({ ...t, filled: state.sellsFilled.includes(t.id) })) },
+      open: open ? PaperService.openRow(open, C) : null,
+      cycles: closed.map((p) => ({ cycle: p.state?.cycle ?? null, entryDate: p.entryDate, exitDate: p.exitDate, bought: p.shares, avgBuy: p.entry, avgSell: p.exit, pnl: p.pnl, days: p.state?.closedSummary?.days ?? null })),
+      events, days,
+    };
   }
 
   /**
@@ -642,7 +743,7 @@ export class PaperService implements OnModuleInit {
     ]);
     const cost = openPos.reduce((a, x) => a + x.shares * x.entry, 0);
     const value = openPos.reduce((a, x) => a + x.shares * (x.mark ?? x.lastClose), 0);
-    const partialsPnl = (x: any) => (x.partials ?? []).reduce((a: number, p: any) => a + p.shares * (p.price - x.entry), 0);
+    const partialsPnl = (x: any) => (x.partials ?? []).reduce((a: number, p: any) => a + (typeof p.pnl === 'number' ? p.pnl : p.shares * (p.price - x.entry)), 0);
     const unrealized = openPos.reduce((a, x) => a + x.shares * ((x.mark ?? x.lastClose) - x.entry) + partialsPnl(x), 0);
     const realized = closed.reduce((a, x) => a + (x.pnl ?? 0), 0);
     return { openPos, closed, pending, skipped, cost, value, unrealized, realized };
@@ -659,15 +760,15 @@ export class PaperService implements OnModuleInit {
       const rung = (cfg as LadderConfig).rung ?? 'daily';
       rows.push({
         id: cfg.id, sleeve: true, control: false, rung,
-        key: cfg.id === SESSION_ID ? `${SESSION_ID}@${SESSION_V1.version}` : (cfg as LadderConfig).rung ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
+        key: cfg.id === SESSION_ID ? `${SESSION_ID}@${SESSION_V1.version}` : cfg.id === ALAB_CHANNEL_ID ? alabKey() : (cfg as LadderConfig).rung && cfg.id !== ALAB_CHANNEL_ID ? ladderKey(cfg as LadderConfig) : strategyKey(cfg as StrategyConfig),
         name: cfg.name, short: cfg.short,
-        startedOn: rung === 'daily' ? DAILY_SLEEVE_FROM[cfg.id] ?? pf?.startedOn ?? null : pf?.sleeveStart?.[cfg.id] ?? null,
+        startedOn: cfg.id === ALAB_CHANNEL_ID ? ALAB_CHANNEL_V1.forwardFrom : rung === 'daily' ? DAILY_SLEEVE_FROM[cfg.id] ?? pf?.startedOn ?? null : pf?.sleeveStart?.[cfg.id] ?? null,
         inUse: s.cost, inUsePct: eq ? s.cost / eq : 0, value: s.value, capPct: PORTFOLIO_ALLOC_V1.maxSleevePct,
         realized: s.realized, unrealized: s.unrealized, pnl: s.realized + s.unrealized,
         paused: !!pf?.paused,
         open: s.openPos.length, pending: s.pending.length, skipped: s.skipped,
         pendingOrders: s.pending, openSymbols: s.openPos.map((x: any) => x.symbol),
-        scorecard: scorecard(s.closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
+        scorecard: scorecard(s.closed.map((c) => ({ r: c.r, exitDate: c.exitDate, pnl: c.pnl }))),
       });
     }
     for (const cfg of LADDER.filter((c) => c.kind === 'random_control')) {
@@ -734,9 +835,9 @@ export class PaperService implements OnModuleInit {
   /** One open position for display (P&L at the latest mark; managed positions count partial sales). */
   static openRow(x: any, cfg?: any) {
     const px = x.mark ?? x.lastClose;
-    const partial = (x.partials ?? []).reduce((a: number, p: any) => a + p.shares * (p.price - x.entry), 0);
+    const partial = (x.partials ?? []).reduce((a: number, p: any) => a + (typeof p.pnl === 'number' ? p.pnl : p.shares * (p.price - x.entry)), 0);
     const stopPct = cfg?.exit?.stopLossPct ?? 0.08;
-    const openR = x.state?.managed ? managedResult(x.entry, x.state.initialStop, x.state.sharesInitial, [...(x.partials ?? []), { shares: x.shares, price: px }]).r : (px - x.entry) / (x.entry * stopPct);
+    const openR = x.state?.ladder ? null : x.state?.managed ? managedResult(x.entry, x.state.initialStop, x.state.sharesInitial, [...(x.partials ?? []), { shares: x.shares, price: px }]).r : (px - x.entry) / (x.entry * stopPct);
     return { ...x, sleeve: x.strategyId, price: px, value: x.shares * px, stop: x.state?.stop, target: x.state?.partialDone ? null : x.state?.target, barsHeld: x.state?.barsHeld, unrealized: x.shares * (px - x.entry) + partial, unrealizedPct: px / x.entry - 1, openR };
   }
 
@@ -762,14 +863,14 @@ export class PaperService implements OnModuleInit {
       sleeve: true,
       alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       account: {
-        startedOn: x.ladder ? pf.sleeveStart?.[id] ?? pf.startedOn : DAILY_SLEEVE_FROM[id] ?? pf.startedOn,
+        startedOn: x.ladder ? pf.sleeveStart?.[id] ?? pf.startedOn : id === ALAB_CHANNEL_ID ? ALAB_CHANNEL_V1.forwardFrom : DAILY_SLEEVE_FROM[id] ?? pf.startedOn,
         lastProcessedDate: x.ladder ? pf.sleeveD?.[id] ?? pf.sleeveStart?.[id] ?? null : pf.lastProcessedDate,
         paused: !!pf.paused, pauseReason: pf.pauseReason ?? null,
         portfolioEquity: equity, inUse: s.cost, inUsePct: equity ? s.cost / equity : 0, capPct: PORTFOLIO_ALLOC_V1.maxSleevePct,
         value: s.value, realized: s.realized, unrealized: s.unrealized, pnl: s.realized + s.unrealized,
       },
       archivedAccount: archived ? { name: archived.name, archivedAt: archived.archivedAt, note: archived.archiveNote } : null,
-      scorecard: scorecard(s.closed.map((c) => ({ r: c.r, exitDate: c.exitDate }))),
+      scorecard: scorecard(s.closed.map((c) => ({ r: c.r, exitDate: c.exitDate, pnl: c.pnl }))),
       // range_reversion rungs only: the strategy against its logged random counterpart (closed pairs); each open / closed row carries its own `counterpart`
       ...(x.ladder ? { counterpart: compareCounterparts([...s.closed, ...s.openPos]) } : {}),
       open: s.openPos.map((p) => PaperService.openRow(p, cfg)),
@@ -886,7 +987,7 @@ export class PaperService implements OnModuleInit {
       const value = mine.reduce((a, p) => a + p.shares * (p.mark ?? p.lastClose), 0);
       const closedMine = closedPos.filter((p) => p.strategyId === c.id);
       return {
-        id: c.id, name: c.name, short: c.short, rung: (c as any).rung ?? 'daily', ...((c as any).noDesk ? { noDesk: true } : {}), cost, value, pctOfEquity: equity ? cost / equity : 0,
+        id: c.id, name: c.name, short: c.short, rung: (c as any).rung ?? 'daily', ...((c as any).noDesk ? { noDesk: true } : {}), ...(c.id === ALAB_CHANNEL_ID ? { noStop: true } : {}), cost, value, pctOfEquity: equity ? cost / equity : 0,
         open: mine.length, pending: pending.filter((o) => o.strategyId === c.id).length, skipped: skipped.filter((o) => o.strategyId === c.id).length,
         realized: closedMine.reduce((a, p) => a + (p.pnl ?? 0), 0), unrealized: mine.reduce((a, p) => a + p.shares * ((p.mark ?? p.lastClose) - p.entry), 0), closed: closedMine.length,
         ...rStats(closedMine), // performance view (display only)

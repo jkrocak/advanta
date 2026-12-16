@@ -98,3 +98,19 @@ describe('bench pairs (close + live) show as one entry', () => {
     expect(collapseTwins([all[1]], all).map((x) => x.id)).toEqual(['two_shelf_long'])
   })
 })
+
+describe('alab_channel (ALAB channel ladder)', () => {
+  const st = { ...status, strategies: [...status.strategies, { id: 'alab_channel', name: 'ALAB channel ladder', short: 'ALAB channel', version: '1.0.0', rulesText: rules, source: [], startsOn: '2026-12-17', tier: 'active' }] }
+  it('is a portfolio strategy with its own guide and the channel drawn with the locked levels', () => {
+    const x = buildCatalog({ status: st, compare, life }).find((c) => c.id === 'alab_channel')!
+    expect(x).toMatchObject({ group: 'portfolio', code: 'ALCH', status: 'Active · ALAB only, ladder on the daily bar', startsOn: '2026-12-17' })
+    expect(x.guide?.art).toBe('channel')
+    const a = artFor('channel')
+    expect(a.lines.map((l) => l.y)).toEqual([250, 240, 229, 218, 207.5, 205, 195, 185, 175])
+    expect(a.zones[0]).toMatchObject({ y0: 175, y1: 240 })
+  })
+  it('a retired ladder says so', () => {
+    const r = { ...st, strategies: st.strategies.map((s: any) => (s.id === 'alab_channel' ? { ...s, tier: 'retired' } : s)) }
+    expect(buildCatalog({ status: r, compare, life }).find((c) => c.id === 'alab_channel')!.status).toBe('Retired · ALAB channel ladder')
+  })
+})

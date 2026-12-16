@@ -200,6 +200,21 @@ const ART: Record<ArtKey, () => Omit<ArtSpec, 'key'>> = {
   valueShort: () => valueArt('short'),
   shelfShort: () => shelfArt('short'),
   shelfLong: () => shelfArt('long'),
+  channel: () => {
+    // ALAB's channel since Nov 5, 2026 (the real levels; the candles are an illustration): swings between ~175 and ~240
+    const c = path([[0, 250], [4, 179], [9, 236], [15, 178], [20, 221], [25, 172], [30, 230], [36, 176], [41, 208], [44, 194], [49, 226]], 61, 1.6)
+    const bars = candles(c, 37, 3.2)
+    return { side: 'long', timeframe: 'daily', bars, zones: [{ y0: 175, y1: 240, label: 'channel 175–240 (since Nov 5)', tone: 'range', from: 3 }],
+      marks: [{ i: 41, y: 205, n: 1, tone: 'entry' }, { i: 44, y: 195, n: 2, tone: 'entry' }, { i: 46, y: 212, n: 3, tone: 'target' }],
+      lines: [
+        { y: 250, label: 'S4 250: sell the rest', tone: 'target', from: 38, dashed: true }, { y: 240, label: 'S3 240', tone: 'target', from: 38, dashed: true },
+        { y: 229, label: 'S2 229', tone: 'target', from: 38, dashed: true }, { y: 218, label: 'S1 218', tone: 'target', from: 38, dashed: true },
+        { y: 207.5, label: 'midline 207.5', tone: 'level', from: 3, to: 37, dashed: true },
+        { y: 205, label: 'B1 205', tone: 'entry', from: 38, dashed: true }, { y: 195, label: 'B2 195', tone: 'entry', from: 38, dashed: true },
+        { y: 185, label: 'B3 185', tone: 'entry', from: 38, dashed: true }, { y: 175, label: 'B4 175 (a close under = stop adding, hold)', tone: 'entry', from: 38, dashed: true },
+      ],
+      segs: [], steps: ['ALAB swings between about 175 and 240 (lows Nov 5, Nov 20, Dec 11; highs Nov 11, Nov 19, Dec 1).', 'Dips buy a quarter of the stake at 205, 195, 185 and 175. A close under 175 stops the buying; the shares are held (no stop).', 'Rallies sell in steps at 218, 229 and 240; 250 sells the rest. Then the ladder resets.'] }
+  },
   session: () => {
     const c = path([[0, 100], [12, 101.2], [16, 99.8], [28, 100.6], [34, 98.6], [38, 98.9], [40, 99.9], [48, 101.2]], 43, 0.15)
     const bars = candles(c, 22, 0.25)

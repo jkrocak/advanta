@@ -30,8 +30,10 @@ export function verdictOf(rCount: number, avgR: number | null): Contribution['ve
 export function contributions(pf: any): { rows: Contribution[]; other: number } {
   const sleeves: any[] = pf?.sleeves ?? []
   const rows = sleeves.map((s) => {
-    const realized = s.realized ?? 0, open = s.unrealized ?? 0, rCount = s.rCount ?? 0, avgR = s.avgR ?? null
-    return { id: s.id, name: s.name, short: s.short ?? s.name, usd: realized + open, realized, open, closed: s.closed ?? 0, rTotal: s.rTotal ?? 0, rCount, avgR, wins: s.wins ?? 0, verdict: verdictOf(rCount, avgR) }
+    const realized = s.realized ?? 0, open = s.unrealized ?? 0, rCount = s.rCount ?? 0, avgR = s.avgR ?? null, closed = s.closed ?? 0
+    // a strategy with no stop (alab_channel) has no 1R: judged by its dollars and closed cycles, never "too early in R"
+    const verdict: Contribution['verdict'] = s.noStop ? { text: `${closed} ${closed === 1 ? 'cycle' : 'cycles'} closed · no stop, so no R`, tone: 'muted' } : verdictOf(rCount, avgR)
+    return { id: s.id, name: s.name, short: s.short ?? s.name, usd: realized + open, realized, open, closed, rTotal: s.rTotal ?? 0, rCount, avgR, wins: s.wins ?? 0, verdict }
   }).filter((r) => r.closed > 0 || r.open !== 0 || r.realized !== 0)
     .sort((a, b) => b.usd - a.usd)
   // what the listed desks don't explain (retired desks, rounding): shown so the parts add up to the whole

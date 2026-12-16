@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LabCandidateSchema, LabRunSchema, LabTradeSchema } from './lab/lab.schemas';
 import { LabService } from './lab/lab.service';
 import { LabController } from './lab/lab.controller';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema, IntradayShadowSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema, IntradayShadowSchema, AlabChannelLogSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -80,6 +80,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'Setting', schema: SettingSchema },
       { name: 'IntradayShadow', schema: IntradayShadowSchema },
       { name: 'SessionDay', schema: SessionDaySchema },
+      { name: 'AlabChannelLog', schema: AlabChannelLogSchema },
       { name: 'StrategyWeights', schema: StrategyWeightsSchema },
       { name: 'StrategyTier', schema: StrategyTierSchema },
       { name: 'TierLog', schema: TierLogSchema },

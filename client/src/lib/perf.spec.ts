@@ -40,3 +40,10 @@ describe('perf', () => {
     expect(st.closed).toBe(35); expect(st.winRate).toBeCloseTo(19 / 35); expect(st.avgR).toBeCloseTo(5.2 / 35)
   })
 })
+
+describe('perf: a strategy with no stop', () => {
+  it('shows its closed cycles instead of a "too early in R" mark', () => {
+    const { rows } = contributions({ startingEquity: 10000, equity: 10040, sleeves: [{ id: 'alab_channel', name: 'ALAB channel ladder', short: 'ALAB channel', realized: 40, unrealized: 0, closed: 1, rCount: 0, avgR: null, wins: 1, noStop: true }] })
+    expect(rows[0].verdict).toEqual({ text: '1 cycle closed · no stop, so no R', tone: 'muted' })
+  })
+})

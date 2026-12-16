@@ -21,6 +21,7 @@ import { lastCompletedSessionDate, sessionOf } from './market-time';
 import { fetchExtendedQuotes } from './extended-quotes';
 import { NEWS_RULES } from './core/news';
 import { SESSION_V1 } from './core/session-config';
+import { ALAB_CHANNEL_V1, alabKey } from './core/alab-channel';
 import { CONTEXT_SYMBOLS, FOCUS_SYMBOL, HEADLINE, STRATEGIES, TRADING_MODE, UNIVERSE } from './lquid.config';
 import { strategyKey } from './core/strategies';
 import { UNIVERSE_ADDED, UNIVERSE_ADDED_EFFECTIVE_FROM, UNIVERSE_BASE, UNIVERSE_SCREEN, UNIVERSE_VERSION } from './universe';
@@ -97,7 +98,7 @@ export class LquidController {
       alpacaConfigured: this.data.alpacaConfigured,
       market: mkt.summary,
       headline: HEADLINE.id,
-      strategies: [...STRATEGIES.map((s) => ({ ...s, key: strategyKey(s), startsOn: DAILY_SLEEVE_FROM[s.id] ?? null })), { ...SESSION_V1, key: `${SESSION_V1.id}@${SESSION_V1.version}`, startsOn: DAILY_SLEEVE_FROM[SESSION_V1.id] ?? null }],
+      strategies: [...STRATEGIES.map((s) => ({ ...s, key: strategyKey(s), startsOn: DAILY_SLEEVE_FROM[s.id] ?? null })), { ...SESSION_V1, key: `${SESSION_V1.id}@${SESSION_V1.version}`, startsOn: DAILY_SLEEVE_FROM[SESSION_V1.id] ?? null }, { ...ALAB_CHANNEL_V1, key: alabKey(), startsOn: ALAB_CHANNEL_V1.forwardFrom, tier: await this.paper.alabTier() }],
       alloc: { key: allocKey(), ...PORTFOLIO_ALLOC_V1 },
       ladder: LADDER.map((c) => ({ id: c.id, key: ladderKey(c), name: c.name, short: c.short, rung: c.rung, kind: c.kind, rulesText: c.rulesText, source: c.source, rules: c.rules, leader: c.leader ?? null })),
       universeSize: UNIVERSE.length,
@@ -157,6 +158,12 @@ export class LquidController {
   @Post('portfolio/resume')
   portfolioResume() {
     return this.paper.resume('portfolio');
+  }
+
+  /** alab_channel@1.0.0 (docs/ALAB-CHANNEL.md): the ladder now, the open cycle, closed cycles and the fill / state log (read-only) */
+  @Get('alab-channel')
+  alabChannel(@Query('limit') limit?: string) {
+    return this.paper.alabChannel(Number(limit) || 120);
   }
 
   @Get('compare')
