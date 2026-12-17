@@ -53,6 +53,7 @@ export const PaperAccountSchema = new Schema(
     sleeveD: Schema.Types.Mixed, // portfolio: intraday sleeve id -> last processed bar 'YYYY-MM-DD HH:MM' ET
     sleeveStart: Schema.Types.Mixed, // portfolio: intraday sleeve id -> first bar
     migration: Schema.Types.Mixed, // portfolio: what the per-strategy accounts held when they were archived
+    sleeveState: Schema.Types.Mixed, // portfolio: per-sleeve state between sessions (alab_channel: the ladder, core/alab-channel.ts ChannelState)
     archived: { type: Boolean, default: false }, // per-strategy accounts before the shared portfolio: read-only record
     archivedAt: Date,
     archiveNote: String,
@@ -516,3 +517,53 @@ export const LifecycleReportSchema = new Schema(
 );
 LifecycleReportSchema.index({ computedAt: -1 });
 appendOnly(LifecycleReportSchema, 'lifecycle report log');
+
+/**
+ * alab_channel (docs/ALAB-CHANNEL.md; 1.0.0, then 2.0.0 with a daily and a 4-hour layer): one row per tranche fill, skipped tranche and state change (below / above the
+ * channel, cycle start / complete), plus one 'day' row per session (close, shares held, average cost, value, P&L, tranches
+ * filled). Written by the nightly (PaperService.alabChannelDay) inside its transaction; append-only, for review.
+ */
+export const AlabChannelLogSchema = new Schema(
+  {
+    date: String, // session date
+    kind: String, // buy | sell | skip | day | below-entered | below-cleared | above-entered | above-cleared | cycle-start | cycle-complete
+    cycle: Number,
+    layer: String, // 2.0.0: 'daily' | '4h'
+    tranche: String, // 1.0.0: B1..B4 / S1..S4; 2.0.0: D1..D4 / S1..S4 (daily layer), H1..H4 (4-hour slices)
+    level: Number,
+    raw: Number, // the level, or the open when it gapped through
+    price: Number, // fill price after the per-side cost
+    shares: Number,
+    dollars: Number,
+    pnl: Number,
+    all: Boolean,
+    X: Number,
+    equity: Number,
+    binding: String,
+    limits: Schema.Types.Mixed,
+    shrunk: Boolean,
+    reason: String,
+    close: Number,
+    note: String,
+    summary: Schema.Types.Mixed,
+    held: Number,
+    avgCost: Number,
+    value: Number,
+    unrealized: Number,
+    realizedCycle: Number,
+    realizedClosed: Number,
+    buysFilled: [String],
+    sellsFilled: [String],
+    slices: Schema.Types.Mixed, // 2.0.0 day row: the 4-hour slices (held, buy close, target)
+    below: Boolean,
+    above: Boolean,
+    text: String,
+    version: String,
+    at: Date,
+  },
+  { collection: 'lq_alab_channel' },
+);
+AlabChannelLogSchema.index({ date: -1, kind: 1 });
+AlabChannelLogSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('the ALAB channel log is append-only');
+});

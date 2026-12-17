@@ -29,6 +29,7 @@ export const STRATEGY_CODES: Readonly<Record<string, string>> = {
   turtle_breakout_live: 'TRLL',
   high52_live: 'HI5L',
   session_model: 'SESM',
+  alab_channel: 'ALCH',
   portfolio_alloc: 'PALC',
 }
 
