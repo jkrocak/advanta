@@ -13,6 +13,8 @@ batch: no
 needs:
 blocks:
 relates:
+later:
+rank:
 ---
 The news check blocks a buy when a recent headline reports a company selling new shares (dilution). Its keyword rule also matches any headline like 'X sells 2,229 shares', which is usually an executive, fund or politician selling shares they already own. That is not dilution.
 
@@ -38,3 +40,5 @@ Known leftover: CSX was blocked on Dec 8 by a different company with the same ti
 ## History
 - 2026-12-17 created, 1 unit proposed (Claude (Helix chat))
 - 2026-12-17 approved at 1 unit (Helix (Claude's estimate))
+- 2026-12-17 backlog → ready (Claude (Helix chat))
+- 2026-12-17 ready → in-progress (Claude (Helix chat))
