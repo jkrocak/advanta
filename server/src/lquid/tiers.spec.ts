@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { defaultPlacement, MANAGED_FAMILIES, TierService } from './tiers.service';
+import { defaultPlacement, MANAGED_FAMILIES, PINNED_FAMILIES, TierService } from './tiers.service';
 import { ALL_DAILY, CANDIDATES, LIVE_CANDIDATES, STRATEGIES } from './lquid.config';
 import { CANDIDATE_FROM } from './core/strategies';
 
@@ -21,7 +21,7 @@ describe('tier registry', () => {
     expect(defaultPlacement('pullback_rsi2')).toMatchObject({ tier: 'active', since: '2026-12-02' });
     for (const c of CANDIDATES) expect(defaultPlacement(c.family ?? c.id)).toMatchObject({ tier: 'bench', since: CANDIDATE_FROM[c.family ?? c.id] ?? '2026-12-09', kind: 'scouted' });
     expect(defaultPlacement('value_return')).toMatchObject({ tier: 'bench', since: '2026-12-14' }); // forward only from its own first session
-    expect(MANAGED_FAMILIES).toHaveLength(8 + CANDIDATES.length + LIVE_CANDIDATES.length);
+    expect(MANAGED_FAMILIES).toHaveLength(8 + CANDIDATES.length + LIVE_CANDIDATES.length + 1); // + alab_channel (pinned)
     for (const c of LIVE_CANDIDATES) expect(defaultPlacement(c.id)).toMatchObject({ tier: 'bench', since: '2026-12-14', kind: 'scouted' });
     expect(STRATEGIES.some((s) => CANDIDATES.includes(s))).toBe(false); // candidates are not in the screener / floor list
     expect(ALL_DAILY).toHaveLength(STRATEGIES.length + CANDIDATES.length + LIVE_CANDIDATES.length);
@@ -46,5 +46,17 @@ describe('tier registry', () => {
     expect(m.log[m.log.length - 1]).toBe(last); // no change, no log row
     await expect(svc.set('nope', 'bench', { reason: 'x', by: 'y', kind: 'manual' })).rejects.toThrow(/unknown/);
     await expect(svc.set('pead', 'weird' as any, { reason: 'x', by: 'y', kind: 'manual' })).rejects.toThrow(/tier must be/);
+  });
+  it('alab_channel: active from its first forward session, pinned, retire by hand only, never on the bench', async () => {
+    expect(defaultPlacement('alab_channel')).toMatchObject({ tier: 'active', since: '2026-12-17', kind: 'init' });
+    expect(PINNED_FAMILIES.has('alab_channel')).toBe(true);
+    const m = fakeModels();
+    const svc = new TierService(m.tiers, m.logs);
+    await svc.ready(true);
+    expect(svc.isActive('alab_channel')).toBe(true);
+    expect(svc.activeDaily().some((c) => c.id === 'alab_channel')).toBe(false); // not a signal strategy: the nightly runs its ladder itself
+    await expect(svc.set('alab_channel', 'bench', { reason: 'x', by: 't', kind: 'manual' })).rejects.toThrow('no bench ledger');
+    await svc.set('alab_channel', 'retired', { reason: 'channel broke down', by: 'tester', kind: 'manual' });
+    expect(svc.isActive('alab_channel')).toBe(false);
   });
 });

@@ -15,6 +15,7 @@ import { LquidDataService } from './lquid-data.service';
 import { PhaseService } from './phase.service';
 import { UNIVERSE } from './lquid.config';
 import { DAILY_IDS, PaperService } from './paper.service';
+import { ALAB_CHANNEL_V2 } from './core/alab-channel-v2';
 import { JobQueueService } from './jobs/job-queue.service';
 import { atomic } from './jobs/atomic';
 import { SkepticService } from './skeptic.service';
@@ -321,6 +322,9 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
       try { out[`counterpart_${rung}`] = await this.advanceCounterparts(rung, series, cutoff); } catch (e) { this.log.warn(`counterpart ${rung}: ${(e as Error).message}`); }
       if (rung === '1h') cutoffD = [...series.values()].flatMap((b) => b.filter((x) => x.t === cutoff).map((x) => x.d))[0] ?? '';
     }
+    // alab_channel@2.0.0 (docs/ALAB-CHANNEL.md): its 4-hour layer on ALAB's completed 4h bars, in this same lock and transaction
+    const alab = await this.barsModel.findOne({ symbol: ALAB_CHANNEL_V2.symbol, tf: TF }, { bars: 1 }).lean<any>();
+    if (alab?.bars?.length) out.alab_channel_4h = await this.paper.alab4hPass(derive4h(alab.bars as IBar[]));
     out.portfolio = await this.markPortfolio();
     return { cutoff: cutoffD, accounts: out };
   }

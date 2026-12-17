@@ -67,6 +67,7 @@ export function tradeStory(t: TradeRow, name: string, exits?: string | null): St
     lines.push(`${name} bought ${sh ?? 'some'} shares of ${t.symbol} at ${usd(t.entry)} on ${day(t.entryDate)}.`)
     if (plan && fin(t.stop)) lines.push(`The stop at ${usd(t.stop)} ends the trade if it falls that far: a loss of about ${plan.riskTotal != null ? usd(plan.riskTotal, 0) : usd(plan.riskPerShare) + ' a share'}. That amount is 1R.`)
     if (fin(t.target) && plan?.targetR != null) lines.push(`The target is ${usd(t.target)}, ${plan.targetR.toFixed(1)}R above the buy.`)
+    else if (!hasStop && !fin(t.stop) && exits) { if (t.partials?.length) lines.push('Part was already sold at its sell levels; the rest is held.'); lines.push(`No stop loss. ${exits}`) } // a strategy without a stop (alab_channel)
     else if (t.partials?.length) lines.push('Half was already sold at the target; the rest runs with its stop.')
     else if (exits) lines.push(`No fixed target: ${exits.charAt(0).toLowerCase() + exits.slice(1)}`)
     if (fin(t.price)) {

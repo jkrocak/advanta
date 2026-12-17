@@ -130,6 +130,7 @@
             <h3 class="card-title !mb-0">The setup, drawn</h3>
             <StrategyArt :spec="art" />
           </div>
+          <AlabLadderCard v-if="sel.id === 'alab_channel'" />
 
           <div v-if="sel.guide" class="card" data-testid="sd-plain">
             <h3 class="card-title">In plain words</h3>
@@ -242,6 +243,7 @@ import { fromBench, fromShadow, fromSleeve, type Example } from '../lib/strategy
 const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
 const PaperView = defineAsyncComponent(() => import('./PaperView.vue'))
 const PerformanceCard = defineAsyncComponent(() => import('../components/strategy/PerformanceCard.vue'))
+const AlabLadderCard = defineAsyncComponent(() => import('../components/strategy/AlabLadderCard.vue'))
 
 type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare' | 'performance'
 /** panel: shown over the floor (Dec 14); its URL keys stay next to the floor's own */

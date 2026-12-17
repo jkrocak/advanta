@@ -100,7 +100,7 @@ export function sleeveChips(pf: any, open: any[]): { id: string; short: string; 
 }
 
 /** Sleeves added recently get a small NEW tag (until the date shown). */
-export const NEW_SLEEVES: Record<string, string> = { wolfe_wave: '2026-12-23', session_model: '2026-12-23' }
+export const NEW_SLEEVES: Record<string, string> = { wolfe_wave: '2026-12-23', session_model: '2026-12-23', alab_channel: '2027-01-07' }
 export const isNewSleeve = (id: string, todayYmd: string) => !!NEW_SLEEVES[id] && todayYmd <= NEW_SLEEVES[id]
 
 /**

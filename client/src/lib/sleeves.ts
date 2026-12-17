@@ -12,6 +12,7 @@ export const SLEEVE_COLOR: Record<string, string> = {
   high52_momentum: '#B8B0A0',
   wolfe_wave: '#A3B58F',
   session_model: '#8FA9C9',
+  alab_channel: '#C9A0DC',
 }
 export const CASH_COLOR = '#24392B'
 export const sleeveColor = (id: string) => SLEEVE_COLOR[id] ?? '#8FA396'

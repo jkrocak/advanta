@@ -6,16 +6,25 @@ import { BENCH_CANDIDATE_FROM, CANDIDATE_FROM, DAILY_SLEEVE_FROM, StrategyConfig
 import { PORTFOLIO_START } from './core/portfolio';
 import { strategyFamily } from './core/weighting';
 import { Tier, TIERS } from './core/lifecycle';
+import { ALAB_CHANNEL_ID } from './core/alab-channel';
+import { ALAB_CHANNEL_V2 } from './core/alab-channel-v2';
 
 export const familyOfCfg = (c: { id: string; family?: string }) => c.family ?? c.id;
-/** Every family the registry places (the daily strategies and the scouted candidates). Intraday rungs and the session model are pinned active. */
-export const MANAGED_FAMILIES: string[] = [...new Set(ALL_DAILY.map(familyOfCfg))];
+/**
+ * Every family the registry places (the daily strategies, the scouted candidates and alab_channel). Intraday rungs and the
+ * session model are pinned active outside it. alab_channel is in the registry so it can be retired by hand (audit-logged),
+ * but it is PINNED: the weekly review never moves it (PINNED_FAMILIES; docs/ALAB-CHANNEL.md).
+ */
+export const MANAGED_FAMILIES: string[] = [...new Set(ALL_DAILY.map(familyOfCfg)), ALAB_CHANNEL_ID];
+/** in the registry, never moved by the weekly review (reported only): retired by hand when its own exit is met */
+export const PINNED_FAMILIES: ReadonlySet<string> = new Set([ALAB_CHANNEL_ID]);
 const CAND = new Set([...CANDIDATES, ...LIVE_CANDIDATES].map(familyOfCfg));
 /** Bench-only short families (docs/SHORT-SIDE-SPEC.md): never moved to active until a portfolio short spec exists. */
 export const SHORT_FAMILIES: ReadonlySet<string> = new Set(ALL_DAILY.filter((c) => c.side === 'short').map(familyOfCfg));
 
 /** Where a family sits before any change is logged: the originals are active from their first sleeve session, candidates start on the bench. */
 export function defaultPlacement(family: string): { tier: Tier; since: string; reason: string; kind: string } {
+  if (family === ALAB_CHANNEL_ID) return { tier: 'active', since: ALAB_CHANNEL_V2.forwardFrom, kind: 'init', reason: `${ALAB_CHANNEL_ID}@${ALAB_CHANNEL_V2.version} (Jeremy, Dec 16, 2026): ALAB channel test. Active and pinned (the weekly review never moves it). Exit: retire by hand if the channel breaks down for good or Jeremy ends the test` };
   if (CAND.has(family)) return { tier: 'bench', since: CANDIDATE_FROM[family] ?? BENCH_CANDIDATE_FROM, kind: 'scouted', reason: 'scouted candidate (docs/strategy-scouting.md): starts on the bench, paper traded in the background, hidden from the floor' };
   const starts = ALL_DAILY.filter((c) => familyOfCfg(c) === family).map((c) => DAILY_SLEEVE_FROM[c.id] ?? PORTFOLIO_START).sort();
   return { tier: 'active', since: starts[0] ?? PORTFOLIO_START, kind: 'init', reason: 'original strategy: active since its first forward session' };
@@ -88,6 +97,7 @@ export class TierService {
   async set(family: string, to: Tier, o: { reason: string; by: string; kind: string; slot?: string; evidence?: any }): Promise<TierRow> {
     if (!MANAGED_FAMILIES.includes(family)) throw new Error(`unknown strategy family: ${family}`);
     if (!TIERS.includes(to)) throw new Error('tier must be active, bench or retired');
+    if (to === 'bench' && PINNED_FAMILIES.has(family)) throw new Error(`${family} has no bench ledger: it is active or retired (docs/ALAB-CHANNEL.md)`);
     if (to === 'active' && SHORT_FAMILIES.has(family)) throw new Error(`${family} is a bench-only short strategy: it cannot be made active (docs/SHORT-SIDE-SPEC.md)`);
     await this.ready(true);
     const from = this.tierOf(family);
