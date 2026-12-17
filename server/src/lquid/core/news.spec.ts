@@ -26,6 +26,12 @@ describe('news categories (keyword rules)', () => {
     ['Boone Boone Sells 5,518 eBay Shares at $114.77', 'insider'],
     ["O'Reilly Automotive (NASDAQ:ORLY) SVP Sells 7,995 Shares of Company Stock", 'insider'],
     ['Dyckerhoff Sells 12,499 Astera Labs Shares on Dec. 2', 'insider'],
+    // LQ-4 audit (Dec 10-16, 2026): more holder sales that blocked buys
+    ['A 340,086-share sale by a Hewlett Packard Enterprise (HPE) officer is proposed for around $7.9 million', 'insider'],
+    ['Gustavo Valle Plans to Sell 15,000 Mondelez Shares', 'insider'],
+    ['Laura Fuentes Files to Sell 5,500 Hilton Shares', 'insider'],
+    ['Apple General Counsel Newstead Sells 2,398 Shares', 'insider'],
+    ['Mark Garrett Exercises Options, Sells 100,000 Snowflake Shares', 'insider'],
     // real offerings still veto
     ['Keurig Dr Pepper Commences $2B Stock Offering To Reduce Debt', 'offering'],
     ['KKR stock: BrightView prices secondary share sale', 'offering'],
