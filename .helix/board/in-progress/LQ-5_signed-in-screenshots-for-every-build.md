@@ -37,3 +37,5 @@ This replaces the documented rule 'never write the shot login to a file'; Jeremy
 - 2026-12-17 backlog → ready (Claude (Helix chat))
 - 2026-12-17 ready → in-progress (Claude (Helix chat))
 - 2026-12-17 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-17 in-progress → ready (Claude (Helix chat))
+- 2026-12-17 ready → in-progress (Claude (Helix chat))
