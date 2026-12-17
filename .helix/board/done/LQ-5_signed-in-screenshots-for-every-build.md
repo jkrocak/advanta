@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-17
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-17
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-17
+accepted_by: Jeremy (temporary)
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -41,3 +41,4 @@ This replaces the documented rule 'never write the shot login to a file'; Jeremy
 - 2026-12-17 ready → in-progress (Claude (Helix chat))
 - 2026-12-17 ticked criteria 1, 2, 3, 4, 5, 6 (Claude (Helix chat))
 - 2026-12-17 in-progress → review (Claude (Helix chat))
+- 2026-12-17 accepted (Jeremy (temporary)), 1 unit
