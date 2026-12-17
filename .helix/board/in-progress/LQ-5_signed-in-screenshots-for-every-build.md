@@ -23,19 +23,12 @@ Approach (decided with Jeremy): the build sets this up itself, with no owner ste
 This replaces the documented rule 'never write the shot login to a file'; Jeremy approved that change in this ticket's chat.
 
 ## Acceptance criteria
-- [ ] scripts/lq shot-user creates (or resets) a normal test account and saves its login to a file outside the repo
-- [ ] readable only by the dev user; the login is never printed
-- [ ] committed or opened in a chat
-- [ ] The sign-in code is unchanged: no special username
-- [ ] bypass or back door
-- [ ] The test account is an ordinary user with its own data
-- [ ] and can't see or change other users' accounts
-- [ ] lq shot signs in with that file and takes the signed-in floor and the Strategies sheet at TV and phone sizes
-- [ ] reporting any console errors
+- [ ] scripts/lq shot-user creates (or resets) a normal test account and saves its login to a file outside the repo that only the dev user can read; the login is never printed or committed or opened in a chat
+- [ ] The sign-in code is unchanged: no special username or bypass or back door
+- [ ] The test account is an ordinary user with its own data and can't see or change other users' accounts
+- [ ] lq shot signs in with that file and takes the signed-in floor and the Strategies sheet at TV and phone sizes and reports any console errors
 - [ ] A build that can't find the login file says so and still takes the login-page check
-- [ ] docs/DEPLOY.md and CLAUDE.md say where the login file lives
-- [ ] how to recreate it
-- [ ] and that builds use it for their screenshots
+- [ ] docs/DEPLOY.md and CLAUDE.md say where the login file lives and how to recreate it and that builds use it for their screenshots
 
 ## History
 - 2026-12-17 created, 1 unit proposed (Claude (Helix chat))
@@ -43,3 +36,4 @@ This replaces the documented rule 'never write the shot login to a file'; Jeremy
 - 2026-12-17 edited description, acceptance criteria (Claude (Helix chat))
 - 2026-12-17 backlog → ready (Claude (Helix chat))
 - 2026-12-17 ready → in-progress (Claude (Helix chat))
+- 2026-12-17 edited acceptance criteria (Claude (Helix chat))
