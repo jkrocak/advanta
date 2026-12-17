@@ -38,8 +38,9 @@ scripts/lq deploy [--fast]  # client + API from the active checkout (the usual c
 scripts/lq client [--fast]  # client only (vue-tsc + vite; --fast = vite only)
 scripts/lq api              # API only
 scripts/lq check            # curl: health, live id, /status 401, pm2 line; exit 1 when health is not 200
-scripts/lq shot [sizes] [ms]# headless Chromium on /srv/lquid; sizes tv,phone,tabL; prints console errors, screenshots to /tmp/lq-shots
+scripts/lq shot [sizes] [ms]# headless Chromium on /srv/lquid; sizes tv,phone,tabL; signed in: floor + Strategies sheet; console errors, screenshots to /tmp/lq-shots
 scripts/lq shot --local ... # the same on this checkout's own client/dist (build first: cd client && npx vite build); LQ_OUT=<dir> picks the folder
+scripts/lq shot-user [--reset] # make the screenshot test account and its login file (see below)
 scripts/lq where <branch>   # dry run of lq use: which folder would go live
 scripts/lq test             # vitest, server then client
 scripts/lq logs [n]         # last n API log lines
@@ -47,7 +48,12 @@ scripts/lq new|use|merge|push|deps ...   # branches, see GIT.md (Helix runs use,
 scripts/lq rollback list|client|api
 ```
 
-`lq shot` without credentials loads the login page and proves the bundle boots with no console errors. For the signed-in floor set `LQ_EMAIL` and `LQ_PW` in your shell for that one command (a test account; never write them to a file or commit them).
+**Screenshot login (LQ-5, Dec 17, 2026).** `lq shot` signs in with the screenshot test account whose login is in `/home/dev/lquid-shot.env` (outside every checkout, mode 600, owner `dev`; `LQ_SHOT_FILE` picks another path). It then takes the signed-in floor and the Strategies sheet at each size (`tv.png`, `tv-strategies.png`, `phone.png`, ...) and prints console errors for each. Every Helix build uses it for its screenshots. Never open, print or commit that file, and never paste its contents into a chat.
+
+- **No login file:** `lq shot` says so and still takes the login-page check (proves the bundle boots with no console errors).
+- **Make or recreate it:** `scripts/lq shot-user` creates an ordinary user `shot-bot@lquid.ai` with a long random password and writes the file. It does nothing when the file is already there; `scripts/lq shot-user --reset` gives the test account a new password and rewrites the file. It writes only that one user (marked `shotBot`) and refuses if a real account has the same email. It never touches the paper accounts and prints no login.
+- **What the account can do:** the same as any signed-in user (there are no roles). Sign-in itself is unchanged: no special username or bypass.
+- `LQ_EMAIL` and `LQ_PW` in the environment still override the file for one command.
 
 ## What a deploy does
 
