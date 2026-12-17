@@ -2,9 +2,9 @@
 id: LQ-2
 title: Strategy Summary
 type: feature
-units:
-approved:
-approved_by:
+units: 1
+approved: 2026-12-17
+approved_by: Jeremy (temporary) (in chat: "so I think this may have been put in I had Gro K looking at this as well so go a…")
 submitted:
 accepted:
 accepted_by:
@@ -36,3 +36,7 @@ No other strategy or portfolio limit changes. While this ticket holds the site, 
 
 ## History
 - 2026-12-16 created (Claude (Helix chat))
+- 2026-12-17 sized 1 unit (Claude (Helix chat))
+- 2026-12-17 approved at 1 unit (Jeremy (temporary) (in chat: "so I think this may have been put in I had Gro K looking at this as well so go a…"))
+- 2026-12-17 backlog → ready (Claude (Helix chat))
+- 2026-12-17 ready → in-progress (Claude (Helix chat))
