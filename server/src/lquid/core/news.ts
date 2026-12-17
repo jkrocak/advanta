@@ -1,11 +1,11 @@
 import { Bar } from './types';
 
 /**
- * News layer v1 (news_v1@1.0.0) — transparent rules, no ML, locked.
+ * News layer v1 (news_v1@1.1.0) — transparent rules, no ML, locked. 1.1.0 (Dec 2026): holder share sales are insider lines, not offerings (docs/NEWS-CLASSIFIER-1.1.md).
  * A filter and recorded context, not a strategy. See docs/LQUID-MVP-PLAN.md.
  */
 export const NEWS_RULES = Object.freeze({
-  version: 'news_v1@1.0.0',
+  version: 'news_v1@1.1.0',
   windowSessions: 3, // "recent" = after the close 3 sessions before the signal, through the evaluation time
   normalSessions: 30, // trailing normal for news volume (≥ 20 covered sessions required)
   heavyVolumeRatio: 2, // news volume ≥ 2× its own 30-session normal = heavy
