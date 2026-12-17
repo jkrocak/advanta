@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-17
 approved_by: Jeremy (temporary) (in chat: "so I think this may have been put in I had Gro K looking at this as well so go a…")
 submitted: 2026-12-17
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-17
+accepted_by: Jeremy (temporary) (in chat: "Yes I approve this. You can close it out.")
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -58,3 +58,4 @@ Summary of what changed on Dec 16, 2026:
 - 2026-12-17 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-17 ticked criterion 3 (Claude (Helix chat))
 - 2026-12-17 in-progress → review (Claude (Helix chat))
+- 2026-12-17 accepted (Jeremy (temporary) (in chat: "Yes I approve this. You can close it out.")), 1 unit
