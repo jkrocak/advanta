@@ -1,7 +1,9 @@
 // Dev-only smoke look: headless Chromium on the real built client files (LQ_ROOT, default /srv/lquid) with /api forwarded
 // to the local API (LQ_API, default http://127.0.0.1:3010). Prints console errors and writes screenshots to LQ_OUT.
-// Without credentials it loads the login page (proves the bundle boots). With LQ_EMAIL and LQ_PW in the environment
-// (never stored in the repo) it signs in and shows the live floor. Run through `scripts/lq shot [sizes] [waitMs]`.
+// It signs in with the screenshot test account from the login file LQ_SHOT_FILE (default /home/dev/lquid-shot.env, made by
+// `scripts/lq shot-user`; LQ_EMAIL and LQ_PW in the environment win) and shows the live floor and the Strategies sheet.
+// Without a login it says so and loads the login page (proves the bundle boots). The login is never printed.
+// Run through `scripts/lq shot [sizes] [waitMs]`.
 import { createRequire } from 'node:module'
 import fs from 'node:fs'
 import path from 'node:path'
@@ -31,7 +33,23 @@ async function route(r) {
   return r.fulfill({ status: 200, body: fs.readFileSync(f), headers: { 'content-type': MIME[path.extname(f)] || 'application/octet-stream' } })
 }
 
-const authed = !!(process.env.LQ_EMAIL && process.env.LQ_PW)
+// the login: environment first, then the login file (LQ_EMAIL / LQ_PW lines; `export`, quotes and comments allowed)
+const SHOT_FILE = process.env.LQ_SHOT_FILE || '/home/dev/lquid-shot.env'
+let EMAIL = process.env.LQ_EMAIL, PW = process.env.LQ_PW
+if (!(EMAIL && PW) && fs.existsSync(SHOT_FILE)) {
+  const kv = {}
+  for (const line of fs.readFileSync(SHOT_FILE, 'utf8').split(/\r?\n/)) {
+    const m = line.match(/^\s*(?:export\s+)?([A-Z_]+)\s*=\s*(.*?)\s*$/); if (m) kv[m[1]] = m[2].replace(/^(['"])(.*)\1$/, '$2')
+  }
+  EMAIL = EMAIL || kv.LQ_EMAIL; PW = PW || kv.LQ_PW
+  if (!(EMAIL && PW)) console.log(`login file ${SHOT_FILE} has no LQ_EMAIL and LQ_PW: login-page check only`)
+} else if (!(EMAIL && PW)) console.log(`no login file at ${SHOT_FILE} (make one with: scripts/lq shot-user): login-page check only`)
+const authed = !!(EMAIL && PW)
+
+async function settle(pg) {
+  await pg.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' })
+  await pg.waitForTimeout(+waitArg)
+}
 const b = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist'] })
 let bad = 0
 for (const name of sizesArg.split(',')) {
@@ -42,19 +60,31 @@ for (const name of sizesArg.split(',')) {
   pg.on('pageerror', (e) => errs.push(String(e)))
   pg.on('console', (m) => m.type() === 'error' && errs.push(m.text()))
   await pg.goto('https://lquid.ai/login', { timeout: 120000 }); await pg.waitForTimeout(800)
-  let view = 'login page'
-  if (authed) {
-    await pg.fill('input[type=email]', process.env.LQ_EMAIL); await pg.fill('input[type=password]', process.env.LQ_PW); await pg.click('button[type=submit]'); await pg.waitForTimeout(2000)
-    await pg.goto('https://lquid.ai/', { timeout: 120000 })
-    try { await pg.waitForSelector('.lf-wc, .lf-tc, .tf-tag', { timeout: 90000 }); view = 'live floor' } catch { errs.push('no floor cards after login') }
-    await pg.addStyleTag({ content: '*, *::before, *::after { animation: none !important; transition: none !important; }' })
-    await pg.waitForTimeout(+waitArg)
+  const report = async (view, file) => {
+    const info = await pg.evaluate(() => ({ canvas: !!document.querySelector('canvas'), tags: document.querySelectorAll('.tf-tag').length, buys: document.querySelectorAll('[data-testid=live-waiting] .lf-wc').length, trades: document.querySelectorAll('[data-testid=live-trades] .lf-tc').length, strategies: !!document.querySelector('[data-testid=strategies]') }))
+    const shot = path.join(OUT, file)
+    await pg.screenshot({ path: shot, timeout: 120000 })
+    console.log(name, view, JSON.stringify(info), 'console errors:', errs.length, errs.slice(0, 4), shot)
+    if (errs.length) bad++
+    errs.length = 0
   }
-  const info = await pg.evaluate(() => ({ canvas: !!document.querySelector('canvas'), tags: document.querySelectorAll('.tf-tag').length, buys: document.querySelectorAll('[data-testid=live-waiting] .lf-wc').length, trades: document.querySelectorAll('[data-testid=live-trades] .lf-tc').length }))
-  const shot = path.join(OUT, `${name}.png`)
-  await pg.screenshot({ path: shot, timeout: 120000 })
-  console.log(name, view, JSON.stringify(info), 'console errors:', errs.length, errs.slice(0, 4), shot)
-  if (errs.length) bad++
+  if (!authed) { await report('login page', `${name}.png`) } else {
+    await pg.fill('input[type=email]', EMAIL); await pg.fill('input[type=password]', PW); await pg.click('button[type=submit]')
+    try { await pg.waitForURL((u) => !u.pathname.startsWith('/login'), { timeout: 15000 }) } catch {
+      errs.push('sign-in failed: still on the login page (check the login file, or run scripts/lq shot-user --reset)')
+      await report('login page (sign-in failed)', `${name}.png`); await ctx.close(); continue
+    }
+    await pg.goto('https://lquid.ai/', { timeout: 120000 })
+    let view = 'live floor'
+    try { await pg.waitForSelector('.lf-wc, .lf-tc, .tf-tag', { state: 'attached', timeout: 90000 }) } catch { errs.push('no floor cards after login'); view = 'floor (not loaded)' }
+    await settle(pg)
+    await report(view, `${name}.png`)
+    await pg.goto('https://lquid.ai/?panel=strategies', { timeout: 120000 })
+    view = 'strategies sheet'
+    try { await pg.waitForSelector('[data-testid=strategies] [data-testid=sd-kpis]', { timeout: 90000 }) } catch { errs.push('no Strategies sheet after login'); view = 'strategies sheet (not loaded)' }
+    await settle(pg)
+    await report(view, `${name}-strategies.png`)
+  }
   await ctx.close()
 }
 await b.close()

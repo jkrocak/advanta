@@ -7,7 +7,10 @@
 #   lq api                          API only: build to dist-next, swap dist, pm2 restart, health check (auto-rollback)
 #   lq check                        health + live-site read (curl); exits 1 when the API health is not 200. `lq shot` adds a headless look
 #   lq shot [--local] [sizes] [ms]  headless Chromium on the real /srv/lquid files (console errors + screenshots);
-#                                   --local = this checkout's own client/dist instead (a build shows its work without going live)
+#                                   --local = this checkout's own client/dist instead (a build shows its work without going live).
+#                                   Signs in with the login file $LQ_SHOT_FILE (default /home/dev/lquid-shot.env) when it is there
+#   lq shot-user [--reset]          make the screenshot test account and its login file (only when the file is missing;
+#                                   --reset = new password). Writes one ordinary user; prints no login
 #   lq new <name> [base]            new feature branch + worktree under $LQ_WORKTREES/<name> (manual fallback; Helix makes ticket folders)
 #   lq use <branch|lquid-mvp>       point the live site (client + API) at a branch's worktree (idea/lq-12, an old feature name);
 #                                   lquid-mvp = back to the main checkout. Helix runs this; builds never do
@@ -224,6 +227,10 @@ cmd_shot() { # --local: this checkout's own client/dist (nothing live is read or
   PW_TOOLS=${PW_TOOLS:-/home/dev/AlignWave} LQ_ROOT=$files node "$r/scripts/lq-shot.mjs" "$@"
 }
 
+cmd_shot_user() { # the screenshot test account (LQ-5): server/scripts/shot-user.ts, run from this checkout's server/
+  ( cd "$SELF/server" && npx ts-node --transpile-only scripts/shot-user.ts "$@" )
+}
+
 cmd_where() {
   local n=${1:-} d; [ -n "$n" ] || die "usage: lq where <branch|$MAINBRANCH>"
   d=$(resolve "$n") || die "no worktree for branch $n (lq use $n would fail)"
@@ -330,8 +337,8 @@ cmd_init() {
 
 c=${1:-status}; shift || true
 case "$c" in
-  status) cmd_status;; deploy) cmd_deploy "$@";; client) cmd_client "$@";; api) cmd_api;; check) cmd_check;; shot) cmd_shot "$@";;
+  status) cmd_status;; deploy) cmd_deploy "$@";; client) cmd_client "$@";; api) cmd_api;; check) cmd_check;; shot) cmd_shot "$@";; shot-user) cmd_shot_user "$@";;
   new) cmd_new "$@";; use) cmd_use "$@";; where) cmd_where "$@";; merge) cmd_merge "$@";; push) cmd_push;; deps) cmd_deps "$@";; test) cmd_test;;
   logs) cmd_logs "$@";; rollback) cmd_rollback "$@";; init) cmd_init;;
-  *) sed -n '2,25p' "$0"; exit 1;;
+  *) sed -n '2,28p' "$0"; exit 1;;
 esac
