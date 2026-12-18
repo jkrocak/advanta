@@ -34,6 +34,8 @@ import { SkepticService } from './skeptic.service';
 import { SkepticController } from './skeptic.controller';
 import { VariantsService } from './variants.service';
 import { VariantsController } from './variants.controller';
+import { SkippedBuysService } from './skipped-buys.service';
+import { SkippedBuysController } from './skipped-buys.controller';
 import { PatternsController } from './patterns.controller';
 import { IntradayTriggerService } from './intraday-trigger.service';
 import { Hi52IntradayService } from './hi52-intraday.service';
@@ -89,7 +91,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SkippedBuysService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SkippedBuysController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

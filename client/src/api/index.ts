@@ -42,6 +42,8 @@ export const lquidApi = {
   skepticMode: (mode: string) => api.post('/lquid/skeptic/mode', { mode }),
   // Strategy variants roll-up under the skeptic: read only (docs/STRATEGY-VARIANTS.md)
   variants: () => api.get('/lquid/variants'),
+  // Skipped buys: what they would have done, read only (LQ-6, docs/SKIPPED-BUYS.md)
+  skippedBuys: () => api.get('/lquid/skipped-buys'),
   // Strategy and sector weights (docs/strategy-weighting.md)
   weights: () => api.get('/lquid/weights'),
   lifecycle: () => api.get('/lquid/lifecycle'), // strategy tiers + bench stats (docs/strategy-lifecycle.md)
