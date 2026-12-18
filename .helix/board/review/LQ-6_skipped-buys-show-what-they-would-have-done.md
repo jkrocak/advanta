@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-17
 approved_by: Helix (Claude's estimate)
-submitted:
+submitted: 2026-12-18
 accepted:
 accepted_by:
 final_units:
@@ -24,11 +24,11 @@ The Dec 3 audit (docs/OPPORTUNITY-AUDIT.md) names these limits as the setting to
 This ticket is measurement only, like the counterpart field: it changes no limit. It gives the evidence for a later decision on the limits, which would be its own ticket with a reason, goal and exit.
 
 ## Acceptance criteria
-- [ ] For every skipped buy from Dec 2 on: the price 1 / 5 and 10 sessions after the skip and whether its stop would have been hit; read only and recomputed from stored bars
-- [ ] A Skipped buys view under Strategies shows these by reason (strategy full / open-risk limit / cash floor / stock limit / intraday limit / paused) and by strategy
-- [ ] Each reason shows how many buys it skipped and how the skipped ones did compared with the buys that filled on the same days
-- [ ] The view says plainly when there are too few skipped buys to judge
-- [ ] No limit / order / position or paper account is changed; tests cover the calculation
+- [x] For every skipped buy from Dec 2 on: the price 1 / 5 and 10 sessions after the skip and whether its stop would have been hit; read only and recomputed from stored bars
+- [x] A Skipped buys view under Strategies shows these by reason (strategy full / open-risk limit / cash floor / stock limit / intraday limit / paused) and by strategy
+- [x] Each reason shows how many buys it skipped and how the skipped ones did compared with the buys that filled on the same days
+- [x] The view says plainly when there are too few skipped buys to judge
+- [x] No limit / order / position or paper account is changed; tests cover the calculation
 
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
@@ -36,3 +36,5 @@ This ticket is measurement only, like the counterpart field: it changes no limit
 - 2026-12-18 edited what was asked for (Helix)
 - 2026-12-18 backlog → ready (Claude (Helix chat))
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
+- 2026-12-18 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
+- 2026-12-18 in-progress → review (Claude (Helix chat))
