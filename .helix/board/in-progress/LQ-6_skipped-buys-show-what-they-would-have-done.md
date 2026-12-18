@@ -34,3 +34,5 @@ This ticket is measurement only, like the counterpart field: it changes no limit
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
 - 2026-12-17 approved at 2 units (Helix (Claude's estimate))
 - 2026-12-18 edited what was asked for (Helix)
+- 2026-12-18 backlog → ready (Claude (Helix chat))
+- 2026-12-18 ready → in-progress (Claude (Helix chat))
