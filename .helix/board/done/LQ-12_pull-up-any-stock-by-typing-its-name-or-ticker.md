@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-18
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-18
+accepted_by: Jeremy (temporary) (in chat: "You know what? I'm sure it's right. Just go ahead and approve this ticket and then you can merge it into dev.")
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -46,3 +46,4 @@ Jeremy wants to bring up any stock on the main screen fast, without hunting for 
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
 - 2026-12-18 ticked criteria 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16, 17, 18 (Claude (Helix chat))
 - 2026-12-18 in-progress → review (Claude (Helix chat))
+- 2026-12-18 accepted (Jeremy (temporary) (in chat: "You know what? I'm sure it's right. Just go ahead and approve this ticket and then you can merge it into dev.")), 1 unit
