@@ -31,10 +31,14 @@
     <div class="wd-body">
       <div class="wd-chart" :class="{ cv: hasCandles }">
         <template v-if="hasCandles">
-          <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
-            <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
+          <div class="wd-tfrow">
+            <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
+              <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
+            </div>
+            <span v-if="zoomed" class="wd-zoom tabular-nums" data-testid="wd-zoom-info">{{ zoomed }}</span>
+            <button v-if="zoomed" type="button" class="wd-reset" data-testid="wd-zoom-reset" title="Back to the normal view (or double-click the chart)" @click="resetZoom">Reset</button>
           </div>
-          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" @pointermove="onMove($event); stopAuto()" @pointerdown="onDown($event); stopAuto()" @pointerleave="onLeave">
+          <div ref="cvBox" class="wd-cv" data-testid="wd-candles" data-own-pinch :class="{ pan: !!zoomed }" @pointermove="onMove($event); stopAuto()" @pointerdown="onDown($event); stopAuto()" @pointerup="onUp" @pointercancel="onUp" @pointerleave="onLeave" @wheel="onWheel" @dblclick="onDblClick">
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
             <div v-if="tip" class="wd-tip" :class="tip.side" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" data-testid="wd-tip">
               <div class="wd-tip-h">{{ tip.head }}</div>
@@ -91,6 +95,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
+import { fullWin, isZoomed, panBy, wheelFactor, winRange, zoomAt, type ZoomWin } from '../../lib/floor/chartZoom'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
 import { WALL_TF_MS } from '../../lib/floor/wall'
@@ -180,19 +185,37 @@ watch(hasCandles, (v) => { if (v && !okTf(tf.value)) tf.value = TF_ALL.find(okTf
 const cv = ref<HTMLCanvasElement>(), gh = ref<HTMLCanvasElement>(), ov = ref<HTMLCanvasElement>(), cvBox = ref<HTMLElement>()
 let geo: CandleGeo | null = null, drawnTf: Tf | null = null, drawnSym = ''
 const dprOf = () => Math.min(2, window.devicePixelRatio || 1)
+/* ---- LQ-10: zoom. The normal view's bars are the widest it goes; `win` is the run of them on screen ---- */
+const TF_UNIT: Record<Tf, string> = { D: 'days', W: 'weeks', M: 'months' }
+let win: ZoomWin = fullWin(0), winTotal = -1, base: CandleBar[] = [], viewFrom = 0
+/** '' at the normal view; when zoomed, how much is on screen ("24 of 64 days") */
+const zoomed = ref('')
+function zoomLabel() { const [a, b] = winRange(win, winTotal); zoomed.value = isZoomed(win, winTotal) ? `${b - a} of ${winTotal} ${TF_UNIT[tf.value]}` : '' }
+function resetZoom() { win = fullWin(Math.max(0, winTotal)); zoomed.value = ''; schedule() }
+let raf = 0
+function schedule() { if (!raf) raf = requestAnimationFrame(() => { raf = 0; draw() }) }
+onBeforeUnmount(() => cancelAnimationFrame(raf))
 function draw() {
   const c = cv.value, box = cvBox.value, ch = props.d.chart
   if (!c || !box || !ch) return
   const dpr = dprOf(), r = box.getBoundingClientRect()
   const g = gh.value, xf = !!g && drawnTf !== null && drawnTf !== tf.value && drawnSym === props.d.symbol && c.width > 10
   if (g && xf) { g.width = c.width; g.height = c.height; g.getContext('2d')!.drawImage(c, 0, 0) }
-  c.width = Math.max(10, Math.round(r.width * dpr)); c.height = Math.max(10, Math.round(r.height * dpr))
+  const cw = Math.max(10, Math.round(r.width * dpr)), chh = Math.max(10, Math.round(r.height * dpr))
+  if (c.width !== cw || c.height !== chh) { c.width = cw; c.height = chh }
   if (g && xf) { g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 450, easing: 'ease-in-out', fill: 'forwards' }); c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 450, easing: 'ease-in-out' }) }
   drawnTf = tf.value; drawnSym = props.d.symbol
-  geo = drawCandles(c, { candles: ch[tf.value] ?? [], bars: TF_BARS[tf.value], levels: ch.levels, entryAt: ch.entryAt }, { dpr, glow: false })
-  if (ov.value) { ov.value.width = c.width; ov.value.height = c.height }
+  base = (ch[tf.value] ?? []).slice(-TF_BARS[tf.value])
+  if (base.length !== winTotal) { winTotal = base.length; win = fullWin(winTotal) } // new bars: the normal view
+  const [from, to] = winRange(win, winTotal)
+  viewFrom = from
+  // only the bars on screen go to the chart, so its price scale and volume-by-price strip fit them
+  geo = drawCandles(c, { candles: base.slice(from, to), bars: to - from, levels: ch.levels, entryAt: ch.entryAt }, { dpr, glow: false })
+  zoomLabel()
+  if (ov.value && (ov.value.width !== c.width || ov.value.height !== c.height)) { ov.value.width = c.width; ov.value.height = c.height }
   if (last) hover(last.x, last.y)
 }
+watch(() => [tf.value, props.d.symbol], () => { winTotal = -1; win = fullWin(0); zoomed.value = '' }, { flush: 'sync' }) // another view or stock: the normal view
 watch(() => [tf.value, props.d.symbol, props.d.chart?.[tf.value]?.length, props.d.chart?.levels?.length, hasCandles.value], () => nextTick(draw))
 let ro: ResizeObserver | null = null
 watch(cvBox, (b) => { ro?.disconnect(); if (b) { ro = new ResizeObserver(() => draw()); ro.observe(b) } })
@@ -215,14 +238,70 @@ const sgn = (v: number) => `${v >= 0 ? '+' : '−'}${Math.abs(v * 100).toFixed(2
 /** Dec 12: on a touch screen the crosshair stays after the finger lifts; a double tap on the chart hides it (a single touch shows it again) */
 let lastDown = { t: 0, x: 0, y: 0 }, xhHidden = false
 function hideXh() { last = null; tip.value = null; const o = ov.value; o?.getContext('2d')!.clearRect(0, 0, o.width, o.height) }
+/** a point in the chart's own px, whatever the floor's zoom */
+function local(e: { clientX: number; clientY: number }) { const el = cvBox.value!, b = el.getBoundingClientRect(), k = el.clientWidth / (b.width || 1); return { x: (e.clientX - b.left) * k, y: (e.clientY - b.top) * k } }
+/** LQ-10: where a chart px falls across the price area (0 = left edge, 1 = right edge), and bars per chart px */
+const across = (x: number) => (geo ? (x * geo.dpr) / geo.cw : 0.5)
+const barsPerPx = () => (geo ? (win.n * geo.dpr) / geo.cw : 0)
+/* LQ-10 gestures: two fingers pinch (and move together to pan); one finger or the mouse drags sideways to pan when zoomed */
+const ptrs = new Map<number, { x: number; y: number }>()
+let drag: { id: number; x0: number; s0: number; moved: boolean } | null = null
+let pinch: { d0: number; w0: ZoomWin; at: number; mx0: number } | null = null, afterPinch = false
+const two = () => { const [a, b] = [...ptrs.values()]; return { mx: (a.x + b.x) / 2, d: Math.max(10, Math.hypot(a.x - b.x, a.y - b.y)) } }
+let lastPtr = ''
 function onDown(e: PointerEvent) {
+  lastPtr = e.pointerType
+  if (e.pointerType === 'mouse' && e.button !== 0) return
+  const p = local(e)
+  ptrs.set(e.pointerId, p)
+  try { cvBox.value?.setPointerCapture(e.pointerId) } catch { /* not every browser captures every pointer */ }
+  if (ptrs.size === 2) { // a second finger: pinch from here
+    const t = two(); drag = null; hideXh()
+    pinch = { d0: t.d, w0: { ...win }, at: across(t.mx), mx0: t.mx }
+    return
+  }
+  if (ptrs.size > 2 || pinch) return
+  drag = { id: e.pointerId, x0: p.x, s0: win.s, moved: false }
+  if (e.pointerType === 'mouse') return // a mouse's crosshair follows hover; a double-click resets the zoom
   const t = performance.now(), dbl = t - lastDown.t < 350 && Math.hypot(e.clientX - lastDown.x, e.clientY - lastDown.y) < 40
   lastDown = dbl ? { t: 0, x: 0, y: 0 } : { t, x: e.clientX, y: e.clientY }
   if (dbl) { xhHidden = true; hideXh(); return }
   xhHidden = false; onMove(e)
 }
-function onMove(e: PointerEvent) { if (xhHidden && e.pointerType !== 'mouse') return; xhHidden = false; const el = cvBox.value!, b = el.getBoundingClientRect(), k = el.clientWidth / (b.width || 1); last = { x: (e.clientX - b.left) * k, y: (e.clientY - b.top) * k } /* in the chart's own px, whatever the floor's zoom */; hover(last.x, last.y) }
-function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse') return; hideXh() }
+function onMove(e: PointerEvent) {
+  const p = local(e)
+  if (ptrs.has(e.pointerId)) ptrs.set(e.pointerId, p)
+  if (pinch && ptrs.size >= 2) { // zoom around where the fingers started; moving them together slides the view
+    const t = two(), w = zoomAt(pinch.w0, winTotal, pinch.d0 / t.d, pinch.at)
+    win = panBy(w, winTotal, -(t.mx - pinch.mx0) * ((w.n * (geo?.dpr ?? 1)) / (geo?.cw || 1)))
+    schedule(); return
+  }
+  if (afterPinch) return // the finger left over from a pinch does nothing until it lifts
+  if (drag && drag.id === e.pointerId) {
+    const dx = p.x - drag.x0
+    if (!drag.moved && isZoomed(win, winTotal) && Math.abs(dx) > 6) { drag.moved = true; hideXh() }
+    if (drag.moved) { win = panBy({ s: drag.s0, n: win.n }, winTotal, -dx * barsPerPx()); schedule(); return }
+  }
+  if (xhHidden && e.pointerType !== 'mouse') return
+  xhHidden = false; last = p; hover(last.x, last.y)
+}
+function onUp(e: PointerEvent) {
+  if (!ptrs.delete(e.pointerId)) return
+  if (pinch && ptrs.size < 2) { pinch = null; afterPinch = ptrs.size > 0 }
+  if (!ptrs.size) afterPinch = false
+  if (drag?.id === e.pointerId) drag = null
+}
+function onLeave(e: PointerEvent) { if (e.pointerType !== 'mouse' || drag?.moved) return; hideXh() }
+/** LQ-10: the mouse wheel (or a trackpad pinch) zooms around the cursor; a sideways trackpad swipe pans */
+function onWheel(e: WheelEvent) {
+  if (!geo || winTotal < 2) return
+  e.preventDefault(); stopAuto()
+  const p = local(e)
+  if (!e.ctrlKey && Math.abs(e.deltaX) > Math.abs(e.deltaY)) win = panBy(win, winTotal, e.deltaX * (e.deltaMode === 1 ? 16 : 1) * barsPerPx())
+  else win = zoomAt(win, winTotal, wheelFactor(e.deltaY, e.deltaMode, e.ctrlKey), across(p.x))
+  last = p; xhHidden = false; schedule()
+}
+function onDblClick() { if (zoomed.value && lastPtr === 'mouse') resetZoom() } // on a touch screen a double tap hides the crosshair instead
 function hover(cx: number, cy: number) {
   const g = geo, o = ov.value, box = cvBox.value
   if (!o || !box) return
@@ -241,7 +320,7 @@ function hover(cx: number, cy: number) {
     tip.value = { x: cx, y: ty, side: 'l', head: `${row.lo.toFixed(2)} – ${row.hi.toFixed(2)}${i === g.poc ? ' · busiest price' : ''}`, rows: [['Share of volume', `${((v / tot) * 100).toFixed(1)}%`, ''], ['Up / down', v ? `${Math.round((row.up / v) * 100)}% / ${Math.round((row.down / v) * 100)}%` : '—', ''], ['Volume', vol(v), ''], ...lvRows] }
     return
   }
-  const i = Math.max(0, Math.min(g.k.length - 1, Math.floor(px / g.bw))), b = g.k[i], prev = g.k[i - 1], bx = Math.round(i * g.bw + g.bw / 2) + 0.5
+  const i = Math.max(0, Math.min(g.k.length - 1, Math.floor(px / g.bw))), b = g.k[i], prev = base[viewFrom + i - 1] /* LQ-10: the bar before, even when it is off screen */, bx = Math.round(i * g.bw + g.bw / 2) + 0.5
   x.strokeStyle = 'rgba(237,245,239,0.45)'; x.lineWidth = 1; x.setLineDash([3 * dpr, 3 * dpr])
   x.beginPath(); x.moveTo(bx, 0); x.lineTo(bx, g.h); x.stroke()
   const hy = Math.round(py) + 0.5; x.beginPath(); x.moveTo(0, hy); x.lineTo(g.cw, hy); x.stroke(); x.setLineDash([])
@@ -280,12 +359,15 @@ function hover(cx: number, cy: number) {
 .wd-info { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .5em; }
 .wd-info .wd-stats { flex: none; grid-auto-rows: auto; gap: .3em; } .wd-info .wd-stat { display: block; padding: .2em .5em; white-space: nowrap; } .wd-info .wd-k { display: block; } .wd-info .wd-v { display: inline; font-size: 1.02em; } .wd-info .wd-side { gap: .15em; padding: .3em .6em; } .wd-info .wd-sub { display: inline; margin-left: .45em; } .wd-info .wd-track { flex: none; margin: .5em .3em .3em; } .wd-info .wd-side { flex: 1; min-height: 3.2em; } /* the numbers keep their full height; the setup or stop-to-target panel takes what is left */
 .wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
-.wd-tfs { flex: none; display: flex; gap: .3em; z-index: 2; }
+.wd-tfrow { flex: none; display: flex; align-items: center; gap: .5em; z-index: 2; }
+.wd-tfs { flex: none; display: flex; gap: .3em; }
+.wd-zoom { margin-left: auto; font-size: .66em; color: #8FA396; white-space: nowrap; }
+.wd-reset { font: inherit; font-size: .72em; font-weight: 700; padding: .15em .7em; border-radius: .4em; color: #CFE3D5; background: rgba(5,15,9,.8); border: 1px solid rgba(62,214,122,.35); cursor: pointer; } .wd-reset:hover { border-color: rgba(141,255,184,.8); color: #EDFFF3; } /* LQ-10: shown only when zoomed */
 .wd-tfs button { font: inherit; font-size: .72em; font-weight: 700; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: transparent; border: 1px solid rgba(143,163,150,.3); cursor: pointer; transition: background .25s, color .25s; }
 .wd-tfs button.on { color: #04120A; background: #8dffb8; border-color: #8dffb8; box-shadow: 0 0 .5em rgba(92,255,152,.45); }
 .wd-tfs button { position: relative; } .wd-tfs.auto button.on::after { content: ''; position: absolute; left: .3em; right: .3em; bottom: -.35em; height: 2px; border-radius: 2px; background: #8dffb8; transform-origin: left; animation: wdtf 4s linear both; } @keyframes wdtf { from { transform: scaleX(0); } } /* playing: a line under the active tab fills over its 4 s */
 .wd-tfs button:disabled { opacity: .35; cursor: default; }
-.wd-cv { position: relative; flex: 1; min-height: 0; margin-top: .35em; touch-action: none; cursor: crosshair; }
+.wd-cv { position: relative; flex: 1; min-height: 0; margin-top: .35em; touch-action: none; cursor: crosshair; } .wd-cv.pan:active { cursor: grabbing; }
 .wd-canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
 .wd-ghost, .wd-ov { pointer-events: none; } .wd-ghost { opacity: 0; }
 .wd-tip { position: absolute; z-index: 3; pointer-events: none; min-width: 9.5em; padding: .35em .55em; border-radius: .45em; background: rgba(3,12,7,.94); border: 1px solid rgba(62,214,122,.35); box-shadow: 0 .3em 1em rgba(0,0,0,.45); font-size: .66em; transform: translate(1.1em, 0); }

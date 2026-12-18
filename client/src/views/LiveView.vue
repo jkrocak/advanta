@@ -1242,6 +1242,7 @@ let pinch: { d0: number; z0: number; px: number; py: number; L: number; T: numbe
 const two = () => { const [a, b] = [...touches.values()]; return { mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2, d: Math.hypot(a.x - b.x, a.y - b.y) } }
 function zPointerDown(e: PointerEvent) {
   if (e.pointerType === 'mouse' || !laneSwOn.value) return
+  if ((e.target as Element | null)?.closest?.('[data-own-pinch]')) return // LQ-10: a pinch on the stock chart zooms the chart, not the floor
   touches.set(e.pointerId, { x: e.clientX, y: e.clientY })
   if (touches.size === 2) {
     sw.wait.cancel(); sw.trades.cancel(); bandSw.cancel()
