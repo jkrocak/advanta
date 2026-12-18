@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-17
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-17
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-18
+accepted_by: Jeremy (temporary) (in chat: "I approve this ticket. You can go ahead and accept it.")
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -53,3 +53,4 @@ Ticker mix-up check (CSX, Dec 8): the block had two headlines, one from Clean Se
 - 2026-12-17 edited description (Claude (Helix chat))
 - 2026-12-17 ticked criteria 4, 5 (Claude (Helix chat))
 - 2026-12-17 in-progress → review (Claude (Helix chat))
+- 2026-12-18 accepted (Jeremy (temporary) (in chat: "I approve this ticket. You can go ahead and accept it.")), 1 unit
