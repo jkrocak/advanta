@@ -25,7 +25,7 @@
 
       <p v-if="!shown.length" class="card text-sm muted">No buys have been skipped since {{ since }}.</p>
       <div v-if="by === 'reason' && quiet.length" class="card text-sm" data-testid="sb-none">
-        <span class="font-semibold">No buys skipped</span> <span class="muted">since {{ since }} by:</span>
+        <span class="font-semibold">No buys skipped</span> <span class="muted">since {{ since }} by:&nbsp;</span>
         <span v-for="(g, i) in quiet" :key="g.key" class="muted" :title="g.rule">{{ g.label }}{{ i < quiet.length - 1 ? ' · ' : '' }}</span>
       </div>
       <div v-for="g in shown" :key="g.key" class="card" :data-testid="`sb-group-${g.key}`">
