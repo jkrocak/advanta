@@ -1,8 +1,8 @@
 ---
 id: LQ-7
-title: Shelf study: when does price return to a volume shelf?
+title: Shelf study: look at stocks around their volume shelves and report back
 type: feature
-units: 3
+units: 2
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
 submitted:
@@ -15,35 +15,29 @@ blocks:
 relates:
 later:
 rank: 4
-asked: Jeremy asked for a study of many stocks on monthly, weekly and daily charts: does a strong volume shelf with thin volume above it act as support price returns to, and can its shape be measured and turned into buy, breakout or short setups? UNP, ALAB and DUK are examples.
+asked: Jeremy asked for a study of real stocks on monthly, weekly and daily charts: does a strong volume shelf with thin volume above act as support price returns to, and what happens there? UNP, ALAB and DUK are the examples; he decides on strategies from the findings.
 ---
-Jeremy sees stocks fall back to a big volume shelf and hold there, and wants to know whether that can be measured and traded instead of judged by eye.
+Jeremy sees stocks fall back to a big volume shelf and hold there, and wants a study of real stocks to decide whether any of it is worth a strategy.
 
 His read (Dec 18): a stock builds a heavy volume shelf, then runs up with little volume underneath. With no support below it, price tends to drop back to the shelf. ALAB did this and is now trading sideways on its shelf. DUK reached the bottom of its shelf and turned up. UNP looks stretched far above its shelf and could drop. The shape matters more than the level: a wide, consistent shelf that drops off sharply into thin volume looks like strong support. The shelf isn't always at the bottom. Some stocks have two shelves, run up from the second one, and come back to it, almost trading sideways there.
 
-The trades this suggests:
-- buy when price returns to a strong shelf and goes sideways (the ALAB setup, found automatically)
+The trades this might suggest:
+- buy when price returns to a strong shelf and goes sideways (the ALAB setup, found across other stocks)
 - trade the breakout when price leaves the shelf upward
 - short when price has spiked far above the shelf with no volume support underneath
 
-The question for this study: can math describe the shelf's shape, and how likely is price to return to it and hold?
+This is a look and a report, not a build. Study UNP, ALAB and DUK as examples, then many other stocks on the monthly, weekly and daily charts, and report back what shows up. Jeremy decides from the findings whether to create any strategies; each one would then get its own ticket with a reason, goal and exit.
 
-The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) already reads shelves, thin areas, an 'Extended' state and monthly / weekly / daily alignment for every stock. By design it never looks at what happened afterward. This study adds that step, using UNP, ALAB and DUK as examples, not as the evidence.
-
-History can show how often a shape played out, but rules picked after looking at outcomes can fit the past by chance. So the shape rules are fixed first, set on the older years and checked on the recent ones. Anything that holds up becomes a written strategy spec with a reason, goal and exit, and is tested forward on paper before it trades.
-
-The ALAB channel strategy stays as it is: it's Jeremy's hand-picked sideways trade to learn from, a different kind of strategy.
+The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads behind the stock phases already measure shelves and thin areas, and can be used for the study. The ALAB channel strategy stays as it is: it's Jeremy's hand-picked sideways trade to learn from.
 
 ## Acceptance criteria
-- [ ] The study covers all 250 stocks on monthly / weekly and daily bars using their stored history and the pattern scan's existing shelf rules
-- [ ] Each shelf gets a shape score fixed before any outcomes are looked at: how heavy and wide the shelf is / how fast volume thins out above and below it / whether there is a second shelf / and whether price sits at the shelf's bottom / middle or top
-- [ ] For each shape the study counts what happened next: how often price came back to the shelf and how long it took / how often it then went sideways there / how often it broke out and how far it ran
-- [ ] It checks the spike case: price far above a strong shelf with thin volume in between / how often it fell back and how far
-- [ ] It checks whether monthly / weekly and daily lining up changed those odds
-- [ ] The rules are set on the older years and checked on the most recent years; a pattern only counts if it holds in both
-- [ ] UNP / ALAB and DUK are shown as worked examples next to typical cases from other stocks
-- [ ] A written report with charts appears on the Patterns page and ends with at most two patterns recommended for a strategy spec or says plainly that none held up
-- [ ] Nothing trades: no strategy / stop / target or limit changes
+- [ ] UNP / ALAB and DUK are looked at on monthly / weekly and daily charts with volume by price; and what each shows is described
+- [ ] A wider set of stocks from the universe is looked at for the same shapes: a heavy shelf with thin volume above / price returning to the shelf / sideways at the shelf / two shelves / price spiked far above a shelf with little support
+- [ ] It says roughly how often price came back to a strong shelf and what it did there (sideways / breakout / break down); and whether that differed between monthly / weekly and daily
+- [ ] It says whether the shelf's shape seems to matter (how heavy and wide / how sharply volume drops off) and suggests a simple way it could be measured
+- [ ] It names stocks that sit at their shelf or are stretched far above it today
+- [ ] The findings are reported to Jeremy in this chat with chart pictures from the app; with possible strategy ideas for him to decide on
+- [ ] No app changes and no trading changes
 
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
@@ -56,4 +50,9 @@ The ALAB channel strategy stays as it is: it's Jeremy's hand-picked sideways tra
 - 2026-12-18 resized 2 → 3: Scope changed on Dec 18: from a per-trade table to a study of shelf shapes and what followed across all 250 stocks on three timeframes; the per-trade table moved to its own ticket; needs approval again (Claude (Helix chat))
 - 2026-12-18 approved at 3 units (Helix (Claude's estimate))
 - 2026-12-18 backlog → ready (Claude (Helix chat))
+- 2026-12-18 ready → in-progress (Claude (Helix chat))
+- 2026-12-18 in-progress → ready (Claude (Helix chat))
+- 2026-12-18 edited title, description, what was asked for, acceptance criteria (Claude (Helix chat))
+- 2026-12-18 resized 3 → 2: Scope changed on Dec 18: a look at stocks reported back in chat, not a built study with a report page; needs approval again (Claude (Helix chat))
+- 2026-12-18 approved at 2 units (Helix (Claude's estimate))
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
