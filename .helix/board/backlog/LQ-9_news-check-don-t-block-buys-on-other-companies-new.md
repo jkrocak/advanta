@@ -14,7 +14,7 @@ needs: LQ-4
 blocks:
 relates:
 later:
-rank:
+rank: 6
 ---
 The LQ-4 audit found buys still blocked by headlines that aren't about the stock at all, or aren't offerings.
 

@@ -14,7 +14,7 @@ needs:
 blocks:
 relates: LQ-2
 later: 2026-12-17
-rank:
+rank: 2
 ---
 Jeremy finds setups like the ALAB channel by watching the price himself; before this grows past one stock we need to decide how such a strategy goes into effect.
 

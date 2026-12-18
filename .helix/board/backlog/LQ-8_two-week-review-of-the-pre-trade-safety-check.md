@@ -13,6 +13,8 @@ batch: no
 needs:
 blocks:
 relates:
+later:
+rank: 5
 ---
 The pre-trade safety check (the skeptic, docs/SKEPTIC.md) reads recent headlines, earnings dates and sharp price drops before a buy. Since Dec 6 it only records what it would have done and changes nothing.
 

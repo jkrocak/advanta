@@ -13,6 +13,8 @@ batch: no
 needs:
 blocks:
 relates:
+later:
+rank: 4
 ---
 Raised by Jeremy on Dec 11 as HIGH PRIORITY (docs/VOLUME-REVIEW.md) and still open: several trades looked way off against volume by price, with stops or targets where volume says the opposite, and some looked like they could be shorts.
 
