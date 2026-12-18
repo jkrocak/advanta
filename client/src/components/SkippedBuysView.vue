@@ -53,7 +53,7 @@
         </div>
       </div>
 
-      <p class="px-1 text-xs muted leading-snug">How it is measured: each buy enters at the open of the session it was skipped (or filled) on, plus trading cost; filled buys use their real price. "After 5 sessions" is the close five sessions later. The stop counts as hit when the day's low reaches it within 10 sessions. Filled buys are measured the same way, ignoring how they were really sold. A group is read only once {{ d.rules.minSample }} skipped and {{ d.rules.minSample }} filled buys have a {{ d.rules.primaryHorizon }}-session result. Paper only, not advice. Updated {{ when(d.asOf) }}.</p>
+      <p class="px-1 text-xs muted leading-snug">How it is measured: each buy enters at the open of the session it was skipped (or filled) on, plus trading cost; filled buys use their real price. "After 5 sessions" is the close five sessions later. The stop counts as hit when a day's low reaches it within 10 sessions; "stop hit so far" counts every buy measured with a stop, including ones still inside those 10 sessions. A buy skipped today is measured from tomorrow. Filled buys are measured the same way, ignoring how they were really sold. A group is read only once {{ d.rules.minSample }} skipped and {{ d.rules.minSample }} filled buys have a {{ d.rules.primaryHorizon }}-session result. Paper only, not advice. Updated {{ when(d.asOf) }}.</p>
     </template>
   </div>
 </template>
@@ -78,7 +78,7 @@ const since = computed(() => (d.value ? day(d.value.rules.from) : 'Dec 2'))
 const groups = computed<any[]>(() => (d.value ? (by.value === 'reason' ? d.value.byReason : d.value.byStrategy) : []))
 const nameOf = (id: string) => (store.portfolio as any)?.sleeves?.find((s: any) => s.id === id)?.name ?? id
 const tone = (v: number | null | undefined) => (v == null ? 'muted' : v > 0.0005 ? 'text-emerald-300' : v < -0.0005 ? 'text-rose-300' : 'text-lq-soft')
-const stopText = (b: any) => (b.stopState === 'hit' ? `hit ${day(b.stopDay)}` : b.stopState === 'clear' ? 'not hit' : b.stopState === 'open' ? 'not hit yet' : 'no stop')
+const stopText = (b: any) => (b.stopState === 'hit' ? `hit ${day(b.stopDay)}` : b.stopState === 'clear' ? 'not hit' : b.stopState === 'open' ? 'not hit yet' : b.stopState === 'pending' ? 'not yet' : 'no stop')
 const when = (t: string) => new Date(t).toLocaleString('en-US', { timeZone: 'America/Chicago', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }) + ' CT'
 
 /** skipped against filled on the same days, at the chosen horizon */
@@ -89,9 +89,9 @@ const SbCompare = defineComponent({
     const avg = (s: any) => s.perH[p.hz]
     const ret = (s: any) => cell(avg(s).mean == null ? '—' : pct(avg(s).mean, 2, true), tone(avg(s).mean))
     const up = (s: any) => cell(avg(s).up == null ? '—' : `${Math.round(avg(s).up * 100)}%`)
-    const stop = (s: any) => cell(s.stops.rate == null ? '—' : `${s.stops.hit} of ${s.stops.decided}`)
+    const stop = (s: any) => cell(s.stops.rate == null ? '—' : `${s.stops.hit} of ${s.stops.measured}`)
     return () => h('div', { class: 'overflow-x-auto' }, [h('table', { class: 'tbl' }, [
-      h('thead', [h('tr', [h('th', ''), h('th', { class: 'text-right' }, 'Buys'), h('th', { class: 'text-right' }, `With a ${p.hz}-session result`), h('th', { class: 'text-right' }, `Average after ${p.hz}`), h('th', { class: 'text-right' }, 'Went up'), h('th', { class: 'text-right' }, 'Stop hit (10 sessions)')])]),
+      h('thead', [h('tr', [h('th', ''), h('th', { class: 'text-right' }, 'Buys'), h('th', { class: 'text-right' }, `With a ${p.hz}-session result`), h('th', { class: 'text-right' }, `Average after ${p.hz}`), h('th', { class: 'text-right' }, 'Went up'), h('th', { class: 'text-right' }, 'Stop hit so far')])]),
       h('tbody', [
         h('tr', [h('td', 'Skipped'), cell(p.c.skipped.n), cell(avg(p.c.skipped).n), ret(p.c.skipped), up(p.c.skipped), stop(p.c.skipped)]),
         h('tr', [h('td', { class: 'whitespace-nowrap' }, `Filled, same ${p.c.days === 1 ? 'day' : `${p.c.days} days`}`), cell(p.c.filled.n), cell(avg(p.c.filled).n), ret(p.c.filled), up(p.c.filled), stop(p.c.filled)]),

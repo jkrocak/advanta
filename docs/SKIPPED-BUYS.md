@@ -21,7 +21,7 @@ The buys that **filled** on the same days are measured the same way from their r
 
 By reason: Strategy full (`sleeve full`), Open-risk limit (`open risk cap`), Cash floor, Stock limit (`stock cap`), Intraday limit (`intraday cap`), Portfolio paused, and Other reasons (under one share by the position cap or risk budget, selection tilt, skeptic size, ALAB ladder room). And by strategy.
 
-Each group shows how many buys it skipped, their average return, the share that went up and how many stops were hit, against every filled buy from the days that group skipped on, and the difference.
+Each group shows how many buys it skipped, their average return, the share that went up and how many stops were hit so far (of every buy measured with a stop, including ones still inside their 10 sessions), against every filled buy from the days that group skipped on, and the difference.
 
 ## When it can be read
 

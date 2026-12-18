@@ -81,7 +81,7 @@ export interface BuyIn {
   stop: { price: number; railPct?: number } | { pct: number } | null;
   reason?: string;
 }
-export type StopState = 'hit' | 'clear' | 'open' | 'none';
+export type StopState = 'hit' | 'clear' | 'open' | 'none' | 'pending';
 export interface Outcome {
   id: string;
   strategyId: string;
@@ -92,14 +92,14 @@ export interface Outcome {
   stop: number | null;
   price: Record<number, number | null>;
   ret: Record<number, number | null>;
-  /** hit: a low touched the stop within 10 sessions | clear: 10 sessions without a touch | open: no touch yet, fewer than 10 sessions | none: no stop */
+  /** hit: a low touched the stop within 10 sessions | clear: 10 sessions without a touch | open: no touch yet, fewer than 10 sessions | none: no stop | pending: session 0 has no bar yet */
   stopState: StopState;
   stopDay: string | null;
 }
 
 /** What one buy did after session 0, from the daily bars (oldest first). `cost` is the per-side cost added to an open. */
 export function measure(b: BuyIn, bars: Bar[], cost = 0): Outcome {
-  const out: Outcome = { id: b.id, strategyId: b.strategyId, symbol: b.symbol, day: b.day, reason: b.reason ?? '', entry: null, stop: null, price: {}, ret: {}, stopState: b.stop ? 'open' : 'none', stopDay: null };
+  const out: Outcome = { id: b.id, strategyId: b.strategyId, symbol: b.symbol, day: b.day, reason: b.reason ?? '', entry: null, stop: null, price: {}, ret: {}, stopState: 'pending', stopDay: null };
   for (const h of H) { out.price[h] = null; out.ret[h] = null; }
   const i0 = bars.findIndex((x) => x.d >= b.day); // a skip logged on a non-session day enters at the next session
   if (i0 < 0) return out; // session 0 has no bar yet
@@ -107,6 +107,7 @@ export function measure(b: BuyIn, bars: Bar[], cost = 0): Outcome {
   const entry = b.entry && b.entry > 0 ? b.entry : b.intradayPrice && b.intradayPrice > 0 ? b.intradayPrice * (1 + cost) : b0.o > 0 ? b0.o * (1 + cost) : null;
   if (!entry) return out;
   out.entry = entry;
+  out.stopState = b.stop ? 'open' : 'none';
   for (const h of H) {
     const e = bars[i0 + h];
     out.price[h] = e ? e.c : null;
@@ -133,8 +134,8 @@ export interface HStat { n: number; mean: number | null; up: number | null }
 export interface GroupStat {
   n: number;
   perH: Record<number, HStat>;
-  /** stops decided (hit or 10 sessions clear) and how many were hit */
-  stops: { decided: number; hit: number; rate: number | null; open: number; none: number };
+  /** buys measured with a stop, how many touched it so far (within 10 sessions), how many went 10 sessions clear */
+  stops: { measured: number; hit: number; clear: number; open: number; none: number; rate: number | null };
 }
 export function statOf(rows: Outcome[]): GroupStat {
   const perH: Record<number, HStat> = {};
@@ -142,9 +143,10 @@ export function statOf(rows: Outcome[]): GroupStat {
     const xs = rows.map((r) => r.ret[h]).filter((x): x is number => x != null);
     perH[h] = { n: xs.length, mean: xs.length ? xs.reduce((a, x) => a + x, 0) / xs.length : null, up: xs.length ? xs.filter((x) => x > 0).length / xs.length : null };
   }
-  const hit = rows.filter((r) => r.stopState === 'hit').length;
-  const decided = hit + rows.filter((r) => r.stopState === 'clear').length;
-  return { n: rows.length, perH, stops: { decided, hit, rate: decided ? hit / decided : null, open: rows.filter((r) => r.stopState === 'open').length, none: rows.filter((r) => r.stopState === 'none').length } };
+  const count = (s: StopState) => rows.filter((r) => r.stopState === s).length;
+  const hit = count('hit'), clear = count('clear'), open = count('open');
+  const measured = hit + clear + open;
+  return { n: rows.length, perH, stops: { measured, hit, clear, open, none: count('none'), rate: measured ? hit / measured : null } };
 }
 
 export interface Judgement { enough: boolean; skippedN: number; filledN: number; need: number; text: string }

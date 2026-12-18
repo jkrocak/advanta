@@ -49,7 +49,9 @@ describe('skipped buys: one buy', () => {
     const m = measure({ id: 'd', strategyId: 's', symbol: 'X', day: '2027-01-04', entry: null, stop: null }, bars);
     expect(m.entry).toBeNull();
     expect(m.ret[1]).toBeNull();
-    expect(m.stopState).toBe('none');
+    expect(m.stopState).toBe('pending'); // not measured yet, so it counts in no stop figure
+    const n = measure({ id: 'd2', strategyId: 's', symbol: 'X', day: bars[1].d, entry: null, stop: null }, bars);
+    expect(n.stopState).toBe('none');
   });
 
   it('intraday buys enter at the signal price plus cost, not the open', () => {
@@ -105,13 +107,14 @@ describe('skipped buys: roll-up and the too-few rule', () => {
   const out = (id: string, day: string, r5: number | null, stopState: Outcome['stopState'] = 'clear'): Outcome =>
     ({ id, strategyId: 's', symbol: id, day, reason: '', entry: 100, stop: 95, price: {}, ret: { 1: r5, 5: r5, 10: null }, stopState, stopDay: null });
 
-  it('counts, means, share up and stop rate', () => {
-    const s = statOf([out('a', 'd1', 0.02, 'hit'), out('b', 'd1', -0.01), out('c', 'd2', null, 'open')]);
-    expect(s.n).toBe(3);
+  it('counts, means, share up and stop rate (hit so far of every buy measured with a stop)', () => {
+    const s = statOf([out('a', 'd1', 0.02, 'hit'), out('b', 'd1', -0.01), out('c', 'd2', null, 'open'), out('d', 'd3', null, 'pending'), out('e', 'd3', null, 'none')]);
+    expect(s.n).toBe(5);
     expect(s.perH[5].n).toBe(2);
     expect(s.perH[5].mean).toBeCloseTo(0.005, 9);
     expect(s.perH[5].up).toBe(0.5);
-    expect(s.stops).toMatchObject({ decided: 2, hit: 1, rate: 0.5, open: 1 });
+    expect(s.stops).toMatchObject({ measured: 3, hit: 1, clear: 1, open: 1, none: 1 });
+    expect(s.stops.rate).toBeCloseTo(1 / 3, 9);
   });
 
   it('compares only with the buys that filled on the days the group skipped on', () => {
