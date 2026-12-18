@@ -2,7 +2,7 @@
 id: LQ-7
 title: Shelf study: look at stocks around their volume shelves and report back
 type: feature
-units: 2
+units: 3
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-18
@@ -38,6 +38,10 @@ The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads b
 - [x] It names stocks that sit at their shelf or are stretched far above it today
 - [x] The findings are reported to Jeremy in this chat with chart pictures from the app; with possible strategy ideas for him to decide on
 - [x] No app changes and no trading changes
+- [x] For stocks that came down to their 3-year shelf it says how often they went back up / went sideways / broke down over the next year; and how long the sideways stretch lasted
+- [x] It checks whether bar volume helps: price rising on falling volume (divergence) before a drop back to the shelf; and volume drying up on the way down into the shelf
+- [x] It measures how much back-and-forth room there was inside the shelf for small buys and sells; and what happened after a breakout above it
+- [x] It sketches one combined shelf strategy idea for Jeremy to decide on: trade the range at the shelf / then hold with a trailing stop after a breakout or a long sideways stretch
 
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
@@ -60,3 +64,9 @@ The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads b
 - 2026-12-18 unticked criteria 5, 6 (Claude (Helix chat))
 - 2026-12-18 ticked criteria 5, 6 (Claude (Helix chat))
 - 2026-12-18 in-progress → review (Claude (Helix chat))
+- 2026-12-18 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-18 resized 2 → 3: Jeremy added a follow-up on Dec 18: what stocks did after returning to their 3-year shelf (up / sideways / down and for how long); volume divergence; room for range trading; breakouts; and a sketch of a combined shelf strategy; needs approval again (Claude (Helix chat))
+- 2026-12-18 approved at 3 units (Helix (Claude's estimate))
+- 2026-12-18 review → in-progress (Claude (Helix chat))
+- 2026-12-18 ticked criteria 8, 9, 10, 11 (Claude (Helix chat))
+- 2026-12-18 in-progress → review (Claude (Helix chat) (nothing to show: Follow-up results are in the chat; the app pictures from the first part are already attached))
