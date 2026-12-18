@@ -6,9 +6,9 @@ units: 2
 approved: 2026-12-17
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-18
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-18
+accepted_by: Jeremy (temporary) (in chat: "I approve this. You can close it out.")
+final_units: 2
 batch: no
 needs:
 blocks:
@@ -38,3 +38,4 @@ This ticket is measurement only, like the counterpart field: it changes no limit
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
 - 2026-12-18 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
 - 2026-12-18 in-progress → review (Claude (Helix chat))
+- 2026-12-18 accepted (Jeremy (temporary) (in chat: "I approve this. You can close it out.")), 2 units
