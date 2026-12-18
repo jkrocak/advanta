@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-18
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-18
+accepted_by: Jeremy (temporary)
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -39,3 +39,4 @@ When you open a stock from the ticker on the main screen, you can switch Day, We
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
 - 2026-12-18 ticked criteria 1, 2, 3, 4, 5, 6, 7, 8, 9 (Claude (Helix chat))
 - 2026-12-18 in-progress → review (Claude (Helix chat))
+- 2026-12-18 accepted (Jeremy (temporary)), 1 unit
