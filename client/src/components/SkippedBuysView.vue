@@ -38,7 +38,7 @@
 
         <div v-if="open[g.key]" class="mt-3 overflow-x-auto border-t border-lq-line pt-2">
           <table class="tbl" :data-testid="`sb-buys-${g.key}`">
-            <thead><tr><th>Stock</th><th>{{ by === 'strategy' ? 'Why skipped' : 'Strategy' }}</th><th>Skipped</th><th class="text-right">Would buy</th><th class="text-right">1</th><th class="text-right">5</th><th class="text-right">10</th><th>Stop</th></tr></thead>
+            <thead><tr><th>Stock</th><th>{{ by === 'strategy' ? 'Why skipped' : 'Strategy' }}</th><th>Skipped</th><th class="!text-right">Would buy</th><th class="!text-right">After 1</th><th class="!text-right">After 5</th><th class="!text-right">After 10</th><th>Stop</th></tr></thead>
             <tbody>
               <tr v-for="b in g.buys" :key="b.id">
                 <td><RouterLink :to="`/stocks/${b.symbol}`" class="font-semibold hover:underline">{{ b.symbol }}</RouterLink></td>
@@ -86,16 +86,18 @@ const SbCompare = defineComponent({
   props: { c: { type: Object as PropType<any>, required: true }, hz: { type: Number, required: true } },
   setup(p) {
     const cell = (v: any, cls = '') => h('td', { class: `text-right ${cls}` }, v)
+    const wide = 'hidden sm:table-cell' // the measured count: in the judgement line on a phone
     const avg = (s: any) => s.perH[p.hz]
     const ret = (s: any) => cell(avg(s).mean == null ? '—' : pct(avg(s).mean, 2, true), tone(avg(s).mean))
     const up = (s: any) => cell(avg(s).up == null ? '—' : `${Math.round(avg(s).up * 100)}%`)
-    const stop = (s: any) => cell(s.stops.rate == null ? '—' : `${s.stops.hit} of ${s.stops.measured}`)
-    return () => h('div', { class: 'overflow-x-auto' }, [h('table', { class: 'tbl' }, [
-      h('thead', [h('tr', [h('th', ''), h('th', { class: 'text-right' }, 'Buys'), h('th', { class: 'text-right' }, `With a ${p.hz}-session result`), h('th', { class: 'text-right' }, `Average after ${p.hz}`), h('th', { class: 'text-right' }, 'Went up'), h('th', { class: 'text-right' }, 'Stop hit so far')])]),
+    const stop = (s: any) => cell(s.stops.rate == null ? '—' : `${s.stops.hit} of ${s.stops.measured}`, 'whitespace-nowrap')
+    const th = (t: string, cls = '') => h('th', { class: `!text-right ${cls}` }, t) // ! beats the .tbl th left align
+    return () => h('div', { class: 'overflow-x-auto' }, [h('table', { class: 'tbl text-xs sm:text-sm' }, [
+      h('thead', [h('tr', [h('th', ''), th('Buys'), th(`Measured at ${p.hz}`, wide), th(`Avg after ${p.hz}`), th('Went up'), th('Stop hit so far')])]),
       h('tbody', [
-        h('tr', [h('td', 'Skipped'), cell(p.c.skipped.n), cell(avg(p.c.skipped).n), ret(p.c.skipped), up(p.c.skipped), stop(p.c.skipped)]),
-        h('tr', [h('td', { class: 'whitespace-nowrap' }, `Filled, same ${p.c.days === 1 ? 'day' : `${p.c.days} days`}`), cell(p.c.filled.n), cell(avg(p.c.filled).n), ret(p.c.filled), up(p.c.filled), stop(p.c.filled)]),
-        h('tr', [h('td', { class: 'muted' }, 'Difference'), cell(''), cell(''), cell(p.c.diff[p.hz] == null ? '—' : pct(p.c.diff[p.hz], 2, true), tone(p.c.diff[p.hz])), cell(''), cell('')]),
+        h('tr', [h('td', 'Skipped'), cell(p.c.skipped.n), cell(avg(p.c.skipped).n, wide), ret(p.c.skipped), up(p.c.skipped), stop(p.c.skipped)]),
+        h('tr', [h('td', ['Filled', h('span', { class: 'block text-xs muted sm:inline' }, ` same ${p.c.days === 1 ? 'day' : `${p.c.days} days`}`)]), cell(p.c.filled.n), cell(avg(p.c.filled).n, wide), ret(p.c.filled), up(p.c.filled), stop(p.c.filled)]),
+        h('tr', [h('td', { class: 'muted' }, 'Difference'), cell(''), cell('', wide), cell(p.c.diff[p.hz] == null ? '—' : pct(p.c.diff[p.hz], 2, true), tone(p.c.diff[p.hz])), cell(''), cell('')]),
       ]),
     ])])
   },

@@ -135,7 +135,7 @@ describe('skipped buys: roll-up and the too-few rule', () => {
     expect(fewFilled.judgement.text).toMatch(/only 3 of the 20 filled buys/);
     const ok = compare(many(need, 0.02, 's'), many(need, 0.01, 'f'));
     expect(ok.judgement).toMatchObject({ enough: true });
-    expect(ok.judgement.text).toMatch(/better than/);
+    expect(ok.judgement.text).toBe('Enough to read: after 5 sessions the skipped buys averaged +2.00% and the buys that filled on the same days +1.00%.');
     expect(judge(statOf([]), statOf([])).enough).toBe(false);
   });
 });

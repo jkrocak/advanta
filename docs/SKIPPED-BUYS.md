@@ -25,7 +25,7 @@ Each group shows how many buys it skipped, their average return, the share that 
 
 ## When it can be read
 
-A group is read only once **20 skipped and 20 filled buys** on the same days have a **5-session** result. Until then it says "Too few to judge" with the count. When it can be read it says whether the skipped buys did better than, worse than or about the same as the filled ones. It never recommends a limit change.
+A group is read only once **20 skipped and 20 filled buys** on the same days have a **5-session** result. Until then it says "Too few to judge" with the count. When it can be read it states both averages side by side. It never calls a winner or recommends a limit change.
 
 ## Where
 

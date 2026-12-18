@@ -156,9 +156,9 @@ export function judge(skipped: GroupStat, filled: GroupStat): Judgement {
   const s = skipped.perH[h].n, f = filled.perH[h].n;
   if (s < need) return { enough: false, skippedN: s, filledN: f, need, text: `Too few to judge: ${s} of the ${need} skipped buys needed have a ${h}-session result.` };
   if (f < need) return { enough: false, skippedN: s, filledN: f, need, text: `Too few to judge: only ${f} of the ${need} filled buys needed on the same days have a ${h}-session result.` };
-  const d = (skipped.perH[h].mean ?? 0) - (filled.perH[h].mean ?? 0);
-  const word = Math.abs(d) < 0.0005 ? 'about the same as' : d > 0 ? 'better than' : 'worse than';
-  return { enough: true, skippedN: s, filledN: f, need, text: `Enough to read: after ${h} sessions the skipped buys did ${word} the buys that filled on the same days.` };
+  const fmt = (x: number) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(2)}%`;
+  const sm = skipped.perH[h].mean ?? 0, fm = filled.perH[h].mean ?? 0;
+  return { enough: true, skippedN: s, filledN: f, need, text: `Enough to read: after ${h} sessions the skipped buys averaged ${fmt(sm)} and the buys that filled on the same days ${fmt(fm)}.` };
 }
 
 export interface Compare { skipped: GroupStat; filled: GroupStat; days: number; diff: Record<number, number | null>; judgement: Judgement }
