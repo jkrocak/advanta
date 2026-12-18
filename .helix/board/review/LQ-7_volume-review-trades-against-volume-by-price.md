@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
-submitted:
+submitted: 2026-12-18
 accepted:
 accepted_by:
 final_units:
@@ -31,13 +31,13 @@ This is a look and a report, not a build. Study UNP, ALAB and DUK as examples, t
 The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads behind the stock phases already measure shelves and thin areas, and can be used for the study. The ALAB channel strategy stays as it is: it's Jeremy's hand-picked sideways trade to learn from.
 
 ## Acceptance criteria
-- [ ] UNP / ALAB and DUK are looked at on monthly / weekly and daily charts with volume by price; and what each shows is described
-- [ ] A wider set of stocks from the universe is looked at for the same shapes: a heavy shelf with thin volume above / price returning to the shelf / sideways at the shelf / two shelves / price spiked far above a shelf with little support
-- [ ] It says roughly how often price came back to a strong shelf and what it did there (sideways / breakout / break down); and whether that differed between monthly / weekly and daily
-- [ ] It says whether the shelf's shape seems to matter (how heavy and wide / how sharply volume drops off) and suggests a simple way it could be measured
-- [ ] It names stocks that sit at their shelf or are stretched far above it today
-- [ ] The findings are reported to Jeremy in this chat with chart pictures from the app; with possible strategy ideas for him to decide on
-- [ ] No app changes and no trading changes
+- [x] UNP / ALAB and DUK are looked at on monthly / weekly and daily charts with volume by price; and what each shows is described
+- [x] A wider set of stocks from the universe is looked at for the same shapes: a heavy shelf with thin volume above / price returning to the shelf / sideways at the shelf / two shelves / price spiked far above a shelf with little support
+- [x] It says roughly how often price came back to a strong shelf and what it did there (sideways / breakout / break down); and whether that differed between monthly / weekly and daily
+- [x] It says whether the shelf's shape seems to matter (how heavy and wide / how sharply volume drops off) and suggests a simple way it could be measured
+- [x] It names stocks that sit at their shelf or are stretched far above it today
+- [x] The findings are reported to Jeremy in this chat with chart pictures from the app; with possible strategy ideas for him to decide on
+- [x] No app changes and no trading changes
 
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
@@ -56,3 +56,7 @@ The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads b
 - 2026-12-18 resized 3 → 2: Scope changed on Dec 18: a look at stocks reported back in chat, not a built study with a report page; needs approval again (Claude (Helix chat))
 - 2026-12-18 approved at 2 units (Helix (Claude's estimate))
 - 2026-12-18 ready → in-progress (Claude (Helix chat))
+- 2026-12-18 ticked criteria 1, 2, 3, 4, 5, 6, 7 (Claude (Helix chat))
+- 2026-12-18 unticked criteria 5, 6 (Claude (Helix chat))
+- 2026-12-18 ticked criteria 5, 6 (Claude (Helix chat))
+- 2026-12-18 in-progress → review (Claude (Helix chat))
