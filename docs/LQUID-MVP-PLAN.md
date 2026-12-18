@@ -124,7 +124,7 @@ not change the rules.
 
 > Record-only headline direction scores (bullish / bearish / neutral per headline, daily roll-up, bullish streak) live in [LQUID-NEWS-SENTIMENT.md](LQUID-NEWS-SENTIMENT.md). They feed nothing.
 
-## News layer `news_v1@1.0.0` — a filter and recorded context, not a strategy
+## News layer `news_v1@1.1.0` — a filter and recorded context, not a strategy
 Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.ts` (fetch + cache).
 
 **Sources (free, real; status of each shown in the app; a failing source is reported, never filled in):**
@@ -141,7 +141,7 @@ Politeness: one stock at a time, ≥350 ms between calls (1.5–2 s for Google),
 **Per stock per session (window = after the close 3 sessions back through the evaluation time, so after-close news counts for a next-open buy):**
 1. Headlines, deduped: same story = title-token Jaccard ≥ 0.5 within 48 h, or same event category (offering, legal, guidance cut/raise, downgrade/upgrade, earnings) within 48 h. Distinct outlets per story are counted. Market round-ups tagged with > 5 tickers are context only. Google headlines must name the company (first word of its SEC name) or tag the ticker explicitly ("(SNAP)", "$SNAP", "NYSE:SNAP").
 2. News volume = distinct stories per session in the window ÷ the stock's own average over the prior 30 sessions (averaged over the sessions actually covered; n/a until ≥ 20 are stored).
-3. Category by keyword rules, first match wins: law-firm solicitation → fund position change → insider → offering/dilution → legal/regulatory/SEC → guidance cut → downgrade → guidance raise → upgrade → earnings → M&A → product → other. Analyst headlines where the company is the broker ("… cut by JPMorgan") are "other" for that company. SEC 8-K item codes map directly (2.02 earnings, 3.02 equity sale = offering, 1.03/1.05/3.01/4.02 legal, 2.01/5.01 M&A).
+3. Category by keyword rules, first match wins: law-firm solicitation → fund position change → insider → offering/dilution → holder share sale (a person or fund selling shares it owns: insider, never a veto; since 1.1.0) → legal/regulatory/SEC → guidance cut → downgrade → guidance raise → upgrade → earnings → M&A → product → other. Analyst headlines where the company is the broker ("… cut by JPMorgan") are "other" for that company. SEC 8-K item codes map directly (2.02 earnings, 3.02 equity sale = offering, 1.03/1.05/3.01/4.02 legal, 2.01/5.01 M&A).
 4. Sentiment = (positive − negative words) ÷ (positive + negative) per headline from a small finance lexicon (inspired by Loughran & McDonald 2011); averaged per story and over the window. No ML.
 5. Price vs. news: day move and gap in % and in ATR(14) units; move since the first bad story in ATR units.
    - **Heavy bad news** = a bad-category story carried by ≥ 2 outlets, or news volume ≥ 2× normal.

@@ -1,11 +1,11 @@
 import { Bar } from './types';
 
 /**
- * News layer v1 (news_v1@1.0.0) — transparent rules, no ML, locked.
+ * News layer v1 (news_v1@1.1.0) — transparent rules, no ML, locked. 1.1.0 (Dec 2026): holder share sales are insider lines, not offerings (docs/NEWS-CLASSIFIER-1.1.md).
  * A filter and recorded context, not a strategy. See docs/LQUID-MVP-PLAN.md.
  */
 export const NEWS_RULES = Object.freeze({
-  version: 'news_v1@1.0.0',
+  version: 'news_v1@1.1.0',
   windowSessions: 3, // "recent" = after the close 3 sessions before the signal, through the evaluation time
   normalSessions: 30, // trailing normal for news volume (≥ 20 covered sessions required)
   heavyVolumeRatio: 2, // news volume ≥ 2× its own 30-session normal = heavy
@@ -34,8 +34,12 @@ export const CATEGORY_LABEL: Record<Category, string> = {
 export const CATEGORY_RULES: [Category, RegExp][] = [
   ['legal_solicitation', /\b(rosen law|pomerantz|levi & korsinsky|bronstein|glancy|faruqi|robbins geller|kessler topaz|bragar|schall law|gross law|portnoy|kirby mcinerney|holzer|frank r\. cruz|shareholder alert|investor alert|investors? who (lost|purchased)|class action (lawsuit )?(filed|reminder|deadline)|lead plaintiff deadline|encourages? .{0,40}investors?)\b/i],
   ['institutional', /\b(llc|l\.?p\.?|management|advisors?|advisory|capital|partners|wealth|investments?|asset|trust co\w*|bank)\b.{0,40}\b(sells?|buys?|acquires?|purchases?|trims?|boosts?|raises?|lowers?|reduces?|cuts?|increases?|decreases?|grows?|has|holds?)\b.{0,40}\b(shares|stake|position|holdings)\b/i],
-  ['insider', /\b((insider|director|ceo|cfo|coo|officer|executive|chairman|founder|president)('s)?\b.{0,40}\b(sells?|sold|sale|buys?|bought|selling|buying|unloads?|dumps?)\b|\b(sale|sales|selling|purchase) (of [\d,.]+[- ]shares )?by .{0,25}\b(chairman|ceo|cfo|director|insider|founder|executive|officer)\b|form 144|form 4\b)/i],
-  ['offering', /\b((public|secondary|follow-on|registered direct|stock|share|equity|common stock|convertible( senior)? notes?) offering|at[- ]the[- ]market|atm (program|offering)|prices? .{0,30}offering|share sale|sells? .{0,20}shares|dilut\w*|shelf registration|private placement)\b/i],
+  ['insider', /\b((insider|director|ceo|cfo|coo|officer|executive|chairman|founder|president)('s)?\b.{0,40}\b(sells?|sold|sale|buys?|bought|selling|buying|unloads?|dumps?)\b|\b(sale|sales|selling|purchase) (of [\d,.]+[- ]shares )?by .{0,50}\b(chairman|ceo|cfo|director|insider|founder|executive|officer)\b|form 144|form 4\b)/i],
+  ['offering', /\b((public|secondary|follow-on|registered direct|stock|share|equity|common stock|convertible( senior)? notes?) offering|at[- ]the[- ]market|atm (program|offering)|prices? .{0,30}offering|share sale|dilut\w*|shelf registration|private placement)\b/i],
+  // news_classifier 1.1 (Dec 9, 2026): a holder selling shares it already owns ("Brady Brewer sells 2,229 Starbucks shares",
+  // "Rep. X Sells Shares of Union Pacific", "SVP Sells 7,995 Shares") is not a company offering and is not dilution.
+  // Before 1.1 the offering rule matched any "sells ... shares" and vetoed buys on it. Explicit offering wording above still wins.
+  ['insider', /\b(sells?|sold|unloads?|trims?|dumps?) ([\d,.]+(k| thousand| million)? )?(\S+ ){0,3}shares\b|\b(evp|svp|vp|rep\.|representative|senator)\b.{0,40}\b(sells?|sold|buys?|bought)\b/i],
   ['legal', /\b(lawsuit|sues|sued|subpoena|investigation|probe|indict\w*|charged|antitrust|doj|ftc|sec (charges|investigation|probe|settlement)|recall|fda (warning|rejects?)|complete response letter|warning letter|fined|fines|penalt\w+|settle(s|d|ment)?|securities fraud|delist\w*|non-?compliance|restate\w*|material weakness|bankrupt\w*|chapter 11)\b/i],
   ['guidance_cut', /\b((cuts?|lowers?|slash\w*|reduces?|trims?|withdraws?|pulls?) .{0,25}(guidance|outlook|forecast)|(guidance|outlook|forecast) .{0,20}(below|misses|disappoint\w*|cut|lowered)|weak(er)? (guidance|outlook|forecast)|profit warning)\b/i],
   ['downgrade', /\b(downgrade[sd]?|cuts? .{0,20}(price )?target|lowers? .{0,20}price target|price target (cut|lowered|slashed)|to (sell|underperform|underweight) from)\b/i],
