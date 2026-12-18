@@ -41,15 +41,15 @@
         <p class="mt-2 text-xs" :class="g.judgement.enough ? 'text-lq-soft' : 'text-amber-200'">{{ g.judgement.text }}</p>
 
         <div v-if="open[g.key]" class="mt-3 overflow-x-auto border-t border-lq-line pt-2">
-          <table class="tbl" :data-testid="`sb-buys-${g.key}`">
-            <thead><tr><th>Stock</th><th>{{ by === 'strategy' ? 'Why skipped' : 'Strategy' }}</th><th>Skipped</th><th class="!text-right">Would buy</th><th class="!text-right">After 1</th><th class="!text-right">After 5</th><th class="!text-right">After 10</th><th>Stop</th></tr></thead>
+          <table class="tbl text-xs sm:text-sm" :data-testid="`sb-buys-${g.key}`">
+            <thead><tr><th>Stock</th><th class="hidden sm:table-cell">{{ by === 'strategy' ? 'Why skipped' : 'Strategy' }}</th><th class="hidden sm:table-cell">Skipped</th><th class="!text-right">Would buy</th><th v-for="x in [1, 5, 10]" :key="x" class="!text-right" :class="{ 'hidden sm:table-cell': x !== hz }">After {{ x }}</th><th>Stop</th></tr></thead>
             <tbody>
               <tr v-for="b in g.buys" :key="b.id">
-                <td><RouterLink :to="`/stocks/${b.symbol}`" class="font-semibold hover:underline">{{ b.symbol }}</RouterLink></td>
-                <td class="max-w-[16rem] truncate text-xs text-lq-soft" :title="by === 'strategy' ? b.reason : nameOf(b.strategyId)">{{ by === 'strategy' ? b.reason : nameOf(b.strategyId) }}</td>
-                <td class="whitespace-nowrap text-xs muted">{{ day(b.day) }}</td>
+                <td><RouterLink :to="`/stocks/${b.symbol}`" class="font-semibold hover:underline">{{ b.symbol }}</RouterLink><span class="block text-xs muted sm:hidden">{{ day(b.day) }}</span></td>
+                <td class="hidden max-w-[16rem] truncate text-xs text-lq-soft sm:table-cell" :title="by === 'strategy' ? b.reason : nameOf(b.strategyId)">{{ by === 'strategy' ? b.reason : nameOf(b.strategyId) }}</td>
+                <td class="hidden whitespace-nowrap text-xs muted sm:table-cell">{{ day(b.day) }}</td>
                 <td class="text-right">{{ b.entry == null ? '—' : usd(b.entry) }}</td>
-                <td v-for="h in [1, 5, 10]" :key="h" class="text-right" :class="tone(b.ret[h])">{{ b.ret[h] == null ? 'not yet' : pct(b.ret[h], 1, true) }}</td>
+                <td v-for="h in [1, 5, 10]" :key="h" class="text-right" :class="[tone(b.ret[h]), { 'hidden sm:table-cell': h !== hz }]">{{ b.ret[h] == null ? 'not yet' : pct(b.ret[h], 1, true) }}</td>
                 <td class="whitespace-nowrap text-xs" :class="b.stopState === 'hit' ? 'text-rose-300' : 'muted'">{{ stopText(b) }}</td>
               </tr>
             </tbody>
