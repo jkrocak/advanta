@@ -23,8 +23,12 @@
         <p class="mt-2 text-sm" :class="d.all.judgement.enough ? 'text-lq-text' : 'text-amber-200'" data-testid="sb-judgement-all">{{ d.all.judgement.text }}</p>
       </div>
 
-      <p v-if="!groups.length" class="card text-sm muted">No buys have been skipped since {{ since }}.</p>
-      <div v-for="g in groups" :key="g.key" class="card" :data-testid="`sb-group-${g.key}`">
+      <p v-if="!shown.length" class="card text-sm muted">No buys have been skipped since {{ since }}.</p>
+      <div v-if="by === 'reason' && quiet.length" class="card text-sm" data-testid="sb-none">
+        <span class="font-semibold">No buys skipped</span> <span class="muted">since {{ since }} by:</span>
+        <span v-for="(g, i) in quiet" :key="g.key" class="muted" :title="g.rule">{{ g.label }}{{ i < quiet.length - 1 ? ' · ' : '' }}</span>
+      </div>
+      <div v-for="g in shown" :key="g.key" class="card" :data-testid="`sb-group-${g.key}`">
         <button type="button" class="flex w-full items-start gap-2 text-left" :aria-expanded="!!open[g.key]" @click="toggle(g.key)">
           <span class="mt-1.5 h-2.5 w-2.5 shrink-0 rounded-full" :style="{ background: by === 'strategy' ? sleeveColor(g.key) : '#94A3B8' }" />
           <span class="min-w-0 flex-1">
@@ -76,6 +80,9 @@ const open = reactive<Record<string, boolean>>({})
 const toggle = (k: string) => { open[k] = !open[k] }
 const since = computed(() => (d.value ? day(d.value.rules.from) : 'Dec 2'))
 const groups = computed<any[]>(() => (d.value ? (by.value === 'reason' ? d.value.byReason : d.value.byStrategy) : []))
+/** reasons that skipped nothing get one quiet line, not an empty table */
+const shown = computed(() => groups.value.filter((g) => g.skipped.n > 0))
+const quiet = computed(() => groups.value.filter((g) => g.skipped.n === 0))
 const nameOf = (id: string) => (store.portfolio as any)?.sleeves?.find((s: any) => s.id === id)?.name ?? id
 const tone = (v: number | null | undefined) => (v == null ? 'muted' : v > 0.0005 ? 'text-emerald-300' : v < -0.0005 ? 'text-rose-300' : 'text-lq-soft')
 const stopText = (b: any) => (b.stopState === 'hit' ? `hit ${day(b.stopDay)}` : b.stopState === 'clear' ? 'not hit' : b.stopState === 'open' ? 'not hit yet' : b.stopState === 'pending' ? 'not yet' : 'no stop')

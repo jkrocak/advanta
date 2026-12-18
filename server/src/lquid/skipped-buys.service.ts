@@ -62,7 +62,7 @@ export class SkippedBuysService {
 
     const newestFirst = (a: Outcome, b: Outcome) => (a.day < b.day ? 1 : a.day > b.day ? -1 : a.symbol.localeCompare(b.symbol));
     const row = (rows: (Outcome & { group: SkipReason })[]) => ({ ...compare(rows, filled), buys: [...rows].sort(newestFirst) });
-    const byReason = REASON_ORDER.map((k) => ({ key: k, label: REASON_LABEL[k], rule: REASON_RULE[k], ...row(skipped.filter((r) => r.group === k)) })).filter((r) => r.skipped.n > 0);
+    const byReason = REASON_ORDER.map((k) => ({ key: k, label: REASON_LABEL[k], rule: REASON_RULE[k], ...row(skipped.filter((r) => r.group === k)) })).filter((r) => r.skipped.n > 0 || r.key !== 'other'); // the six named reasons always show, 0 included
     const ids = [...new Set(skipped.map((r) => r.strategyId))];
     const byStrategy = ids.map((id) => ({ key: id, ...row(skipped.filter((r) => r.strategyId === id)) })).sort((a, b) => b.skipped.n - a.skipped.n || a.key.localeCompare(b.key));
     const value = {
