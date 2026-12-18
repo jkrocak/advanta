@@ -15,6 +15,7 @@ blocks:
 relates: LQ-2
 later: 2026-12-17
 rank: 2
+asked: Work out how a hand-picked channel or shelf strategy gets switched on, since the current manual setup won't scale past one stock. It should be planned before more stocks use it.
 ---
 Jeremy finds setups like the ALAB channel by watching the price himself; before this grows past one stock we need to decide how such a strategy goes into effect.
 
@@ -37,3 +38,4 @@ On hold (Dec 17): we let the ALAB trade strategy and the other running strategie
 - 2026-12-17 approved at 1 unit (Helix (Claude's estimate))
 - 2026-12-17 moved to the backlog: wait for the trade strategy and others to play out first (Claude (Helix chat))
 - 2026-12-17 edited description (Claude (Helix chat))
+- 2026-12-18 edited what was asked for (Helix)

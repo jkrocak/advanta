@@ -15,6 +15,7 @@ blocks:
 relates:
 later:
 rank: 3
+asked: Portfolio limits skip many buy signals, and nothing records whether those skipped trades would have helped or hurt. This ticket adds that record so a later decision about the limits can rest on evidence, separate from the ALAB and news work.
 ---
 The portfolio limits decide how many trades happen. When a buy signal has no room it is stored as skipped, with the reason. By Dec 9, 33 buys were skipped against 24 filled. On Dec 7 the open-risk limit (4% of equity at risk) skipped 5 of 6 buys, and on Dec 9 ten Double 7 buys were skipped because that strategy was full.
 
@@ -32,3 +33,4 @@ This ticket is measurement only, like the counterpart field: it changes no limit
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
 - 2026-12-17 approved at 2 units (Helix (Claude's estimate))
+- 2026-12-18 edited what was asked for (Helix)

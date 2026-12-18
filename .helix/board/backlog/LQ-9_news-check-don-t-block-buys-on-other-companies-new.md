@@ -15,6 +15,7 @@ blocks:
 relates:
 later:
 rank: 6
+asked: Stop buys from being blocked by headlines about other companies with similar names, or by earnings wording such as 'diluted earnings per share fell', so only real offering news about the stock's own company blocks a buy. This came out of the LQ-4 audit of Dec 3 to 16 blocks.
 ---
 The LQ-4 audit found buys still blocked by headlines that aren't about the stock at all, or aren't offerings.
 
@@ -45,3 +46,4 @@ Trading-logic record (rule 3):
 ## History
 - 2026-12-17 created, 1 unit proposed (Claude (Helix chat))
 - 2026-12-17 approved at 1 unit (Helix (Claude's estimate))
+- 2026-12-18 edited what was asked for (Helix)

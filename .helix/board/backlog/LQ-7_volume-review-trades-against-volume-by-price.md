@@ -15,6 +15,7 @@ blocks:
 relates:
 later:
 rank: 4
+asked: Jeremy asked for a read-only table comparing each forward trade's entry, stop and target with its pre-entry volume profile, because several trades looked off against volume by price and some may have been short trades. It is the base for the later stop and target review.
 ---
 Raised by Jeremy on Dec 11 as HIGH PRIORITY (docs/VOLUME-REVIEW.md) and still open: several trades looked way off against volume by price, with stops or targets where volume says the opposite, and some looked like they could be shorts.
 
@@ -32,3 +33,4 @@ This is the base for the stop and target review in docs/EXIT-REVIEW.md, which ne
 ## History
 - 2026-12-17 created, 2 units proposed (Claude (Helix chat))
 - 2026-12-17 approved at 2 units (Helix (Claude's estimate))
+- 2026-12-18 edited what was asked for (Helix)
