@@ -78,6 +78,10 @@
           </ul>
           <div v-if="d.setup?.more" class="wd-more">{{ d.setup.more }}</div>
         </template>
+        <template v-else-if="d.kind === 'watch'">
+          <div class="wd-k">Strategies</div>
+          <div class="wd-note" data-testid="wd-note">{{ d.note }}</div>
+        </template>
         <template v-else-if="d.track">
           <div class="wd-k">Stop → target</div>
           <div class="wd-track" :class="{ none: d.track.pos == null }">
@@ -101,7 +105,8 @@ import { etParts } from '../../lib/live/clock'
 import { WALL_TF_MS } from '../../lib/floor/wall'
 
 export interface WallDetailData {
-  kind: 'buy' | 'trade'
+  /** LQ-12: 'watch' = a watched stock with no trade and no potential buy (chart and price only) */
+  kind: 'buy' | 'trade' | 'watch'
   badge: string
   symbol: string
   name: string
@@ -117,6 +122,8 @@ export interface WallDetailData {
   stats: { k: string; v: string; sub?: string; tone?: 'up' | 'down' | '' }[]
   setup?: { title: string; trigger: string; conds: { text: string; ok: boolean }[]; more: string }
   track?: { stop: string; now: string; target: string; pos: number | null }
+  /** LQ-12: a line for the side panel of a watched-only stock */
+  note?: string
   newsCount: number
   /** Dec 12: the wall's own candle chart for this stock (Day, Week, Month), so the detail shows the same picture larger */
   chart?: { D: CandleBar[]; W: CandleBar[]; M: CandleBar[]; levels: { v: number; k: LevelKind }[]; entryAt: string | null; loading?: boolean } | null
@@ -343,6 +350,8 @@ function hover(cx: number, cy: number) {
 @keyframes wdin { from { opacity: 0; } }
 .wd-head { flex: none; display: flex; align-items: center; gap: .55em; min-width: 0; height: 2.1em; }
 .wd-badge { display: inline-flex; align-items: center; gap: .35em; flex: none; font-size: .72em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: .22em .6em; border-radius: 999px; color: #8FD3FF; border: 1px solid rgba(143,211,255,.45); background: rgba(143,211,255,.08); }
+.wd-badge.watch { color: #8FA396; border-color: rgba(143,163,150,.45); background: rgba(143,163,150,.08); }
+.wd-note { font-size: .78em; color: #C9D6CD; line-height: 1.35; }
 .wd-badge.trade { color: #9dffc4; border-color: rgba(92,255,152,.5); background: rgba(62,214,122,.1); }
 .wd-tgt { width: 1.25em; height: 1.25em; filter: drop-shadow(0 0 .3em rgba(143,211,255,.6)); }
 .wd-sym { font-size: 1.75em; font-weight: 800; letter-spacing: -.01em; line-height: 1; }

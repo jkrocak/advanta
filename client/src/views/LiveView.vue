@@ -64,6 +64,7 @@
           </div>
         </div>
       </div>
+      <button v-if="touchUi" class="lf-fs" title="Find a stock" aria-label="Find a stock by ticker or company name" data-testid="stock-search-btn" @click.stop="search?.openWith('')"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"><circle cx="8.5" cy="8.5" r="5" /><path d="M12.3 12.3l4.2 4.2" /></svg></button>
       <button class="lf-fs" title="Settings and pages" @click.stop="navOpen = !navOpen"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="10" cy="10" r="2.6" /><path d="M10 2.5v2.2M10 15.3v2.2M2.5 10h2.2M15.3 10h2.2M4.7 4.7l1.6 1.6M13.7 13.7l1.6 1.6M4.7 15.3l1.6-1.6M13.7 6.3l1.6-1.6" /></svg></button>
       <button class="lf-fs" :title="fs ? 'Exit full screen' : 'Full screen'" @click.stop="toggleFs">
         <svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path v-if="!fs" d="M3 7V3h4M13 3h4v4M17 13v4h-4M7 17H3v-4" /><path v-else d="M7 3v4H3M17 7h-4V3M13 17v-4h4M3 13h4v4" /></svg>
@@ -217,6 +218,8 @@
 
     <!-- a card (or headline) expands in place toward the center; tap away or ✕ to return -->
     <NewsView v-if="newsOpen && wd" :symbol="wd.symbol" :name="names[wd.symbol]" :rows="newsViewRows" @close="newsOpen = false" />
+    <!-- LQ-12: find any watched stock; type anywhere on a computer, the search button on a tablet or phone -->
+    <StockSearch ref="search" :stocks="searchList" :loading="watchedLoading" @open="loadWatched" @pick="pickSearch" />
 
     <svg v-if="ex && exJoin" class="lf-join" :class="{ open: ex.open }" :width="W" :height="H" aria-hidden="true">
       <path class="fill" :d="exJoin.fill" /><path class="edge" :d="exJoin.edge" />
@@ -225,7 +228,7 @@
       <div class="lf-ex-in">
         <div class="flex items-center gap-3">
           <b class="text-2xl">{{ ex.symbol === 'MARKET' ? 'Market' : ex.symbol }}</b>
-          <span v-if="names[ex.symbol]" class="muted">{{ names[ex.symbol] }}</span>
+          <span v-if="nameOf(ex.symbol)" class="muted">{{ nameOf(ex.symbol) }}</span>
           <i v-if="sectorOf(ex.symbol)" class="lf-sx" :class="secTone(ex.symbol)">{{ sectorOf(ex.symbol) }}</i>
           <span v-if="exPrice" class="tabular-nums text-lg">{{ exPrice.toFixed(2) }}</span>
           <span v-if="news[ex.symbol]" class="lf-pdir" :class="news[ex.symbol].dir">{{ news[ex.symbol].dir === 'bull' ? 'Bullish' : 'Bearish' }} news</span>
@@ -319,6 +322,8 @@ import BandCard from '../components/live/BandCard.vue'
 import CandleBg from '../components/live/CandleBg.vue'
 import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
 import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
+import StockSearch from '../components/live/StockSearch.vue'
+import { startsSearch, type SearchStock } from '../lib/live/search'
 import { strategyCode } from '../lib/floor/strategyCode'
 import { lquidApi } from '../api'
 import api from '../api/axios'
@@ -884,6 +889,72 @@ function openWd(symbol: string, side: 'buy' | 'trade' | 'desk', from: 'wall' | '
 }
 function closeWd() { clearTimeout(wdTimer); wd.value = null; newsOpen.value = false; wallCtl.resume(); wallT0 = Date.now() }
 function onPick(p: { symbol: string; side: 'buy' | 'trade' | 'desk' }) { if (wallDetailOn.value) openWd(p.symbol, p.side, p.side === 'desk' ? 'desk' : 'wall') }
+/* ---- LQ-12: find any watched stock by ticker or company name (display only) ---- */
+const search = ref<InstanceType<typeof StockSearch> | null>(null)
+/** tablets and phones (no keyboard to type on) get a search button in the header */
+const touchQuery = typeof window !== 'undefined' && window.matchMedia ? window.matchMedia('(hover: none), (pointer: coarse)') : null
+const touchUi = ref(!!touchQuery?.matches)
+const onTouchQuery = (e: MediaQueryListEvent) => (touchUi.value = e.matches)
+onMounted(() => touchQuery?.addEventListener?.('change', onTouchQuery))
+onBeforeUnmount(() => touchQuery?.removeEventListener?.('change', onTouchQuery))
+/** the stocks lquid watches (the scan universe), loaded when the search first opens and refreshed after 30 min */
+const watched = shallowRef<{ symbol: string; name?: string; close?: number; change1d?: number | null }[]>([])
+const watchedLoading = ref(false)
+let watchedAt = 0
+async function loadWatched() {
+  if (watchedLoading.value || (watched.value.length && Date.now() - watchedAt < 30 * 60_000)) return
+  watchedLoading.value = true
+  try {
+    const rows = (await lquidApi.stocks()).data?.rows
+    if (Array.isArray(rows) && rows.length) {
+      watched.value = rows.filter((r: any) => r?.symbol); watchedAt = Date.now()
+      // the scan's close is from its nightly run; the latest stored close is what the stock view shows, so the list uses it too
+      lquidApi.sparks(watched.value.map((r) => r.symbol).slice(0, 300), 5).then((r) => { lastClose.value = Object.fromEntries(Object.entries(r.data || {}).filter(([, v]) => Array.isArray(v) && v.length).map(([k, v]) => [k, v[v.length - 1]])) }).catch(() => {})
+    }
+  } catch { /* the stocks in trades and potential buys still show; the next opening tries again */ }
+  finally { watchedLoading.value = false }
+}
+const lastClose = shallowRef<Record<string, number>>({})
+const watchedBy = computed(() => new Map(watched.value.map((r) => [r.symbol, r])))
+const nameOf = (sym: string) => names.value[sym] || (watchedBy.value.get(sym)?.name ? niceName(String(watchedBy.value.get(sym)!.name)) : '')
+/** price for any stock: its trade or potential-buy price, else the latest close we have */
+function lastPx(sym: string): number | null {
+  const t = trades.value.find((x) => x.symbol === sym)?.price ?? waiting.value.find((x) => x.symbol === sym)?.price
+  if (fin(t)) return t
+  const c = candles[sym]
+  if (c && typeof c === 'object' && fin(c.last)) return c.last
+  const b = bigCharts[sym]
+  if (b?.length && fin(b[b.length - 1])) return b[b.length - 1]
+  const lc = lastClose.value[sym]
+  if (fin(lc)) return lc
+  const w = watchedBy.value.get(sym)?.close
+  return fin(w) ? w : null
+}
+const searchList = computed<SearchStock[]>(() => {
+  const inTrade = new Set(trades.value.filter((t) => !t.pending).map((t) => t.symbol)), buys = new Set(waiting.value.map((w) => w.symbol))
+  const syms = [...new Set([...watched.value.map((r) => r.symbol), ...trades.value.map((t) => t.symbol), ...waiting.value.map((w) => w.symbol)])]
+  return syms.map((s) => {
+    const d = sec.value?.bySymbol?.[s]?.day ?? watchedBy.value.get(s)?.change1d
+    return { symbol: s, name: nameOf(s), price: lastPx(s), day: fin(d) ? d : null, tag: inTrade.has(s) ? 'trade' : buys.has(s) ? 'buy' : null }
+  })
+})
+/** Opens the picked stock the same way a tap on the ticker does: the main screen's detail, or the in-place card on the 2D floor */
+function pickSearch(sym: string) {
+  if (wallDetailOn.value) {
+    if (wd.value?.symbol === sym) { wdArm(); return } // already open: keep it (a second open would close it)
+    openWd(sym, trades.value.some((t) => t.symbol === sym) ? 'trade' : 'buy', 'wall')
+    return
+  }
+  openEx({ kind: 'stock', symbol: sym, side: 'center' }, null)
+}
+/** On a computer: a letter or digit typed anywhere on the floor (not in a field, no sheet open) starts the search */
+function searchKey(e: KeyboardEvent) {
+  if (!search.value || search.value.isOpen() || panelOpen.value || helpOpen.value || !startsSearch(e)) return
+  e.preventDefault()
+  search.value.openWith(e.key)
+}
+onMounted(() => window.addEventListener('keydown', searchKey))
+onBeforeUnmount(() => window.removeEventListener('keydown', searchKey))
 function openNews() { newsOpen.value = true; wdArm() }
 function wdActivity() { if (wd.value) wdArm() }
 function wdKey(e: KeyboardEvent) { if (e.key === 'Escape' && panelOpen.value) { if (!document.querySelector('[data-testid=trade-drawer]')) closePanel(); return } if (e.key === 'Escape') { if (newsOpen.value) newsOpen.value = false; else if (wd.value) closeWd() } else wdActivity() }
@@ -912,8 +983,8 @@ const wdData = computed<WallDetailData | null>(() => {
   const w = wd.value
   if (!w) return null
   const kind = wdKind.value, sym = w.symbol
-  const price = wdTrade.value?.price ?? wdRows.value[0]?.price ?? null
-  const dayPct = sec.value?.bySymbol?.[sym]?.day ?? null
+  const price = wdTrade.value?.price ?? wdRows.value[0]?.price ?? lastPx(sym)
+  const dayPct = sec.value?.bySymbol?.[sym]?.day ?? watchedBy.value.get(sym)?.change1d ?? null
   const c = candles[sym], lg = weeks[sym], cOk = !!c && typeof c === 'object', lgOk = !!lg && typeof lg === 'object'
   const tr0 = kind === 'trade' ? wdTrade.value : null, wr0 = kind === 'buy' ? wdRows.value[0] : null
   const lv: { v: number; k: 'entry' | 'stop' | 'target' | 'flag' }[] = tr0 && !tr0.pending ? [{ v: tr0.entry, k: 'entry' as const }, { v: tr0.stop as number, k: 'stop' as const }, { v: tr0.target as number, k: 'target' as const }].filter((l) => fin(l.v) && l.v > 0) : wr0?.firstPrice ? [{ v: wr0.firstPrice, k: 'flag' }] : []
@@ -922,7 +993,7 @@ const wdData = computed<WallDetailData | null>(() => {
     entryAt: tr0 && !tr0.pending && fin(tr0.entryAt) ? new Date(tr0.entryAt).toISOString() : null,
     loading: c === 'loading' || lg === 'loading' || (!c && !lg),
   }
-  const base = { chart, kind, symbol: sym, name: names.value[sym] ? niceName(names.value[sym]) : '', sector: sectorOf(sym), price, dayPct: fin(dayPct) ? dayPct : null, series: wdSeries.value, seriesD: wdDates.value, newsCount: wdNews.value.length }
+  const base = { chart, kind: kind as WallDetailData['kind'], symbol: sym, name: nameOf(sym), sector: sectorOf(sym), price, dayPct: fin(dayPct) ? dayPct : null, series: wdSeries.value, seriesD: wdDates.value, newsCount: wdNews.value.length }
   if (kind === 'trade' && wdTrade.value) {
     const t = wdTrade.value
     const risk = t.stop != null && t.entry > t.stop ? t.entry - t.stop : null
@@ -950,6 +1021,20 @@ const wdData = computed<WallDetailData | null>(() => {
     }
   }
   const b = wdBoard.value[0], wr = wdRows.value[0]
+  if (!b && !wr) { // LQ-12: a watched stock that is neither in a trade nor a potential buy: its chart and price only
+    const wk = sec.value?.bySymbol?.[sym]?.week
+    const tn = (v: number | null) => (v == null || Math.round(v * 10000) === 0 ? '' : v > 0 ? 'up' : 'down') as 'up' | 'down' | ''
+    return {
+      ...base, kind: 'watch', badge: 'Watching', levels: [],
+      stats: [
+        { k: 'Price', v: price != null ? price.toFixed(2) : '—', sub: price != null && !wdTrade.value ? 'last close' : undefined },
+        { k: 'Today', v: base.dayPct != null ? pct(base.dayPct, 1, true) : '—', tone: tn(base.dayPct) },
+        { k: 'Week', v: fin(wk) ? pct(wk, 1, true) : '—', tone: fin(wk) ? tn(wk) : '' },
+        { k: 'Sector', v: base.sector || '—' },
+      ],
+      note: 'Not in a trade or a potential buy right now. lquid watches it for its strategies.',
+    }
+  }
   const sid = b?.strategyId ?? wr?.strategyId ?? ''
   const met = b?.met ?? wr?.met, of = b?.of ?? wr?.of
   const missing: string[] = Array.isArray(b?.missingNow) ? b.missingNow : []
@@ -1041,7 +1126,7 @@ const exStyle = computed(() => { const b = exBox.value; return b ? { left: b.lef
 const exRows = computed(() => (ex.value ? waiting.value.filter((w) => w.symbol === ex.value!.symbol) : []))
 const exTrade = computed(() => (ex.value ? trades.value.find((t) => t.symbol === ex.value!.symbol) ?? null : null))
 const exBoard = computed(() => (ex.value ? (prov.value?.board || []).filter((r: any) => r.symbol === ex.value!.symbol && (r.status === 'likely' || r.status === 'confirmed')) : []))
-const exPrice = computed(() => exTrade.value?.price ?? exRows.value[0]?.price ?? null)
+const exPrice = computed(() => exTrade.value?.price ?? exRows.value[0]?.price ?? (ex.value ? lastPx(ex.value.symbol) : null))
 const exSeries = computed(() => { const sym = ex.value?.symbol ?? ''; const b = bigCharts[sym] || exRows.value[0]?.spark || []; return exPrice.value ? [...b, exPrice.value] : b })
 const exLines = computed(() => {
   const out: { label: string; v: number; cls: string }[] = []
