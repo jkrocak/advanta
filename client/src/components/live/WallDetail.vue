@@ -215,7 +215,7 @@ function draw() {
   if (ov.value && (ov.value.width !== c.width || ov.value.height !== c.height)) { ov.value.width = c.width; ov.value.height = c.height }
   if (last) hover(last.x, last.y)
 }
-watch(() => [tf.value, props.d.symbol], () => { winTotal = -1; win = fullWin(0); zoomed.value = '' }, { flush: 'sync' }) // another view or stock: the normal view
+watch([() => tf.value, () => props.d.symbol], () => { winTotal = -1; win = fullWin(0); zoomed.value = '' }, { flush: 'sync' }) // another view or stock: the normal view
 watch(() => [tf.value, props.d.symbol, props.d.chart?.[tf.value]?.length, props.d.chart?.levels?.length, hasCandles.value], () => nextTick(draw))
 let ro: ResizeObserver | null = null
 watch(cvBox, (b) => { ro?.disconnect(); if (b) { ro = new ResizeObserver(() => draw()); ro.observe(b) } })
