@@ -6,9 +6,9 @@ units: 3
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-19
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-19
+accepted_by: Jeremy (temporary) (in chat: "Okay can you complete it?")
+final_units: 3
 batch: no
 needs:
 blocks:
@@ -76,3 +76,4 @@ The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads b
 - 2026-12-19 backlog → ready (Claude (Helix chat))
 - 2026-12-19 ready → in-progress (Claude (Helix chat))
 - 2026-12-19 in-progress → review (Claude (Helix chat) (accepting: "Okay can you complete it?"))
+- 2026-12-19 accepted (Jeremy (temporary) (in chat: "Okay can you complete it?")), 3 units
