@@ -5,7 +5,7 @@ type: feature
 units: 3
 approved: 2026-12-18
 approved_by: Helix (Claude's estimate)
-submitted: 2026-12-18
+submitted:
 accepted:
 accepted_by:
 final_units:
@@ -13,7 +13,7 @@ batch: no
 needs:
 blocks:
 relates:
-later:
+later: 2026-12-19
 rank: 4
 asked: Jeremy asked for a study of real stocks on monthly, weekly and daily charts: does a strong volume shelf with thin volume above act as support price returns to, and what happens there? UNP, ALAB and DUK are the examples; he decides on strategies from the findings.
 ---
@@ -70,3 +70,5 @@ The pattern scan (docs/PATTERN-SCAN.md, the Patterns page) and the shelf reads b
 - 2026-12-18 review → in-progress (Claude (Helix chat))
 - 2026-12-18 ticked criteria 8, 9, 10, 11 (Claude (Helix chat))
 - 2026-12-18 in-progress → review (Claude (Helix chat) (nothing to show: Follow-up results are in the chat; the app pictures from the first part are already attached))
+- 2026-12-19 review → backlog (Claude (Helix chat))
+- 2026-12-19 moved to the backlog: on hold: Jeremy will come back to the shelf study when the time is right (Claude (Helix chat))
