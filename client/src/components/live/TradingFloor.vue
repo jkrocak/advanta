@@ -1,5 +1,5 @@
 <template>
-  <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe, v9: V9 && mode === '3d' }">
+  <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe, v9: V9 && mode === '3d', r11: R11 && mode === '3d' }">
     <div v-show="mode === '3d'" ref="gl" class="tf-gl" />
 
     <!-- the market wall: Portfolio left, rotating chart centre, Sectors right (live HTML over the wall screen) -->
@@ -119,6 +119,9 @@
     <slot name="wall" />
     </section>
 
+    <!-- v11: the NEWS & MARKET INFO ribbon across the top of the curved wall (in place of the ceiling ring; same items) -->
+    <RibbonNews v-if="ribbonStyle" class="tf-ribbon" :style="ribbonStyle" :items="ticker" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" />
+
     <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
          on now (the strategy's name and count are on the LED readout under the monitor); or a compact strategy grid
          (small screens, no WebGL) -->
@@ -180,7 +183,8 @@ import { TICKER_INDICES, tickerItems, tickerFeed, tickerKey, type FeedHeadline, 
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
-import { room9, room10, roomOptions } from '../../lib/floor/room'
+import { room9, room10, room11, roomOptions } from '../../lib/floor/room'
+import RibbonNews from './RibbonNews.vue'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
 import { pfCandles, type PfPeriod } from '../../lib/floor/wallPanels'
 import { drawCandles, type LevelKind } from '../../lib/floor/candleChart'
@@ -414,6 +418,16 @@ const V5 = roomOptions().v5
 /** v9 (the dec9e floor, default; ?room=v5 for the round-7b floor): FloorScene9, 2:1 monitors, strategy-ID tags. */
 const V9 = room9()
 const R10 = room10()
+/** v11: the curved EXDAP floor (the ribbon replaces the ring) */
+const R11 = room11()
+/** the ribbon's box on the curved wall's centre face (the face is square to the camera, so a plain box) */
+const ribbonStyle = computed(() => {
+  const q = proj.value?.sides?.ribbon
+  if (!R11 || mode.value !== '3d' || !q || q.length !== 4) return null
+  const xs = q.map((p) => p.x), ys = q.map((p) => p.y), l = Math.min(...xs), t = Math.min(...ys), w = Math.max(...xs) - l, h = Math.max(...ys) - t
+  return { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px', fontSize: Math.max(9, Math.min(h * 0.36, w / 70)).toFixed(1) + 'px' }
+})
+const ribbonIdx = computed(() => TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change ?? null })))
 const shows = shallowRef<Record<string, DeskShow>>({})
 /** A stock's day change as the monitor shows it: its chart's 1-day change, else the sector map's day value. */
 const dayOf = (sym: string) => props.charts[sym]?.change ?? props.bySymbol?.[sym]?.day ?? null
@@ -607,6 +621,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-mhit { position: absolute; z-index: 2; padding: 0; border: 0; background: transparent; cursor: pointer; border-radius: 4px; }
 .tf-mhit:hover, .tf-mhit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(141,255,184,.55), inset 0 0 1.4em rgba(92,255,152,.18); }
 .tf-gl :deep(.tf-canvas) { display: block; }
+.tf-ribbon { position: absolute; z-index: 2; }
 .tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 22% 1fr 21%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
 .flat .tf-wall { border: 1px solid rgba(62,214,122,.28); background: linear-gradient(180deg, rgba(8,26,15,.95), rgba(4,14,8,.95)); box-shadow: 0 0 22px rgba(31,166,78,.15); }
 .tf-wall > div { padding: .7em .9em; min-width: 0; overflow: hidden; }
@@ -725,6 +740,9 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-stock em { min-width: 0; overflow: hidden; text-overflow: ellipsis; font-style: normal; font-size: .78em; font-weight: 600; padding: .1em .55em; border-radius: 999px; background: rgba(62,214,122,.14); color: #9fe9bd; }
 .tf-stock .lg.rt { margin-left: auto; }
 .tf.v9 .tf-wall { background: linear-gradient(180deg, rgba(6,20,12,.9), rgba(3,10,6,.9)); box-shadow: inset 0 0 2.4em rgba(62,214,122,.12); border-radius: 0; }
+/* v11: the market wall as three lit panels on the curved LED wall (Portfolio, chart + volume profile, Sectors / Market / Crypto) */
+.tf.r11 .tf-wall { background: none; box-shadow: none; gap: .7em; overflow: visible; }
+.tf.r11 .tw-pf, .tf.r11 .tw-mid, .tf.r11 .tw-sec { background: linear-gradient(180deg, rgba(8,24,15,.78), rgba(4,13,8,.88)); border: 1px solid rgba(92,255,152,.22); border-radius: .55em; box-shadow: inset 0 0 2em rgba(31,166,78,.07); overflow: hidden; }
 .tf.v9 .tf-tag { transform: translate(-50%, -50%); }
 .tf-stock.v9 { justify-content: space-between; height: 1.7em; padding: 0 .18em; }
 .tf-stock.v9 b { font-family: ui-monospace, 'DejaVu Sans Mono', Menlo, Consolas, monospace; letter-spacing: .08em; font-size: 1em; }

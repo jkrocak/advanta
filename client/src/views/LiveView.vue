@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @pointerdown.capture="zPointerDown" @pointermove.capture="zPointerMove" @pointerup.capture="zPointerUp" @pointercancel.capture="zPointerUp" @click.capture="zClick" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, r11: lane9On && R11, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @pointerdown.capture="zPointerDown" @pointermove.capture="zPointerMove" @pointerup.capture="zPointerUp" @pointercancel.capture="zPointerUp" @click.capture="zClick" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -160,7 +160,7 @@
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: cardM * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -183,6 +183,7 @@
         <div class="kv"><span>Open P&amp;L</span><b class="tabular-nums" :class="bandNowDesk.pnl > 0.005 ? 'up' : bandNowDesk.pnl < -0.005 ? 'down' : ''">{{ pnlUsd(bandNowDesk.pnl) }}</b></div>
         <div class="kv"><span>Return</span><b class="tabular-nums" :class="(bandNowDesk.pct ?? 0) > 0.0005 ? 'up' : (bandNowDesk.pct ?? 0) < -0.0005 ? 'down' : ''">{{ bandNowDesk.pct == null ? '—' : pct(bandNowDesk.pct, 1, true) }}</b></div>
         </template>
+        <div v-if="R11" class="kv st" data-testid="band-now-status"><span>Status</span><b :class="bandNowDesk.n ? 'act' : 'idle'">{{ bandNowDesk.n ? 'Active' : 'Idle' }}</b></div>
         <div class="dots" :title="`Strategy ${bandNowDesk.ix + 1} of ${bandDesks.length}`"><i v-for="(d, k) in bandDesks" :key="d.id" :class="{ on: k === bandNowDesk.ix, idle: !d.n }" :style="{ background: d.color }" /></div>
       </div>
       <!-- quest bar: how many of the potential buys meet every condition right now -->
@@ -333,7 +334,8 @@ import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue
 import LoadingCandles from '../components/live/LoadingCandles.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
-import { room9, room10 } from '../lib/floor/room'
+import { room9, room10, room11 } from '../lib/floor/room'
+import { middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
@@ -458,6 +460,8 @@ const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.str
 /** v9 (dec9e floor, default; ?room=v5 = round 7b): 12 desks, one per strategy family, side lanes on the side-wall screens. */
 const V9 = room9()
 const R10 = room10()
+/** v11 (Dec 21): the curved EXDAP floor: the v10 page on one curved LED wall; the strip follows the wall, the readout sits on the console desk */
+const R11 = room11()
 const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now15.value, V9), waitCards.value, tradeCards.value, openTrades.value))
 /** The desks the floor shows: v9 merges a strategy's versions into one desk (strategyCode family); else as derived. */
 const floorDesks = computed(() => (V9 ? mergeDeskFamilies(desks.value) : desks.value))
@@ -493,7 +497,9 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Ma
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<NonNullable<import('../lib/floor/scene').Projected['sides']> | null>(null)
-const LANE9 = R10
+const LANE9 = R11
+  ? { h: 640, aspect: 0.795, cols: 2, rows: 4, fit: 1.2 } // v11 (Dec 21): the curved wall's wings (2.1 m x 2.64 m): 2x4 cards
+  : R10
   ? { h: 560, aspect: 1.6, cols: 2, rows: 3, fit: 1.2 } // v10 (Dec 11 test): the side screens reach the ceiling; 2x3 bigger cards
   : { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
 const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
@@ -571,14 +577,18 @@ const LANE_PAGE_MS = 10_000 // v10: each lane turns a page every 10 s (In Trades
  * to left at B3.speed m/s (about 5 s per card), pause under the pointer, and are moved by transform only (one rAF).
  */
 const B3 = { k: 220, speed: 0.3, gap: 0.12, card: 1.6 } // k: CSS px per metre, high enough that a card is laid out larger than it shows (crisp text; the projection does not depend on k)
-const bandW = (_it: BandItem) => B3.card
+/** v11: the strip's plan path (the curved wall, around its corners); null on the v10 cylinder */
+const stripTbl = computed(() => { const p = sides9.value?.arc?.path; return p && p.length > 1 ? pathTable(p) : null })
+/** a card's width in metres: v10 1.6 m; v11 keeps the same card shape at the strip's own height */
+const cardM = computed(() => { const a = sides9.value?.arc; return a?.path ? Math.round(1.68 * (a.y1 - a.y0) * 100) / 100 : B3.card })
+const bandW = (_it: BandItem) => cardM.value
 const bandEls: HTMLElement[] = []
 const bandHover = ref(false)
 const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / 9 + 'px' } })
 /** the band's dark housing: flat segments around the arc, a little behind the cards */
 const bandSegs = computed(() => {
   const a = sides9.value?.arc
-  if (!a) return []
+  if (!a || a.path) return [] // v11: the curved wall itself is the strip's housing (in the room plate)
   const n = 40, d = (a.a1 - a.a0) / n, R = (a.r - 0.03) * B3.k, w = 2 * R * Math.sin(d / 2) + 1.5, top = (a.eye - a.y1 - 0.06) * B3.k
   return Array.from({ length: n }, (_, i) => ({ width: w + 'px', height: (a.y1 - a.y0 + 0.12) * B3.k + 'px', transform: `${bandAxis(a)} rotateY(${a.a0 + d * (i + 0.5)}rad) translate3d(-50%, ${top}px, ${R}px)` }))
 })
@@ -595,7 +605,7 @@ function bandPpm(): number {
   const mid = W.value / 2
   let best: DOMRect | null = null
   for (const el of bandEls) { if (!el || el.style.visibility !== 'visible' || el.classList.contains('gap')) continue; const r = el.getBoundingClientRect(); if (!best || Math.abs(r.x + r.width / 2 - mid) < Math.abs(best.x + best.width / 2 - mid)) best = r }
-  return Math.max(20, (best?.width ?? 200) / B3.card) // screen px per metre at the middle of the rail
+  return Math.max(20, (best?.width ?? 200) / cardM.value) // screen px per metre at the middle of the rail
 }
 const bandSw = swipe({
   axis: 'x',
@@ -625,7 +635,8 @@ function bandPick(i: number, symbol: string, e: MouseEvent) {
   openEx({ kind: 'stock', symbol, side: 'band' }, e)
   const a = sides9.value?.arc
   if (same || !a || bandPosAt[i] == null) return
-  const P = bandLen / B3.speed, want = (bandPosAt[i] + a.a0 * a.r) / B3.speed // the bandT that puts this card at angle 0
+  const tb = stripTbl.value
+  const P = bandLen / B3.speed, want = (bandPosAt[i] - (tb ? middleOf(tb) : -a.a0 * a.r)) / B3.speed // the bandT that puts this card in the middle (v10: angle 0)
   let d = (((want - bandT) % P) + P) % P
   if (d > P / 2) d -= P
   if (reduced) { bandT += d; return }
@@ -643,14 +654,26 @@ function bandTick(now: number) {
   const items = bandItems.value, pos: number[] = []
   let s = 0
   for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
-  const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
+  const tb = stripTbl.value, span = tb ? tb.len : a.r * (a.a1 - a.a0)
+  const L = Math.max(s, span + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
   bandPosAt = pos; bandLen = L
   let mid = '', best = Infinity, selOut: boolean | null = null
   const selSym = bandSelCheck && !bandDrag && !bandGoal && wd.value?.from === 'band' ? wd.value.symbol : null
   items.forEach((it, i) => {
     const el = bandEls[i]
     if (!el) return
-    const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
+    const u = (((pos[i] - bandT * B3.speed) % L) + L) % L
+    if (tb) { // v11: along the curved wall's plan; the card nearest straight ahead names the strategy
+      const half = cardM.value / 2, p = poseAt(tb, u), end = u > tb.len - half // a card stays on the wall: hidden once its edge would pass an end
+      if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && (u < half || end)
+      if (u < half) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      if (Math.abs(p.x) < best && !end) { best = Math.abs(p.x); mid = it.desk }
+      if (end) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
+      el.style.transform = `translateZ(${a.f}px) translate3d(${p.x * B3.k}px, ${top}px, ${p.z * B3.k}px) rotateY(${p.rot}rad) translate3d(-50%, 0px, 0px)`
+      return
+    }
+    const ang = a.a0 + u / a.r
     if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && (ang < a.a0 + 0.02 || ang > a.a1 - 0.02) // its middle has passed an end of the rail
     if (Math.abs(ang) < best && ang <= a.a1 - 0.02) { best = Math.abs(ang); mid = it.desk }
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
@@ -661,7 +684,14 @@ function bandTick(now: number) {
   if (selSym) { bandSelCheck = false; if (selOut !== false) closeWd() }
 }
 if (R10) { onMounted(() => { bandRaf = requestAnimationFrame(bandTick) }); onBeforeUnmount(() => cancelAnimationFrame(bandRaf)) }
-const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
+/** v11: the strategy readout sits on the console desk's front (its projected box; the desk faces the camera) */
+const consoleBox = computed(() => {
+  const q = R11 && bandOn.value ? sides9.value?.console : null
+  if (!q || q.length !== 4) return null
+  const xs = q.map((p) => p.x), ys = q.map((p) => p.y), l = Math.min(...xs), t = Math.min(...ys) + TOP
+  return { left: l, top: t, width: Math.max(...xs) - l, height: Math.max(...ys) - Math.min(...ys) }
+})
+const footStyle = computed(() => { const c = consoleBox.value; if (c) return { left: c.left + 'px', right: 'auto', top: c.top + 'px', width: c.width + 'px', height: c.height + 'px', fontSize: Math.max(8, Math.min(c.height / 4.6, c.width / 44)).toFixed(1) + 'px' }; return { top: stage.value.bottom + 'px', height: footH.value + 'px' } })
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
 const capOf = (k: 'wait' | 'trades') => (lane9On.value ? LANE9.cols * LANE9.rows : Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8))))
@@ -1785,6 +1815,23 @@ onBeforeUnmount(() => {
 /* v10 (Dec 11 test): taller side screens, 2 columns x 3 rows; the far column a bit bigger for the wall's perspective */
 .lf.v9.r10 .lf-cards, .lf.v9.r10 .lf-cards > .lf-grp { grid-template-columns: var(--c-near) var(--c-far); --c-far: 1.25fr; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-near); }
+/* v11 (Dec 21): the curved EXDAP floor. The wings sit on the LED wall (gentler angle than the v10 side screens): 2x4 cards,
+   a lighter near/far compensation; the panels are lit areas of one dark wall (thin green edge, no frame) */
+.lf.v9.r11 .lf-cards, .lf.v9.r11 .lf-cards > .lf-grp { --c-far: 1.1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.lf.r11 { background: #040605; }
+.lf.r11 .lf-top { background: linear-gradient(180deg, rgba(10,9,8,.97), rgba(6,6,5,.93)); border-bottom-color: rgba(214,160,100,.2); }
+.lf.r11 .lf-lane { background: linear-gradient(180deg, rgba(8,24,15,.74), rgba(4,13,8,.84)); border: 1px solid rgba(92,255,152,.22); box-shadow: inset 0 0 calc(28 * var(--u)) rgba(31,166,78,.07); border-radius: calc(10 * var(--u)); }
+.lf.r11 .lf-lane h2 { color: #C9D6CD; }
+/* the strategy readout on the console desk's front (sized from the desk: em units) */
+.lf.r11 .lf-foot { align-items: stretch; justify-content: stretch; }
+.lf.r11 .lf-now { width: 100%; height: 100%; max-width: none; box-sizing: border-box; gap: 1.5em; padding: .25em 1.3em .25em 0; border-radius: .45em; border: 1px solid rgba(214,160,100,.26); background: linear-gradient(180deg, rgba(14,13,12,.94), rgba(5,5,5,.96)); box-shadow: inset 0 0 1.4em rgba(0,0,0,.7), 0 0 1.6em rgba(214,140,70,.1); }
+.lf.r11 .lf-now .bar { width: .4em; }
+.lf.r11 .lf-now .who b { font-size: 1.6em; } .lf.r11 .lf-now .who span { font-size: .92em; max-width: 14em; }
+.lf.r11 .lf-now .kv span { font-size: .74em; } .lf.r11 .lf-now .kv b { font-size: 1.5em; } .lf.r11 .lf-now .kv b small { font-size: .62em; }
+.lf.r11 .lf-now .kv.idle b { font-size: 1.2em; }
+.lf.r11 .lf-now .kv.st b.act { color: #3ED67A; } .lf.r11 .lf-now .kv.st b.idle { color: #A9C7B4; }
+.lf.r11 .lf-now .dots { gap: .4em; margin-left: auto; } .lf.r11 .lf-now .dots i { width: .5em; height: .5em; }
+.lf.r11 :deep(.lf-btc) { border-color: rgba(214,160,100,.16); }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n+1) { --k: 1; }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.1; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.1; }

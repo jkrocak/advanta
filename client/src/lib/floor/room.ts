@@ -41,6 +41,20 @@ export function room9(search = typeof location === 'undefined' ? '' : location.s
 export const V10_DEFAULT = true
 export function room10(search = typeof location === 'undefined' ? '' : location.search): boolean {
   const room = new URLSearchParams(search).get('room') ?? ''
-  if (/^[vr]10$/i.test(room)) return true
+  if (/^[vr]1[01]$/i.test(room)) return true
   return V10_DEFAULT && room9(search) && room !== 'v9'
+}
+
+/**
+ * v11: the curved floor in the EXDAP-building style (Dec 21, Jeremy approved the v2 mockup). The v10 page layout (side
+ * lanes, the rolling stock strip, the strategy readout) on one seamless curved LED wall with rounded corners, a news and
+ * market ribbon across its top in place of the ceiling ring, and a floating console desk carrying the readout. Default
+ * since Dec 21; `?room=v10` brings back the Trade Rail room, `?room=v9` the desk room; v5, baked and procedural as before.
+ * room10() is true for it too (same page code). To roll the default back: V11_DEFAULT = false.
+ */
+export const V11_DEFAULT = true
+export function room11(search = typeof location === 'undefined' ? '' : location.search): boolean {
+  const room = new URLSearchParams(search).get('room') ?? ''
+  if (/^[vr]11$/i.test(room)) return true
+  return V11_DEFAULT && room10(search) && !/^[vr]10$/i.test(room)
 }

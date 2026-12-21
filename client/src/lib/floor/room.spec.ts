@@ -39,3 +39,18 @@ describe('room10 (default since Dec 14)', () => {
     expect(room10('?room=baked')).toBe(false)
   })
 })
+
+import { V11_DEFAULT, room11 } from './room'
+describe('room11: the curved EXDAP floor (default since Dec 21)', () => {
+  it('is the default; ?room=v10 brings back the Trade Rail room, ?room=v9 the desk room, the older rooms as before', () => {
+    expect(room11('')).toBe(V11_DEFAULT)
+    expect(room11('?room=v11')).toBe(true)
+    expect(room11('?room=r11')).toBe(true)
+    for (const r of ['v10', 'r10', 'v9', 'v5', 'baked', 'procedural']) expect(room11(`?room=${r}`)).toBe(false)
+  })
+  it('runs the v10 page code (room10 is true for it); other URL switches still read', () => {
+    expect(room10('?room=v11')).toBe(true)
+    expect(room10('')).toBe(true)
+    expect(room11('?roomDay=0.4&preview=1')).toBe(V11_DEFAULT)
+  })
+})
