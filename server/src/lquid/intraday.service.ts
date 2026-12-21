@@ -28,6 +28,7 @@ const TF = '1h';
 const SEED_RANGE = '1y';
 const INCR_RANGE = '5d';
 const KEEP_MS = 400 * 864e5;
+const TAIL_READ = 120; // stored bars read back per refresh (5 days of fresh bars is about 35)
 const SPACING_MS = 400; // polite: one Yahoo call at a time, 0.4 s apart
 const TICK_MS = 5 * 60e3;
 const MAX_ATTEMPTS = 3;
@@ -147,9 +148,32 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
         const have = docs.get(s);
         const fresh = await this.fetchHourly(s, have ? INCR_RANGE : SEED_RANGE);
         if (!fresh.length) throw new Error('no bars');
-        const old = have ? ((await this.barsModel.findOne({ symbol: s, tf: TF }, { bars: 1 }).lean<any>())?.bars ?? []) : [];
-        const merged = mergeBars(old, fresh).filter((b) => b.t >= Date.now() - KEEP_MS);
-        await this.barsModel.updateOne({ symbol: s, tf: TF }, { $set: { bars: merged, lastT: merged[merged.length - 1].t, lastD: merged[merged.length - 1].d, source: 'yahoo-chart-60m', updatedAt: new Date() } }, { upsert: true });
+        // Dec 21 (traffic only, same stored result): the stored year of bars is no longer read and rewritten whole every
+        // hour. mergeBars keeps every stored bar and lets a fresh bar replace one with the same time, so bars older than
+        // the first fresh bar never change: read only the stored tail from there, merge it with the fresh bars, and in
+        // one update keep the untouched head (trimmed to KEEP_MS as before) and append the merged tail.
+        const cut = Date.now() - KEEP_MS;
+        const first = Math.min(...fresh.map((b) => b.t));
+        const tailDoc = have ? await this.barsModel.findOne({ symbol: s, tf: TF }, { bars: { $slice: -TAIL_READ } }).lean<any>() : null;
+        const tail: IBar[] = tailDoc?.bars ?? [];
+        if (have && tail.length >= TAIL_READ && tail[0].t >= first) {
+          // the fresh bars reach further back than the tail we read: the old way (whole document)
+          const old = (await this.barsModel.findOne({ symbol: s, tf: TF }, { bars: 1 }).lean<any>())?.bars ?? [];
+          const merged = mergeBars(old, fresh).filter((b) => b.t >= cut);
+          await this.barsModel.updateOne({ symbol: s, tf: TF }, { $set: { bars: merged, lastT: merged[merged.length - 1].t, lastD: merged[merged.length - 1].d, source: 'yahoo-chart-60m', updatedAt: new Date() } }, { upsert: true });
+        } else if (have) {
+          const mergedTail = mergeBars(tail.filter((b) => b.t >= first), fresh).filter((b) => b.t >= cut);
+          const last = mergedTail[mergedTail.length - 1];
+          await this.barsModel.updateOne({ symbol: s, tf: TF }, [
+            { $set: {
+              bars: { $concatArrays: [{ $filter: { input: { $ifNull: ['$bars', []] }, as: 'b', cond: { $and: [{ $gte: ['$$b.t', cut] }, { $lt: ['$$b.t', first] }] } } }, { $literal: mergedTail }] },
+              lastT: last.t, lastD: { $literal: last.d }, source: 'yahoo-chart-60m', updatedAt: '$$NOW',
+            } },
+          ], { updatePipeline: true } as any);
+        } else {
+          const merged = mergeBars([], fresh).filter((b) => b.t >= cut);
+          await this.barsModel.updateOne({ symbol: s, tf: TF }, { $set: { bars: merged, lastT: merged[merged.length - 1].t, lastD: merged[merged.length - 1].d, source: 'yahoo-chart-60m', updatedAt: new Date() } }, { upsert: true });
+        }
         ok++;
         if (!have) seeded++;
       } catch (e) {
