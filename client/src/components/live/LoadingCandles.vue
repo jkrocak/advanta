@@ -9,6 +9,10 @@
         </g>
       </svg>
       <div class="lc-txt">Loading<span class="d1">.</span><span class="d2">.</span><span class="d3">.</span></div>
+      <div v-if="progress != null" class="lc-prog" data-testid="boot-progress">
+        <div class="lc-bar" role="progressbar" :aria-valuenow="Math.round(progress * 100)" aria-valuemin="0" aria-valuemax="100"><i :style="{ width: (progress * 100).toFixed(1) + '%' }" /></div>
+        <div class="lc-step"><span>{{ step }}</span><b class="tabular-nums">{{ Math.round(progress * 100) }}%</b></div>
+      </div>
     </div>
   </div>
 </template>
@@ -17,7 +21,10 @@
 /**
  * The page's loading screen: candles appear one at a time in a zigzag that trends up (three up, two down, ...),
  * then the row clears and starts again. Pure decoration: nothing here is market data.
+ * Dec 21: with `progress` (0..1) and `step` it also shows how far the floor has loaded (room, portfolio, market list,
+ * prices); the bar always runs to 100% before the floor shows.
  */
+defineProps<{ progress?: number | null; step?: string }>()
 const W = 260, H = 110, BW = 12, STEP = 0.16
 // closes along a zigzag uptrend (y grows upward here; flipped when drawn)
 const path = [10, 26, 40, 54, 44, 34, 50, 66, 80, 70, 60, 76, 92]
@@ -47,6 +54,11 @@ const bars = path.map((c, i) => {
   92%, 100% { opacity: 0; transform: scaleY(1); }
 }
 .lc-txt { font: 600 15px Inter, system-ui, sans-serif; letter-spacing: .32em; text-transform: uppercase; color: #9DFFC4; text-shadow: 0 0 .6em rgba(92,255,152,.45); padding-left: .32em; }
+.lc-prog { width: min(46vw, 300px); display: flex; flex-direction: column; gap: 7px; }
+.lc-bar { height: 3px; border-radius: 99px; background: rgba(143,163,150,.16); overflow: hidden; }
+.lc-bar i { display: block; height: 100%; border-radius: 99px; background: linear-gradient(90deg, #1FA64E, #3ED67A); box-shadow: 0 0 8px rgba(92,255,152,.55); }
+.lc-step { display: flex; justify-content: space-between; font: 500 11.5px Inter, system-ui, sans-serif; letter-spacing: .08em; color: #8FA396; }
+.lc-step b { color: #C9F5DA; font-weight: 600; }
 .lc-txt span { animation: lcdot 1.4s infinite; opacity: .2; } .lc-txt .d2 { animation-delay: .2s; } .lc-txt .d3 { animation-delay: .4s; }
 @keyframes lcdot { 30% { opacity: 1; } 60%, 100% { opacity: .2; } }
 @media (prefers-reduced-motion: reduce) { .lc-c { animation: none; opacity: 1; } .lc-txt span { animation: none; opacity: 1; } }

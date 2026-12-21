@@ -10,12 +10,13 @@
     <StockView v-if="sym" :symbol="sym" />
     <PatternsView v-else-if="tab === 'patterns'" />
     <JournalView v-else-if="tab === 'journal'" />
+    <FlowView v-else-if="tab === 'flow'" in-panel />
     <StocksView v-else />
   </div>
 </template>
 
 <script setup lang="ts">
-/** Market as a sheet over the floor (Dec 14): Stocks, a stock, Patterns and Journal, without leaving the floor (?panel=market&mt=&sym=). */
+/** Market as a sheet over the floor (Dec 14): Stocks, a stock, Patterns, Journal and Flow, without leaving the floor (?panel=market&mt=&sym=). */
 import { computed, defineAsyncComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { panelQuery } from '../lib/floorPanels'
@@ -23,10 +24,11 @@ const StocksView = defineAsyncComponent(() => import('./StocksView.vue'))
 const StockView = defineAsyncComponent(() => import('./StockView.vue'))
 const PatternsView = defineAsyncComponent(() => import('./PatternsView.vue'))
 const JournalView = defineAsyncComponent(() => import('./JournalView.vue'))
+const FlowView = defineAsyncComponent(() => import('./FlowView.vue'))
 
 const emit = defineEmits<{ (e: 'close'): void }>()
 const route = useRoute()
-const TABS = [{ k: 'stocks', label: 'Stocks' }, { k: 'patterns', label: 'Patterns' }, { k: 'journal', label: 'Journal' }]
+const TABS = [{ k: 'stocks', label: 'Stocks' }, { k: 'patterns', label: 'Patterns' }, { k: 'journal', label: 'Journal' }, { k: 'flow', label: 'Flow' }]
 const tab = computed(() => String(route.query.mt || 'stocks'))
 const sym = computed(() => (route.query.sym ? String(route.query.sym).toUpperCase() : ''))
 </script>

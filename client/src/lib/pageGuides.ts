@@ -17,7 +17,7 @@ export type GuideVis =
 
 export interface GuideStep { text: string; vis?: GuideVis }
 export interface PageGuideDef { id: PageId; title: string; summary: string; steps: GuideStep[]; terms?: { term: string; means: string }[] }
-export type PageId = 'strategies' | 'trades' | 'sleeves' | 'stocks' | 'stock' | 'patterns' | 'journal' | 'floor'
+export type PageId = 'strategies' | 'trades' | 'sleeves' | 'stocks' | 'stock' | 'patterns' | 'journal' | 'flow' | 'floor'
 
 /** Plain meanings of the words that show up on many pages. */
 export const TERMS: Record<string, string> = {
@@ -112,6 +112,26 @@ export const PAGE_GUIDES: Record<PageId, PageGuideDef> = {
       { text: 'VIX measures expected stock market swings: above 20 is nervous, above 30 is fearful.', vis: { kind: 'key', text: 'VIX' } },
       { text: 'Crypto Fear & Greed runs 0 (extreme fear) to 100 (extreme greed). The halving panel tracks the Bitcoin cycle, watch only.', vis: { kind: 'key', text: 'F&G' } },
       { text: 'Trend and the day list below show how each reading moved over the last weeks.', vis: { kind: 'check' } },
+    ],
+  },
+  flow: {
+    id: 'flow',
+    title: 'How to read Flow',
+    summary: 'Where money is moving today across the sector ETFs and 37 leading stocks, from 5-minute bars. Read-only: no orders, no signals.',
+    steps: [
+      { text: 'Sector bars: the move since the 9:30 open (or since the prior close), the overnight gap beside it, and how many of its tracked stocks are up.', vis: { kind: 'dot', color: '#3ED67A' } },
+      { text: 'Three checks per stock: price vs VWAP (the day\'s volume-weighted average price), price vs the busiest price (POC), and buying vs selling volume.', vis: { kind: 'check' } },
+      { text: 'Order block: the last opposite candle before a sharp move that broke the last swing. Untested (solid), Held (dashed: price came back and it held), Broken (a 5m candle closed past it).', vis: { kind: 'key', text: 'OB' } },
+      { text: 'The score (0-100) only describes how many checks line up and how close an order block is. It is not a signal, and nothing here places a trade.', vis: { kind: 'key', text: '85/100' } },
+      { text: 'Volume pressure is estimated from 1-minute bars: about half of US stock volume prints off-exchange or hidden, and the open and close auctions are large, so it is a rough price-volume proxy, not bid/ask tape.', vis: { kind: 'profile' } },
+      { text: 'Midday price action around VWAP tends to chop more than the open and close windows.', vis: { kind: 'key', text: 'VWAP' } },
+    ],
+    terms: [
+      { term: 'VWAP', means: 'Volume-weighted average price since 9:30 ET, from 1-minute bars.' },
+      { term: 'POC', means: 'Point of control: the price row with the most volume today (28 rows across the day\'s range).' },
+      { term: 'Value area', means: 'The price band around the POC that holds 70% of the day\'s volume.' },
+      { term: 'Held / Broken', means: 'Today\'s order-block tests: Held = first test held; Broken = a 5m candle closed past the far edge.' },
+      { term: 'Stale', means: 'The data feed is behind (more than two 5-minute bars, or Yahoo asked us to slow down). The time shows how old it is.' },
     ],
   },
   floor: {

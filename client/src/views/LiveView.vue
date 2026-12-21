@@ -1,5 +1,5 @@
 <template>
-  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @pointerdown.capture="zPointerDown" @pointermove.capture="zPointerMove" @pointerup.capture="zPointerUp" @pointercancel.capture="zPointerUp" @click.capture="zClick" @click="closeEx(); navOpen = false; sndOpen = false">
+  <div ref="root" class="lf" :class="{ portrait, phone, idleUi, v9: lane9On, r10: lane9On && R10, r11: lane9On && R11, narrowlane: !portrait && laneW < 340, tablet: tabletFit }" :style="tabletStyle" @mousemove="poke" @touchstart.passive="poke" @pointerdown.capture="zPointerDown" @pointermove.capture="zPointerMove" @pointerup.capture="zPointerUp" @pointercancel.capture="zPointerUp" @click.capture="zClick" @click="closeEx(); navOpen = false; sndOpen = false">
     <header class="lf-top">
       <div class="lf-navw" @click.stop>
         <button class="lf-brand" title="Menu" @click="navOpen = !navOpen"><LquidMark class="h-6 w-6" /><span>lquid</span><svg viewBox="0 0 12 12" class="lf-caret"><path d="M3 4.5l3 3 3-3" /></svg></button>
@@ -84,12 +84,12 @@
     </TradingFloor>
 
     <!-- LEFT: potential buys -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)" @wheel="laneWheel('wait', $event)">
-      <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
-      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
+    <section class="lf-lane" :class="{ quiet, 'cv-on': curveOn }" :style="laneStyle('wait')" data-cf="lane" data-cf-kind="lane" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)" @wheel="laneWheel('wait', $event)">
+      <h2 data-cv>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
+      <Transition :name="curveOn ? 'pgc' : lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol || (wd?.from === 'wait' && wd.symbol === w.symbol), joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <LiveCard v-for="w in grp" :key="w.key" data-cv :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol || (wd?.from === 'wait' && wd.symbol === w.symbol), joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(w.symbol)" :levels="[{ v: w.firstPrice, k: 'seen' }]" /></template>
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
@@ -101,15 +101,15 @@
           </div>
         </div>
       </Transition>
-      <div v-if="phone && wGroups.length > 1" class="lf-dots"><button v-for="k in wGroups.length" :key="k" :class="{ on: k - 1 === swipeIx }" :title="`Group ${k}`" @click.stop="swipeTo(k - 1)" /></div>
-      <div v-else-if="!phone && wPage.pages > 1" class="lf-dots"><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
+      <div v-if="phone && wGroups.length > 1" class="lf-dots" data-cv><button v-for="k in wGroups.length" :key="k" :class="{ on: k - 1 === swipeIx }" :title="`Group ${k}`" @click.stop="swipeTo(k - 1)" /></div>
+      <div v-else-if="!phone && wPage.pages > 1" class="lf-dots" data-cv><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
     </section>
 
     <!-- RIGHT: trades we are in -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)" @wheel="laneWheel('trades', $event)">
+    <section class="lf-lane" :class="{ quiet, 'cv-on': curveOn }" :style="laneStyle('trades')" data-cf="lane" data-cf-kind="lane" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)" @wheel="laneWheel('trades', $event)">
       <div class="lf-lhead">
-        <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
-      <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
+        <h2 data-cv>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
+      <div class="lf-ttools" data-cv data-testid="intrades-tools" @click.stop @mousedown.stop>
         <label class="lf-ttool">
           <span class="lf-vh">Sort by</span>
           <select data-testid="intrades-sort" :value="tradeView.sort" @change="tradeView.sort = ($event.target as HTMLSelectElement).value as typeof tradeView.sort">
@@ -138,9 +138,9 @@
         </label>
       </div>
       </div>
-      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
+      <Transition :name="curveOn ? 'pgc' : lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol || (wd?.from === 'trades' && wd.symbol === t.symbol), joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" data-cv :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol || (wd?.from === 'trades' && wd.symbol === t.symbol), joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(t.symbol)" :levels="t.strats.length === 1 ? [{ v: t.entry, k: 'entry' }, { v: t.stop, k: 'stop' }, { v: t.target, k: 'target' }] : []" :entry-at="t.entryAt ?? null" /></template>
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
@@ -150,17 +150,17 @@
             <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}<template v-if="R10 && t.strats.length === 1 && runway(t)"> · {{ fmtR(runway(t)!.r) }}</template></template></template>
             <template #foot><i v-if="t.strats.length === 1 && runway(t)" class="lf-rw" :class="[runway(t)!.tone, { tgt: runway(t)!.hasTarget }]" :style="{ '--p': runway(t)!.p, '--e': runway(t)!.e }" data-testid="runway" :title="runway(t)!.title"><b /></i></template>
           </LiveCard>
-          <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
-          <p v-if="!shownTradeCards.length && tradeCards.length" class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
+          <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" data-cv class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
+          <p v-if="!shownTradeCards.length && tradeCards.length" data-cv class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
         </div>
       </Transition>
-      <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
+      <div v-if="!phone && tPage.pages > 1" class="lf-dots" data-cv><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
     <section v-if="bandOn" class="lf-band" :style="bandStyle" data-testid="half-ticker">
       <i v-for="(g, i) in bandSegs" :key="'g' + i" class="lf-bseg" :style="g" />
-      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: B3.card * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
+      <div v-for="(it, i) in bandItems" :key="it.key" :ref="(el) => (bandEls[i] = el as HTMLElement)" class="lf-bcard" :class="{ gap: !it.t, sel: !!it.t && wd?.from === 'band' && wd.symbol === it.t.symbol }" :style="{ width: cardM * B3.k + 'px' }" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (bandHover = true)" @pointerleave="bandHover = false" @pointerdown="bandSw.down" @pointermove="bandSw.move" @pointerup="bandSw.up" @pointercancel="bandSw.up" @click.capture="bandSw.guard" @wheel="bandWheel" @click.stop="it.t && bandPick(i, it.t.symbol, $event)">
         <BandCard v-if="it.t" :symbol="it.t.symbol" :name="names[it.t.symbol]" :strat="it.short" :color="it.color" tf="1D" :price="it.t.price" :entry="it.t.entry ?? null" :stop="it.t.stop ?? null" :target="it.t.target ?? null" :pnl-pct="it.t.pnlPct" :pnl="it.t.pnl ?? null" :day="bandDay(it.t.symbol)" :entry-at="it.t.entryAt ?? null" :bars="bandBars(it.t.symbol)" :spark="[...(sparks[it.t.symbol] || []), it.t.price]" />
       </div>
     </section>
@@ -176,13 +176,14 @@
       <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
       <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel('strategies', { s: bandNowDesk.id })" @keydown.enter.prevent="openPanel('strategies', { s: bandNowDesk.id })">
         <i class="bar" />
-        <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
+        <div class="who" :title="bandNowDesk.long || bandNowDesk.name"><span v-if="R11" class="lbl"><i />Strategy</span><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name" class="long">{{ bandNowDesk.long }}</span></div>
         <div v-if="!bandNowDesk.n" class="kv idle"><span>Open trades</span><b>No open trades</b></div>
         <template v-else>
         <div class="kv"><span>Open trades</span><b class="tabular-nums">{{ bandNowDesk.n }}<small v-if="bandNowDesk.n > 1"> · {{ bandNowDesk.up }} up</small></b></div>
         <div class="kv"><span>Open P&amp;L</span><b class="tabular-nums" :class="bandNowDesk.pnl > 0.005 ? 'up' : bandNowDesk.pnl < -0.005 ? 'down' : ''">{{ pnlUsd(bandNowDesk.pnl) }}</b></div>
         <div class="kv"><span>Return</span><b class="tabular-nums" :class="(bandNowDesk.pct ?? 0) > 0.0005 ? 'up' : (bandNowDesk.pct ?? 0) < -0.0005 ? 'down' : ''">{{ bandNowDesk.pct == null ? '—' : pct(bandNowDesk.pct, 1, true) }}</b></div>
         </template>
+        <div v-if="R11" class="kv st" data-testid="band-now-status"><span>Status</span><b :class="bandNowDesk.n ? 'act' : 'idle'">{{ bandNowDesk.n ? 'Active' : 'Idle' }}</b></div>
         <div class="dots" :title="`Strategy ${bandNowDesk.ix + 1} of ${bandDesks.length}`"><i v-for="(d, k) in bandDesks" :key="d.id" :class="{ on: k === bandNowDesk.ix, idle: !d.n }" :style="{ background: d.color }" /></div>
       </div>
       <!-- quest bar: how many of the potential buys meet every condition right now -->
@@ -283,7 +284,7 @@
         <DashboardDetails />
       </div>
     </div>
-    <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
+    <Transition name="lfload"><LoadingCandles v-if="!booted" :progress="bootShown" :step="bootStep" /></Transition>
     <Teleport to="body">
       <div v-if="panelOpen" class="lf-panelb" @click.self="closePanel">
         <div class="lf-panel" role="dialog" aria-modal="true" :aria-label="panelKind === 'market' ? 'Market' : 'Strategies'" data-testid="floor-panel">
@@ -333,7 +334,9 @@ import TradingFloor, { type WallData } from '../components/live/TradingFloor.vue
 import LoadingCandles from '../components/live/LoadingCandles.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
-import { room9, room10 } from '../lib/floor/room'
+import { room9, room10, room11 } from '../lib/floor/room'
+import { edgeAlpha, middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
+import { curvePass, curveReset, kAt, onCurveFrame, setCurveFrames, unrollSize, type Unroll } from '../lib/floor/curve'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
@@ -458,6 +461,8 @@ const stratLabel = (c: { short: string; strats: { short: string }[] }) => (c.str
 /** v9 (dec9e floor, default; ?room=v5 = round 7b): 12 desks, one per strategy family, side lanes on the side-wall screens. */
 const V9 = room9()
 const R10 = room10()
+/** v11 (Dec 21): the curved EXDAP floor: the v10 page on one curved LED wall; the strip follows the wall, the readout sits on the console desk */
+const R11 = room11()
 const desks = computed(() => applyDeskPanels(deriveDesks(prov.value, pf.value, now15.value, V9), waitCards.value, tradeCards.value, openTrades.value))
 /** The desks the floor shows: v9 merges a strategy's versions into one desk (strategyCode family); else as derived. */
 const floorDesks = computed(() => (V9 ? mergeDeskFamilies(desks.value) : desks.value))
@@ -493,7 +498,9 @@ const laneW = computed(() => (portrait.value ? W.value * 0.45 : Math.min(372, Ma
 const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.008))
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<NonNullable<import('../lib/floor/scene').Projected['sides']> | null>(null)
-const LANE9 = R10
+const LANE9 = R11
+  ? { h: 520, aspect: 1.2, cols: 2, rows: 3, fit: 1.2 } // v11b (Dec 21): the backdrop's wing zones (trapezoids, about 1.2:1 on screen): 2x3 cards
+  : R10
   ? { h: 560, aspect: 1.6, cols: 2, rows: 3, fit: 1.2 } // v10 (Dec 11 test): the side screens reach the ceiling; 2x3 bigger cards
   : { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
 const lane9On = computed(() => V9 && !portrait.value && !phone.value && !floorFlat.value && !!sides9.value)
@@ -518,7 +525,41 @@ const roomStyle = computed(() => {
   if (floorFlat.value) { const l = PAD() + laneW.value + 12; return { left: l + 'px', top: ROW - HEAD + 'px', width: W.value - 2 * l + 'px', height: stage.value.bottom - (ROW - HEAD) + 'px' } }
   return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px' } // the room runs behind the framed side panels
 })
+/**
+ * v11c (Dec 21): the wings on the curved glass. Each lane is laid out unrolled (x = arc length, y = height) and every card,
+ * heading, tool row and page dot is placed on the cylinder by curvePass (lib/floor/curve.ts); the lane's panel is a curved
+ * frame. curveOn: the room has the fitted cylinder (manifest cyl).
+ */
+const curveCv = computed(() => (R11 && lane9On.value ? sides9.value?.cyl ?? null : null))
+const curveOn = computed(() => !!curveCv.value)
+function laneUnroll(k: 'wait' | 'trades'): Unroll | null {
+  const c = curveCv.value
+  if (!c) return null
+  const z = c.zones[k === 'wait' ? 'wait' : 'trades']
+  return { zone: z, k: kAt(c, (z.t0 + z.t1) / 2), R: c.R }
+}
+function laneCurveStyle(k: 'wait' | 'trades'): Record<string, string> | null {
+  const u = laneUnroll(k)
+  if (!u) return null
+  const s = unrollSize(u)
+  return { left: '0px', top: TOP + 'px', width: s.w + 'px', height: s.h + 'px', transform: 'none', '--u': (s.h / LANE9.h).toFixed(4) + 'px' }
+}
+let stopLaneCurve: (() => void) | null = null
+let lanesCurved = false
+onMounted(() => {
+  stopLaneCurve = onCurveFrame(() => {
+    const c = curveCv.value
+    for (const k of ['wait', 'trades'] as const) {
+      const el = root.value?.querySelector(`[data-testid=${k === 'wait' ? 'live-waiting' : 'live-trades'}]`) as HTMLElement | null, u = laneUnroll(k)
+      if (!c && lanesCurved) curveReset(el)
+      setCurveFrames(k, c && el && u ? curvePass(el, c, u, 0, 0, 12) : {})
+    }
+    lanesCurved = !!c
+  })
+})
+onBeforeUnmount(() => { stopLaneCurve?.(); setCurveFrames('wait', {}); setCurveFrames('trades', {}) })
 function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
+  if (curveOn.value) return laneCurveStyle(k)
   const q = sides9.value?.[k === 'wait' ? 'wait' : 'trades']
   if (!lane9On.value || !q || q.length !== 4) return null
   // The lane is laid out at (about) its on-screen size: Chrome rasterises a perspective-transformed layer at 1:1 layout
@@ -571,14 +612,18 @@ const LANE_PAGE_MS = 10_000 // v10: each lane turns a page every 10 s (In Trades
  * to left at B3.speed m/s (about 5 s per card), pause under the pointer, and are moved by transform only (one rAF).
  */
 const B3 = { k: 220, speed: 0.3, gap: 0.12, card: 1.6 } // k: CSS px per metre, high enough that a card is laid out larger than it shows (crisp text; the projection does not depend on k)
-const bandW = (_it: BandItem) => B3.card
+/** v11: the strip's plan path (the curved wall, around its corners); null on the v10 cylinder */
+const stripTbl = computed(() => { const p = sides9.value?.arc?.path; return p && p.length > 1 ? pathTable(p) : null })
+/** a card's width in metres: v10 1.6 m; v11 keeps the same card shape at the strip's own height */
+const cardM = computed(() => { const a = sides9.value?.arc; return a?.path ? Math.round((a.fade ? 2.4 : 1.68) * (a.y1 - a.y0) * 100) / 100 : B3.card }) // v11b: wider, lower cards as in the mockup
+const bandW = (_it: BandItem) => cardM.value
 const bandEls: HTMLElement[] = []
 const bandHover = ref(false)
-const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / 9 + 'px' } })
+const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / (a.fade ? 7.6 : 9) + 'px' } })
 /** the band's dark housing: flat segments around the arc, a little behind the cards */
 const bandSegs = computed(() => {
   const a = sides9.value?.arc
-  if (!a) return []
+  if (!a || a.path) return [] // v11: the curved wall itself is the strip's housing (in the room plate)
   const n = 40, d = (a.a1 - a.a0) / n, R = (a.r - 0.03) * B3.k, w = 2 * R * Math.sin(d / 2) + 1.5, top = (a.eye - a.y1 - 0.06) * B3.k
   return Array.from({ length: n }, (_, i) => ({ width: w + 'px', height: (a.y1 - a.y0 + 0.12) * B3.k + 'px', transform: `${bandAxis(a)} rotateY(${a.a0 + d * (i + 0.5)}rad) translate3d(-50%, ${top}px, ${R}px)` }))
 })
@@ -595,7 +640,7 @@ function bandPpm(): number {
   const mid = W.value / 2
   let best: DOMRect | null = null
   for (const el of bandEls) { if (!el || el.style.visibility !== 'visible' || el.classList.contains('gap')) continue; const r = el.getBoundingClientRect(); if (!best || Math.abs(r.x + r.width / 2 - mid) < Math.abs(best.x + best.width / 2 - mid)) best = r }
-  return Math.max(20, (best?.width ?? 200) / B3.card) // screen px per metre at the middle of the rail
+  return Math.max(20, (best?.width ?? 200) / cardM.value) // screen px per metre at the middle of the rail
 }
 const bandSw = swipe({
   axis: 'x',
@@ -625,7 +670,8 @@ function bandPick(i: number, symbol: string, e: MouseEvent) {
   openEx({ kind: 'stock', symbol, side: 'band' }, e)
   const a = sides9.value?.arc
   if (same || !a || bandPosAt[i] == null) return
-  const P = bandLen / B3.speed, want = (bandPosAt[i] + a.a0 * a.r) / B3.speed // the bandT that puts this card at angle 0
+  const tb = stripTbl.value
+  const P = bandLen / B3.speed, want = (bandPosAt[i] - (tb ? middleOf(tb) : -a.a0 * a.r)) / B3.speed // the bandT that puts this card in the middle (v10: angle 0)
   let d = (((want - bandT) % P) + P) % P
   if (d > P / 2) d -= P
   if (reduced) { bandT += d; return }
@@ -643,14 +689,28 @@ function bandTick(now: number) {
   const items = bandItems.value, pos: number[] = []
   let s = 0
   for (const it of items) { const w = bandW(it); pos.push(s + w / 2); s += w + B3.gap }
-  const L = Math.max(s, a.r * (a.a1 - a.a0) + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
+  const tb = stripTbl.value, span = tb ? tb.len : a.r * (a.a1 - a.a0)
+  const L = Math.max(s, span + 2), R = a.r * B3.k, top = (a.eye - a.y1) * B3.k
   bandPosAt = pos; bandLen = L
   let mid = '', best = Infinity, selOut: boolean | null = null
   const selSym = bandSelCheck && !bandDrag && !bandGoal && wd.value?.from === 'band' ? wd.value.symbol : null
   items.forEach((it, i) => {
     const el = bandEls[i]
     if (!el) return
-    const u = (((pos[i] - bandT * B3.speed) % L) + L) % L, ang = a.a0 + u / a.r
+    const u = (((pos[i] - bandT * B3.speed) % L) + L) % L
+    if (tb) { // v11: along the curved wall's plan; the card nearest straight ahead names the strategy
+      const half = cardM.value / 2, p = poseAt(tb, u), off = u < half || u > tb.len - half
+      // v11b: soft ends: a card fades in on the right and out on the left over the fade zone inside the glass (never cut)
+      const alpha = off ? 0 : a.fade ? edgeAlpha(p, cardM.value, a.fade) : 1
+      if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && alpha <= 0.02
+      if (alpha <= 0.001) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      if (Math.abs(p.x) < best && alpha > 0.5) { best = Math.abs(p.x); mid = it.desk }
+      if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
+      el.style.opacity = alpha >= 0.999 ? '' : alpha.toFixed(3)
+      el.style.transform = `translateZ(${a.f}px) translate3d(${p.x * B3.k}px, ${top}px, ${p.z * B3.k}px) rotateY(${p.rot}rad) translate3d(-50%, 0px, 0px)`
+      return
+    }
+    const ang = a.a0 + u / a.r
     if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && (ang < a.a0 + 0.02 || ang > a.a1 - 0.02) // its middle has passed an end of the rail
     if (Math.abs(ang) < best && ang <= a.a1 - 0.02) { best = Math.abs(ang); mid = it.desk }
     if (ang > a.a1 - 0.02) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
@@ -661,7 +721,14 @@ function bandTick(now: number) {
   if (selSym) { bandSelCheck = false; if (selOut !== false) closeWd() }
 }
 if (R10) { onMounted(() => { bandRaf = requestAnimationFrame(bandTick) }); onBeforeUnmount(() => cancelAnimationFrame(bandRaf)) }
-const footStyle = computed(() => ({ top: stage.value.bottom + 'px', height: footH.value + 'px' }))
+/** v11: the strategy readout sits on the console desk's front (its projected box; the desk faces the camera) */
+const consoleBox = computed(() => {
+  const q = R11 && bandOn.value ? sides9.value?.console : null
+  if (!q || q.length !== 4) return null
+  const xs = q.map((p) => p.x), ys = q.map((p) => p.y), l = Math.min(...xs), t = Math.min(...ys) + TOP
+  return { left: l, top: t, width: Math.max(...xs) - l, height: Math.max(...ys) - Math.min(...ys) }
+})
+const footStyle = computed(() => { const c = consoleBox.value; if (c) return { left: c.left + 'px', right: 'auto', top: c.top + 'px', width: c.width + 'px', height: c.height + 'px', fontSize: Math.max(8, Math.min(c.height / 4.6, c.width / 44)).toFixed(1) + 'px' }; return { top: stage.value.bottom + 'px', height: footH.value + 'px' } })
 const cardH = computed(() => (portrait.value ? 50 : 62))
 const TRADE_TOOLS = 40 // the In-trades sort/filter row; reserved so paging still fits the framed lane
 const capOf = (k: 'wait' | 'trades') => (lane9On.value ? LANE9.cols * LANE9.rows : Math.max(1, Math.floor((laneRect(k).height - (portrait.value ? 52 : HEAD + LANE_PAD + 22) - (k === 'trades' ? TRADE_TOOLS : 0)) / (cardH.value + 8))))
@@ -1195,7 +1262,8 @@ async function loadBtc() {
 }
 
 async function load() {
-  const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
+  const done = (k: 'prov' | 'pf') => [(r: any) => { boot[k] = true; return r }, (e: unknown) => { boot[k] = true; throw e }] as const // a failed request still ends its loading step
+  const [a, b] = await Promise.allSettled([lquidApi.provisional().then(...done('prov')), lquidApi.portfolio().then(...done('pf'))])
   perfEvent('load')
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
   const q = b.status === 'fulfilled' ? b.value.data : pf.value
@@ -1236,9 +1304,12 @@ async function checkVersion() {
     const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
     if (!r.ok) return
     const v = await r.json()
-    if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__) return
+    // the running bundle vs the published one (entry file names change with every build, also in the watcher's rebuilds)
+    const mine = (document.querySelector('script[type=module][src*="/assets/index-"]') as HTMLScriptElement | null)?.getAttribute('src')?.replace(/^\//, '') ?? null
+    if (v?.entry && mine) { if (v.entry === mine) return }
+    else if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__ || String(v.id).startsWith(__BUILD_ID__ + '#')) return
     // never mid-interaction: no open detail, no pop-up, no click/touch in the last 45 s
-    if (ex.value || alerts.value.length || Date.now() - lastInput < 45_000) return
+    if (ex.value || alerts.value.length || Date.now() - lastInput < 10_000) return // Dec 21 (Jeremy): live development, updates show within seconds
     location.reload()
   } catch { /* offline: try again later */ }
 }
@@ -1600,12 +1671,40 @@ function onVis() {
 const booted = ref(false)
 let dataIn = false, bootTimer: ReturnType<typeof setInterval> | undefined
 const bootT0 = Date.now()
+/**
+ * Dec 21 (Jeremy: show the loading progress, and let it finish before the floor appears): the steps the floor needs, a
+ * bar that eases toward the share done and always runs to 100% before the reveal. The half-built page (the flat layout
+ * while the room is still loading, empty panels) is never shown; 30 s at most.
+ */
+const boot = reactive({ room: false, pf: false, prov: false, prices: false })
+const bootShown = ref(0)
+let bootDoneAt = 0, bootRaf = 0, bootLast = 0, bootPfWait = 0
+const bootTarget = () => ((boot.room ? 35 : 0) + (boot.pf ? 30 : 0) + (boot.prov ? 25 : 0) + (boot.prices ? 10 : 0)) / 100 // in whole percent: 0.35 + 0.3 + 0.25 + 0.1 is 0.9999999999999999 in floating point
+const bootStep = computed(() => (!boot.room ? 'Opening the floor' : !boot.pf ? 'Portfolio' : !boot.prov ? 'Strategies and market list' : !boot.prices ? 'Prices' : 'Ready'))
 function bootCheck() {
   const floorOk = floorFlat.value || glFailed.value || (!!sides9.value && (floor.value?.frames() ?? 0) > 2) || (!V9 && (floor.value?.frames() ?? 0) > 2)
-  if ((dataIn && floorOk) || Date.now() - bootT0 > 15_000) { clearInterval(bootTimer); setTimeout(() => (booted.value = true), 350) } // a moment for the plate and cards to paint
+  boot.room = floorOk
+  const spy = candles.SPY
+  if (spy && spy !== 'loading') boot.prices = true
+  // the portfolio read can be slow while the hourly paper job runs: once the room and the market list are in, wait at most
+  // 4 s for it and open the floor (its panels fill in when it lands)
+  if (boot.room && boot.prov && !boot.pf) { bootPfWait ||= Date.now(); if (Date.now() - bootPfWait > 4000) boot.pf = true }
+  const core = boot.room && boot.pf && boot.prov
+  if (core && !bootDoneAt) bootDoneAt = Date.now()
+  if (core && !boot.prices && Date.now() - bootDoneAt > 1500) boot.prices = true // prices are not worth waiting long for: the wall fills in as they come
+  if (Date.now() - bootT0 > 30_000) { boot.room = boot.pf = boot.prov = boot.prices = true } // never stuck on the loading screen
 }
-onMounted(() => { bootTimer = setInterval(bootCheck, 150) })
-onBeforeUnmount(() => clearInterval(bootTimer))
+function bootTick(now: number) {
+  const dt = bootLast ? Math.min(0.1, (now - bootLast) / 1000) : 0
+  bootLast = now
+  const t = bootTarget()
+  // ease toward what is done (never past it), a little faster at the end so a quick load still shows the bar finish
+  bootShown.value = Math.min(t, bootShown.value + Math.max(0.004, (t - bootShown.value) * Math.min(1, dt * (t >= 1 ? 7 : 3.5))))
+  if (t >= 1 && bootShown.value >= 0.999) { clearInterval(bootTimer); setTimeout(() => (booted.value = true), 220); return } // a moment for the plate and cards to paint
+  bootRaf = requestAnimationFrame(bootTick)
+}
+onMounted(() => { bootTimer = setInterval(bootCheck, 120); bootRaf = requestAnimationFrame(bootTick) })
+onBeforeUnmount(() => { clearInterval(bootTimer); cancelAnimationFrame(bootRaf) })
 onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
   for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, wdActivity, { passive: true })
@@ -1624,7 +1723,7 @@ onMounted(async () => {
   schedule()
   slowTimer = setInterval(() => { if (!document.hidden) loadSlow().catch(() => {}) }, 5 * 60e3)
   btcTimer = setInterval(() => { if (!document.hidden) loadBtc().catch(() => {}) }, 60e3)
-  verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 60_000) // new deploy → quiet reload when idle
+  verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 10_000) // new deploy → quiet reload when idle (10 s: live development)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, markInput, { passive: true })
   tickTimer = setInterval(tick, 250)
   sayTimer = setInterval(() => { lineIx.value++; if (lineIx.value % 3 === 0) lastSay.value = null }, 9000)
@@ -1785,6 +1884,46 @@ onBeforeUnmount(() => {
 /* v10 (Dec 11 test): taller side screens, 2 columns x 3 rows; the far column a bit bigger for the wall's perspective */
 .lf.v9.r10 .lf-cards, .lf.v9.r10 .lf-cards > .lf-grp { grid-template-columns: var(--c-near) var(--c-far); --c-far: 1.25fr; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-near); }
+/* v11 (Dec 21): the curved EXDAP floor. The wings sit on the LED wall (gentler angle than the v10 side screens): 2x4 cards,
+   a lighter near/far compensation; the panels are lit areas of one dark wall (thin green edge, no frame) */
+.lf.v9.r11 .lf-cards, .lf.v9.r11 .lf-cards > .lf-grp { --c-far: 1.06fr; }
+/* v11c: the wings on the curved glass: the lane is an invisible unrolled layout; its frame is drawn curved (curve.ts) */
+.lf.v9.r11 .lf-lane.cv-on { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
+.lf.v9.r11 .lf-lane.cv-on .lf-cards, .lf.v9.r11 .lf-lane.cv-on .lf-cards > .lf-grp { --c-far: 1fr; }
+.lf.v9.r10.r11 .lf-lane.cv-on .lf-ttools { display: flex; }
+.lf.v9.r11 .lf-lane.cv-on .lf-lhead { flex-direction: column; align-items: stretch; gap: calc(6 * var(--u)); }
+.lf.v9.r11 .lf-lane.cv-on .lf-lhead h2 { text-align: right; }
+.lf.r11 .cv-on .lf-wc.hit { animation-name: lfhitglow; }
+.lf.r11 .cv-on .lf-wc, .lf.r11 .cv-on .lf-tc, .lf.r11 .cv-on .lf-slot { animation: cvpagein .4s ease-out; } /* a page turn on the glass: each card fades in (the page container has no transition here) */
+.lf.r11 .cv-on .lf-wc.hit { animation: lfhitglow .9s ease-out; }
+@keyframes cvpagein { from { opacity: 0; } to { opacity: 1; } }
+.lf .lf-cards.pgc-leave-active { display: none !important; } /* a scale pulse would replace the card's place on the glass: glow instead */
+@keyframes lfhitglow { 0%, 100% { box-shadow: 0 0 0 rgba(62,214,122,0); } 25% { box-shadow: 0 0 calc(18 * var(--u)) rgba(62,214,122,.55); } }
+.lf.r11 { background: #040605; }
+.lf.r11 .lf-top { background: linear-gradient(180deg, rgba(10,9,8,.97), rgba(6,6,5,.93)); border-bottom-color: rgba(214,160,100,.2); }
+.lf.r11 .lf-lane { background: linear-gradient(180deg, rgba(8,24,15,.74), rgba(4,13,8,.84)); border: 1px solid rgba(92,255,152,.22); box-shadow: inset 0 0 calc(28 * var(--u)) rgba(31,166,78,.07); border-radius: calc(10 * var(--u)); }
+.lf.r11 .lf-lane h2 { color: #C9D6CD; }
+/* v11b: the strategy readout drawn straight onto the console desk's black glass (no box, no border, no glow); em units from the desk */
+.lf.r11 .lf-foot { align-items: stretch; justify-content: stretch; }
+.lf.r11 .lf-now { width: 100%; height: 100%; max-width: none; box-sizing: border-box; gap: 1.5em; padding: 0 .6em; border: none; border-radius: 0; background: none; box-shadow: none; overflow: visible; cursor: pointer; }
+.lf.r11 .lf-now:focus-visible { outline: 1px solid rgba(214,160,100,.5); outline-offset: .2em; }
+.lf.r11 .lf-now .bar { display: none; }
+.lf.r11 .lf-now .who .lbl { font-size: .68em; letter-spacing: .14em; text-transform: uppercase; color: #B9A58C; display: flex; align-items: center; gap: .45em; }
+.lf.r11 .lf-now .who .lbl i { width: .55em; height: .55em; border-radius: 50%; background: var(--sc); box-shadow: 0 0 .5em var(--sc); }
+.lf.r11 .lf-now .who b { font-size: 1.35em; letter-spacing: .02em; text-transform: uppercase; text-shadow: 0 0 .6em rgba(237,245,239,.12); }
+.lf.r11 .lf-now .who span.long { display: none; }
+.lf.r11 .lf-now .who { flex: none; min-width: 7em; }
+.lf.r11 .lf-now .kv { flex: none; align-items: flex-start; white-space: nowrap; }
+.lf.r11 .lf-now .kv span { font-size: .68em; letter-spacing: .14em; color: #B9A58C; white-space: nowrap; }
+.lf.r11 .lf-now .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
+.lf.r11 .lf-now .kv b { font-size: 1.35em; color: #EDF5EF; } .lf.r11 .lf-now .kv b small { font-size: .62em; color: #B9A58C; }
+.lf.r11 .lf-now .up { color: #3ED67A; } .lf.r11 .lf-now .down { color: #FDA4AF; }
+.lf.r11 .lf-now .kv.idle b { font-size: 1.1em; color: #C9BBA6; }
+.lf.r11 .lf-now .kv.st b { text-transform: uppercase; letter-spacing: .04em; display: inline-flex; align-items: center; gap: .4em; }
+.lf.r11 .lf-now .kv.st b::after { content: ''; width: .45em; height: .45em; border-radius: 50%; background: currentColor; box-shadow: 0 0 .5em currentColor; }
+.lf.r11 .lf-now .kv.st b.act { color: #3ED67A; } .lf.r11 .lf-now .kv.st b.idle { color: #C9BBA6; }
+.lf.r11 .lf-now .dots { gap: .4em; margin-left: auto; } .lf.r11 .lf-now .dots i { width: .45em; height: .45em; }
+.lf.r11 :deep(.lf-btc) { border-color: rgba(214,160,100,.16); }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n+1) { --k: 1; }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.1; }
 .lf.v9.r10 [data-testid=live-trades] .lf-cards > :nth-child(2n+1) { --k: 1.1; }

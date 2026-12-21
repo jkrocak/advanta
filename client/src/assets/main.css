@@ -67,3 +67,12 @@
   .dx-stat > b { font-size: 1.15rem; font-variant-numeric: tabular-nums; }
 }
 @media (prefers-reduced-motion: reduce) { .dx-tile { transition: none; } }
+
+/* v11c curved floor (lib/floor/curve.ts): an unrolled container is invisible; its blocks marked data-cv (and the moving
+   ribbon items, .cvm) are placed on the curved glass by their own transforms and are the only visible parts */
+.cv-on { visibility: hidden; pointer-events: none; }
+.cv-on [data-cv], .cv-on .cvm { visibility: visible; pointer-events: auto; backface-visibility: hidden; }
+.cv-on [data-cv]:not([data-cvp]) { visibility: hidden; } /* not placed on the glass yet: never shown flat */
+/* nothing between an unrolled container and its placed blocks may clip them (their place on the glass is far from their
+   layout box); inside a block, its own overflow rules stay */
+.cv-on, .cv-on :not([data-cv]):not([data-cv] *) { overflow: visible !important; contain: none !important; clip-path: none !important; }

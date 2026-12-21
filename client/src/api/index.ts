@@ -28,6 +28,9 @@ export const lquidApi = {
   resume: (id: string) => api.post(`/lquid/paper/${encodeURIComponent(id)}/resume`),
   runDaily: () => api.post('/lquid/jobs/daily'),
   lab: () => api.get('/lquid/lab'),
+  /** Order Blocks / Flow view (read-only, GET only) */
+  flowOverview: () => api.get('/lquid/flow/overview'),
+  flowStock: (symbol: string) => api.get(`/lquid/flow/stock/${encodeURIComponent(symbol)}`),
   journal: (limit = 60, before?: string) => api.get(`/lquid/journal?limit=${limit}${before ? `&before=${encodeURIComponent(before)}` : ''}`),
   journalDay: (date: string) => api.get(`/lquid/journal/${encodeURIComponent(date)}`),
   halving: () => api.get('/lquid/halving'), // Bitcoin halving-cycle tracker (watch only)

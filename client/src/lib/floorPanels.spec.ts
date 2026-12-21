@@ -14,6 +14,7 @@ describe('floor panels: links stay on the floor', () => {
     expect(floorTarget({ path: '/stocks', query: {} }, floor())?.query).toEqual({ panel: 'market', mt: 'stocks' })
     expect(floorTarget({ path: '/patterns', query: {} }, floor())?.query).toEqual({ panel: 'market', mt: 'patterns' })
     expect(floorTarget({ path: '/journal', query: {} }, floor())?.query).toEqual({ panel: 'market', mt: 'journal' })
+    expect(floorTarget({ path: '/flow', query: {} }, floor())?.query).toEqual({ panel: 'market', mt: 'flow' })
   })
   it('leaves normal navigation alone: off the floor, the first load, other pages', () => {
     expect(floorTarget({ path: '/stocks/AAPL', query: {} }, { path: '/strategy', query: {}, matched: [{}] })).toBeNull()

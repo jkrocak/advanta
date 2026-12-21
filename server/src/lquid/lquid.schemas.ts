@@ -164,6 +164,13 @@ export const EquitySnapshotSchema = new Schema(
   { collection: 'lq_equity' },
 );
 EquitySnapshotSchema.index({ account: 1, date: 1 }, { unique: true });
+// Dec 21 (performance only, no change to what any query returns): the paper tables had no indexes, so every read of the
+// portfolio, the floor and the hourly pass scanned whole collections, slower every day as they grew. Built on boot.
+PaperPositionSchema.index({ account: 1, status: 1 });
+PaperPositionSchema.index({ account: 1, strategyId: 1 });
+PaperOrderSchema.index({ account: 1, status: 1, updatedAt: -1 });
+PaperOrderSchema.index({ account: 1, strategyId: 1 });
+LedgerSchema.index({ account: 1, at: -1 });
 
 export const ScanSchema = new Schema(
   {
@@ -243,6 +250,8 @@ export const IntradayBarsSchema = new Schema(
   { collection: 'lq_intraday_bars' },
 );
 IntradayBarsSchema.index({ symbol: 1, tf: 1 }, { unique: true });
+// Dec 21 (performance only): answers the hourly-bars cache's change check from the index alone (core/hourlyCache.ts)
+IntradayBarsSchema.index({ tf: 1, symbol: 1, lastT: 1, updatedAt: 1 });
 
 /**
  * provisional_signals log (provisional_watch@1.0.0, t2339u / t2340u): one row per (timeframe, strategy, stock, bar)

@@ -44,6 +44,10 @@ Times are Central (CT).
 
 ## Log
 
+**Dec 21**
+- 4:41 PM CT (Claude): API slow since Dec 21 (hourly pass 90+ min, 5 transaction aborts, floor empty). Found: this server's internet bandwidth is capped at about 100-150 KB/s (Cloudflare 10 MB test 12 KB/s, Yahoo 48 KB/s, network card saturated); every database read crosses it. **Waiting on Jeremy: check the hosting provider (traffic quota / throttling).** LQUID side: indexes on paper positions/orders/ledger, one shared in-memory copy of the hourly bars (core/hourlyCache.ts), slow-DB-call logging (app.module.ts, remove later). Performance only.
+- 3:28-3:49 PM CT (Claude): live development: pm2 `lquid-client-watch` (scripts/lq-watch.mjs) rebuilds and publishes the client on every save; pages reload within ~10 s. Floor v11c (curved) live; panels aligned; full-width ribbon.
+
 - Dec 15, 12:45 PM CT (Claude, exdap session): committed the live-but-uncommitted health `info.process` / `lq` restart-note work (from Dec 10) and two untracked notes, ahead of moving lquid onto Helix. Old merged worktrees still hold untracked leftovers (node_modules, .claude/, `lquid-floor-visuals/docs/floor-visuals`, `lquid-openfill/server/scripts/openfill-mark-controls.ts`); left as they were.
 **Dec 14**
 - 9:12 PM: **Performance view** (Strategies → Whole portfolio, now its first tab; the floor's Strategies menu opens on it):

@@ -12,7 +12,7 @@
 import * as THREE from 'three'
 import type { TickerItem, TickerItems } from './ticker'
 import { tickerKey } from './ticker'
-import { room10 } from './room'
+import { room10, room11 } from './room'
 import type { Projected } from './scene'
 import { drawStrip } from './tickerStrip'
 import type { DeskTone } from './deskTone'
@@ -26,14 +26,23 @@ const raf = (f: FrameRequestCallback): number => (typeof requestAnimationFrame =
 const caf = (h: number) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(h) : clearTimeout(h))
 type V3 = [number, number, number]
 export interface Manifest9 {
-  frame: { tx: number; top: number }
+  /** minBottom (v11b): on very wide screens keep at least this much below the horizon (the console desk), cropping the ceiling instead */
+  frame: { tx: number; top: number; minBottom?: number }
   plate: { w: number; h: number; left: number; right: number; top: number; bottom: number }
   camera: { pos: V3; fwd: V3; up: V3 }
   monitors: { slot: number; row: 'outer' | 'inner'; quad: [V3, V3, V3, V3]; tag: V3; tagW: number }[]
   wall: [V3, V3, V3, V3]
   sideWait: [V3, V3, V3, V3]
   sideTrades: [V3, V3, V3, V3]
-  ticker: { outer: Ring; inner: Ring }
+  /** the ceiling ticker ring (v9, v10); none in v11 (its news and market ribbon is HTML) */
+  ticker?: { outer: Ring; inner: Ring }
+  /** v11: the NEWS & MARKET INFO ribbon across the top of the curved wall's centre face, and the console desk's readout */
+  ribbon?: [V3, V3, V3, V3]
+  console?: [V3, V3, V3, V3]
+  /** v11: the rolling stock strip along the bottom of the curved wall: its plan path (x, z; left to right) between heights y0..y1 */
+  strip?: { path: [number, number][]; y0: number; y1: number; u0?: number; u1?: number; fade?: number }
+  /** v11c: the curved LED wall as one vertical cylinder (axis at x = 0, z = axisZ; radius R) with its live zones (angle x height) */
+  cyl?: { axisZ: number; R: number; glassT: number; glassY: [number, number]; zones: Record<string, { t0: number; t1: number; y0: number; y1: number }> }
   /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
   band?: [V3, V3, V3, V3]
   /** v10 test: the curved half ticker, the near side of a cylinder (axis at c = [x, z] beyond the viewer; radius, heights; angles from the axis toward the viewer, + right), bulging toward the viewer like the ring's front */
@@ -50,12 +59,15 @@ export const SLOT_ORDER = [9, 8, 10, 7, 11, 3, 2, 4, 1, 5, 0, 6]
 export const ROOMS = {
   r9: { man: 'manifest-r9.json', plate: 'room9-plate.jpg', order: SLOT_ORDER },
   r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
+  /** v11 (Dec 21): the curved EXDAP floor on the approved blank backdrop (room11b-plate.webp, 1920x1080; manifest from
+   * scripts/floor/build_manifest_r11b.mjs). The Blender plate (room11-plate.jpg, manifest-r11.json) stays for rollback. */
+  r11: { man: 'manifest-r11c.json?v=11d', plate: 'room11b-plate.webp?v=11b', order: [] as number[] }, // v11c: the same backdrop, the wall as a fitted cylinder (build_manifest_r11c.mjs)
 } as const
 export type RoomId = keyof typeof ROOMS
 /** The room from the page address: r10 is the default since Dec 14 (room10() in room.ts); ?room=v9 brings back the desk room. */
 export function roomFromUrl(): RoomId {
-  if (typeof location === 'undefined') return 'r10'
-  return room10(location.search) ? 'r10' : 'r9'
+  if (typeof location === 'undefined') return 'r11'
+  return room11(location.search) ? 'r11' : room10(location.search) ? 'r10' : 'r9'
 }
 const IDLE_SCAN = { ok: true, stale: false, checked: null, lastAt: null, nextAt: null, marketOpen: false }
 interface Mon { mesh: THREE.Mesh; mat: THREE.MeshBasicMaterial; canvas: AnyCanvas; tex: THREE.CanvasTexture; flash: number; lit: number }
@@ -89,9 +101,11 @@ export class Cam9 {
   private fit() {
     const m = this.man
     if (!m) return
-    const a = this.w / this.h, T = m.frame.top, tx = m.frame.tx
+    const a = this.w / this.h, tx = m.frame.tx
+    let T = m.frame.top
     let l = -tx, r = tx, b = T - (2 * tx) / a
     if (b < m.plate.bottom) { b = m.plate.bottom; const half = ((T - b) * a) / 2; l = -half; r = half }
+    else if (m.frame.minBottom != null && b > m.frame.minBottom) { b = m.frame.minBottom; T = b + (2 * tx) / a } // very wide: keep the desk, crop the ceiling
     const n = this.cam.near
     this.cam.projectionMatrix.makePerspective(l * n, r * n, T * n, b * n, n, this.cam.far)
     this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert()
@@ -100,12 +114,16 @@ export class Cam9 {
   private fr = { l: -1, r: 1, T: 0.3 }
   /** the curved band for CSS 3D: the principal point (px), the focal length (px) and the band in metres */
   private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, c: [a.c[0] - p[0], a.c[1] - p[2]] as [number, number], eye: p[1] } }
+  /** v11c: the curved wall for the page's facets: camera-relative axis, the focal length and principal point in px */
+  private cylView(c: NonNullable<Manifest9['cyl']>) { const f = this.w / (this.fr.r - this.fr.l), p = this.man!.camera.pos; return { f, ox: -this.fr.l * f, oy: this.fr.T * f, eye: p[1], axisX: -p[0], axisZ: c.axisZ - p[2], R: c.R, glassT: c.glassT, zones: c.zones } }
+  /** v11: the strip as a plan path (relative to the camera) for the same CSS 3D band (no cylinder: r, a0, a1 unused) */
+  private stripView(st: NonNullable<Manifest9['strip']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos, pl = this.man!.plate; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, c: [0, 0] as [number, number], r: 1, a0: 0, a1: 0, y0: st.y0, y1: st.y1, eye: p[1], path: st.path.map(([x, z]) => [x - p[0], z - p[2]] as [number, number]), ...(st.u0 != null && st.u1 != null ? { fade: { u0: st.u0, u1: st.u1, w: st.fade ?? 0.07, l: pl.left, r: pl.right } } : {}) } }
   project(slotOf: Map<string, number>): Projected9 {
     const m = this.man
     if (!m) return { wall: { left: 0, top: 0, width: 0, height: 0 }, desks: {}, ring: { x: this.w / 2, y: 0 } }
     const P = (v: V3 | THREE.Vector3) => { const p = (Array.isArray(v) ? new THREE.Vector3(...v) : v.clone()).project(this.cam); return { x: ((p.x + 1) / 2) * this.w, y: ((1 - p.y) / 2) * this.h } }
     const wq = m.wall.map(P), xs = wq.map((p) => p.x), ys = wq.map((p) => p.y)
-    const ri = m.ticker.inner, ringLow = P([ri.c[0] - ri.r, ri.y0, ri.c[2]]).y + 2
+    const ri = m.ticker?.inner, ringLow = ri ? P([ri.c[0] - ri.r, ri.y0, ri.c[2]]).y + 2 : -Infinity
     const top = Math.max(Math.min(...ys), ringLow), bottom = Math.max(...ys)
     const wall = { left: Math.min(...xs), top, width: Math.max(...xs) - Math.min(...xs), height: bottom - top }
     const desks: Projected['desks'] = {}
@@ -115,8 +133,8 @@ export class Cam9 {
       const c = new THREE.Vector3(...mm.tag), l = P(c.clone().sub(dir)), r = P(c.clone().add(dir)), p = P(c)
       desks[id] = { x: p.x, y: p.y, s: 10 / this.cam.position.distanceTo(c), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
-    const ro = m.ticker.outer
-    return { wall, desks, ring: P([ro.c[0], ro.y1, ro.c[2]]), sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}), ...(m.arc ? { arc: this.arcView(m.arc) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
+    const ro = m.ticker?.outer
+    return { wall, desks, ring: ro ? P([ro.c[0], ro.y1, ro.c[2]]) : { x: wall.left + wall.width / 2, y: wall.top }, sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}), ...(m.arc ? { arc: this.arcView(m.arc) } : m.strip ? { arc: this.stripView(m.strip) } : {}), ...(m.ribbon ? { ribbon: m.ribbon.map(P) } : {}), ...(m.console ? { console: m.console.map(P) } : {}), ...(m.cyl ? { cyl: this.cylView(m.cyl) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
   }
 }
 /** The screen box of projected points, clamped to the view's width. */
@@ -223,6 +241,8 @@ export class FloorScene9 {
   }
 
   private buildTicker(man: Manifest9) {
+    if (!man.ticker) return // v11: no ring (the page draws the news and market ribbon)
+    const ticker = man.ticker
     const maxW = Math.min(16384, this.renderer.capabilities.maxTextureSize || 4096)
     this.tickMaxW = maxW
     for (let k = 0; k < 2; k++) {
@@ -238,7 +258,7 @@ export class FloorScene9 {
         mesh.position.set(r.c[0], (r.y0 + r.y1) / 2, r.c[2]); mesh.visible = k === 0; mesh.renderOrder = k === 1 ? 5 : 0; this.scene.add(mesh)
         set.faces.push({ tex, canvas, mesh, inside, vw: (2 * Math.PI * r.r) / ht * TICK.h, W: 1 })
       }
-      mk(man.ticker.outer, false); mk(man.ticker.inner, true)
+      mk(ticker.outer, false); mk(ticker.inner, true)
       this.tick.sets.push(set)
     }
     this.drawSet(this.tick.live)

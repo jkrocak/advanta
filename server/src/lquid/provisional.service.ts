@@ -6,6 +6,7 @@ import axios from 'axios';
 import { countConditions } from './core/closeness';
 import { computeIndicators } from './core/indicators';
 import { derive4h, IBar } from './core/intraday';
+import { hourlyBars } from './core/hourlyCache';
 import { LADDER } from './core/ladder-config';
 import { historyGate, PORTFOLIO_ACCOUNT } from './core/portfolio';
 import { formingHourBar, formingSlots, missingOf, morningClearDate, nextWatchAt, outcomeOf, parseSpark, provisionalDailyBar, Quote, quoteIsToday, triggerText, WATCH, WATCH_TF, watchSlot } from './core/provisional';
@@ -145,7 +146,7 @@ export class ProvisionalService implements OnModuleInit, OnModuleDestroy {
       // strategy_lifecycle: only active families are watched for potential buys (bench and retired ones never reach the board)
       await this.tiers?.ready();
       const activeCfgs = this.tiers?.activeDaily() ?? STRATEGIES;
-      const h1docs = new Map<string, IBar[]>((await this.hourBars.find({ tf: '1h' }, { symbol: 1, bars: 1 }).lean<any[]>()).map((d) => [d.symbol, d.bars as IBar[]]));
+      const h1docs: Map<string, IBar[]> = await hourlyBars(this.hourBars, '1h'); // shared copy (core/hourlyCache.ts)
       for (const s of UNIVERSE) {
         const q = map.get(s);
         if (!q || !quoteIsToday(q, now)) continue;

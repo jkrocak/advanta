@@ -47,7 +47,7 @@ import { usd, num, pct } from '../../format'
 const nav = [
   { to: '/', label: 'Floor', match: ['/'] },
   { to: '/strategy', label: 'Strategies', match: ['/strategy'] },
-  { to: '/stocks', label: 'Market', match: ['/stocks', '/patterns', '/journal'] },
+  { to: '/stocks', label: 'Market', match: ['/stocks', '/patterns', '/journal', '/flow'] },
 ]
 const cryptoNav = [
   { to: '/crypto', label: 'Crypto', match: ['/crypto'] },

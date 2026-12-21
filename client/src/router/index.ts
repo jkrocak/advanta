@@ -18,6 +18,7 @@ const router = createRouter({
     { path: '/lab', component: () => import('../views/LabView.vue') },
     { path: '/patterns', component: () => import('../views/PatternsView.vue') }, // pattern scan: research only (docs/PATTERN-SCAN.md)
     { path: '/journal', component: () => import('../views/JournalView.vue') },
+    { path: '/flow', component: () => import('../views/FlowView.vue') }, // Order Blocks / Flow: read-only watch & learn (docs/FLOW-VIEW.md)
     { path: '/crypto', component: () => import('../views/CryptoView.vue') }, // watch + manual holdings only
     { path: '/paper', redirect: (to) => (to.query.s ? { path: '/strategy', query: { ...to.query, view: 'money' } } : { path: '/strategy', query: { s: 'all', view: 'trades', tab: 'sleeves' } }) },
     { path: '/:pathMatch(.*)*', redirect: '/' },

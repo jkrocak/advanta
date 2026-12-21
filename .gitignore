@@ -36,3 +36,6 @@ dist-prev/
 dist-tmp/
 # symlinked node_modules in worktrees (the directory pattern above does not match a symlink)
 node_modules
+
+# live-development watcher output (scripts/lq-watch.mjs)
+client/dist-live/
