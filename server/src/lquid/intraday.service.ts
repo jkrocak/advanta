@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model } from 'mongoose';
 import axios from 'axios';
 import { derive4h, dueKey, IBar, mergeBars, parseYahooHourly, Rung } from './core/intraday';
+import { hourlyBars } from './core/hourlyCache';
 import { controlOrders, LAccount, LOrder, LPos, stepAccount } from './core/ladder-engine';
 import { ACTIVE_LADDER, LADDER, LadderConfig, ladderKey } from './core/ladder-config';
 import { COUNTERPART_LIVE_FROM, computeCounterparts } from './core/counterpart';
@@ -164,8 +165,8 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
 
   /** Bars per symbol for a rung (1h as stored; 4h derived). */
   async series(rung: Rung): Promise<Map<string, IBar[]>> {
-    const docs = await this.barsModel.find({ tf: TF }, { symbol: 1, bars: 1 }).lean<any[]>();
-    return new Map(docs.map((d) => [d.symbol, rung === '1h' ? (d.bars as IBar[]) : derive4h(d.bars as IBar[])]));
+    const docs = await hourlyBars(this.barsModel, TF); // one shared in-memory copy, re-read when the stored bars change
+    return new Map([...docs].map(([s, b]) => [s, rung === '1h' ? b : derive4h(b)]));
   }
 
   async status() {

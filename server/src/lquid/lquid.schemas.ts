@@ -250,6 +250,8 @@ export const IntradayBarsSchema = new Schema(
   { collection: 'lq_intraday_bars' },
 );
 IntradayBarsSchema.index({ symbol: 1, tf: 1 }, { unique: true });
+// Dec 21 (performance only): answers the hourly-bars cache's change check from the index alone (core/hourlyCache.ts)
+IntradayBarsSchema.index({ tf: 1, symbol: 1, lastT: 1, updatedAt: 1 });
 
 /**
  * provisional_signals log (provisional_watch@1.0.0, t2339u / t2340u): one row per (timeframe, strategy, stock, bar)
