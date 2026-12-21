@@ -20,8 +20,10 @@ asked: Two trading-floor polish fixes: even out the side margins between the hea
 Small changes collected in the miscellaneous bucket, built and reviewed together. Usually accepted as included (0 units).
 
 ## Acceptance criteria
+- [ ] Built on the current curved-screen trading floor (the whole main view, top ticker and bottom ticker on one curved screen), which becomes the project's working version
 - [ ] Trading floor main view: make the left and right margins of the header border match the margins of the Potential trades and In trades sections below it
 - [ ] Bottom ticker: replace the whole-card fade-in with edge fades (black-to-transparent gradient on both ends) so cards appear gradually as they slide in on one side and fade away gradually as they slide out on the other
+- [ ] Old side branches cleaned up once their work is in the working version, with no older code brought back
 
 ## History
 - 2026-12-21 created, 1 unit proposed (Claude (Helix chat))
@@ -29,3 +31,4 @@ Small changes collected in the miscellaneous bucket, built and reviewed together
 - 2026-12-21 edited what was asked for (Claude (Helix chat))
 - 2026-12-21 backlog → ready (Claude (Helix chat))
 - 2026-12-21 ready → in-progress (Claude (Helix chat))
+- 2026-12-21 edited acceptance criteria (Claude (Helix chat))
