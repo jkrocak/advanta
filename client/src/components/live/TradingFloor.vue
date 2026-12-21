@@ -1,14 +1,22 @@
 <template>
   <div ref="box" class="tf" :class="{ flat: mode !== '3d', swipe: mode !== '3d' && swipe, v9: V9 && mode === '3d', r11: R11 && mode === '3d' }">
     <div v-show="mode === '3d'" ref="gl" class="tf-gl" />
+    <!-- v11c: the curved wall's panel frames (backgrounds and borders drawn ON the glass: curved outlines in screen space) -->
+    <svg v-if="cv" class="tf-frames" aria-hidden="true" data-testid="curve-frames">
+      <defs>
+        <linearGradient id="cvfFill" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0b2416" stop-opacity=".78" /><stop offset="1" stop-color="#04110a" stop-opacity=".9" /></linearGradient>
+        <linearGradient id="cvfRib" x1="0" x2="0" y1="0" y2="1"><stop offset="0" stop-color="#0d2a1a" stop-opacity=".82" /><stop offset="1" stop-color="#051309" stop-opacity=".92" /></linearGradient>
+      </defs>
+      <path v-for="(f, k) in allFrames" :key="k" :d="f.d" class="cvf" :class="f.kind" />
+    </svg>
 
     <!-- the market wall: Portfolio left, rotating chart centre, Sectors right (live HTML over the wall screen) -->
-    <section class="tf-wall" :style="wallStyle" data-testid="market-wall" :data-item="wall.chart?.key ?? (wall.news ? 'news' : 'none')">
-      <div class="tw-pf" data-testid="kpis" @click.stop="emit('portfolio')" @mouseenter="hoverPf = true" @mouseleave="hoverPf = false">
-        <div class="tw-lbl flex"><span>Portfolio</span><span v-if="pfCur" class="tw-pk ml-auto"><i v-for="x in wall.pf!.periods" :key="x.k" :class="{ on: x.k === pfCur.k }">{{ x.k === 'All' ? 'All' : x.k }}</i></span></div>
-        <div class="tw-big tabular-nums">{{ usd0(wall.pf?.equity) }}</div>
+    <section ref="wallEl" class="tf-wall" :class="{ 'cv-on': !!cv }" :style="wallStyle" data-testid="market-wall" :data-item="wall.chart?.key ?? (wall.news ? 'news' : 'none')">
+      <div class="tw-pf" data-cf="pf" data-testid="kpis" @click.stop="emit('portfolio')" @mouseenter="hoverPf = true" @mouseleave="hoverPf = false">
+        <div class="tw-lbl flex" data-cv><span>Portfolio</span><span v-if="pfCur" class="tw-pk ml-auto"><i v-for="x in wall.pf!.periods" :key="x.k" :class="{ on: x.k === pfCur.k }">{{ x.k === 'All' ? 'All' : x.k }}</i></span></div>
+        <div class="tw-big tabular-nums" data-cv>{{ usd0(wall.pf?.equity) }}</div>
         <template v-if="pfCur">
-          <div :key="'p' + pfCur.k" class="tw-per">
+          <div :key="'p' + pfCur.k" class="tw-per" data-cv>
             <div class="tw-pchg tabular-nums" :class="tone(pfCur.change)">{{ signedUsd(pfCur.change) }}<small v-if="pfCur.pct != null"> {{ pct(pfCur.pct) }}</small></div>
             <div class="tw-plbl">{{ pfCur.label }}{{ pfCur.since ? ` ${pfCur.since}` : '' }}</div>
             <svg v-if="pfCdl" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark tw-pcdl" aria-hidden="true" data-testid="pf-candles">
@@ -18,14 +26,14 @@
             <svg v-else-if="pfSpark" viewBox="0 0 100 30" preserveAspectRatio="none" class="tw-pspark" :class="tone(pfCur.change)" aria-hidden="true"><path :d="pfSpark.area" class="ar" /><polyline :points="pfSpark.line" /><line x1="0" x2="100" :y1="pfSpark.base" :y2="pfSpark.base" class="bl" /></svg>
             <div v-else class="tw-pspark" />
           </div>
-          <div class="tw-rows">
+          <div class="tw-rows" data-cv>
             <div><span>Open P&amp;L</span><b class="tabular-nums" :class="tone(wall.pf?.openPnl)">{{ signedUsd(wall.pf?.openPnl) }}</b></div>
             <div><span>Realized</span><b class="tabular-nums" :class="tone(wall.pf?.realized)">{{ signedUsd(wall.pf?.realized) }}</b></div>
             <div><span>Invested</span><b class="tabular-nums">{{ usd0(wall.pf?.invested) }}</b></div>
             <div><span>Cash</span><b class="tabular-nums">{{ usd0(wall.pf?.cash) }}</b></div>
           </div>
         </template>
-        <div v-else class="tw-rows">
+        <div v-else class="tw-rows" data-cv>
           <div><span>Today</span><b class="tabular-nums" :class="tone(wall.pf?.today)">{{ signedUsd(wall.pf?.today) }}<small v-if="wall.pf?.todayPct != null"> ({{ pct(wall.pf.todayPct) }})</small></b></div>
           <div><span>Open P&amp;L</span><b class="tabular-nums" :class="tone(wall.pf?.openPnl)">{{ signedUsd(wall.pf?.openPnl) }}</b></div>
           <div><span>Realized</span><b class="tabular-nums" :class="tone(wall.pf?.realized)">{{ signedUsd(wall.pf?.realized) }}</b></div>
@@ -34,16 +42,16 @@
           <div><span>Cash</span><b class="tabular-nums">{{ usd0(wall.pf?.cash) }}</b></div>
         </div>
       </div>
-      <div class="tw-mid" @click.stop="wall.chart?.symbol && emit('stock', wall.chart.symbol)">
-          <div v-if="wall.news" key="news" class="tw-news">
+      <div class="tw-mid" data-cf="mid" @click.stop="wall.chart?.symbol && emit('stock', wall.chart.symbol)">
+          <div v-if="wall.news" key="news" class="tw-news" data-cv>
             <div class="tw-lbl">{{ wall.news.symbol === 'MARKET' ? 'Market news' : wall.news.symbol }} · {{ wall.news.source }} · {{ wall.news.when }}</div>
             <p><svg viewBox="0 0 12 12" class="tw-dir" :class="wall.news.label"><path :d="wall.news.label === 'bullish' ? 'M6 1.5l4.5 6.5h-9z' : 'M6 10.5L1.5 4h9z'" /></svg>{{ wall.news.headline }}</p>
             <div class="tw-lbl">{{ wall.news.label }} · score {{ wall.news.score > 0 ? '+' : '' }}{{ wall.news.score.toFixed(2) }}</div>
           </div>
           <div v-else-if="wall.baro" key="baro" class="tw-baro" data-testid="barometer">
-            <div class="tw-ch"><b>Market barometer</b><span class="tw-sub">{{ baroSub }}</span><span class="tw-tf">1D</span></div>
+            <div class="tw-ch" data-cv><b>Market barometer</b><span class="tw-sub">{{ baroSub }}</span><span class="tw-tf">1D</span></div>
             <div class="tb-body">
-              <div v-if="wall.baro.vix" class="tb-g">
+              <div v-if="wall.baro.vix" class="tb-g" data-cv>
                 <svg viewBox="0 0 120 72" class="tb-dial" aria-hidden="true">
                   <path :d="arcFull" class="tb-track" />
                   <path v-for="(b, i) in vixBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
@@ -53,7 +61,7 @@
                 <div class="tw-lbl">VIX</div><div class="tb-z">{{ wall.baro.vix.zone }}</div>
                 <svg v-if="vixSpark" viewBox="0 0 100 18" preserveAspectRatio="none" class="tb-spark" aria-hidden="true"><polyline :points="vixSpark.pts" pathLength="1" /><circle cx="100" :cy="vixSpark.y" r="2.2" /></svg>
               </div>
-              <div v-if="wall.baro.fng" class="tb-g" :class="{ extreme: wall.baro.fng.v <= 25 || wall.baro.fng.v >= 75 }">
+              <div v-if="wall.baro.fng" class="tb-g" data-cv :class="{ extreme: wall.baro.fng.v <= 25 || wall.baro.fng.v >= 75 }">
                 <svg viewBox="0 0 120 72" class="tb-dial" aria-hidden="true">
                   <path :d="arcFull" class="tb-track" />
                   <path v-for="(b, i) in fngBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
@@ -64,7 +72,7 @@
                 <svg v-if="fngSpark" viewBox="0 0 100 18" preserveAspectRatio="none" class="tb-spark hot" aria-hidden="true"><polyline :points="fngSpark.pts" pathLength="1" /><circle cx="100" :cy="fngSpark.y" r="2.2" /></svg>
                 <div v-if="wall.baro.fearStreak >= 2" class="tb-streak tabular-nums" data-testid="fear-streak">{{ wall.baro.fearStreak }} d in extreme fear</div>
               </div>
-              <div class="tb-rows">
+              <div class="tb-rows" data-cv>
                 <div v-if="wall.baro.spx"><span>S&amp;P 500</span><b class="tabular-nums" :class="tone(wall.baro.spx.chg)">{{ wall.baro.spx.chg == null ? Math.round(wall.baro.spx.v).toLocaleString() : pct(wall.baro.spx.chg) }}</b></div>
                 <div v-if="wall.baro.ndx"><span>Nasdaq-100</span><b class="tabular-nums" :class="tone(wall.baro.ndx.chg)">{{ wall.baro.ndx.chg == null ? Math.round(wall.baro.ndx.v).toLocaleString() : pct(wall.baro.ndx.chg) }}</b></div>
                 <div v-if="wall.baro.tnx"><span>10y</span><b class="tabular-nums">{{ wall.baro.tnx.v.toFixed(2) }}%<small v-if="wall.baro.tnx.prev != null"> {{ bp(wall.baro.tnx.v - wall.baro.tnx.prev) }}</small></b></div>
@@ -73,27 +81,27 @@
                 <div v-if="wall.baro.halving"><span>BTC halving</span><b class="tabular-nums">{{ wall.baro.halving.daysToNext }} d<small> est.</small></b></div>
               </div>
             </div>
-            <div class="tw-foot"><span class="tw-note">{{ baroNote }}</span><span class="tb-line tabular-nums"><template v-for="x in baroLine" :key="x.k"><span>{{ x.k }} <b :class="tone(x.chg)">{{ pct(x.chg!, 1) }}</b></span></template></span></div>
+            <div class="tw-foot" data-cv><span class="tw-note">{{ baroNote }}</span><span class="tb-line tabular-nums"><template v-for="x in baroLine" :key="x.k"><span>{{ x.k }} <b :class="tone(x.chg)">{{ pct(x.chg!, 1) }}</b></span></template></span></div>
           </div>
           <div v-else-if="wall.chart" :key="chartBase" class="tw-chart">
-            <div class="tw-ch">
+            <div class="tw-ch" data-cv>
               <b>{{ wall.chart.title }}</b><span class="tw-sub">{{ wall.chart.sub }}</span><span v-if="wall.chart.tfs" class="tw-tfs"><i v-for="t in wall.chart.tfs" :key="t" :class="{ on: '1' + t === wall.chart.tf }">{{ t }}</i></span><span v-else class="tw-tf">{{ wall.chart.tf }}</span>
               <span class="ml-auto tabular-nums tw-px">{{ wall.chart.price != null ? wall.chart.price.toFixed(2) : '' }}</span>
               <span v-if="wall.chart.change != null" class="tabular-nums tw-chg" :class="wall.chart.change >= 0 ? 'up' : 'down'">{{ pct(wall.chart.change) }} {{ wall.chart.change >= 0 ? '▲' : '▼' }}</span>
             </div>
-            <div class="tw-cv"><canvas ref="cc" class="tw-canvas" /><canvas ref="cg" class="tw-canvas tw-ghost" aria-hidden="true" /></div>
-            <div class="tw-foot"><span class="tw-note">{{ wall.chart.note }}</span><span v-if="wall.status" class="tw-status inl">{{ wall.status }}</span></div>
+            <div class="tw-cv"><canvas ref="cc" class="tw-canvas" /><canvas ref="cg" class="tw-canvas tw-ghost" aria-hidden="true" /><template v-if="cv"><canvas v-for="i in SLICES" :key="i" :ref="(el) => (slices[i - 1] = el as HTMLCanvasElement)" class="tw-slice" data-cv :style="{ left: ((i - 1) * 100) / SLICES + '%', width: 100 / SLICES + '%' }" aria-hidden="true" /></template></div>
+            <div class="tw-foot" data-cv><span class="tw-note">{{ wall.chart.note }}</span><span v-if="wall.status" class="tw-status inl">{{ wall.status }}</span></div>
           </div>
-          <div v-else key="none" class="tw-empty" />
-        <div v-if="wall.status && (wall.news || !wall.chart)" class="tw-status">{{ wall.status }}</div>
+          <div v-else key="none" class="tw-empty"><span class="tw-loading" data-cv>Charts loading…</span></div>
+        <div v-if="wall.status && (wall.news || !wall.chart)" class="tw-status" data-cv>{{ wall.status }}</div>
       </div>
-      <div class="tw-sec" data-testid="sectors" :data-page="rPage" @mouseenter="hoverR = true" @mouseleave="hoverR = false">
-        <div class="tw-lbl flex"><span>{{ rPage === 'market' ? 'Market' : rPage === 'crypto' ? 'Crypto · watch only' : 'Sectors · today' }}</span><span class="ml-auto">{{ rPage === 'sectors' ? '1 wk' : rPage === 'market' ? dShort(wall.market?.stocksAsOf ?? null) : '' }}</span></div>
+      <div class="tw-sec" data-cf="sec" data-testid="sectors" :data-page="rPage" @mouseenter="hoverR = true" @mouseleave="hoverR = false">
+        <div class="tw-lbl flex" data-cv><span>{{ rPage === 'market' ? 'Market' : rPage === 'crypto' ? 'Crypto · watch only' : 'Sectors · today' }}</span><span class="ml-auto">{{ rPage === 'sectors' ? '1 wk' : rPage === 'market' ? dShort(wall.market?.stocksAsOf ?? null) : '' }}</span></div>
         <div v-if="rPage === 'market' && wall.market" key="mkt" class="tw-pg tw-mkt">
-          <div v-for="m in mktRows" :key="m.k" class="tw-mrow"><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
+          <div v-for="m in mktRows" :key="m.k" class="tw-mrow" data-cv><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
         </div>
         <div v-else-if="rPage === 'crypto' && wall.market" key="cry" class="tw-pg tw-cry">
-          <div v-if="wall.market.fng" class="tb-g" :class="{ extreme: wall.market.fng.v <= 25 || wall.market.fng.v >= 75 }">
+          <div v-if="wall.market.fng" class="tb-g" data-cv :class="{ extreme: wall.market.fng.v <= 25 || wall.market.fng.v >= 75 }">
             <svg viewBox="0 0 120 66" class="tb-dial" aria-hidden="true">
               <path :d="arcFull" class="tb-track" />
               <path v-for="(b, i) in fngBands" :key="i" :d="b.d" class="tb-band" :class="b.tone" />
@@ -103,24 +111,24 @@
             <div class="tb-z" :class="{ hot: wall.market.fng.v <= 25 }">Fear &amp; Greed · {{ wall.market.fng.label }}</div>
           </div>
           <div class="tw-mkt">
-            <div v-for="m in cryRows" :key="m.k" class="tw-mrow"><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
+            <div v-for="m in cryRows" :key="m.k" class="tw-mrow" data-cv><span class="tw-sn">{{ m.k }}</span><b class="tabular-nums">{{ m.v }}</b><span class="tabular-nums" :class="m.tone">{{ m.chg }}</span></div>
           </div>
         </div>
         <div v-else key="sec" class="tw-pg">
-          <div v-for="s in (wall.sectors || []).slice(0, rowsFit)" :key="s.sector" class="tw-srow">
+          <div v-for="s in (wall.sectors || []).slice(0, rowsFit)" :key="s.sector" class="tw-srow" data-cv>
             <span class="tw-sn">{{ s.short }}</span>
             <span class="tabular-nums" :class="tone(s.day)">{{ pct(s.day, 1) }}</span>
             <span class="tw-bar"><i :class="s.week >= 0 ? 'up' : 'down'" :style="{ width: Math.min(100, (Math.abs(s.week) / secMax) * 100) + '%' }" /></span>
           </div>
-          <div v-if="!wall.sectors?.length" class="tw-lbl">Sectors unavailable</div>
+          <div v-if="!wall.sectors?.length" class="tw-lbl" data-cv>Sectors unavailable</div>
         </div>
-        <div v-if="rPages.length > 1" class="tw-dots" aria-hidden="true"><i v-for="p in rPages" :key="p" :class="{ on: p === rPage }" /></div>
+        <div v-if="rPages.length > 1" class="tw-dots" data-cv aria-hidden="true"><i v-for="p in rPages" :key="p" :class="{ on: p === rPage }" /></div>
       </div>
     <slot name="wall" />
     </section>
 
     <!-- v11: the NEWS & MARKET INFO ribbon across the top of the curved wall (in place of the ceiling ring; same items) -->
-    <RibbonNews v-if="ribbonStyle" class="tf-ribbon" :style="ribbonStyle" :items="ticker" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" />
+    <RibbonNews v-if="ribbonStyle" ref="ribEl" class="tf-ribbon" :class="{ 'cv-on': !!cv }" :style="ribbonStyle" :items="ticker" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" :curve="cv && ribU ? { cv, u: ribU } : null" />
 
     <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
          on now (the strategy's name and count are on the LED readout under the monitor); or a compact strategy grid
@@ -185,6 +193,7 @@ import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
 import { room9, room10, room11, roomOptions } from '../../lib/floor/room'
 import RibbonNews from './RibbonNews.vue'
+import { curveFrames, curvePass, curveReset, kAt, onCurveFrame, setCurveFrames, unrollSize, type Unroll } from '../../lib/floor/curve'
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
 import { pfCandles, type PfPeriod } from '../../lib/floor/wallPanels'
 import { drawCandles, type LevelKind } from '../../lib/floor/candleChart'
@@ -354,6 +363,10 @@ const gridDesks = computed(() => rankedIds().map((id) => props.desks.find((d) =>
 /** v5 (?room=v5), 3D only: the wall overlay's scale round its centre. The flat (tablet/phone, 2D) wall is unchanged. */
 const WALL_V5_SCALE = 0.9
 const wallStyle = computed(() => {
+  if (cv.value && wallU.value) { // v11c: unrolled (each block is placed on the glass by curvePass)
+    const s = unrollSize(wallU.value)
+    return { left: '0px', top: '0px', width: s.w + 'px', height: s.h + 'px', fontSize: Math.max(9, Math.min(s.h / 15.5, s.w / 62)) + 'px' }
+  }
   if (mode.value === '3d' && proj.value) {
     // v5: the 3D overlay about 10% smaller, centred on the projected screen (box and type scale together; same text)
     const p = proj.value.wall, k = V9 ? 1 : V5 ? WALL_V5_SCALE : 1
@@ -422,11 +435,69 @@ const R10 = room10()
 const R11 = room11()
 /** the ribbon's box on the curved wall's centre face (the face is square to the camera, so a plain box) */
 const ribbonStyle = computed(() => {
+  if (cv.value && ribU.value) { const s = unrollSize(ribU.value); return { left: '0px', top: '0px', width: s.w + 'px', height: s.h + 'px', fontSize: Math.max(9, Math.min(s.h * 0.36, s.w / 70)).toFixed(1) + 'px' } }
   const q = proj.value?.sides?.ribbon
   if (!R11 || mode.value !== '3d' || !q || q.length !== 4) return null
   const xs = q.map((p) => p.x), ys = q.map((p) => p.y), l = Math.min(...xs), t = Math.min(...ys), w = Math.max(...xs) - l, h = Math.max(...ys) - t
   return { left: l + 'px', top: t + 'px', width: w + 'px', height: h + 'px', fontSize: Math.max(9, Math.min(h * 0.36, w / 70)).toFixed(1) + 'px' }
 })
+/**
+ * v11c: the curved LED wall (one cylinder fitted to the backdrop). The market wall and the ribbon are laid out "unrolled"
+ * (x = arc length, y = height) and each content block (data-cv) is placed on the glass by curvePass every frame; the
+ * panels (data-cf) get curved frames. The chart is cut into SLICES vertical strips, each on the glass, so it curves too.
+ */
+const cv = computed(() => (R11 && mode.value === '3d' ? proj.value?.sides?.cyl ?? null : null))
+const wallU = computed<Unroll | null>(() => (cv.value ? { zone: cv.value.zones.wall, k: kAt(cv.value, 0), R: cv.value.R } : null))
+const ribU = computed<Unroll | null>(() => (cv.value ? { zone: cv.value.zones.ribbon, k: kAt(cv.value, 0), R: cv.value.R } : null))
+const wallEl = ref<HTMLElement | null>(null)
+const ribEl = ref<{ $el: HTMLElement } | null>(null)
+const SLICES = 12
+const slices: HTMLCanvasElement[] = []
+const allFrames = computed(() => { const o: Record<string, { d: string; kind: string }> = {}; for (const [src, fs] of Object.entries(curveFrames.value)) for (const [k, f] of Object.entries(fs)) o[src + ':' + k] = f; return o })
+let stopCurve: (() => void) | null = null
+let wasCurved = false
+onMounted(() => {
+  stopCurve = onCurveFrame(() => {
+    const c = cv.value
+    if (!c) { if (wasCurved) { curveReset(wallEl.value); curveReset(ribEl.value?.$el); wasCurved = false } setCurveFrames('wall', {}); setCurveFrames('ribbon', {}); return }
+    wasCurved = true
+    if (wallEl.value && wallU.value) {
+      const f = curvePass(wallEl.value, c, wallU.value, 0, 0, 8)
+      if (f.detail) { delete f.pf; delete f.mid; delete f.sec } // the stock detail covers the wall's own panels
+      wallEl.value.classList.toggle('wd-open', !!f.detail)
+      setCurveFrames('wall', f)
+    }
+    const rb = ribEl.value?.$el
+    if (rb && ribU.value) setCurveFrames('ribbon', curvePass(rb, c, ribU.value, 0, 0, 12))
+  })
+})
+onBeforeUnmount(() => { stopCurve?.(); setCurveFrames('wall', {}); setCurveFrames('ribbon', {}) })
+/** copy the chart canvas into its curved slices (and, during a timeframe change, blend the old picture out) */
+let blendRaf = 0
+function blitSlices(ghost: HTMLCanvasElement | null) {
+  const c = cc.value
+  if (!cv.value || !c) return
+  cancelAnimationFrame(blendRaf)
+  const n = SLICES, sw = c.width / n
+  const draw = (q: number) => {
+    for (let i = 0; i < n; i++) {
+      const s = slices[i]
+      if (!s) continue
+      const w = Math.max(1, Math.round(sw)), h = c.height
+      if (s.width !== w || s.height !== h) { s.width = w; s.height = h }
+      const x = s.getContext('2d')!
+      x.clearRect(0, 0, w, h)
+      if (ghost && q < 1) { x.globalAlpha = 1 - q; x.drawImage(ghost, i * sw, 0, sw, h, 0, 0, w, h) }
+      x.globalAlpha = ghost ? q : 1
+      x.drawImage(c, i * sw, 0, sw, h, 0, 0, w, h)
+      x.globalAlpha = 1
+    }
+  }
+  if (!ghost) { draw(1); return }
+  const t0 = performance.now()
+  const step = (now: number) => { const q = Math.min(1, (now - t0) / XFADE_MS), e = q < 0.5 ? 2 * q * q : 1 - (-2 * q + 2) ** 2 / 2; draw(e); if (q < 1) blendRaf = requestAnimationFrame(step) }
+  blendRaf = requestAnimationFrame(step)
+}
 const ribbonIdx = computed(() => TICKER_INDICES.map((x) => ({ label: x.label, change: props.charts[x.symbol]?.change ?? null })))
 const shows = shallowRef<Record<string, DeskShow>>({})
 /** A stock's day change as the monitor shows it: its chart's 1-day change, else the sector map's day value. */
@@ -492,6 +563,7 @@ function drawChart0() {
     c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: XFADE_MS, easing: 'ease-in-out' })
   }
   drawCandles(c, ch, { dpr, glow: mode.value === '3d' }) // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
+  if (cv.value) nextTick(() => blitSlices(g && xfade ? g : null)) // v11c: the chart's curved slices
 }
 watch(() => props.wall.chart?.key, () => nextTick(drawChart))
 watch(() => props.wall.chart?.candles?.length, () => nextTick(drawChart))
@@ -622,6 +694,20 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-mhit:hover, .tf-mhit:focus-visible { outline: none; box-shadow: inset 0 0 0 2px rgba(141,255,184,.55), inset 0 0 1.4em rgba(92,255,152,.18); }
 .tf-gl :deep(.tf-canvas) { display: block; }
 .tf-ribbon { position: absolute; z-index: 2; }
+/* v11c: the curved wall. Unrolled containers are invisible; their data-cv blocks are placed on the glass; frames are the SVG */
+.tf-frames { position: absolute; inset: 0; width: 100%; height: 100%; z-index: 1; pointer-events: none; overflow: visible; }
+.tf-frames .cvf { fill: url(#cvfFill); stroke: rgba(92,255,152,.24); stroke-width: 1; stroke-linejoin: round; filter: drop-shadow(0 0 6px rgba(31,166,78,.12)); }
+.tf-frames .cvf.ribbon { fill: url(#cvfRib); stroke: rgba(92,255,152,.28); }
+.tf-frames .cvf.lane { stroke: rgba(92,255,152,.22); }
+.tf-frames .cvf.detail { fill: #03100a; fill-opacity: .97; stroke: rgba(92,255,152,.3); }
+/* the stock detail open on the curved wall: the wall's own panels (and their blocks) step back underneath it */
+.tf.r11 .cv-on.wd-open > .tw-pf [data-cv], .tf.r11 .cv-on.wd-open > .tw-mid [data-cv], .tf.r11 .cv-on.wd-open > .tw-sec [data-cv] { visibility: hidden; }
+.tf.r11 .cv-on.tf-wall { gap: .7em; overflow: visible; }
+.tf.r11 .cv-on .tw-pf, .tf.r11 .cv-on .tw-mid, .tf.r11 .cv-on .tw-sec { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
+.tw-slice { position: absolute; top: 0; height: 100%; display: block; }
+.tw-empty { height: 100%; display: flex; align-items: center; justify-content: center; } .tw-loading { font-size: .85em; letter-spacing: .12em; text-transform: uppercase; color: #8FA396; }
+.cv-on .tw-per, .cv-on .tw-news { animation-name: twfade; } /* their usual soft entrance moves them (transform): on the glass only fade */
+@keyframes twfade { from { opacity: .3; } to { opacity: 1; } }
 .tf-wall { position: absolute; z-index: 2; display: grid; grid-template-columns: 22% 1fr 21%; gap: 0; color: #EDF5EF; overflow: hidden; border-radius: .3em; }
 .flat .tf-wall { border: 1px solid rgba(62,214,122,.28); background: linear-gradient(180deg, rgba(8,26,15,.95), rgba(4,14,8,.95)); box-shadow: 0 0 22px rgba(31,166,78,.15); }
 .tf-wall > div { padding: .7em .9em; min-width: 0; overflow: hidden; }

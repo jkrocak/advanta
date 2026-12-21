@@ -84,12 +84,12 @@
     </TradingFloor>
 
     <!-- LEFT: potential buys -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('wait')" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)" @wheel="laneWheel('wait', $event)">
-      <h2>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
-      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
+    <section class="lf-lane" :class="{ quiet, 'cv-on': curveOn }" :style="laneStyle('wait')" data-cf="lane" data-cf-kind="lane" data-testid="live-waiting" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.wait = true)" @pointerleave="hold.wait = false" @touchstart.passive="touchHold('wait')" @pointerdown="laneSwOn && sw.wait.down($event)" @pointermove="sw.wait.move($event)" @pointerup="sw.wait.up($event)" @pointercancel="sw.wait.up($event)" @click.capture="sw.wait.guard($event)" @wheel="laneWheel('wait', $event)">
+      <h2 data-cv>Potential buys <span class="muted">{{ waitCards.length || '' }}</span><svg v-if="lane9On" class="lf-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true" data-testid="pb-target"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg></h2>
+      <Transition :name="curveOn ? 'pgc' : lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : wPage.page" ref="wTrack" class="lf-cards" :class="{ swipe: phone }" @scroll.passive="onSwipe">
           <div v-for="(grp, gi) in wGroups" :key="gi" class="lf-grp">
-          <LiveCard v-for="w in grp" :key="w.key" :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol || (wd?.from === 'wait' && wd.symbol === w.symbol), joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
+          <LiveCard v-for="w in grp" :key="w.key" data-cv :data-key="w.key" :data-keys="w.keys.join(' ')" class="lf-wc" :class="[w.kind, { hit: anyIn(hits, w.keys), incoming: anyIn(incoming, w.keys), pinned: isPinnedW(w), sel: ex?.symbol === w.symbol || (wd?.from === 'wait' && wd.symbol === w.symbol), joined: ex?.symbol === w.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === w.symbol, onwall: wallHi?.side === 'buy' && wallHi.symbol === w.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD(w.spark, 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark(w.spark)" :level="w.firstPrice && w.spark.length > 1 ? yOf(w.spark, w.firstPrice) : null" @click.stop="openEx({ kind: 'stock', symbol: w.symbol, side: 'left' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(w.symbol)" :levels="[{ v: w.firstPrice, k: 'seen' }]" /></template>
             <template #head>
               <b>{{ w.symbol }}</b><span class="lf-tf">{{ tfLabel(w.tf) }}</span><span v-if="w.strats.length > 1" class="lf-sd" :title="w.strats.map((x) => x.short).join(' · ')"><i v-for="x in w.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(w.symbol)" class="lf-sx" :class="secTone(w.symbol)">{{ secShort(sectorOf(w.symbol)) }}</i><i v-if="earn.get(w.symbol)" class="lf-earn" :class="{ soon: earn.get(w.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(w.symbol)!.title">{{ portrait ? earn.get(w.symbol)!.short : earn.get(w.symbol)!.label }}</i><i v-if="skepFor(skep, w.keys)" class="lf-skep" :class="[skepFor(skep, w.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, w.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, w.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, w.keys)!.short : skepFor(skep, w.keys)!.label }}</i><template v-if="PB_MARKS"><svg v-if="w.kind !== 'likely'" viewBox="0 0 16 16" class="lf-ok"><title>All conditions met</title><path d="M3.5 8.5l3 3 6-7" /></svg><span v-else-if="w.of" class="lf-met" :title="`${w.met} of ${w.of} conditions met`">{{ w.met }}/{{ w.of }}</span></template>
@@ -101,15 +101,15 @@
           </div>
         </div>
       </Transition>
-      <div v-if="phone && wGroups.length > 1" class="lf-dots"><button v-for="k in wGroups.length" :key="k" :class="{ on: k - 1 === swipeIx }" :title="`Group ${k}`" @click.stop="swipeTo(k - 1)" /></div>
-      <div v-else-if="!phone && wPage.pages > 1" class="lf-dots"><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
+      <div v-if="phone && wGroups.length > 1" class="lf-dots" data-cv><button v-for="k in wGroups.length" :key="k" :class="{ on: k - 1 === swipeIx }" :title="`Group ${k}`" @click.stop="swipeTo(k - 1)" /></div>
+      <div v-else-if="!phone && wPage.pages > 1" class="lf-dots" data-cv><button v-for="k in wPage.pages" :key="k" :class="{ on: k - 1 === wPage.page }" :title="`Page ${k}`" @click.stop="jump('wait', k - 1)" /></div>
     </section>
 
     <!-- RIGHT: trades we are in -->
-    <section class="lf-lane" :class="{ quiet }" :style="laneStyle('trades')" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)" @wheel="laneWheel('trades', $event)">
+    <section class="lf-lane" :class="{ quiet, 'cv-on': curveOn }" :style="laneStyle('trades')" data-cf="lane" data-cf-kind="lane" data-testid="live-trades" @pointerenter="(e: PointerEvent) => e.pointerType === 'mouse' && (hold.trades = true)" @pointerleave="hold.trades = false" @touchstart.passive="touchHold('trades')" @pointerdown="laneSwOn && sw.trades.down($event)" @pointermove="sw.trades.move($event)" @pointerup="sw.trades.up($event)" @pointercancel="sw.trades.up($event)" @click.capture="sw.trades.guard($event)" @wheel="laneWheel('trades', $event)">
       <div class="lf-lhead">
-        <h2>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
-      <div class="lf-ttools" data-testid="intrades-tools" @click.stop @mousedown.stop>
+        <h2 data-cv>In trades <span class="muted" data-testid="intrades-count">{{ tradeFilterOn(tradeView) ? `${shownTradeCards.length} of ${tradeCards.length}` : (tradeCards.length || '') }}</span></h2>
+      <div class="lf-ttools" data-cv data-testid="intrades-tools" @click.stop @mousedown.stop>
         <label class="lf-ttool">
           <span class="lf-vh">Sort by</span>
           <select data-testid="intrades-sort" :value="tradeView.sort" @change="tradeView.sort = ($event.target as HTMLSelectElement).value as typeof tradeView.sort">
@@ -138,9 +138,9 @@
         </label>
       </div>
       </div>
-      <Transition :name="lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
+      <Transition :name="curveOn ? 'pgc' : lane10 ? 'pgx' : 'pg'" :mode="lane10 ? undefined : 'out-in'">
         <div :key="phone ? 'all' : tPage.page" class="lf-cards">
-          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol || (wd?.from === 'trades' && wd.symbol === t.symbol), joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
+          <LiveCard v-for="t in (phone ? shownTradeCards : tPage.shown)" :key="t.key" data-cv :data-key="t.key" :data-keys="t.keys.join(' ')" class="lf-tc" :class="[t.pending ? 'pending' : '', { incoming: anyIn(incoming, t.keys), sel: ex?.symbol === t.symbol || (wd?.from === 'trades' && wd.symbol === t.symbol), joined: ex?.symbol === t.symbol && !!exJoin && !ex.cardGone, ['join-' + ex?.side]: ex?.symbol === t.symbol, onwall: wallHi?.side === 'trade' && wallHi.symbol === t.symbol }]" :spark-d="portrait || lane10 ? '' : sparkD([...(sparks[t.symbol] || []), t.price], 100, 28)" :no-chart="!portrait && !lane10 && !hasSpark([...(sparks[t.symbol] || []), t.price])" @click.stop="openEx({ kind: 'stock', symbol: t.symbol, side: 'right' }, $event)">
             <template v-if="lane10" #bg><CandleBg :bars="bandBars(t.symbol)" :levels="t.strats.length === 1 ? [{ v: t.entry, k: 'entry' }, { v: t.stop, k: 'stop' }, { v: t.target, k: 'target' }] : []" :entry-at="t.entryAt ?? null" /></template>
             <template #head>
               <b>{{ t.symbol }}</b><span v-if="t.strats.length > 1" class="lf-sd" :title="t.strats.map((x) => x.short).join(' · ')"><i v-for="x in t.strats" :key="x.id" :style="{ background: sleeveColor(x.id) }" /></span><i v-if="sectorOf(t.symbol)" class="lf-sx" :class="secTone(t.symbol)">{{ secShort(sectorOf(t.symbol)) }}</i><i v-if="earn.get(t.symbol)" class="lf-earn" :class="{ soon: earn.get(t.symbol)!.soon }" data-testid="earn-flag" :title="earn.get(t.symbol)!.title">{{ portrait ? earn.get(t.symbol)!.short : earn.get(t.symbol)!.label }}</i><i v-if="skepFor(skep, t.keys)" class="lf-skep" :class="[skepFor(skep, t.keys)!.verdict.toLowerCase(), { shadow: !skepFor(skep, t.keys)!.enforced }]" data-testid="skep-flag" :title="skepFor(skep, t.keys)!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6 1l4 1.6v3c0 2.5-1.8 4.1-4 4.9C3.8 9.7 2 8.1 2 5.6v-3z" /></svg>{{ portrait ? skepFor(skep, t.keys)!.short : skepFor(skep, t.keys)!.label }}</i><i v-if="hot?.key === t.key" class="lf-hot" data-testid="hot-flag" :title="hot!.title"><svg viewBox="0 0 12 12" aria-hidden="true"><path d="M6.2 1c.4 1.7-.6 2.6-1.4 3.5C4 5.4 3.3 6.3 3.3 7.6 3.3 9.5 4.6 11 6 11s2.7-1.3 2.7-3.2c0-1-.4-1.8-.9-2.4-.1.8-.5 1.3-1 1.5.3-1.9-.1-4.3-.6-5.9z" /></svg><template v-if="!portrait">{{ hot!.label }}</template></i><span class="lf-tpx tabular-nums" :title="t.pending ? 'signal close' : 'last price'">{{ t.price.toFixed(2) }}</span>
@@ -150,11 +150,11 @@
             <template #sec><template v-if="t.pending">{{ t.strats.length ? fillWhen(t.strats[0].id) : 'at the open' }}</template><template v-else-if="t.pnl != null">{{ pnlUsd(t.pnl) }}<template v-if="R10 && t.strats.length === 1 && runway(t)"> · {{ fmtR(runway(t)!.r) }}</template></template></template>
             <template #foot><i v-if="t.strats.length === 1 && runway(t)" class="lf-rw" :class="[runway(t)!.tone, { tgt: runway(t)!.hasTarget }]" :style="{ '--p': runway(t)!.p, '--e': runway(t)!.e }" data-testid="runway" :title="runway(t)!.title"><b /></i></template>
           </LiveCard>
-          <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
-          <p v-if="!shownTradeCards.length && tradeCards.length" class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
+          <div v-for="k in emptySlots" :key="'slot' + k" :data-slot="k" data-cv class="lf-slot" :class="{ glow: slotGlow && k === 1 }" />
+          <p v-if="!shownTradeCards.length && tradeCards.length" data-cv class="lf-tempty muted" data-testid="intrades-empty">No trades match.</p>
         </div>
       </Transition>
-      <div v-if="!phone && tPage.pages > 1" class="lf-dots"><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
+      <div v-if="!phone && tPage.pages > 1" class="lf-dots" data-cv><button v-for="k in tPage.pages" :key="k" :class="{ on: k - 1 === tPage.page }" :title="`Page ${k}`" @click.stop="jump('trades', k - 1)" /></div>
     </section>
 
     <!-- v10 test (Dec 11): the half ticker across the room in place of the desks: each strategy's open trades as monitors (best strategy first); the footer names the strategy passing the middle -->
@@ -284,7 +284,7 @@
         <DashboardDetails />
       </div>
     </div>
-    <Transition name="lfload"><LoadingCandles v-if="!booted" /></Transition>
+    <Transition name="lfload"><LoadingCandles v-if="!booted" :progress="bootShown" :step="bootStep" /></Transition>
     <Teleport to="body">
       <div v-if="panelOpen" class="lf-panelb" @click.self="closePanel">
         <div class="lf-panel" role="dialog" aria-modal="true" :aria-label="panelKind === 'market' ? 'Market' : 'Strategies'" data-testid="floor-panel">
@@ -336,6 +336,7 @@ import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo 
 import { deskBoards } from '../lib/floor/board'
 import { room9, room10, room11 } from '../lib/floor/room'
 import { edgeAlpha, middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
+import { curvePass, curveReset, kAt, onCurveFrame, setCurveFrames, unrollSize, type Unroll } from '../lib/floor/curve'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
@@ -524,7 +525,41 @@ const roomStyle = computed(() => {
   if (floorFlat.value) { const l = PAD() + laneW.value + 12; return { left: l + 'px', top: ROW - HEAD + 'px', width: W.value - 2 * l + 'px', height: stage.value.bottom - (ROW - HEAD) + 'px' } }
   return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px' } // the room runs behind the framed side panels
 })
+/**
+ * v11c (Dec 21): the wings on the curved glass. Each lane is laid out unrolled (x = arc length, y = height) and every card,
+ * heading, tool row and page dot is placed on the cylinder by curvePass (lib/floor/curve.ts); the lane's panel is a curved
+ * frame. curveOn: the room has the fitted cylinder (manifest cyl).
+ */
+const curveCv = computed(() => (R11 && lane9On.value ? sides9.value?.cyl ?? null : null))
+const curveOn = computed(() => !!curveCv.value)
+function laneUnroll(k: 'wait' | 'trades'): Unroll | null {
+  const c = curveCv.value
+  if (!c) return null
+  const z = c.zones[k === 'wait' ? 'wait' : 'trades']
+  return { zone: z, k: kAt(c, (z.t0 + z.t1) / 2), R: c.R }
+}
+function laneCurveStyle(k: 'wait' | 'trades'): Record<string, string> | null {
+  const u = laneUnroll(k)
+  if (!u) return null
+  const s = unrollSize(u)
+  return { left: '0px', top: TOP + 'px', width: s.w + 'px', height: s.h + 'px', transform: 'none', '--u': (s.h / LANE9.h).toFixed(4) + 'px' }
+}
+let stopLaneCurve: (() => void) | null = null
+let lanesCurved = false
+onMounted(() => {
+  stopLaneCurve = onCurveFrame(() => {
+    const c = curveCv.value
+    for (const k of ['wait', 'trades'] as const) {
+      const el = root.value?.querySelector(`[data-testid=${k === 'wait' ? 'live-waiting' : 'live-trades'}]`) as HTMLElement | null, u = laneUnroll(k)
+      if (!c && lanesCurved) curveReset(el)
+      setCurveFrames(k, c && el && u ? curvePass(el, c, u, 0, 0, 12) : {})
+    }
+    lanesCurved = !!c
+  })
+})
+onBeforeUnmount(() => { stopLaneCurve?.(); setCurveFrames('wait', {}); setCurveFrames('trades', {}) })
 function lane9Style(k: 'wait' | 'trades'): Record<string, string> | null {
+  if (curveOn.value) return laneCurveStyle(k)
   const q = sides9.value?.[k === 'wait' ? 'wait' : 'trades']
   if (!lane9On.value || !q || q.length !== 4) return null
   // The lane is laid out at (about) its on-screen size: Chrome rasterises a perspective-transformed layer at 1:1 layout
@@ -1227,7 +1262,8 @@ async function loadBtc() {
 }
 
 async function load() {
-  const [a, b] = await Promise.allSettled([lquidApi.provisional(), lquidApi.portfolio()])
+  const done = (k: 'prov' | 'pf') => [(r: any) => { boot[k] = true; return r }, (e: unknown) => { boot[k] = true; throw e }] as const // a failed request still ends its loading step
+  const [a, b] = await Promise.allSettled([lquidApi.provisional().then(...done('prov')), lquidApi.portfolio().then(...done('pf'))])
   perfEvent('load')
   const p = a.status === 'fulfilled' ? a.value.data : prov.value
   const q = b.status === 'fulfilled' ? b.value.data : pf.value
@@ -1632,12 +1668,37 @@ function onVis() {
 const booted = ref(false)
 let dataIn = false, bootTimer: ReturnType<typeof setInterval> | undefined
 const bootT0 = Date.now()
+/**
+ * Dec 21 (Jeremy: show the loading progress, and let it finish before the floor appears): the steps the floor needs, a
+ * bar that eases toward the share done and always runs to 100% before the reveal. The half-built page (the flat layout
+ * while the room is still loading, empty panels) is never shown; 30 s at most.
+ */
+const boot = reactive({ room: false, pf: false, prov: false, prices: false })
+const bootShown = ref(0)
+let bootDoneAt = 0, bootRaf = 0, bootLast = 0
+const bootTarget = () => ((boot.room ? 35 : 0) + (boot.pf ? 30 : 0) + (boot.prov ? 25 : 0) + (boot.prices ? 10 : 0)) / 100 // in whole percent: 0.35 + 0.3 + 0.25 + 0.1 is 0.9999999999999999 in floating point
+const bootStep = computed(() => (!boot.room ? 'Opening the floor' : !boot.pf ? 'Portfolio' : !boot.prov ? 'Strategies and market list' : !boot.prices ? 'Prices' : 'Ready'))
 function bootCheck() {
   const floorOk = floorFlat.value || glFailed.value || (!!sides9.value && (floor.value?.frames() ?? 0) > 2) || (!V9 && (floor.value?.frames() ?? 0) > 2)
-  if ((dataIn && floorOk) || Date.now() - bootT0 > 15_000) { clearInterval(bootTimer); setTimeout(() => (booted.value = true), 350) } // a moment for the plate and cards to paint
+  boot.room = floorOk
+  const spy = candles.SPY
+  if (spy && spy !== 'loading') boot.prices = true
+  const core = boot.room && boot.pf && boot.prov
+  if (core && !bootDoneAt) bootDoneAt = Date.now()
+  if (core && !boot.prices && Date.now() - bootDoneAt > 1500) boot.prices = true // prices are not worth waiting long for: the wall fills in as they come
+  if (Date.now() - bootT0 > 30_000) { boot.room = boot.pf = boot.prov = boot.prices = true } // never stuck on the loading screen
 }
-onMounted(() => { bootTimer = setInterval(bootCheck, 150) })
-onBeforeUnmount(() => clearInterval(bootTimer))
+function bootTick(now: number) {
+  const dt = bootLast ? Math.min(0.1, (now - bootLast) / 1000) : 0
+  bootLast = now
+  const t = bootTarget()
+  // ease toward what is done (never past it), a little faster at the end so a quick load still shows the bar finish
+  bootShown.value = Math.min(t, bootShown.value + Math.max(0.004, (t - bootShown.value) * Math.min(1, dt * (t >= 1 ? 7 : 3.5))))
+  if (t >= 1 && bootShown.value >= 0.999) { clearInterval(bootTimer); setTimeout(() => (booted.value = true), 220); return } // a moment for the plate and cards to paint
+  bootRaf = requestAnimationFrame(bootTick)
+}
+onMounted(() => { bootTimer = setInterval(bootCheck, 120); bootRaf = requestAnimationFrame(bootTick) })
+onBeforeUnmount(() => { clearInterval(bootTimer); cancelAnimationFrame(bootRaf) })
 onMounted(async () => {
   window.addEventListener('pointerdown', unlockOnce, { passive: true })
   for (const ev of ['mousemove', 'pointerdown', 'keydown', 'wheel', 'touchstart']) window.addEventListener(ev, wdActivity, { passive: true })
@@ -1820,6 +1881,18 @@ onBeforeUnmount(() => {
 /* v11 (Dec 21): the curved EXDAP floor. The wings sit on the LED wall (gentler angle than the v10 side screens): 2x4 cards,
    a lighter near/far compensation; the panels are lit areas of one dark wall (thin green edge, no frame) */
 .lf.v9.r11 .lf-cards, .lf.v9.r11 .lf-cards > .lf-grp { --c-far: 1.06fr; }
+/* v11c: the wings on the curved glass: the lane is an invisible unrolled layout; its frame is drawn curved (curve.ts) */
+.lf.v9.r11 .lf-lane.cv-on { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
+.lf.v9.r11 .lf-lane.cv-on .lf-cards, .lf.v9.r11 .lf-lane.cv-on .lf-cards > .lf-grp { --c-far: 1fr; }
+.lf.v9.r10.r11 .lf-lane.cv-on .lf-ttools { display: flex; }
+.lf.v9.r11 .lf-lane.cv-on .lf-lhead { flex-direction: column; align-items: stretch; gap: calc(6 * var(--u)); }
+.lf.v9.r11 .lf-lane.cv-on .lf-lhead h2 { text-align: right; }
+.lf.r11 .cv-on .lf-wc.hit { animation-name: lfhitglow; }
+.lf.r11 .cv-on .lf-wc, .lf.r11 .cv-on .lf-tc, .lf.r11 .cv-on .lf-slot { animation: cvpagein .4s ease-out; } /* a page turn on the glass: each card fades in (the page container has no transition here) */
+.lf.r11 .cv-on .lf-wc.hit { animation: lfhitglow .9s ease-out; }
+@keyframes cvpagein { from { opacity: 0; } to { opacity: 1; } }
+.lf .lf-cards.pgc-leave-active { display: none !important; } /* a scale pulse would replace the card's place on the glass: glow instead */
+@keyframes lfhitglow { 0%, 100% { box-shadow: 0 0 0 rgba(62,214,122,0); } 25% { box-shadow: 0 0 calc(18 * var(--u)) rgba(62,214,122,.55); } }
 .lf.r11 { background: #040605; }
 .lf.r11 .lf-top { background: linear-gradient(180deg, rgba(10,9,8,.97), rgba(6,6,5,.93)); border-bottom-color: rgba(214,160,100,.2); }
 .lf.r11 .lf-lane { background: linear-gradient(180deg, rgba(8,24,15,.74), rgba(4,13,8,.84)); border: 1px solid rgba(92,255,152,.22); box-shadow: inset 0 0 calc(28 * var(--u)) rgba(31,166,78,.07); border-radius: calc(10 * var(--u)); }

@@ -41,6 +41,8 @@ export interface Manifest9 {
   console?: [V3, V3, V3, V3]
   /** v11: the rolling stock strip along the bottom of the curved wall: its plan path (x, z; left to right) between heights y0..y1 */
   strip?: { path: [number, number][]; y0: number; y1: number; u0?: number; u1?: number; fade?: number }
+  /** v11c: the curved LED wall as one vertical cylinder (axis at x = 0, z = axisZ; radius R) with its live zones (angle x height) */
+  cyl?: { axisZ: number; R: number; glassT: number; glassY: [number, number]; zones: Record<string, { t0: number; t1: number; y0: number; y1: number }> }
   /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
   band?: [V3, V3, V3, V3]
   /** v10 test: the curved half ticker, the near side of a cylinder (axis at c = [x, z] beyond the viewer; radius, heights; angles from the axis toward the viewer, + right), bulging toward the viewer like the ring's front */
@@ -59,7 +61,7 @@ export const ROOMS = {
   r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
   /** v11 (Dec 21): the curved EXDAP floor on the approved blank backdrop (room11b-plate.webp, 1920x1080; manifest from
    * scripts/floor/build_manifest_r11b.mjs). The Blender plate (room11-plate.jpg, manifest-r11.json) stays for rollback. */
-  r11: { man: 'manifest-r11b.json?v=11b', plate: 'room11b-plate.webp?v=11b', order: [] as number[] },
+  r11: { man: 'manifest-r11c.json?v=11c', plate: 'room11b-plate.webp?v=11b', order: [] as number[] }, // v11c: the same backdrop, the wall as a fitted cylinder (build_manifest_r11c.mjs)
 } as const
 export type RoomId = keyof typeof ROOMS
 /** The room from the page address: r10 is the default since Dec 14 (room10() in room.ts); ?room=v9 brings back the desk room. */
@@ -112,6 +114,8 @@ export class Cam9 {
   private fr = { l: -1, r: 1, T: 0.3 }
   /** the curved band for CSS 3D: the principal point (px), the focal length (px) and the band in metres */
   private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, c: [a.c[0] - p[0], a.c[1] - p[2]] as [number, number], eye: p[1] } }
+  /** v11c: the curved wall for the page's facets: camera-relative axis, the focal length and principal point in px */
+  private cylView(c: NonNullable<Manifest9['cyl']>) { const f = this.w / (this.fr.r - this.fr.l), p = this.man!.camera.pos; return { f, ox: -this.fr.l * f, oy: this.fr.T * f, eye: p[1], axisX: -p[0], axisZ: c.axisZ - p[2], R: c.R, glassT: c.glassT, zones: c.zones } }
   /** v11: the strip as a plan path (relative to the camera) for the same CSS 3D band (no cylinder: r, a0, a1 unused) */
   private stripView(st: NonNullable<Manifest9['strip']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos, pl = this.man!.plate; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, c: [0, 0] as [number, number], r: 1, a0: 0, a1: 0, y0: st.y0, y1: st.y1, eye: p[1], path: st.path.map(([x, z]) => [x - p[0], z - p[2]] as [number, number]), ...(st.u0 != null && st.u1 != null ? { fade: { u0: st.u0, u1: st.u1, w: st.fade ?? 0.07, l: pl.left, r: pl.right } } : {}) } }
   project(slotOf: Map<string, number>): Projected9 {
@@ -130,7 +134,7 @@ export class Cam9 {
       desks[id] = { x: p.x, y: p.y, s: 10 / this.cam.position.distanceTo(c), w: Math.hypot(r.x - l.x, r.y - l.y) }
     }
     const ro = m.ticker?.outer
-    return { wall, desks, ring: ro ? P([ro.c[0], ro.y1, ro.c[2]]) : { x: wall.left + wall.width / 2, y: wall.top }, sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}), ...(m.arc ? { arc: this.arcView(m.arc) } : m.strip ? { arc: this.stripView(m.strip) } : {}), ...(m.ribbon ? { ribbon: m.ribbon.map(P) } : {}), ...(m.console ? { console: m.console.map(P) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
+    return { wall, desks, ring: ro ? P([ro.c[0], ro.y1, ro.c[2]]) : { x: wall.left + wall.width / 2, y: wall.top }, sides: { wait: m.sideWait.map(P), trades: m.sideTrades.map(P), ...(m.band ? { band: box(m.band.map(P), this.w) } : {}), ...(m.arc ? { arc: this.arcView(m.arc) } : m.strip ? { arc: this.stripView(m.strip) } : {}), ...(m.ribbon ? { ribbon: m.ribbon.map(P) } : {}), ...(m.console ? { console: m.console.map(P) } : {}), ...(m.cyl ? { cyl: this.cylView(m.cyl) } : {}) }, screens: Object.fromEntries([...slotOf].map(([id, k]) => [id, (m.monitors[k]?.quad ?? []).map(P)])) }
   }
 }
 /** The screen box of projected points, clamped to the view's width. */

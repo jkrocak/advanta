@@ -1,40 +1,56 @@
 <template>
-  <div class="rb" :class="{ still: reduced }" data-testid="news-ribbon" @mouseenter="hold = true" @mouseleave="hold = false">
-    <span class="rb-lbl">News &amp; market info</span>
+  <div ref="root" class="rb" :class="{ still: reduced, curved: !!curve }" data-testid="news-ribbon" data-cf="ribbon" data-cf-kind="ribbon" @mouseenter="hold = true" @mouseleave="hold = false">
+    <span class="rb-lbl" data-cv>News &amp; market info</span>
     <div ref="win" class="rb-win">
-      <div v-if="shown.length" ref="track" :key="lapKey" class="rb-track" :class="{ fits }" :style="trackStyle" @animationiteration="onLap">
-        <template v-for="copy in (still ? 1 : 2)" :key="copy">
-          <span v-for="(it, i) in shown" :key="copy + ':' + (it.id ?? i)" class="rb-it" :class="it.tone" :aria-hidden="copy === 2 ? 'true' : undefined">
-            <i v-if="it.sym" class="rb-sym">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
-          </span>
-        </template>
-      </div>
-      <span v-else class="rb-empty">No headlines right now</span>
+      <!-- v11c: each item rides on the curved glass by itself (placed every frame; fades at both ends of the window) -->
+      <template v-if="curve">
+        <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it cvm" :class="it.tone" style="visibility: hidden">
+          <i v-if="it.sym" class="rb-sym">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
+        </span>
+        <span v-if="!shown.length" class="rb-empty" data-cv>No headlines right now</span>
+      </template>
+      <template v-else>
+        <div v-if="shown.length" ref="track" :key="lapKey" class="rb-track" :class="{ fits }" :style="trackStyle" @animationiteration="onLap">
+          <template v-for="copy in (still ? 1 : 2)" :key="copy">
+            <span v-for="(it, i) in shown" :key="copy + ':' + (it.id ?? i)" class="rb-it" :class="it.tone" :aria-hidden="copy === 2 ? 'true' : undefined">
+              <i v-if="it.sym" class="rb-sym">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
+            </span>
+          </template>
+        </div>
+        <span v-else class="rb-empty">No headlines right now</span>
+      </template>
     </div>
     <span class="rb-idx">
-      <span v-for="x in indices" :key="x.label" class="rb-ix"><b>{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }}</b> <span class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pctTxt(x.change) }}</span></span>
-      <span class="rb-st" :class="isClosed ? 'closed' : 'open'" data-testid="ribbon-status">{{ isClosed ? 'Last close' : 'Live' }}</span>
+      <span v-for="x in indices" :key="x.label" class="rb-ix" data-cv><b>{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }}</b> <span class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pctTxt(x.change) }}</span></span>
+      <span class="rb-st" :class="isClosed ? 'closed' : 'open'" data-cv data-testid="ribbon-status">{{ isClosed ? 'Last close' : 'Live' }}</span>
     </span>
   </div>
 </template>
 
 <script setup lang="ts">
 /**
- * v11 (Dec 21): the NEWS & MARKET INFO ribbon across the top of the curved wall, in place of the ceiling ticker ring.
- * The same items the ring showed (tickerFeed: real headlines with source and time for In Trades and Potential Buys and
- * the market, fills / new positions / stops, notable moves, indices, sectors, advancers / decliners, the neutral LAST
- * CLOSE tag while the market is closed), one lap through the whole list with no repeats; new content joins at the end
- * of a lap. Fixed on the right: S&P 500, Nasdaq-100, Dow and the market status. Pauses under the pointer; reduced
- * motion shows it still. Display only.
+ * The NEWS & MARKET INFO ribbon across the top of the curved wall (v11, in place of the ceiling ring). The same items the
+ * ring showed (tickerFeed: real headlines with source and time for In Trades and Potential Buys and the market, fills /
+ * new positions / stops, notable moves, indices, sectors, advancers / decliners, the neutral LAST CLOSE tag while the
+ * market is closed), one lap through the whole list with no repeats; new content joins at the end of a lap. Fixed: the
+ * label on the left; S&P 500, Nasdaq-100, Dow and the market status on the right. Pauses under the pointer; reduced
+ * motion shows it still.
+ * v11c (curve set): the ribbon lies on the curved glass. The label and the readouts are placed by the floor's curve
+ * pass (data-cv); the moving items glide along the glass here, each placed every frame and faded in on the right and
+ * out on the left, so the ribbon curves like the wall. Display only.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TickerItem, TickerItems } from '../../lib/floor/ticker'
 import { ribbonItems } from '../../lib/floor/ribbon'
+import { boxIn, facetTransform, onCurveFrame, unrollT, unrollY, type CylView, type Unroll } from '../../lib/floor/curve'
+import { smoothstep } from '../../lib/floor/stripPath'
 
-const props = defineProps<{ items: TickerItems; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean }>()
+const props = defineProps<{ items: TickerItems; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
 const hold = ref(false)
+const root = ref<HTMLElement | null>(null)
 const win = ref<HTMLElement | null>(null)
 const track = ref<HTMLElement | null>(null)
+const itemEls: HTMLElement[] = []
 const next = computed(() => ribbonItems(props.items))
 const shown = ref<TickerItem[]>(next.value)
 const lapKey = ref(0)
@@ -45,37 +61,83 @@ const fits = ref(false)
 const still = computed(() => !!props.reduced || fits.value)
 const trackStyle = computed(() => (still.value || !lapPx.value ? {} : { animationDuration: `${Math.max(12, lapPx.value / SPEED)}s`, animationPlayState: hold.value ? 'paused' : 'running', '--lap': `-${lapPx.value}px` }))
 const keyOf = (l: TickerItem[]) => l.map((i) => i.id ?? `${i.sym ?? ''}${i.text}`).join('|')
-/** new content waits for the end of a lap (the whole list has been through), unless nothing is showing */
 const tagged = (l: TickerItem[]) => l.some((i) => i.text === 'LAST CLOSE' && !i.sym)
 /** the status tag agrees with the items: closed when the page says so or the items carry the LAST CLOSE tag */
 const isClosed = computed(() => props.closed || tagged(next.value))
 // new content waits for the lap to end, except: nothing or only a placeholder is showing, the market opened or closed, or it stands still
-watch(next, (v) => { if (shown.value.length <= 2 || still.value || tagged(shown.value) !== tagged(v)) { shown.value = v; restart() } })
+watch(next, (v) => { if (keyOf(v) === keyOf(shown.value)) return; if (shown.value.length <= 2 || still.value || tagged(shown.value) !== tagged(v)) { shown.value = v; restart() } }) // the same items again (a new array each tick) change nothing
 function onLap() { if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; restart() } }
-function restart() { lapKey.value++; nextTick(measure) }
+function restart() { lapKey.value++; itemEls.length = 0; scroll = 0; nextTick(measure) }
 function measure() {
+  if (props.curve) return
   const t = track.value, w = win.value
   if (!t || !w) return
   const one = fits.value || props.reduced ? t.scrollWidth : t.scrollWidth / 2
   fits.value = one <= w.clientWidth
   lapPx.value = still.value ? 0 : one
 }
+
+/* ---- v11c: the curved marquee ---- */
+const GAP = 0 // items carry their own padding and divider
+const FADE = 48 // px at each end of the window
+let scroll = 0, last = 0
+function curveFrame() {
+  const c = props.curve, r = root.value, w = win.value
+  if (!c || !r || !w) return
+  const now = performance.now(), dt = last ? Math.min(0.1, (now - last) / 1000) : 0
+  last = now
+  const wb = boxIn(w, r)
+  if (!wb) return
+  const els = itemEls.slice(0, shown.value.length).filter(Boolean)
+  const ws = els.map((e) => e.offsetWidth)
+  const total = ws.reduce((a, b) => a + b + GAP, 0)
+  const fitsNow = total <= wb.w
+  if (fits.value !== fitsNow) fits.value = fitsNow
+  const L = Math.max(total, wb.w) + 80 // the loop: the whole list once, then a short pause before it comes round
+  if (!fitsNow && !hold.value && !props.reduced) scroll += dt * SPEED
+  if (scroll >= L) { scroll -= L; if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; lapKey.value++; itemEls.length = 0; scroll = 0; return } }
+  let base = 0
+  const y = unrollY(c.u, wb.y + wb.h / 2)
+  els.forEach((el, i) => {
+    const iw = ws[i]
+    const p = fitsNow ? base : ((((base - scroll) % L) + L) % L) // from the window's left edge
+    base += iw + GAP
+    const a = fitsNow ? 1 : Math.min(smoothstep(p / FADE), smoothstep((wb.w - (p + iw)) / FADE))
+    if (a <= 0.001 || p >= wb.w) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+    const t = unrollT(c.u, wb.x + p + iw / 2)
+    const tf = facetTransform(c.cv, t, y, iw, wb.h, wb.x, wb.y, c.u.k)
+    if (el.style.transform !== tf) { el.style.transformOrigin = '0 0'; el.style.transform = tf }
+    el.style.opacity = a >= 0.999 ? '' : a.toFixed(3)
+    if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
+  })
+}
+let stop: (() => void) | null = null
 let ro: ResizeObserver | null = null
-onMounted(() => { nextTick(measure); if (win.value && 'ResizeObserver' in window) { ro = new ResizeObserver(() => measure()); ro.observe(win.value) } document.fonts?.ready.then(measure) })
-onBeforeUnmount(() => ro?.disconnect())
+onMounted(() => {
+  nextTick(measure)
+  if (win.value && 'ResizeObserver' in window) { ro = new ResizeObserver(() => measure()); ro.observe(win.value) }
+  document.fonts?.ready.then(measure)
+  stop = onCurveFrame(curveFrame)
+})
+onBeforeUnmount(() => { ro?.disconnect(); stop?.() })
 const tone = (v: number | null | undefined) => (v == null || Math.round(v * 10000) === 0 ? '' : v > 0 ? 'up' : 'down')
 const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2)}%` }
 </script>
 
 <style scoped>
 .rb { display: flex; align-items: center; gap: 1em; width: 100%; height: 100%; padding: 0 1.1em; box-sizing: border-box; border-radius: .7em; background: linear-gradient(180deg, rgba(10, 24, 16, .82), rgba(5, 14, 9, .9)); border: 1px solid rgba(92, 255, 152, .22); box-shadow: inset 0 0 1.2em rgba(31, 166, 78, .08); color: #EDF5EF; overflow: hidden; }
+.rb.curved { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
 .rb-lbl { flex: none; font-size: .78em; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: #C9D6CD; padding-right: 1em; border-right: 1px solid rgba(92, 255, 152, .2); }
 .rb-win { flex: 1; min-width: 0; overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); -webkit-mask-image: linear-gradient(90deg, transparent, #000 4%, #000 96%, transparent); }
+.curved .rb-win { position: relative; align-self: stretch; overflow: visible; mask-image: none; -webkit-mask-image: none; }
+.curved .rb-win .rb-it { position: absolute; left: 0; top: 0; height: 100%; align-items: center; white-space: nowrap; }
 .rb-track { display: inline-flex; white-space: nowrap; will-change: transform; animation: rb-run linear infinite; }
 .still .rb-track, .rb-track.fits { animation: none; }
 @keyframes rb-run { from { transform: translateX(0); } to { transform: translateX(var(--lap)); } }
 .rb-it { display: inline-flex; align-items: baseline; gap: .45em; padding: 0 1.3em; font-size: .92em; }
 .rb-it + .rb-it { border-left: 1px solid rgba(143, 163, 150, .25); }
+.curved .rb-it { border-left: none; }
+.curved .rb-it::before { content: ''; position: absolute; left: 0; top: 28%; bottom: 28%; width: 1px; background: rgba(143, 163, 150, .25); }
 .rb-sym { font-style: normal; font-weight: 800; color: #EDF5EF; }
 .rb-it.up .rb-sym, .rb-it.up .rb-tx { color: #3ED67A; }
 .rb-it.down .rb-sym, .rb-it.down .rb-tx { color: #FDA4AF; }
@@ -84,6 +146,7 @@ const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `$
 .rb-src { font-size: .78em; color: #8FA396; }
 .rb-empty { font-size: .85em; color: #8FA396; }
 .rb-idx { flex: none; display: flex; align-items: center; gap: 1.1em; font-size: .92em; padding-left: 1em; border-left: 1px solid rgba(92, 255, 152, .2); }
+.curved .rb-idx { border-left: none; }
 .rb-ix b { font-weight: 700; letter-spacing: .04em; color: #C9D6CD; text-transform: uppercase; font-size: .9em; }
 .rb-ix .up { color: #3ED67A; } .rb-ix .down { color: #FDA4AF; }
 .rb-st { font-size: .72em; font-weight: 700; letter-spacing: .12em; text-transform: uppercase; padding: .15em .6em; border-radius: 99px; }

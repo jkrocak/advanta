@@ -4,8 +4,8 @@
   the separate news view (LiveView). Display only.
 -->
 <template>
-  <div class="wd" :class="d.kind" data-testid="wall-detail" @click.stop>
-    <header class="wd-head">
+  <div class="wd" :class="d.kind" data-testid="wall-detail" data-cf="detail" data-cf-kind="detail" @click.stop>
+    <header class="wd-head" data-cv>
       <span class="wd-badge" :class="d.kind">
         <svg v-if="d.kind === 'buy'" class="wd-tgt" viewBox="-1.55 -1.55 3.1 3.1" fill="none" stroke="#8FD3FF" stroke-width=".16" aria-hidden="true"><circle r="1" /><circle r=".52" /><path d="M1.05 0H1.38M-1.05 0H-1.38M0 1.05V1.38M0-1.05V-1.38" /></svg>
         {{ d.badge }}
@@ -29,7 +29,7 @@
       </span>
     </header>
     <div class="wd-body">
-      <div class="wd-chart" :class="{ cv: hasCandles }">
+      <div class="wd-chart" :class="{ cv: hasCandles }" data-cv>
         <template v-if="hasCandles">
           <div class="wd-tfrow">
             <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
@@ -61,13 +61,13 @@
       </div>
       <div class="wd-info">
       <div class="wd-stats">
-        <div v-for="s in d.stats" :key="s.k" class="wd-stat" :class="s.tone">
+        <div v-for="s in d.stats" :key="s.k" class="wd-stat" :class="s.tone" data-cv>
           <span class="wd-k">{{ s.k }}</span>
           <b class="wd-v tabular-nums">{{ s.v }}</b>
           <small v-if="s.sub" class="wd-sub">{{ s.sub }}</small>
         </div>
       </div>
-      <div class="wd-side">
+      <div class="wd-side" data-cv>
         <template v-if="d.kind === 'buy'">
           <div class="wd-k">{{ d.setup?.title ?? 'Setup' }}</div>
           <div v-if="d.setup?.trigger" class="wd-trig">{{ d.setup.trigger }}</div>
@@ -414,4 +414,7 @@ function hover(cx: number, cy: number) {
 @media (prefers-reduced-motion: reduce) { .wd { animation: none; } }
 .wd-entry { stroke: rgba(237,245,239,.34); stroke-width: 1.4; stroke-dasharray: 5 5; }
 .wd-entry-dot { position: absolute; width: .42em; height: .42em; min-width: 6px; min-height: 6px; border-radius: 50%; background: #F4FBF6; box-shadow: 0 0 0 1.5px rgba(2,10,6,.85); transform: translate(-50%, -50%); pointer-events: none; }
+/* v11c: on the curved wall the detail's own panel is a curved frame; its header, chart, stat tiles and side block lie on the glass */
+.cv-on .wd { background: none; box-shadow: none; animation-name: wdfade; }
+@keyframes wdfade { from { opacity: 0; } to { opacity: 1; } }
 </style>
