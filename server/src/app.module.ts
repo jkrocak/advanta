@@ -4,6 +4,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { AuthModule } from './auth/auth.module';
 import { UsersModule } from './users/users.module';
 import { LquidModule } from './lquid/lquid.module';
+import { FlowModule } from './lquid/flow/flow.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { LquidModule } from './lquid/lquid.module';
     AuthModule,
     UsersModule,
     LquidModule,
+    FlowModule, // read-only Order Blocks / Flow view (GET only, no writes, no jobs)
   ],
 })
 export class AppModule {}

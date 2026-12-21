@@ -19,6 +19,7 @@ const TABS = [
   { key: 'stocks', to: '/stocks', label: 'Stocks', on: (p: string) => p.startsWith('/stocks') },
   { key: 'patterns', to: '/patterns', label: 'Patterns', on: (p: string) => p.startsWith('/patterns') },
   { key: 'journal', to: '/journal', label: 'Journal', on: (p: string) => p.startsWith('/journal') },
+  { key: 'flow', to: '/flow', label: 'Flow', on: (p: string) => p.startsWith('/flow') },
 ]
-const hint = computed(() => (route.path.startsWith('/patterns') ? 'shapes on monthly, weekly and daily bars · research only' : route.path.startsWith('/journal') ? 'the market around lquid, day by day · record only' : 'the 250 stocks lquid watches, closest to a signal first'))
+const hint = computed(() => (route.path.startsWith('/patterns') ? 'shapes on monthly, weekly and daily bars · research only' : route.path.startsWith('/journal') ? 'the market around lquid, day by day · record only' : route.path.startsWith('/flow') ? 'order blocks and money flow today · read-only, no orders, no signals' : 'the 250 stocks lquid watches, closest to a signal first'))
 </script>

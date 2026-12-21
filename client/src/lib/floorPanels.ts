@@ -23,7 +23,7 @@ export function floorTarget(to: Loc, from: Loc): { path: '/'; query: Q } | null 
     return { path: '/', query: strip({ ...base, panel: 'market', mt: 'stocks', sym: decodeURIComponent(stock[1]).toUpperCase() }) }
   }
   if (to.path === '/stocks') return { path: '/', query: strip({ ...keep, ...to.query, panel: 'market', mt: 'stocks' }) }
-  if (to.path === '/patterns' || to.path === '/journal') return { path: '/', query: strip({ ...keep, panel: 'market', mt: to.path.slice(1) }) }
+  if (to.path === '/patterns' || to.path === '/journal' || to.path === '/flow') return { path: '/', query: strip({ ...keep, panel: 'market', mt: to.path.slice(1) }) }
   if (to.path === '/strategy') return { path: '/', query: strip({ ...keep, ...to.query, panel: 'strategies' }) }
   return null
 }
