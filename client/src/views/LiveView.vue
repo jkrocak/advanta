@@ -1306,7 +1306,7 @@ async function checkVersion() {
     const v = await r.json()
     if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__) return
     // never mid-interaction: no open detail, no pop-up, no click/touch in the last 45 s
-    if (ex.value || alerts.value.length || Date.now() - lastInput < 45_000) return
+    if (ex.value || alerts.value.length || Date.now() - lastInput < 10_000) return // Dec 21 (Jeremy): live development, updates show within seconds
     location.reload()
   } catch { /* offline: try again later */ }
 }
@@ -1717,7 +1717,7 @@ onMounted(async () => {
   schedule()
   slowTimer = setInterval(() => { if (!document.hidden) loadSlow().catch(() => {}) }, 5 * 60e3)
   btcTimer = setInterval(() => { if (!document.hidden) loadBtc().catch(() => {}) }, 60e3)
-  verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 60_000) // new deploy → quiet reload when idle
+  verTimer = setInterval(() => { if (!document.hidden) checkVersion() }, 10_000) // new deploy → quiet reload when idle (10 s: live development)
   for (const ev of ['pointerdown', 'keydown', 'wheel']) window.addEventListener(ev, markInput, { passive: true })
   tickTimer = setInterval(tick, 250)
   sayTimer = setInterval(() => { lineIx.value++; if (lineIx.value % 3 === 0) lastSay.value = null }, 9000)
