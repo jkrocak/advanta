@@ -26,7 +26,8 @@ const raf = (f: FrameRequestCallback): number => (typeof requestAnimationFrame =
 const caf = (h: number) => (typeof cancelAnimationFrame === 'function' ? cancelAnimationFrame(h) : clearTimeout(h))
 type V3 = [number, number, number]
 export interface Manifest9 {
-  frame: { tx: number; top: number }
+  /** minBottom (v11b): on very wide screens keep at least this much below the horizon (the console desk), cropping the ceiling instead */
+  frame: { tx: number; top: number; minBottom?: number }
   plate: { w: number; h: number; left: number; right: number; top: number; bottom: number }
   camera: { pos: V3; fwd: V3; up: V3 }
   monitors: { slot: number; row: 'outer' | 'inner'; quad: [V3, V3, V3, V3]; tag: V3; tagW: number }[]
@@ -39,7 +40,7 @@ export interface Manifest9 {
   ribbon?: [V3, V3, V3, V3]
   console?: [V3, V3, V3, V3]
   /** v11: the rolling stock strip along the bottom of the curved wall: its plan path (x, z; left to right) between heights y0..y1 */
-  strip?: { path: [number, number][]; y0: number; y1: number }
+  strip?: { path: [number, number][]; y0: number; y1: number; u0?: number; u1?: number; fade?: number }
   /** v10 test (Dec 11): the HTML half ticker across the room (a flat quad; its screen box is used) */
   band?: [V3, V3, V3, V3]
   /** v10 test: the curved half ticker, the near side of a cylinder (axis at c = [x, z] beyond the viewer; radius, heights; angles from the axis toward the viewer, + right), bulging toward the viewer like the ring's front */
@@ -56,8 +57,9 @@ export const SLOT_ORDER = [9, 8, 10, 7, 11, 3, 2, 4, 1, 5, 0, 6]
 export const ROOMS = {
   r9: { man: 'manifest-r9.json', plate: 'room9-plate.jpg', order: SLOT_ORDER },
   r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
-  /** v11 (Dec 21): the curved EXDAP-style floor (scripts/floor/build_room11.py): no monitors, no ring */
-  r11: { man: 'manifest-r11.json?v=11a', plate: 'room11-plate.jpg?v=11a', order: [] as number[] },
+  /** v11 (Dec 21): the curved EXDAP floor on the approved blank backdrop (room11b-plate.webp, 1920x1080; manifest from
+   * scripts/floor/build_manifest_r11b.mjs). The Blender plate (room11-plate.jpg, manifest-r11.json) stays for rollback. */
+  r11: { man: 'manifest-r11b.json?v=11b', plate: 'room11b-plate.webp?v=11b', order: [] as number[] },
 } as const
 export type RoomId = keyof typeof ROOMS
 /** The room from the page address: r10 is the default since Dec 14 (room10() in room.ts); ?room=v9 brings back the desk room. */
@@ -97,9 +99,11 @@ export class Cam9 {
   private fit() {
     const m = this.man
     if (!m) return
-    const a = this.w / this.h, T = m.frame.top, tx = m.frame.tx
+    const a = this.w / this.h, tx = m.frame.tx
+    let T = m.frame.top
     let l = -tx, r = tx, b = T - (2 * tx) / a
     if (b < m.plate.bottom) { b = m.plate.bottom; const half = ((T - b) * a) / 2; l = -half; r = half }
+    else if (m.frame.minBottom != null && b > m.frame.minBottom) { b = m.frame.minBottom; T = b + (2 * tx) / a } // very wide: keep the desk, crop the ceiling
     const n = this.cam.near
     this.cam.projectionMatrix.makePerspective(l * n, r * n, T * n, b * n, n, this.cam.far)
     this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert()
@@ -109,7 +113,7 @@ export class Cam9 {
   /** the curved band for CSS 3D: the principal point (px), the focal length (px) and the band in metres */
   private arcView(a: NonNullable<Manifest9['arc']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, ...a, c: [a.c[0] - p[0], a.c[1] - p[2]] as [number, number], eye: p[1] } }
   /** v11: the strip as a plan path (relative to the camera) for the same CSS 3D band (no cylinder: r, a0, a1 unused) */
-  private stripView(st: NonNullable<Manifest9['strip']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, c: [0, 0] as [number, number], r: 1, a0: 0, a1: 0, y0: st.y0, y1: st.y1, eye: p[1], path: st.path.map(([x, z]) => [x - p[0], z - p[2]] as [number, number]) } }
+  private stripView(st: NonNullable<Manifest9['strip']>) { const f = this.w / (this.fr.r - this.fr.l); const p = this.man!.camera.pos, pl = this.man!.plate; return { ox: -this.fr.l * f, oy: this.fr.T * f, f, c: [0, 0] as [number, number], r: 1, a0: 0, a1: 0, y0: st.y0, y1: st.y1, eye: p[1], path: st.path.map(([x, z]) => [x - p[0], z - p[2]] as [number, number]), ...(st.u0 != null && st.u1 != null ? { fade: { u0: st.u0, u1: st.u1, w: st.fade ?? 0.07, l: pl.left, r: pl.right } } : {}) } }
   project(slotOf: Map<string, number>): Projected9 {
     const m = this.man
     if (!m) return { wall: { left: 0, top: 0, width: 0, height: 0 }, desks: {}, ring: { x: this.w / 2, y: 0 } }

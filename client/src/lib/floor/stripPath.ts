@@ -36,3 +36,18 @@ export function middleOf(t: PathTable): number {
   }
   return t.len / 2
 }
+
+export const smoothstep = (t: number) => { const x = Math.max(0, Math.min(1, t)); return x * x * (3 - 2 * x) }
+/**
+ * v11b: a strip card's opacity at the ends of the glass (Jeremy: cards fade in on the right and out on the left). In the
+ * plate's own width (0..1): the card's outer edges against the glass's left and right ends (u0, u1), over a fade zone w,
+ * smoothstep, so there is no edge line and no card is ever visible outside the glass. pose: the card's centre relative to
+ * the camera (x, z with z < 0), its turn, and its width in metres; l, r: the plate's tangent span.
+ */
+export function edgeAlpha(p: StripPose, widthM: number, f: { u0: number; u1: number; w: number; l: number; r: number }): number {
+  const d = -p.z
+  if (!(d > 0)) return 0
+  const span = f.r - f.l
+  const uc = (p.x / d - f.l) / span, half = ((widthM / 2) * Math.abs(Math.cos(p.rot))) / d / span
+  return Math.min(smoothstep((uc - half - f.u0) / f.w), smoothstep((f.u1 - (uc + half)) / f.w))
+}

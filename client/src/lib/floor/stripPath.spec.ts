@@ -50,3 +50,23 @@ describe('ribbon items (v11)', () => {
     expect(ribbonItems({ up: [{ text: 'S&P 500 +1.00%', tone: 'up' }], down: [] }).map((i) => i.text)).toEqual(['S&P 500 +1.00%'])
   })
 })
+
+import { edgeAlpha, smoothstep } from './stripPath'
+describe('strip edge fades (v11b)', () => {
+  const f = { u0: 0.104, u1: 0.896, w: 0.07, l: -1, r: 1 }
+  const at = (u: number) => ({ x: (-1 + 2 * u) * 10, z: -10, rot: 0 }) // a frontal card at image position u, 10 m out
+  it('full in the middle, zero once an outer edge reaches the glass end, smooth between', () => {
+    expect(edgeAlpha(at(0.5), 1.5, f)).toBe(1)
+    const half = 1.5 / 2 / 10 / 2 // 0.0375 of the width
+    expect(edgeAlpha(at(0.104 + half), 1.5, f)).toBe(0) // left edge on the glass edge
+    expect(edgeAlpha(at(0.896 - half), 1.5, f)).toBe(0)
+    expect(edgeAlpha(at(0.104 + half + 0.07), 1.5, f)).toBeCloseTo(1, 9)
+    const mid = edgeAlpha(at(0.104 + half + 0.035), 1.5, f)
+    expect(mid).toBeCloseTo(0.5, 9)
+  })
+  it('rises monotonically across the zone (no step, no line)', () => {
+    let last = -1
+    for (let k = 0; k <= 40; k++) { const a = edgeAlpha(at(0.896 - 0.0375 - 0.07 + (0.07 * (40 - k)) / 40), 1.5, f); expect(a).toBeGreaterThanOrEqual(last - 1e-12); last = a }
+    expect(smoothstep(-1)).toBe(0); expect(smoothstep(2)).toBe(1)
+  })
+})

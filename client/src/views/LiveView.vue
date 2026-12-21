@@ -176,7 +176,7 @@
       <!-- v10: the strategy whose trades are passing the middle of the half ticker -->
       <div v-if="bandOn && bandNowDesk" class="lf-now lf-tap" :style="{ '--sc': bandNowDesk.color }" data-testid="band-now" role="button" tabindex="0" :title="`Open ${bandNowDesk.name}: how it works, its trades and its money`" @click.stop="openPanel('strategies', { s: bandNowDesk.id })" @keydown.enter.prevent="openPanel('strategies', { s: bandNowDesk.id })">
         <i class="bar" />
-        <div class="who"><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name">{{ bandNowDesk.long }}</span></div>
+        <div class="who" :title="bandNowDesk.long || bandNowDesk.name"><span v-if="R11" class="lbl"><i />Strategy</span><b>{{ bandNowDesk.name }}</b><span v-if="bandNowDesk.long && bandNowDesk.long !== bandNowDesk.name" class="long">{{ bandNowDesk.long }}</span></div>
         <div v-if="!bandNowDesk.n" class="kv idle"><span>Open trades</span><b>No open trades</b></div>
         <template v-else>
         <div class="kv"><span>Open trades</span><b class="tabular-nums">{{ bandNowDesk.n }}<small v-if="bandNowDesk.n > 1"> · {{ bandNowDesk.up }} up</small></b></div>
@@ -335,7 +335,7 @@ import LoadingCandles from '../components/live/LoadingCandles.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
 import { room9, room10, room11 } from '../lib/floor/room'
-import { middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
+import { edgeAlpha, middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
 import { RotationGate, QUIET_MS } from '../lib/live/rotation'
@@ -498,7 +498,7 @@ const PAD = () => (portrait.value ? W.value * 0.03 : Math.max(10, W.value * 0.00
 /** v9: the side-wall screens' projected corners (from the floor, box px: bl, br, tr, tl); null = plain rails. */
 const sides9 = shallowRef<NonNullable<import('../lib/floor/scene').Projected['sides']> | null>(null)
 const LANE9 = R11
-  ? { h: 640, aspect: 0.795, cols: 2, rows: 4, fit: 1.2 } // v11 (Dec 21): the curved wall's wings (2.1 m x 2.64 m): 2x4 cards
+  ? { h: 520, aspect: 1.2, cols: 2, rows: 3, fit: 1.2 } // v11b (Dec 21): the backdrop's wing zones (trapezoids, about 1.2:1 on screen): 2x3 cards
   : R10
   ? { h: 560, aspect: 1.6, cols: 2, rows: 3, fit: 1.2 } // v10 (Dec 11 test): the side screens reach the ceiling; 2x3 bigger cards
   : { h: 360, aspect: 3.4, cols: 3, rows: 3, fit: 1.2 /* layout px per on-screen px of the wall screen's longer edge */ } // 3x3 cards per page on the side-wall screens (Dec 9)
@@ -580,11 +580,11 @@ const B3 = { k: 220, speed: 0.3, gap: 0.12, card: 1.6 } // k: CSS px per metre, 
 /** v11: the strip's plan path (the curved wall, around its corners); null on the v10 cylinder */
 const stripTbl = computed(() => { const p = sides9.value?.arc?.path; return p && p.length > 1 ? pathTable(p) : null })
 /** a card's width in metres: v10 1.6 m; v11 keeps the same card shape at the strip's own height */
-const cardM = computed(() => { const a = sides9.value?.arc; return a?.path ? Math.round(1.68 * (a.y1 - a.y0) * 100) / 100 : B3.card })
+const cardM = computed(() => { const a = sides9.value?.arc; return a?.path ? Math.round((a.fade ? 2.4 : 1.68) * (a.y1 - a.y0) * 100) / 100 : B3.card }) // v11b: wider, lower cards as in the mockup
 const bandW = (_it: BandItem) => cardM.value
 const bandEls: HTMLElement[] = []
 const bandHover = ref(false)
-const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / 9 + 'px' } })
+const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / (a.fade ? 7.6 : 9) + 'px' } })
 /** the band's dark housing: flat segments around the arc, a little behind the cards */
 const bandSegs = computed(() => {
   const a = sides9.value?.arc
@@ -664,12 +664,14 @@ function bandTick(now: number) {
     if (!el) return
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L
     if (tb) { // v11: along the curved wall's plan; the card nearest straight ahead names the strategy
-      const half = cardM.value / 2, p = poseAt(tb, u), end = u > tb.len - half // a card stays on the wall: hidden once its edge would pass an end
-      if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && (u < half || end)
-      if (u < half) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
-      if (Math.abs(p.x) < best && !end) { best = Math.abs(p.x); mid = it.desk }
-      if (end) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      const half = cardM.value / 2, p = poseAt(tb, u), off = u < half || u > tb.len - half
+      // v11b: soft ends: a card fades in on the right and out on the left over the fade zone inside the glass (never cut)
+      const alpha = off ? 0 : a.fade ? edgeAlpha(p, cardM.value, a.fade) : 1
+      if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && alpha <= 0.02
+      if (alpha <= 0.001) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      if (Math.abs(p.x) < best && alpha > 0.5) { best = Math.abs(p.x); mid = it.desk }
       if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
+      el.style.opacity = alpha >= 0.999 ? '' : alpha.toFixed(3)
       el.style.transform = `translateZ(${a.f}px) translate3d(${p.x * B3.k}px, ${top}px, ${p.z * B3.k}px) rotateY(${p.rot}rad) translate3d(-50%, 0px, 0px)`
       return
     }
@@ -1817,20 +1819,31 @@ onBeforeUnmount(() => {
 .lf.v9.r10 [data-testid=live-trades] .lf-cards { grid-template-columns: var(--c-far) var(--c-near); }
 /* v11 (Dec 21): the curved EXDAP floor. The wings sit on the LED wall (gentler angle than the v10 side screens): 2x4 cards,
    a lighter near/far compensation; the panels are lit areas of one dark wall (thin green edge, no frame) */
-.lf.v9.r11 .lf-cards, .lf.v9.r11 .lf-cards > .lf-grp { --c-far: 1.1fr; grid-template-rows: repeat(4, minmax(0, 1fr)); }
+.lf.v9.r11 .lf-cards, .lf.v9.r11 .lf-cards > .lf-grp { --c-far: 1.06fr; }
 .lf.r11 { background: #040605; }
 .lf.r11 .lf-top { background: linear-gradient(180deg, rgba(10,9,8,.97), rgba(6,6,5,.93)); border-bottom-color: rgba(214,160,100,.2); }
 .lf.r11 .lf-lane { background: linear-gradient(180deg, rgba(8,24,15,.74), rgba(4,13,8,.84)); border: 1px solid rgba(92,255,152,.22); box-shadow: inset 0 0 calc(28 * var(--u)) rgba(31,166,78,.07); border-radius: calc(10 * var(--u)); }
 .lf.r11 .lf-lane h2 { color: #C9D6CD; }
-/* the strategy readout on the console desk's front (sized from the desk: em units) */
+/* v11b: the strategy readout drawn straight onto the console desk's black glass (no box, no border, no glow); em units from the desk */
 .lf.r11 .lf-foot { align-items: stretch; justify-content: stretch; }
-.lf.r11 .lf-now { width: 100%; height: 100%; max-width: none; box-sizing: border-box; gap: 1.5em; padding: .25em 1.3em .25em 0; border-radius: .45em; border: 1px solid rgba(214,160,100,.26); background: linear-gradient(180deg, rgba(14,13,12,.94), rgba(5,5,5,.96)); box-shadow: inset 0 0 1.4em rgba(0,0,0,.7), 0 0 1.6em rgba(214,140,70,.1); }
-.lf.r11 .lf-now .bar { width: .4em; }
-.lf.r11 .lf-now .who b { font-size: 1.6em; } .lf.r11 .lf-now .who span { font-size: .92em; max-width: 14em; }
-.lf.r11 .lf-now .kv span { font-size: .74em; } .lf.r11 .lf-now .kv b { font-size: 1.5em; } .lf.r11 .lf-now .kv b small { font-size: .62em; }
-.lf.r11 .lf-now .kv.idle b { font-size: 1.2em; }
-.lf.r11 .lf-now .kv.st b.act { color: #3ED67A; } .lf.r11 .lf-now .kv.st b.idle { color: #A9C7B4; }
-.lf.r11 .lf-now .dots { gap: .4em; margin-left: auto; } .lf.r11 .lf-now .dots i { width: .5em; height: .5em; }
+.lf.r11 .lf-now { width: 100%; height: 100%; max-width: none; box-sizing: border-box; gap: 1.5em; padding: 0 .6em; border: none; border-radius: 0; background: none; box-shadow: none; overflow: visible; cursor: pointer; }
+.lf.r11 .lf-now:focus-visible { outline: 1px solid rgba(214,160,100,.5); outline-offset: .2em; }
+.lf.r11 .lf-now .bar { display: none; }
+.lf.r11 .lf-now .who .lbl { font-size: .68em; letter-spacing: .14em; text-transform: uppercase; color: #B9A58C; display: flex; align-items: center; gap: .45em; }
+.lf.r11 .lf-now .who .lbl i { width: .55em; height: .55em; border-radius: 50%; background: var(--sc); box-shadow: 0 0 .5em var(--sc); }
+.lf.r11 .lf-now .who b { font-size: 1.35em; letter-spacing: .02em; text-transform: uppercase; text-shadow: 0 0 .6em rgba(237,245,239,.12); }
+.lf.r11 .lf-now .who span.long { display: none; }
+.lf.r11 .lf-now .who { flex: 0 1 auto; min-width: 7em; }
+.lf.r11 .lf-now .kv { flex: none; align-items: flex-start; white-space: nowrap; }
+.lf.r11 .lf-now .kv span { font-size: .68em; letter-spacing: .14em; color: #B9A58C; white-space: nowrap; }
+.lf.r11 .lf-now .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
+.lf.r11 .lf-now .kv b { font-size: 1.35em; color: #EDF5EF; } .lf.r11 .lf-now .kv b small { font-size: .62em; color: #B9A58C; }
+.lf.r11 .lf-now .up { color: #3ED67A; } .lf.r11 .lf-now .down { color: #FDA4AF; }
+.lf.r11 .lf-now .kv.idle b { font-size: 1.1em; color: #C9BBA6; }
+.lf.r11 .lf-now .kv.st b { text-transform: uppercase; letter-spacing: .04em; display: inline-flex; align-items: center; gap: .4em; }
+.lf.r11 .lf-now .kv.st b::after { content: ''; width: .45em; height: .45em; border-radius: 50%; background: currentColor; box-shadow: 0 0 .5em currentColor; }
+.lf.r11 .lf-now .kv.st b.act { color: #3ED67A; } .lf.r11 .lf-now .kv.st b.idle { color: #C9BBA6; }
+.lf.r11 .lf-now .dots { gap: .4em; margin-left: auto; } .lf.r11 .lf-now .dots i { width: .45em; height: .45em; }
 .lf.r11 :deep(.lf-btc) { border-color: rgba(214,160,100,.16); }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n+1) { --k: 1; }
 .lf.v9.r10 [data-testid=live-waiting] .lf-grp > :nth-child(2n) { --k: 1.1; }
