@@ -5,7 +5,15 @@ import vue from '@vitejs/plugin-vue'
 
 // build id: the open dashboard (a TV, a tablet) polls /version.json and reloads itself after a deploy
 const BUILD_ID = new Date().toISOString()
-const versionFile = { name: 'lq-version', generateBundle(this: any) { this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: BUILD_ID }) }) } }
+// Dec 21: also the entry bundle's file name, which changes with every rebuild (the build-and-publish watcher, scripts/lq-watch.mjs,
+// rebuilds without restarting, so BUILD_ID stays the same there); open pages compare the entry to know a new build is up
+const versionFile = {
+  name: 'lq-version',
+  generateBundle(this: any, _o: unknown, bundle: Record<string, { type: string; isEntry?: boolean; fileName: string }>) {
+    const entry = Object.values(bundle).find((c) => c.type === 'chunk' && c.isEntry)?.fileName ?? null
+    this.emitFile({ type: 'asset', fileName: 'version.json', source: JSON.stringify({ id: entry ? `${BUILD_ID}#${entry}` : BUILD_ID, entry }) })
+  },
+}
 
 export default defineConfig({
   define: { __BUILD_ID__: JSON.stringify(BUILD_ID) },

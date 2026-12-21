@@ -1304,7 +1304,10 @@ async function checkVersion() {
     const r = await fetch(`/version.json?t=${Date.now()}`, { cache: 'no-store' })
     if (!r.ok) return
     const v = await r.json()
-    if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__) return
+    // the running bundle vs the published one (entry file names change with every build, also in the watcher's rebuilds)
+    const mine = (document.querySelector('script[type=module][src*="/assets/index-"]') as HTMLScriptElement | null)?.getAttribute('src')?.replace(/^\//, '') ?? null
+    if (v?.entry && mine) { if (v.entry === mine) return }
+    else if (!v?.id || typeof __BUILD_ID__ === 'undefined' || v.id === __BUILD_ID__ || String(v.id).startsWith(__BUILD_ID__ + '#')) return
     // never mid-interaction: no open detail, no pop-up, no click/touch in the last 45 s
     if (ex.value || alerts.value.length || Date.now() - lastInput < 10_000) return // Dec 21 (Jeremy): live development, updates show within seconds
     location.reload()
