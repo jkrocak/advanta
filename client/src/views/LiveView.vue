@@ -1678,7 +1678,7 @@ const bootT0 = Date.now()
  */
 const boot = reactive({ room: false, pf: false, prov: false, prices: false })
 const bootShown = ref(0)
-let bootDoneAt = 0, bootRaf = 0, bootLast = 0
+let bootDoneAt = 0, bootRaf = 0, bootLast = 0, bootPfWait = 0
 const bootTarget = () => ((boot.room ? 35 : 0) + (boot.pf ? 30 : 0) + (boot.prov ? 25 : 0) + (boot.prices ? 10 : 0)) / 100 // in whole percent: 0.35 + 0.3 + 0.25 + 0.1 is 0.9999999999999999 in floating point
 const bootStep = computed(() => (!boot.room ? 'Opening the floor' : !boot.pf ? 'Portfolio' : !boot.prov ? 'Strategies and market list' : !boot.prices ? 'Prices' : 'Ready'))
 function bootCheck() {
@@ -1686,6 +1686,9 @@ function bootCheck() {
   boot.room = floorOk
   const spy = candles.SPY
   if (spy && spy !== 'loading') boot.prices = true
+  // the portfolio read can be slow while the hourly paper job runs: once the room and the market list are in, wait at most
+  // 4 s for it and open the floor (its panels fill in when it lands)
+  if (boot.room && boot.prov && !boot.pf) { bootPfWait ||= Date.now(); if (Date.now() - bootPfWait > 4000) boot.pf = true }
   const core = boot.room && boot.pf && boot.prov
   if (core && !bootDoneAt) bootDoneAt = Date.now()
   if (core && !boot.prices && Date.now() - bootDoneAt > 1500) boot.prices = true // prices are not worth waiting long for: the wall fills in as they come

@@ -1,8 +1,10 @@
 // lq-watch (Dec 21, 2026; Jeremy: "with Vue.js and PM2 we don't have to run regular checks, just let them do their thing"):
 // live development for lquid.ai. Runs under pm2 as `lquid-client-watch`. Watches the live checkout's client (the folder
-// ~/lquid-active points at), rebuilds on every save with Vite's watch mode (vite only, no type check: a few seconds) and
-// publishes each finished build to /srv/lquid: new assets first, then version.json and index.html last, so a page never
-// loads half a build. Open pages notice the new entry bundle within ~10 s and reload when idle (LiveView checkVersion).
+// ~/lquid-active points at): on a save it runs a FULL `vite build` (no type check; about 20-25 s) into client/dist-live
+// and publishes it to /srv/lquid: new assets first, then version.json and index.html last, so a page never loads half a
+// build. Open pages notice the new entry bundle within ~10 s and reload when idle (LiveView checkVersion).
+// Full builds, not `vite build --watch`: Vite's watch rebuilds lose the floor worker's file (the worker URL became "/",
+// the server answered with index.html and the floor fell back to drawing on the page; seen Dec 21).
 // If ~/lquid-active is pointed elsewhere (lq use), this exits and pm2 starts it again on the new checkout.
 // Client only: the API (pm2 advanta-api) is untouched; API changes still go through `scripts/lq api`.
 // Old asset files stay in /srv/lquid until the next `lq client` / `lq deploy` (rsync --delete) clears them.
@@ -15,28 +17,36 @@ const root = fs.realpathSync(ACTIVE), client = path.join(root, 'client'), out = 
 const log = (...a) => console.log(new Date().toISOString(), ...a)
 log('watching', client, '->', SRV)
 
-const vite = spawn('npx', ['vite', 'build', '--watch', '--outDir', out, '--emptyOutDir', 'false', '--logLevel', 'info'], { cwd: client, stdio: ['ignore', 'pipe', 'pipe'] })
-let busy = false, again = false
-function publish() {
-  if (busy) { again = true; return }
-  busy = true
+let building = false, again = false, timer = null
+function build(reason) {
+  if (building) { again = true; return }
+  building = true
+  const t0 = Date.now()
+  log('build:', reason)
+  const p = spawn('npx', ['vite', 'build', '--outDir', out, '--emptyOutDir', 'true', '--logLevel', 'warn'], { cwd: client, stdio: ['ignore', 'inherit', 'inherit'] })
+  p.on('exit', (code) => {
+    if (code === 0) publish(Date.now() - t0)
+    else log('build failed (exit', code + '): the site keeps the last good build')
+    building = false
+    if (again) { again = false; build('changes during the last build') }
+  })
+}
+function publish(ms) {
   try {
-    if (!fs.existsSync(path.join(out, 'index.html'))) return
     execFileSync('rsync', ['-a', '--exclude', 'index.html', '--exclude', 'version.json', `${out}/`, `${SRV}/`])
     execFileSync('rsync', ['-a', path.join(out, 'version.json'), path.join(out, 'index.html'), `${SRV}/`])
-    log('published', fs.readFileSync(path.join(out, 'version.json'), 'utf8').trim())
+    log(`published in ${Math.round(ms / 1000)} s`, fs.readFileSync(path.join(out, 'version.json'), 'utf8').trim())
   } catch (e) { log('publish failed:', String(e?.message ?? e).slice(0, 300)) }
-  finally { busy = false; if (again) { again = false; setTimeout(publish, 200) } }
 }
-const onOut = (buf) => {
-  const s = buf.toString()
-  process.stdout.write(s)
-  if (/built in \d/.test(s)) publish() // one line per finished (re)build
+// a burst of saves is one build (400 ms quiet)
+const kick = (f) => { clearTimeout(timer); timer = setTimeout(() => build(f || 'change'), 400) }
+for (const p of ['src', 'public', 'index.html', 'vite.config.ts']) {
+  const full = path.join(client, p)
+  if (!fs.existsSync(full)) continue
+  fs.watch(full, { recursive: fs.statSync(full).isDirectory() }, (_e, f) => { if (f && /(^|\/)\.|~$|\.swp$/.test(f)) return; kick(f ? `${p}/${f}` : p) })
 }
-vite.stdout.on('data', onOut)
-vite.stderr.on('data', (b) => process.stderr.write(b))
-vite.on('exit', (code) => { log('vite exited', code); process.exit(code ?? 1) })
+build('start')
 
 // the live pointer moved (lq use): start again on the new checkout
-setInterval(() => { try { if (fs.realpathSync(ACTIVE) !== root) { log('live checkout changed: restarting'); vite.kill(); process.exit(0) } } catch {} }, 10_000)
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { vite.kill(); process.exit(0) })
+setInterval(() => { try { if (fs.realpathSync(ACTIVE) !== root) { log('live checkout changed: restarting'); process.exit(0) } } catch {} }, 10_000)
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => process.exit(0))

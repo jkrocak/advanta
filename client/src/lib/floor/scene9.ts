@@ -61,7 +61,7 @@ export const ROOMS = {
   r10: { man: 'manifest-r10.json?v=10c', plate: 'room10-plate.jpg?v=10c', order: [3, 2, 4, 1, 5, 0, 6, 9, 8, 10, 7, 11] },
   /** v11 (Dec 21): the curved EXDAP floor on the approved blank backdrop (room11b-plate.webp, 1920x1080; manifest from
    * scripts/floor/build_manifest_r11b.mjs). The Blender plate (room11-plate.jpg, manifest-r11.json) stays for rollback. */
-  r11: { man: 'manifest-r11c.json?v=11c', plate: 'room11b-plate.webp?v=11b', order: [] as number[] }, // v11c: the same backdrop, the wall as a fitted cylinder (build_manifest_r11c.mjs)
+  r11: { man: 'manifest-r11c.json?v=11d', plate: 'room11b-plate.webp?v=11b', order: [] as number[] }, // v11c: the same backdrop, the wall as a fitted cylinder (build_manifest_r11c.mjs)
 } as const
 export type RoomId = keyof typeof ROOMS
 /** The room from the page address: r10 is the default since Dec 14 (room10() in room.ts); ?room=v9 brings back the desk room. */

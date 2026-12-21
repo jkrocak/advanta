@@ -702,7 +702,7 @@ onBeforeUnmount(() => { ro?.disconnect(); clearInterval(rotTimer); document.remo
 .tf-frames .cvf.detail { fill: #03100a; fill-opacity: .97; stroke: rgba(92,255,152,.3); }
 /* the stock detail open on the curved wall: the wall's own panels (and their blocks) step back underneath it */
 .tf.r11 .cv-on.wd-open > .tw-pf [data-cv], .tf.r11 .cv-on.wd-open > .tw-mid [data-cv], .tf.r11 .cv-on.wd-open > .tw-sec [data-cv] { visibility: hidden; }
-.tf.r11 .cv-on.tf-wall { gap: .7em; overflow: visible; }
+.tf.r11 .cv-on.tf-wall { gap: .7em; overflow: visible; padding: 0; border: 0; } /* the panels fill the zone edge to edge, like the wings: one top line, one bottom line */
 .tf.r11 .cv-on .tw-pf, .tf.r11 .cv-on .tw-mid, .tf.r11 .cv-on .tw-sec { background: none; border-color: transparent; box-shadow: none; overflow: visible; }
 .tw-slice { position: absolute; top: 0; height: 100%; display: block; }
 .tw-empty { height: 100%; display: flex; align-items: center; justify-content: center; } .tw-loading { font-size: .85em; letter-spacing: .12em; text-transform: uppercase; color: #8FA396; }

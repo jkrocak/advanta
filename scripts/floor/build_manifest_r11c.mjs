@@ -26,11 +26,14 @@ const glassT = (Math.abs(tOf(0.0883)) + Math.abs(tOf(0.9203))) / 2
 const ribT = sym(0.226, 0.775), wallT = sym(0.294, 0.707), stripT = sym(0.104, 0.896)
 const wingOut = sym(0.108, 0.892), wingIn = sym(0.285, 0.715)
 const wingTop = (yOf(0.108, 0.252) + yOf(0.285, 0.296)) / 2, wingBot = (yOf(0.108, 0.552) + yOf(0.285, 0.548)) / 2
+// Dec 21 (Jeremy): the wings and the centre panels share one top and one bottom (they line up along the curve), and the
+// news ribbon runs the full width, over the wings
+const panelTop = yOf(0.5, 0.302), panelBot = (yOf(0.5, 0.540) + wingBot) / 2
 const zones = {
-  ribbon: patch(-ribT, ribT, yOf(0.5, 0.294), yOf(0.5, 0.252)),
-  wall: patch(-wallT, wallT, yOf(0.5, 0.540), yOf(0.5, 0.302)),
-  wait: patch(-wingOut, -wingIn, wingBot, wingTop),
-  trades: patch(wingIn, wingOut, wingBot, wingTop),
+  ribbon: patch(-wingOut, wingOut, yOf(0.5, 0.294), yOf(0.5, 0.252)),
+  wall: patch(-wallT, wallT, panelBot, panelTop),
+  wait: patch(-wingOut, -wingIn, panelBot, panelTop),
+  trades: patch(wingIn, wingOut, panelBot, panelTop),
   strip: patch(-stripT, stripT, yOf(0.5, 0.650), yOf(0.5, 0.566)),
 }
 // the console desk's front (flat, frontal): image box -> a plane facing the camera at depth D
