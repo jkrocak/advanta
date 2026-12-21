@@ -1833,7 +1833,7 @@ onBeforeUnmount(() => {
 .lf.r11 .lf-now .who .lbl i { width: .55em; height: .55em; border-radius: 50%; background: var(--sc); box-shadow: 0 0 .5em var(--sc); }
 .lf.r11 .lf-now .who b { font-size: 1.35em; letter-spacing: .02em; text-transform: uppercase; text-shadow: 0 0 .6em rgba(237,245,239,.12); }
 .lf.r11 .lf-now .who span.long { display: none; }
-.lf.r11 .lf-now .who { flex: 0 1 auto; min-width: 7em; }
+.lf.r11 .lf-now .who { flex: none; min-width: 7em; }
 .lf.r11 .lf-now .kv { flex: none; align-items: flex-start; white-space: nowrap; }
 .lf.r11 .lf-now .kv span { font-size: .68em; letter-spacing: .14em; color: #B9A58C; white-space: nowrap; }
 .lf.r11 .lf-now .who b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 12em; }
