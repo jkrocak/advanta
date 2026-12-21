@@ -145,7 +145,7 @@
               </table>
             </div>
             <ul class="mt-2 space-y-1.5">
-              <li v-for="c in d.checks" :key="c.key" class="text-xs"><span class="fl-chip" :class="chipClass(c)">{{ CHECK_LABEL[c.key] }}: {{ c.text }}</span> <span class="muted">{{ explain(c, d) }}</span></li>
+              <li v-for="c in (d.checks as Check[])" :key="c.key" class="text-xs"><span class="fl-chip" :class="chipClass(c)">{{ CHECK_LABEL[c.key] }}: {{ c.text }}</span> <span class="muted">{{ explain(c, d) }}</span></li>
             </ul>
           </details>
         </template>
@@ -167,7 +167,7 @@ import FlowMini from '../components/flow/FlowMini.vue'
 import FlowDetailChart from '../components/flow/FlowDetailChart.vue'
 import {
   READ_ONLY_PILL, SCORE_TIP, CHECK_LABEL, breadthBar, breadthText, breakdown, checksBadge, chipClass, diverging, explain, loadingText, moveOf,
-  pct, pollMs, price, rankSide, scoreText, sharedMax, sparkPoints, tone, type Mode, type Overview, type Row, type SectorRow, type Side,
+  pct, pollMs, price, rankSide, scoreText, sharedMax, sparkPoints, tone, type Check, type Mode, type Overview, type Row, type SectorRow, type Side,
 } from '../lib/flow'
 
 defineProps<{ inPanel?: boolean }>()
