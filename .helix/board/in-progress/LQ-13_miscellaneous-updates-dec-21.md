@@ -23,7 +23,7 @@ Small changes collected in the miscellaneous bucket, built and reviewed together
 - [x] Curved trading floor: every section (the header border, Potential buys, In trades and the bottom ticker) shares one left edge and one right edge, and the gap from those edges to the sides of the screen equals the gap above the header
 - [x] Bottom ticker: replace the whole-card fade-in with edge fades (black-to-transparent gradient on both ends) so cards appear gradually as they slide in on one side and fade away gradually as they slide out on the other
 - [x] Bring the curved one-screen floor (flow-view) into lquid-mvp, so both fixes are made on it and not on the old layout
-- [ ] Clean up: remove the curved-floor-v2, alab-channel and flow-view branches and their build folders, after checking each is fully in lquid-mvp
+- [ ] Clean up: remove the curved-floor-v2 and alab-channel branches and their build folders after checking each is fully in lquid-mvp; flow-view stays for now because the live site still runs from it
 
 ## History
 - 2026-12-21 created, 1 unit proposed (Claude (Helix chat))
@@ -39,3 +39,4 @@ Small changes collected in the miscellaneous bucket, built and reviewed together
 - 2026-12-22 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-22 ticked criterion 1 (Claude (Helix chat))
 - 2026-12-22 ticked criterion 3 (Claude (Helix chat))
+- 2026-12-22 edited acceptance criteria (Claude (Helix chat))
