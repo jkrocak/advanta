@@ -47,5 +47,11 @@ Products look and read like professional software. Each project keeps these as d
 - **Touch and access:** targets at least 44 px on touch screens; visible focus; it works at phone width and with reduced motion.
 - When a task changes the interface, check the change against this list before calling it done, and say if it adds a token.
 
+## Design kit
+- **Every project with a user interface keeps a design kit** in `design/`: its design tokens and one page, `design/kit.html`, showing every common element in the project's own style: type and colours, buttons, inputs and controls (fields, toggles, sliders, selects), the sign-in form, header and menus, cards, dialogs, empty states, and its motion (transitions, hover and loading effects).
+- **Kit first.** The kit is built and approved before the screens that use it; it is where the look gets settled, on one page. Screens then use the kit's elements as they are.
+- **A new element goes into the kit first**, then into the screen. A change to an element is made in the kit and follows everywhere it is used.
+- The kit uses the project's real tokens and works at phone width and with reduced motion, like the product.
+
 ## Communication
 Short, plain sentences. Lead with the answer. When you change something, list what changed. Ask at most one question at a time, the most important one.
