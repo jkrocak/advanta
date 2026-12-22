@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-21
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-22
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-22
+accepted_by: Jeremy (temporary)
+final_units: 1
 batch: yes
 needs:
 blocks:
@@ -43,3 +43,4 @@ Small changes collected in the miscellaneous bucket, built and reviewed together
 - 2026-12-22 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-22 ticked criterion 4 (Claude (Helix chat))
 - 2026-12-22 in-progress → review (Claude (Helix chat))
+- 2026-12-22 accepted (Jeremy (temporary)), 1 unit
