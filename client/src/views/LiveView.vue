@@ -335,7 +335,7 @@ import LoadingCandles from '../components/live/LoadingCandles.vue'
 import { applyDeskPanels, deriveDesks, floorDeskId, mergeDeskFamilies, scanInfo } from '../lib/floor/desks'
 import { deskBoards } from '../lib/floor/board'
 import { room9, room10, room11 } from '../lib/floor/room'
-import { edgeAlpha, middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
+import { edgeAlpha, edgeMask, maskCss, middleOf, pathTable, poseAt } from '../lib/floor/stripPath'
 import { curvePass, curveReset, kAt, onCurveFrame, setCurveFrames, unrollSize, type Unroll } from '../lib/floor/curve'
 import { quadMatrix3d } from '../lib/floor/homography'
 import { deskHealth, deskPnl } from '../lib/floor/deskTone'
@@ -618,6 +618,7 @@ const stripTbl = computed(() => { const p = sides9.value?.arc?.path; return p &&
 const cardM = computed(() => { const a = sides9.value?.arc; return a?.path ? Math.round((a.fade ? 2.4 : 1.68) * (a.y1 - a.y0) * 100) / 100 : B3.card }) // v11b: wider, lower cards as in the mockup
 const bandW = (_it: BandItem) => cardM.value
 const bandEls: HTMLElement[] = []
+const bandMasks = new WeakMap<HTMLElement, string>() // LQ-13: each card's edge mask as last written (written only on change)
 const bandHover = ref(false)
 const bandStyle = computed(() => { const a = sides9.value?.arc; if (!a) return {}; return { left: '0px', top: TOP + 'px', width: W.value + 'px', height: H.value - TOP + 'px', perspective: a.f + 'px', perspectiveOrigin: `${a.ox}px ${a.oy}px`, '--ox': a.ox + 'px', '--oy': a.oy + 'px', '--bh': (a.y1 - a.y0) * B3.k + 'px', fontSize: ((a.y1 - a.y0) * B3.k) / (a.fade ? 7.6 : 9) + 'px' } })
 /** the band's dark housing: flat segments around the arc, a little behind the cards */
@@ -699,14 +700,20 @@ function bandTick(now: number) {
     if (!el) return
     const u = (((pos[i] - bandT * B3.speed) % L) + L) % L
     if (tb) { // v11: along the curved wall's plan; the card nearest straight ahead names the strategy
-      const half = cardM.value / 2, p = poseAt(tb, u), off = u < half || u > tb.len - half
-      // v11b: soft ends: a card fades in on the right and out on the left over the fade zone inside the glass (never cut)
-      const alpha = off ? 0 : a.fade ? edgeAlpha(p, cardM.value, a.fade) : 1
+      // LQ-13: with soft ends a card runs on past each end of the glass (s below 0 or above the path's length) and its
+      // edges fade: the part of the card inside a fade zone is see-through, so it slides in leading edge first on the
+      // right and goes trailing edge last on the left (no whole-card fade). Without soft ends it stays on the path.
+      const half = cardM.value / 2, f = a.fade, s = f && u > L - half ? u - L : u
+      const off = f ? s >= tb.len + half : u < half || u > tb.len - half
+      const p = poseAt(tb, s, !!f)
+      const mask = off || !f ? null : edgeMask(p, cardM.value, f)
+      const alpha = off ? 0 : f ? edgeAlpha(p, cardM.value, f) : 1 // the whole card on the glass: names the strategy, keeps a selection
       if (selSym && it.t?.symbol === selSym) selOut = (selOut ?? true) && alpha <= 0.02
-      if (alpha <= 0.001) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
+      if (off || (mask && Math.max(...mask) <= 0.001)) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
       if (Math.abs(p.x) < best && alpha > 0.5) { best = Math.abs(p.x); mid = it.desk }
       if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
-      el.style.opacity = alpha >= 0.999 ? '' : alpha.toFixed(3)
+      const m = mask ? maskCss(mask) : ''
+      if (bandMasks.get(el) !== m) { bandMasks.set(el, m); el.style.setProperty('mask-image', m); el.style.setProperty('-webkit-mask-image', m) }
       el.style.transform = `translateZ(${a.f}px) translate3d(${p.x * B3.k}px, ${top}px, ${p.z * B3.k}px) rotateY(${p.rot}rad) translate3d(-50%, 0px, 0px)`
       return
     }

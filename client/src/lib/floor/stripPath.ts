@@ -13,13 +13,19 @@ export function pathTable(pts: [number, number][]): PathTable {
   return { pts, cum, len: cum[cum.length - 1] ?? 0 }
 }
 
-/** the pose at arc length s (clamped to the path); rot: CSS rotateY radians so the card's x axis follows the path */
-export function poseAt(t: PathTable, s: number): StripPose {
+/**
+ * the pose at arc length s; rot: CSS rotateY radians so the card's x axis follows the path. Outside the path it is
+ * clamped to the end, or with `extend` carried on straight along the end segment (LQ-13: a card slides in past the
+ * glass's end, where its edge mask keeps it invisible, instead of appearing at the end).
+ */
+export function poseAt(t: PathTable, s: number, extend = false): StripPose {
   const { pts, cum } = t
   if (pts.length < 2) return { x: pts[0]?.[0] ?? 0, z: pts[0]?.[1] ?? 0, rot: 0 }
-  const q = Math.max(0, Math.min(t.len, s))
+  const q = extend ? s : Math.max(0, Math.min(t.len, s))
   let lo = 0, hi = cum.length - 1
-  while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= q) lo = m; else hi = m }
+  if (q <= 0) hi = 1
+  else if (q >= t.len) lo = cum.length - 2
+  else while (hi - lo > 1) { const m = (lo + hi) >> 1; if (cum[m] <= q) lo = m; else hi = m }
   const seg = cum[hi] - cum[lo] || 1, f = (q - cum[lo]) / seg
   const [x0, z0] = pts[lo], [x1, z1] = pts[hi]
   const dx = (x1 - x0) / seg, dz = (z1 - z0) / seg
@@ -50,4 +56,28 @@ export function edgeAlpha(p: StripPose, widthM: number, f: { u0: number; u1: num
   const span = f.r - f.l
   const uc = (p.x / d - f.l) / span, half = ((widthM / 2) * Math.abs(Math.cos(p.rot))) / d / span
   return Math.min(smoothstep((uc - half - f.u0) / f.w), smoothstep((f.u1 - (uc + half)) / f.w))
+}
+
+/**
+ * LQ-13 (Dec 21, Jeremy: cards fade in and out at the edges, not whole): how see-through each part of a strip card is.
+ * n samples evenly across the card, its left edge to its right (the card's own x axis), each by where that point falls
+ * on the glass: 0 at a glass end, 1 a fade zone w inside it, smoothstep between. A card entering on the right shows its
+ * leading (left) edge first; leaving on the left, its trailing (right) side goes last.
+ */
+export function edgeMask(p: StripPose, widthM: number, f: { u0: number; u1: number; w: number; l: number; r: number }, n = 9): number[] {
+  const span = f.r - f.l, cx = Math.cos(p.rot), cz = -Math.sin(p.rot), out: number[] = []
+  for (let i = 0; i < n; i++) {
+    const s = (i / (n - 1) - 0.5) * widthM, X = p.x + s * cx, d = -(p.z + s * cz)
+    if (!(d > 0)) { out.push(0); continue }
+    const u = (X / d - f.l) / span
+    out.push(Math.min(smoothstep((u - f.u0) / f.w), smoothstep((f.u1 - u) / f.w)))
+  }
+  return out
+}
+
+/** the CSS mask for edgeMask's samples: '' when the whole card shows; else a left-to-right gradient, solid to clear */
+export function maskCss(a: number[]): string {
+  if (a.every((v) => v >= 0.995)) return ''
+  const n = a.length - 1
+  return `linear-gradient(90deg,${a.map((v, i) => `rgba(0,0,0,${(Math.round(v * 100) / 100).toString()}) ${(Math.round((i / n) * 1000) / 10).toString()}%`).join(',')})`
 }

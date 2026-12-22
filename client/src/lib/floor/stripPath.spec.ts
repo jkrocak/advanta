@@ -70,3 +70,42 @@ describe('strip edge fades (v11b)', () => {
     expect(smoothstep(-1)).toBe(0); expect(smoothstep(2)).toBe(1)
   })
 })
+
+import { edgeMask, maskCss } from './stripPath'
+describe('strip edge masks (LQ-13)', () => {
+  const f = { u0: 0.104, u1: 0.896, w: 0.07, l: -1, r: 1 }
+  const at = (u: number) => ({ x: (-1 + 2 * u) * 10, z: -10, rot: 0 })
+  const half = 1.5 / 2 / 10 / 2 // a 1.5 m card is 0.075 of the width: half of it 0.0375
+  it('a card in the middle is solid all across: no mask', () => {
+    const m = edgeMask(at(0.5), 1.5, f)
+    expect(m.every((v) => v === 1)).toBe(true)
+    expect(maskCss(m)).toBe('')
+  })
+  it('entering on the right: its leading (left) edge shows first, the part still at the glass end is clear', () => {
+    const m = edgeMask(at(0.896 - half + 0.02), 1.5, f) // right edge 0.02 past the glass end
+    expect(m[0]).toBeGreaterThan(0)
+    expect(m[m.length - 1]).toBe(0)
+    for (let i = 1; i < m.length; i++) expect(m[i]).toBeLessThanOrEqual(m[i - 1] + 1e-12) // fades toward the right
+  })
+  it('leaving on the left: its trailing (right) side goes last', () => {
+    const m = edgeMask(at(0.104 + half - 0.03), 1.5, f)
+    expect(m[0]).toBe(0)
+    expect(m[m.length - 1]).toBeGreaterThan(m[0])
+    for (let i = 1; i < m.length; i++) expect(m[i]).toBeGreaterThanOrEqual(m[i - 1] - 1e-12)
+  })
+  it('fully past an end: nothing shows', () => {
+    expect(Math.max(...edgeMask(at(0.896 + half + 0.01), 1.5, f))).toBe(0)
+    expect(Math.max(...edgeMask(at(0.104 - half - 0.01), 1.5, f))).toBe(0)
+  })
+  it('the mask is a left-to-right gradient from the samples', () => {
+    expect(maskCss([0, 0.5, 1])).toBe('linear-gradient(90deg,rgba(0,0,0,0) 0%,rgba(0,0,0,0.5) 50%,rgba(0,0,0,1) 100%)')
+  })
+  it('a pose past the path end carries on straight along the end segment', () => {
+    const t = pathTable(plan), end = poseAt(t, t.len), past = poseAt(t, t.len + 1, true)
+    expect(Math.hypot(past.x - end.x, past.z - end.z)).toBeCloseTo(1, 9)
+    expect(past.rot).toBeCloseTo(end.rot, 9)
+    const before = poseAt(t, -1, true), start = poseAt(t, 0)
+    expect(Math.hypot(before.x - start.x, before.z - start.z)).toBeCloseTo(1, 9)
+    expect(poseAt(t, t.len + 1)).toEqual(end) // without extend it still clamps
+  })
+})
