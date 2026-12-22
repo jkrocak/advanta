@@ -10,11 +10,11 @@ Product naming: **Advanta** is the repo and project name; **LQUID** is the produ
 
 1. **Never read `server/.env*`, and never print a secret, key or token** (not in chat, logs, commits, docs or Jira). Do not open `.env` files, `~/.ssh`, `~/.pm2/dump.pm2` or any credential file. The variable names are listed in [docs/DEPLOY.md](docs/DEPLOY.md). If you need a value changed, ask the owner.
 2. **The owner makes root and env changes:** Caddy, systemd, users, packages, `server/.env`, firewall, DNS. If a task needs one, write the exact steps for the owner and stop.
-3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when the owner decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. On the Helix board, a ticket that changes trading logic states its reason, goal and exit in the ticket before its size is approved (while a ticket holds the site, its server code runs against the real paper accounts). Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
+3. **No trading-logic change without a stated reason, goal and exit.** Strategy rules, sizing, caps, entries, exits, universe, news veto and scoring only change when the owner decides it and the change names why, what it should achieve and how we stop or undo it. Display-only work is fine. A ticket that changes trading logic states its reason, goal and exit in the ticket before work starts (while a ticket holds the site, its server code runs against the real paper accounts). Specs: [docs/LQUID-MVP-PLAN.md](docs/LQUID-MVP-PLAN.md) and the strategy docs below.
 4. **Nothing random goes into trading.** Entries, exits, sizing and ranking are deterministic and pre-registered. The random control accounts (`random_1h`, `random_4h`) were retired on Dec 4, 2026 (archived, not deleted). The `counterpart` field on real range_reversion trades is measurement only: a seeded comparison stock stored on the real position record. It has no account, no orders and never feeds a decision.
 5. **Keep the paper accounts and their history intact.** Never reset, delete, rewrite, backfill or re-run them. Frozen positions stay frozen. No scripts under `server/scripts/` that write to the database unless the owner asked for that exact run.
 6. **Never force-push or rewrite history.** No `--force`, `--no-verify`, `rebase`, `reset --hard`, `commit --amend` on pushed commits. Rollback is a new commit or a deploy rollback ([docs/GIT.md](docs/GIT.md)).
-7. **Builds never deploy.** A Helix build commits on its own ticket branch, runs the tests and shows its work with `scripts/lq shot --local`. It never runs `lq deploy`, `lq client`, `lq api`, `lq use`, `lq merge` or `lq push`, and never restarts the API. Helix puts work on the site, merges it on acceptance and pushes (see "How Work Happens" below).
+7. **Builds never deploy.** A build commits on its own ticket branch. It never runs `lq deploy`, `lq client`, `lq api`, `lq use`, `lq merge` or `lq push`, and never restarts the API. Helix puts work on the site, merges it on acceptance and pushes (see "How Work Happens" below).
 8. **Do not touch other things on the server:** other pm2 apps, other checkouts, Caddy, ports you did not start. LQUID uses API port 3010 (127.0.0.1) only.
 
 ## How The Server Is Laid Out
@@ -29,15 +29,16 @@ Product naming: **Advanta** is the repo and project name; **LQUID** is the produ
 | Client (static) | built in `<checkout>/client/dist`, copied to `/srv/lquid/`, served by Caddy at lquid.ai (no site gate since Dec 13; the app sign-in is the login, sign-up closed) |
 | Backups and deploy log | `~/lquid-backups/` (`deploys.log` lists every deploy) |
 
-## How Work Happens (Helix)
+## How Work Happens
 
-Work is planned and tracked on the Helix board (`.helix/`). One ticket, one branch, one build folder:
+Work is tracked as tickets in `.helix/` (the work record, kept by EXDAP's workspace, Helix; read it, don't edit it). One ticket, one branch, one build folder:
 
-1. A ticket is shaped and sized in its Helix chat; a person approves the size. A ticket that changes trading logic states its reason, goal and exit before approval (hard rule 3).
-2. Moving it to In progress starts its build: Claude works in `/home/dev/.helix/repos/lquid.builds/lq-N` on branch `idea/lq-N`, does what the acceptance criteria ask, runs the tests (`npx vitest run` in `server/` and `client/`), commits on that branch and moves the ticket to review.
-3. Showing the work: `scripts/lq shot --local` takes headless screenshots of the build folder's own `client/dist` (build it first with `cd client && npx vite build`). Nothing live is read or changed It signs in with the screenshot test account from `/home/dev/lquid-shot.env` (outside the repo; never open, print or commit it) and shoots the floor and the Strategies sheet; without the file it says so and checks the login page only. `scripts/lq shot-user` recreates the file ([docs/DEPLOY.md](docs/DEPLOY.md), Screenshot login).
-4. Helix runs the site: `scripts/lq use idea/lq-N` puts a ticket's branch on lquid.ai, `scripts/lq check` confirms health, and the build that holds the site may run `scripts/lq deploy --fast` (the pipeline's refresh). On acceptance Helix merges the branch into `lquid-mvp`, puts `lquid-mvp` back on the site and pushes. `scripts/lq where <branch>` shows which folder `lq use` would put live, without changing anything.
-5. Builds never deploy, merge or push themselves (hard rule 7). Helix sets `LQ_MAIN` and `LQ_WORKTREES` so `scripts/lq` finds its folders (`.helix/pipeline.json`).
+1. A ticket that changes trading logic states its reason, goal and exit before work starts (hard rule 3).
+2. A build works in `/home/dev/.helix/repos/lquid.builds/lq-N` on branch `idea/lq-N`, does what the acceptance criteria ask and commits on that branch. When to test and when to take pictures follows STANDARDS.md ("Iterating and testing", "Screenshots and video"): not after every small change.
+3. Tests: `npx vitest run` in `server/` and `client/` runs the full suites, once, when the work is finished. While iterating, run only the test file for what changed (`npx vitest run <file>`).
+4. Pictures, when one is needed: `scripts/lq shot --local` takes headless screenshots of the build folder's own `client/dist` (build it first with `cd client && npx vite build`). Nothing live is read or changed. It signs in with the screenshot test account from `/home/dev/lquid-shot.env` (outside the repo; never open, print or commit it) and shoots the floor and the Strategies sheet; without the file it says so and checks the login page only. `scripts/lq shot-user` recreates the file ([docs/DEPLOY.md](docs/DEPLOY.md), Screenshot login).
+5. The site: Helix runs it. `scripts/lq use idea/lq-N` puts a ticket's branch on lquid.ai, `scripts/lq check` confirms health, and the build that holds the site may run `scripts/lq deploy --fast` (the pipeline's refresh). On acceptance Helix merges the branch into `lquid-mvp`, puts `lquid-mvp` back on the site and pushes. `scripts/lq where <branch>` shows which folder `lq use` would put live, without changing anything.
+6. Builds never deploy, merge or push themselves (hard rule 7). Helix sets `LQ_MAIN` and `LQ_WORKTREES` so `scripts/lq` finds its folders (`.helix/pipeline.json`).
 
 If the session runs as root, run `lq` as dev in a clean login shell: `runuser -l dev -c 'cd /home/dev/.helix/repos/lquid && scripts/lq status'` (a plain `runuser -u dev` keeps root's VS Code `NODE_OPTIONS` and the build fails).
 
@@ -89,8 +90,8 @@ Manual fallback (only when Helix is not available and the owner asks for it): `s
 - Keep responses short. Bullets over paragraphs.
 - Small, targeted changes: read the file, edit, test, commit. No broad exploration for a one-file fix.
 - **Related features too:** when a change is asked for, look for features of the same kind across the app and update them when it fits (one table → check the other tables; a gesture on one list → the other lists). Say which ones changed and which were left alone.
-- At the end of a build, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked (tests, build, headless look, console errors).
-- For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first. Match the existing look.
+- At the end of a build, say what changed, the time in Central Time (the server clock is UTC; CT is UTC-6), and what you checked.
+- For anything user-facing, read [docs/DESIGN.md](docs/DESIGN.md) first: this project's colours, type and look, on top of the design standards in STANDARDS.md. Match the existing look.
 - Commit only files you changed, with a clear message. Do not commit `dist/`, `node_modules`, logs or anything from `~/lquid-backups`.
 - Add to [docs/LQUID-DAILY-LOG.md](docs/LQUID-DAILY-LOG.md) only when asked or when a trading-relevant fact changes.
 - Long-running tasks (renders, builds, big tests): say when one starts, with a rough time estimate when you can give one, then post short updates at milestones (about halfway, nearly done, final review). Keep them to one line.
