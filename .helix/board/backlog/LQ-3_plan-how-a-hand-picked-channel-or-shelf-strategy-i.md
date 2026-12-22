@@ -14,7 +14,7 @@ needs:
 blocks:
 relates: LQ-2
 later: 2026-12-17
-rank: 2
+rank: 4
 asked: Work out how a hand-picked channel or shelf strategy gets switched on, since the current manual setup won't scale past one stock. It should be planned before more stocks use it.
 ---
 Jeremy finds setups like the ALAB channel by watching the price himself; before this grows past one stock we need to decide how such a strategy goes into effect.

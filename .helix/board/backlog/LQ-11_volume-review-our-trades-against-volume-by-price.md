@@ -14,7 +14,7 @@ needs:
 blocks:
 relates: LQ-7
 later:
-rank:
+rank: 7
 asked: Jeremy asked for a read-only table comparing each of our paper trades' entry, stop and target with volume by price before entry, including the 3-year big shelf. It was split out of LQ-7 on Dec 18 when LQ-7 became the shelf study.
 ---
 Several of our own paper trades looked way off against volume by price, with stops or targets where volume says the opposite, and some looked like they could be shorts.
