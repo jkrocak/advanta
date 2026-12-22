@@ -101,9 +101,11 @@ Manual fallback (only when Helix is not available and the owner asks for it): `s
 - Reviews and findings: one item at a time. Name the areas in one line (for example "issues in the ticker, the desks and the header"), then give only the highest item and wait for direction. Later items often change after that discussion, so do not list them all.
 - Screenshots: judge from the conversation whether the user is at a screen watching the app. If they are, send none unless they ask for a preview, mock-up or example; then send the fewest that answer it. If they say they are away (not at the desk, on a phone or tablet, remote), send screenshots when they help, still few.
 
-<!-- helix:start · managed by Helix: this block is replaced when Helix updates its instructions -->
-## Helix
-This project is planned and tracked in Helix, EXDAP's project workspace. The board (tickets and units of work) is in `.helix/`; how it works and the rules for changing it are in `.helix/HELIX.md`:
+<!-- exdap:start · maintained by EXDAP: this block is replaced when the standards are updated -->
+## Standards
+Review `STANDARDS.md` (EXDAP's standards, maintained by Exchange Data Applications, LLC; don't modify it). It is the baseline for all work here: where this file says something different for this project, this file wins, except for the items it marks Required. Project-specific standards go in this file, not in STANDARDS.md.
 
-@.helix/HELIX.md
-<!-- helix:end -->
+@STANDARDS.md
+
+The `.helix/` folder is this project's work record (tasks and their history), kept by EXDAP's workspace: read it, don't edit it.
+<!-- exdap:end -->
