@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { readFileSync } from 'fs'
+import { join } from 'path'
 import { depthAt, facetTransform, framePath, kAt, project, unrollSize, unrollT, unrollY, type CylView } from './curve'
 
 // the v11c wall: R 6.5 m, axis 3.29 m ahead of the camera, eye 2.75 m; a 1920 px wide view (f = 1150 px)
@@ -55,5 +57,30 @@ describe('curved wall (v11c)', () => {
     // with r = 0: 6 corner samples, then the top run's 19 inner samples (left to right)
     const end = pts[6], mid = pts[6 + 9]
     expect(mid[1]).toBeGreaterThan(end[1] + 5) // lower on screen in the middle: the far centre of a concave wall
+  })
+})
+
+describe('one left and one right edge (LQ-13)', () => {
+  // the floor's own manifest: the news ribbon, both wings and the stock strip share their outer edges, and the gap from
+  // that edge to the glass's side equals the gap above the ribbon (as seen, at the ribbon's top corner)
+  const man = JSON.parse(readFileSync(join(__dirname, '../../../public/floor/manifest-r11c.json'), 'utf8'))
+  const z = man.cyl.zones, tE = z.ribbon.t1, top = man.cyl.glassY[1]
+  const view: CylView = { ...cv, axisZ: man.cyl.axisZ, R: man.cyl.R, glassT: man.cyl.glassT, eye: man.camera.pos[1] }
+  it('every section shares the same left and right edge', () => {
+    for (const s of [z.ribbon, z.strip]) { expect(s.t0).toBe(-tE); expect(s.t1).toBe(tE) }
+    expect(z.wait.t0).toBe(-tE)
+    expect(z.trades.t1).toBe(tE)
+    expect(z.ribbon.t0).toBe(-z.ribbon.t1)
+  })
+  it('the side gap equals the top gap, within a pixel on a 1920 px screen', () => {
+    for (const side of [1, -1]) {
+      const corner = project(view, side * tE, z.ribbon.y1), glassSide = project(view, side * man.cyl.glassT, z.ribbon.y1), glassTop = project(view, side * tE, top)
+      expect(Math.abs(Math.abs(glassSide.x - corner.x) - (corner.y - glassTop.y))).toBeLessThan(1)
+    }
+  })
+  it('the strip ends where its cards fade out: on the shared edge, inside the glass', () => {
+    const uOf = (t: number) => { const p = project(view, t, view.eye); return (p.x - view.ox) / view.f / (man.plate.right - man.plate.left) + 0.5 }
+    expect(man.strip.u0).toBeCloseTo(uOf(-tE), 3)
+    expect(man.strip.u1).toBeCloseTo(uOf(tE), 3)
   })
 })

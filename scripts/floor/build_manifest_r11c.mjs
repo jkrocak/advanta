@@ -23,14 +23,29 @@ const patch = (t0, t1, y0, y1) => ({ t0: r4(t0), t1: r4(t1), y0: r4(y0), y1: r4(
 const corners = (p) => [onGlass(p.t0, p.y0), onGlass(p.t1, p.y0), onGlass(p.t1, p.y1), onGlass(p.t0, p.y1)]
 
 const glassT = (Math.abs(tOf(0.0883)) + Math.abs(tOf(0.9203))) / 2
-const ribT = sym(0.226, 0.775), wallT = sym(0.294, 0.707), stripT = sym(0.104, 0.896)
-const wingOut = sym(0.108, 0.892), wingIn = sym(0.285, 0.715)
+const uOf = (t) => 0.5 + (FIT.fx * Math.sin(t)) / (FIT.a + Math.cos(t)) // image u of the glass at angle t
+const vAtY = (t, y) => FIT.vh - (FIT.fx * AR * ((y - EYE) / R)) / (FIT.a + Math.cos(t)) // image v of height y (m) at angle t
+/**
+ * LQ-13 (Dec 22, Jeremy: "everything on the left and right side should align ... the padding we have at the top should be
+ * on the sides as well, the same equal distance"): one left and one right edge for every section (news ribbon, wings,
+ * stock strip), set so the gap from the edge to the glass's side equals the gap from the ribbon's top to the glass's top,
+ * as seen (on screen, at the ribbon's top corner). Both in image heights.
+ */
+function sideEdge(topY) {
+  const gaps = (t) => ({ side: (uOf(glassT) - uOf(t)) * AR, top: vAtY(t, topY) - vAtY(t, EYE + FIT.Y1 * R) })
+  let lo = 0, hi = glassT
+  for (let k = 0; k < 60; k++) { const m = (lo + hi) / 2, g = gaps(m); if (g.side > g.top) lo = m; else hi = m }
+  return (lo + hi) / 2
+}
+const ribTop = yOf(0.5, 0.252), edgeT = sideEdge(ribTop)
+const wallT = sym(0.294, 0.707), stripT = edgeT
+const wingOut = edgeT, wingIn = sym(0.285, 0.715)
 const wingTop = (yOf(0.108, 0.252) + yOf(0.285, 0.296)) / 2, wingBot = (yOf(0.108, 0.552) + yOf(0.285, 0.548)) / 2
 // Dec 21 (Jeremy): the wings and the centre panels share one top and one bottom (they line up along the curve), and the
 // news ribbon runs the full width, over the wings
 const panelTop = yOf(0.5, 0.302), panelBot = (yOf(0.5, 0.540) + wingBot) / 2
 const zones = {
-  ribbon: patch(-wingOut, wingOut, yOf(0.5, 0.294), yOf(0.5, 0.252)),
+  ribbon: patch(-wingOut, wingOut, yOf(0.5, 0.294), ribTop),
   wall: patch(-wallT, wallT, panelBot, panelTop),
   wait: patch(-wingOut, -wingIn, panelBot, panelTop),
   trades: patch(wingIn, wingOut, panelBot, panelTop),
@@ -59,6 +74,6 @@ const man = {
   sideWait: corners(zones.wait),
   sideTrades: corners(zones.trades),
   console: box(0.300, 0.700, 0.704, 0.798),
-  strip: { path, y0: zones.strip.y0, y1: zones.strip.y1, u0: 0.104, u1: 0.896, fade: 0.07 },
+  strip: { path, y0: zones.strip.y0, y1: zones.strip.y1, u0: r4(uOf(-stripT)), u1: r4(uOf(stripT)), fade: 0.07 }, // the strip's ends are the shared edges (LQ-13)
 }
 process.stdout.write(JSON.stringify(man, null, 1) + '\n')
