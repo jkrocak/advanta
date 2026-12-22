@@ -20,10 +20,10 @@ asked: Two trading-floor polish fixes: even out the side margins between the hea
 Small changes collected in the miscellaneous bucket, built and reviewed together. Usually accepted as included (0 units).
 
 ## Acceptance criteria
-- [ ] Trading floor main view: make the left and right margins of the header border match the margins of the Potential trades and In trades sections below it
+- [ ] Built on the current curved-screen trading floor (the whole main view, top ticker and bottom ticker on one curved screen), which becomes the project's working version
+- [ ] Trading floor main view: everything lines up on one left edge and one right edge (header border, Potential trades, In trades, tickers), and the side padding is the same distance as the padding at the top
 - [x] Bottom ticker: replace the whole-card fade-in with edge fades (black-to-transparent gradient on both ends) so cards appear gradually as they slide in on one side and fade away gradually as they slide out on the other
-- [x] Bring the curved one-screen floor (flow-view) into lquid-mvp, so both fixes are made on it and not on the old layout
-- [ ] Clean up: remove the curved-floor-v2, alab-channel and flow-view branches and their build folders, after checking each is fully in lquid-mvp
+- [ ] Old side branches cleaned up once their work is in the working version, with no older code brought back
 
 ## History
 - 2026-12-21 created, 1 unit proposed (Claude (Helix chat))
@@ -35,3 +35,4 @@ Small changes collected in the miscellaneous bucket, built and reviewed together
 - 2026-12-21 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-21 ticked criterion 3 (Claude (Helix chat))
 - 2026-12-22 ticked criterion 2 (Claude (Helix chat))
+- 2026-12-22 edited acceptance criteria (Claude (Helix chat))
