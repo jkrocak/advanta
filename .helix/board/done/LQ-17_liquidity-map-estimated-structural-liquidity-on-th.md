@@ -6,9 +6,9 @@ units: 2
 approved: 2026-12-28
 approved_by: Captian (Jeremy asked, Dec 28)
 submitted: 2026-12-28
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-28
+accepted_by: Jeremy (temporary)
+final_units: 1
 batch: no
 needs:
 blocks:
@@ -52,3 +52,4 @@ Jeremy wanted to see liquidity while he looks at charts, on every timeframe and 
 - 2026-12-28 review → in-progress (Helix (the person added more while it was built))
 - 2026-12-28 in-progress → review (Claude (Helix chat) (nothing to show: Already built and pictured in pictures 7 and 8: the chart cleared of extra text, with its help behind the ?))
 - 2026-12-28 edited description (Claude (Helix chat))
+- 2026-12-28 accepted (Jeremy (temporary)), 1 unit
