@@ -21,6 +21,7 @@ import { JobQueueService } from './jobs/job-queue.service';
 import { atomic } from './jobs/atomic';
 import { SkepticService } from './skeptic.service';
 import { WeightingService } from './weighting.service';
+import { LiquidityService } from './liquidity.service';
 import { skepticSizing } from './core/skeptic';
 import { Book, bookEquity, drawdownCheck, Holding, PORTFOLIO_ACCOUNT, PORTFOLIO_ALLOC_V1, sizeEntry, withPortfolioLock } from './core/portfolio';
 
@@ -66,6 +67,7 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
     @Optional() private readonly queue?: JobQueueService,
     @Optional() private readonly skeptic?: SkepticService,
     @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
+    @Optional() @Inject(LiquidityService) private readonly liquidity?: LiquidityService,
   ) {}
 
   onModuleInit() {
@@ -308,7 +310,12 @@ export class IntradayService implements OnModuleInit, OnModuleDestroy {
               continue;
             }
             const veto = await this.newsVeto(o.symbol, atT.get(o.symbol)!.bar);
-            const context = { v: 'ladder_ctx_v1', rung, bar: o.signalDate, phases: await this.phase.snapshot(o.symbol) };
+            const context: Record<string, any> = { v: 'ladder_ctx_v1', rung, bar: o.signalDate, phases: await this.phase.snapshot(o.symbol) };
+            // liquidity_read (LQ-18, docs/LIQUIDITY-CHECK.md): the real range sleeves; measurement and a shadow verdict only, read at the signal bar's end; it never changes the order
+            if (cfg.kind === 'range_reversion' && this.liquidity) {
+              const liq = await this.liquidity.record({ account: P, strategyId: cfg.id, symbol: o.symbol, signalDate: o.signalDate, signalT: o.signalT, refPrice: o.refPrice, asOfMs: Math.min(Date.now(), o.signalT + (rung === '4h' ? 4 : 1) * 3600e3) });
+              if (liq) context.liquidity = liq;
+            }
             if (cfg.kind === 'range_reversion' && veto?.veto) {
               a.orders.push({ ...o, status: 'vetoed', statusReason: `news veto: ${veto.vetoReason}`, news: veto, context, dirty: true });
               a.log.push(`${a.name} ${o.signalDate} VETO ${o.symbol}: ${veto.vetoReason}`);

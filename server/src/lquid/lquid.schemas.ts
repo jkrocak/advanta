@@ -343,6 +343,27 @@ SkepticVerdictSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'delete
   throw new Error('skeptic verdict log is append-only');
 });
 
+/**
+ * LQ-18 liquidity reading log (docs/LIQUIDITY-CHECK.md). Append-only: one row per buy signal (key = account|strategy|symbol|signalDate|signalT),
+ * the reading per timeframe and its shadow verdict. Measurement only: nothing reads it to decide a trade.
+ */
+export const LiquidityReadSchema = new Schema(
+  {
+    key: { type: String, unique: true },
+    account: String, strategyId: String, symbol: String, signalDate: String, signalT: Number, refPrice: Number,
+    verdict: { type: String, enum: ['pass', 'caution', 'would_veto'] },
+    higher: String, lower: String, overall: String, alignment: String,
+    mode: String, rules: String, asOf: Date,
+    stored: Schema.Types.Mixed, // the full reading, every timeframe
+    createdAt: { type: Date, default: Date.now },
+  },
+  { collection: 'lq_liquidity_reads' },
+);
+LiquidityReadSchema.index({ createdAt: -1 });
+LiquidityReadSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
+  throw new Error('liquidity reading log is append-only');
+});
+
 /** Small switches the team flips in the app (no env change). Keyed by name; today: { _id: 'skeptic', mode: 'enforce' | 'shadow' | 'off' }. */
 export const SettingSchema = new Schema({ _id: String, mode: String, by: String, at: Date, reason: String }, { collection: 'lq_settings' });
 

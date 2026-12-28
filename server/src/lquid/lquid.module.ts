@@ -49,6 +49,9 @@ import { TierService } from './tiers.service';
 import { BenchService } from './bench.service';
 import { LifecycleService } from './lifecycle.service';
 import { LifecycleController } from './lifecycle.controller';
+import { LiquidityReadSchema } from './lquid.schemas';
+import { LiquidityService } from './liquidity.service';
+import { LiquidityController } from './liquidity.controller';
 
 @Module({
   imports: [
@@ -80,6 +83,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'ProvisionalSignal', schema: ProvisionalSignalSchema },
       { name: 'SkepticVerdict', schema: SkepticVerdictSchema },
       { name: 'Setting', schema: SettingSchema },
+      { name: 'LiquidityRead', schema: LiquidityReadSchema },
       { name: 'IntradayShadow', schema: IntradayShadowSchema },
       { name: 'SessionDay', schema: SessionDaySchema },
       { name: 'AlabChannelLog', schema: AlabChannelLogSchema },
@@ -91,7 +95,7 @@ import { LifecycleController } from './lifecycle.controller';
       { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, TierService, WeightingService, SkepticService, VariantsService, SkippedBuysService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
-  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, VariantsController, SkippedBuysController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, LiquidityService, VariantsService, SkippedBuysService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, LiquidityController, VariantsController, SkippedBuysController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}

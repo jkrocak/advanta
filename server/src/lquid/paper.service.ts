@@ -22,6 +22,7 @@ import { capBinds, capOfReason } from './core/capbinds';
 import { skipTrail } from './core/skiptrail';
 import { benchOnDays, rStats } from './perf';
 import { SkepticService } from './skeptic.service';
+import { LiquidityService } from './liquidity.service';
 import { WeightingService } from './weighting.service';
 import { SESSION_ID, SESSION_V1 } from './core/session-config';
 import { ALAB_CHANNEL_ID } from './core/alab-channel';
@@ -93,6 +94,7 @@ export class PaperService implements OnModuleInit {
     @Optional() @Inject(WeightingService) private readonly weighting?: WeightingService,
     @Optional() @Inject(TierService) private readonly tiers?: TierService,
     @Optional() @InjectModel('AlabChannelLog') private readonly alabLog?: Model<any>,
+    @Optional() @Inject(LiquidityService) private readonly liquidity?: LiquidityService,
   ) {
     if (TRADING_MODE !== 'paper') throw new Error('only paper trading is supported');
   }
@@ -743,6 +745,11 @@ export class PaperService implements OnModuleInit {
       const news = await this.newsSnap(s, ctx, i, d);
       const context = await this.ctxSnap(ctx, i, d, ctxs, { event: 'signal' });
       const base: Record<string, any> = { account: P, symbol: s, side: 'buy', strategyId: cfg.id, strategyVersion: cfg.version, signalDate: d, refPrice: sig.refPrice, pivot: sig.pivot, maxEntry: sig.maxEntry, score: sig.score, notes: sig.notes, news, context, plan: sig.plan ?? null };
+      // liquidity_read (LQ-18, docs/LIQUIDITY-CHECK.md): measurement and a shadow verdict only, stored on the record-only context; it never changes the order
+      if (this.liquidity) {
+        const liq = await this.liquidity.record({ account: P, strategyId: cfg.id, symbol: s, signalDate: d, refPrice: sig.refPrice, asOfMs: Math.min(Date.now(), closeUtc(d) + 17.5 * 3600e3), daily: ctx.bars.slice(0, i + 1) });
+        if (liq) base.context = { ...(context ?? {}), liquidity: liq };
+      }
       const young = historyGate(cfg.kind, ctx.bars[0].d, d);
       if (young) {
         await this.orders.create({ ...base, status: 'vetoed', statusReason: young });
