@@ -24,6 +24,8 @@ Tailwind tokens in `client/tailwind.config.js` (`lq.*`); the floor and live view
 
 Other fixed values: negative numbers `.down` = Tailwind `rose-300` on pages, `#FDA4AF` in the live view; soft body text on dark popups `#C9D6CD`; a TEST badge uses amber `#FCD34D`. Selected/hit cards glow `rgba(62,214,122,.55)` with a soft green shadow. Do not use pure white, pure black or saturated red.
 
+Liquidity heatmap (LQ-17, `HEAT_STOPS` in `client/src/lib/liquidity.ts`): purple `#440154` → `#3B528B` → `#21918C` → `#5EC962` → yellow `#FDE725`, little to most. It is used only for the heatmap behind the candles. The chart carries no scale or label for it; the chart's help explains it ([LIQUIDITY-MAP.md](LIQUIDITY-MAP.md)).
+
 ## Type
 
 - Family: `Inter`, then `ui-sans-serif, system-ui, sans-serif` (no web-font file is loaded; it falls back to the system font).

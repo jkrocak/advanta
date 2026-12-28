@@ -53,7 +53,6 @@ export const LIQ_WHAT: Record<LiqKind, string> = {
   hvn: 'High-volume zone: heavy two-way trade, price tends to slow here',
   lvn: 'Low-volume zone: thin trade, price tends to move through fast',
 }
-export const LIQ_NOTE = 'Liquidity heatmap: estimated from price and volume, not live Level 2 order-book depth'
 /** LQ-17: the heatmap explained, for the chart's help (the chart itself carries no label) */
 export const LIQ_HELP = [
   'Liquidity heatmap (behind the candles): estimated from price and volume, not live Level 2 order-book depth or liquidation data.',

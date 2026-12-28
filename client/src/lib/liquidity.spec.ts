@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { heatAt, heatColor, heatLevels, heatRuns, liquidityHeat, liquidityMap, miniHeat, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
+import { heatAt, heatColor, heatLevels, heatRuns, liquidityHeat, liquidityMap, miniHeat, LIQ_HELP, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
 // the parity check against the Flow view's own order-block code is in server/src/lquid/flow/flow.liquidity-parity.spec.ts
 
 /** a swing high, a down candle, then a strong leg up that breaks it */
@@ -95,5 +95,10 @@ describe('liquidity map (LQ-17)', () => {
     expect(heatColor(0)).toBe('rgba(68,1,84,1)'); expect(heatColor(1)).toBe('rgba(253,231,37,1)')
     for (const m of miniHeat(zig, 200, 60, 85, 115)) { expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x + m.w).toBeLessThanOrEqual(200.001); expect(m.y).toBeGreaterThanOrEqual(0) }
     expect(liquidityHeat([bar(1, 2, 0.5, 1.5)], 0, 3, 10)).toBeNull()
+  })
+  it('the chart help says the heatmap is estimated, not Level 2 depth', () => {
+    const t = LIQ_HELP.join(' ')
+    expect(t).toMatch(/estimated from price and volume/)
+    expect(t).toMatch(/not live Level 2/)
   })
 })
