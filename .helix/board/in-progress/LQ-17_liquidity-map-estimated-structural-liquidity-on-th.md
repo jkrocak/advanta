@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-28
 approved_by: Captian (Jeremy asked, Dec 28)
-submitted: 2026-12-28
+submitted:
 accepted:
 accepted_by:
 final_units:
@@ -26,7 +26,7 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 ## Acceptance criteria
 - [x] An estimated structural liquidity map is computed from lquid's existing daily, weekly and monthly bars, using the same formulas as the Flow view (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
 - [x] The map is labeled on screen as estimated from price and volume, not live Level 2 order-book depth
-- [x] The main chart shows the liquidity zones for the timeframe being viewed, across its timeframes, with a clean on/off toggle
+- [ ] The main chart draws liquidity as a heatmap behind the candles: horizontal bands coloured from low to high intensity with a colour scale, each band running from where it formed until price trades through it, for the timeframe being viewed, with a clean on/off toggle
 - [x] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
 - [x] The zones stay readable and do not cover the candles or the existing volume by price, swings and order blocks
 - [x] Signed-in screenshots show the map on the main chart at a higher and a lower timeframe, and on the chart ticker, Potential Buys and In Trades
@@ -44,3 +44,5 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 ticked criteria 1, 2, 3, 4, 5, 7 (Claude (Helix chat))
 - 2026-12-28 ticked criterion 6 (Claude (Helix chat))
 - 2026-12-28 in-progress → review (Claude (Helix chat))
+- 2026-12-28 review → in-progress (Helix (the person asked for a change))
+- 2026-12-28 edited acceptance criteria (Claude (Helix chat))
