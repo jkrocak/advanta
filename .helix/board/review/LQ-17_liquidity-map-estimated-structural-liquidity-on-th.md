@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-28
 approved_by: Captian (Jeremy asked, Dec 28)
-submitted:
+submitted: 2026-12-28
 accepted:
 accepted_by:
 final_units:
@@ -24,13 +24,13 @@ The map is an estimated structural liquidity map built from the price and volume
 This ticket is display only. Using liquidity as a strategy metric and pre-trade filter is the next ticket.
 
 ## Acceptance criteria
-- [ ] An estimated structural liquidity map is computed from lquid's existing daily, weekly and monthly bars, using the same formulas as the Flow view (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
-- [ ] The map is labeled on screen as estimated from price and volume, not live Level 2 order-book depth
-- [ ] The main chart shows the liquidity zones for the timeframe being viewed, across its timeframes, with a clean on/off toggle
-- [ ] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
-- [ ] The zones stay readable and do not cover the candles or the existing volume by price, swings and order blocks
-- [ ] Signed-in screenshots show the map on the main chart at a higher and a lower timeframe, and on the chart ticker, Potential Buys and In Trades
-- [ ] No strategy, entry, stop, target or order changes; nothing is traded from this ticket
+- [x] An estimated structural liquidity map is computed from lquid's existing daily, weekly and monthly bars, using the same formulas as the Flow view (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
+- [x] The map is labeled on screen as estimated from price and volume, not live Level 2 order-book depth
+- [x] The main chart shows the liquidity zones for the timeframe being viewed, across its timeframes, with a clean on/off toggle
+- [x] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
+- [x] The zones stay readable and do not cover the candles or the existing volume by price, swings and order blocks
+- [x] Signed-in screenshots show the map on the main chart at a higher and a lower timeframe, and on the chart ticker, Potential Buys and In Trades
+- [x] No strategy, entry, stop, target or order changes; nothing is traded from this ticket
 
 ## History
 - 2026-12-28 created, 2 units proposed (Captian (Jeremy asked, Dec 28))
@@ -41,3 +41,6 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 back in the current sprint (Claude (Helix chat))
 - 2026-12-28 backlog → ready (Claude (Helix chat))
 - 2026-12-28 ready → in-progress (Claude (Helix chat))
+- 2026-12-28 ticked criteria 1, 2, 3, 4, 5, 7 (Claude (Helix chat))
+- 2026-12-28 ticked criterion 6 (Claude (Helix chat))
+- 2026-12-28 in-progress → review (Claude (Helix chat))
