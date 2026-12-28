@@ -101,7 +101,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
 import { liquidityOn, toggleLiquidity } from '../../lib/liquidityPref'
-import { zonesAt, LIQ_TAG } from '../../lib/liquidity'
+import { zonesAt, LIQ_TAG, heatAt, heatWord } from '../../lib/liquidity'
 import { fullWin, isZoomed, panBy, wheelFactor, winRange, zoomAt, type ZoomWin } from '../../lib/floor/chartZoom'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
@@ -323,6 +323,7 @@ function hover(cx: number, cy: number) {
   const price = priceAt(g, py)
   const lvRows = (props.d.chart?.levels ?? []).map((l): [string, string, string] => { const dlt = l.v / price - 1; return [l.k === 'flag' ? 'To flagged' : `To ${l.k}`, `${l.v.toFixed(2)} · ${sgn(dlt)}`, l.k === 'stop' ? 'down' : l.k === 'target' ? 'up' : ''] })
   // LQ-17: the estimated liquidity zones at the cursor's price (a small band around it, so a thin line can be found)
+  if (g.heat && px < g.cw) { const r = Math.floor(((price - g.lo) / (g.hi - g.lo)) * g.heat.rows), i = Math.floor(px / g.bw); lvRows.push(['Est. liquidity', heatWord(heatAt(g.heat, r, i)), '']) }
   if (g.liq) { const tol = (g.hi - g.lo) * 0.012; for (const z of zonesAt(g.liq, price - tol, price + tol)) lvRows.push([`Liquidity: ${LIQ_TAG[z.kind].toLowerCase()}`, z.lo === z.hi ? z.lo.toFixed(2) : `${z.lo.toFixed(2)} – ${z.hi.toFixed(2)}`, '']) }
   if (g.vx && px >= g.vx - 2) {
     // the volume column: one price band

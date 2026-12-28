@@ -4,7 +4,7 @@
  * volume-by-price column on the right. Draws into a canvas that is already sized; returns the geometry for a crosshair.
  */
 import { volumeProfile, type ProfileRow } from './wallPanels'
-import { liquidityMap, LIQ_NOTE, LIQ_TAG, type LiqMap, type LiqZone } from '../liquidity'
+import { liquidityMap, liquidityHeat, heatRuns, heatColor, heatAlpha, LIQ_NOTE, type LiqHeat, type LiqMap } from '../liquidity'
 
 export interface CandleBar { d?: string; o: number; h: number; l: number; c: number; v: number }
 export type LevelKind = 'entry' | 'stop' | 'target' | 'flag'
@@ -16,8 +16,8 @@ export interface CandleGeo {
   cw: number; ph: number; bw: number; lo: number; hi: number
   /** the volume column: x start (0 when there is none), its rows bottom to top, the busiest row */
   vx: number; rows: ProfileRow[]; poc: number
-  /** LQ-17: the liquidity map drawn (null when off) */
-  liq: LiqMap | null
+  /** LQ-17: the liquidity map and its heatmap grid (null when off) */
+  liq: LiqMap | null; heat: LiqHeat | null
 }
 
 export const VP_ROWS = 28
@@ -31,10 +31,10 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
   const hasVol = k.some((b) => (b.v || 0) > 0)
   // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
   const fs = Math.max(9 * dpr, Math.round(h * 0.045))
-  // LQ-17: the liquidity map's zones sit behind the candles; their names get a lane of their own between the candles and the volume column
+  // LQ-17: the liquidity heatmap sits behind the candles; its colour scale gets a lane of its own between the candles and the volume column
   const liq = ch.liq ? liquidityMap(k) : null, tfs = Math.round(fs * 0.8)
   let lane = 0
-  if (liq && (liq.zones.length || liq.vwap.some((v) => v != null))) { x.font = `600 ${tfs}px Inter, sans-serif`; lane = Math.round(Math.max(x.measureText('VWAP').width, ...liq.zones.map((z) => x.measureText(LIQ_TAG[z.kind]).width)) + 10 * dpr) }
+  if (liq) { x.font = `600 ${tfs}px Inter, sans-serif`; lane = Math.round(Math.max(...['VWAP', 'Most', 'Least'].map((t) => x.measureText(t).width)) + 16 * dpr) }
   const pw = hasVol ? Math.round(w * 0.13) : 0, gap = pw ? Math.round(w * 0.02) : 0, cw = w - pw - gap - lane // the candles stop at the volume column's (or the liquidity names') edge
   const ph = h * 0.8
   let lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h))
@@ -49,7 +49,8 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
     const d0 = ch.entryAt.slice(0, 10), i0 = k.findIndex((b) => (b.d ?? '').slice(0, 10) >= d0)
     if (i0 >= 0) { x.fillStyle = 'rgba(62,214,122,0.07)'; x.fillRect(i0 * bw, 0, cw - i0 * bw, ph) }
   }
-  if (liq) drawLiquidity(x, liq, { bw, cw, lane, ph, y, dpr, tfs })
+  const heat = liq ? liquidityHeat(k, lo, hi, HEAT_ROWS) : null
+  if (liq) drawLiquidity(x, liq, heat, { bw, cw, lane, ph, y, dpr, tfs })
   k.forEach((b, i) => {
     const up = b.c >= b.o, cx = i * bw + bw / 2, col = up ? '#3ED67A' : '#E8858F'
     x.strokeStyle = col; x.fillStyle = col; x.lineWidth = Math.max(1, bw * 0.12)
@@ -99,56 +100,42 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
     x.fillStyle = 'rgba(201,214,205,0.7)'; x.font = `500 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
     x.fillText(LIQ_NOTE, 4 * dpr, ph + 3 * dpr)
   }
-  return { k, w, h, dpr, cw, ph, bw, lo, hi, vx: pw ? w - pw : 0, rows, poc, liq }
+  return { k, w, h, dpr, cw, ph, bw, lo, hi, vx: pw ? w - pw : 0, rows, poc, liq, heat }
 }
 
-/** LQ-17: one neutral ink for every liquidity mark (the soft body text colour), so it never reads as up/down or a trade level */
-const LQ_INK = (a: number) => `rgba(201,214,205,${a})`
-const POOL = new Set<LiqZone['kind']>(['eqh', 'eql', 'swh', 'swl'])
+/** LQ-17: the heatmap's price rows on the big chart */
+export const HEAT_ROWS = 90
+const INK = (a: number) => `rgba(201,214,205,${a})`
 
 /**
- * The liquidity map behind the candles: resting-stop pools (equal highs and lows, untested swings) as dashed lines from
- * where they formed, order blocks as faint bands from their candle, high- and low-volume zones as faint full-width bands,
- * and the VWAP as a dotted curve. Names go in the lane right of the candles, nudged apart so they never overlap.
+ * The liquidity heatmap behind the candles (bands from where each level formed until price takes it, coloured from
+ * little to most), the VWAP as a dotted curve, and the colour scale in the lane right of the candles.
  */
-function drawLiquidity(x: CanvasRenderingContext2D, m: LiqMap, o: { bw: number; cw: number; lane: number; ph: number; y: (v: number) => number; dpr: number; tfs: number }) {
-  const { bw, cw, lane, ph, y, dpr, tfs } = o, right = cw + lane
-  const tags: { y: number; t: string }[] = []
-  for (const z of m.zones) {
-    const x0 = z.kind === 'hvn' || z.kind === 'lvn' ? 0 : Math.max(0, z.i0 * bw), top = Math.max(0, Math.min(y(z.hi), ph)), bot = Math.max(0, Math.min(y(z.lo), ph))
-    const hh = Math.max(2 * dpr, bot - top), yt = bot - top < 2 * dpr ? (top + bot) / 2 - dpr : top
-    if (POOL.has(z.kind)) {
-      x.fillStyle = LQ_INK(0.1); x.fillRect(x0, yt, right - x0, hh)
-      x.strokeStyle = LQ_INK(0.6); x.lineWidth = Math.max(1, dpr); x.setLineDash([3 * dpr, 3 * dpr])
-      const edge = Math.round(z.kind === 'eqh' || z.kind === 'swh' ? yt : yt + hh) + 0.5
-      x.beginPath(); x.moveTo(x0, edge); x.lineTo(right, edge); x.stroke(); x.setLineDash([])
-    } else if (z.kind === 'obBull' || z.kind === 'obBear') {
-      x.fillStyle = LQ_INK(0.11); x.fillRect(x0, yt, right - x0, hh)
-      x.strokeStyle = LQ_INK(0.3); x.lineWidth = 1; x.strokeRect(Math.round(x0) + 0.5, Math.round(yt) + 0.5, right - x0, hh)
-    } else {
-      x.fillStyle = LQ_INK(z.kind === 'hvn' ? 0.07 : 0.035); x.fillRect(x0, yt, right - x0, hh)
-      if (z.kind === 'lvn') { x.strokeStyle = LQ_INK(0.22); x.lineWidth = 1; x.setLineDash([1 * dpr, 3 * dpr]); for (const e of [yt, yt + hh]) { x.beginPath(); x.moveTo(x0, Math.round(e) + 0.5); x.lineTo(right, Math.round(e) + 0.5); x.stroke() } x.setLineDash([]) }
-    }
-    tags.push({ y: yt + hh / 2, t: LIQ_TAG[z.kind] })
+function drawLiquidity(x: CanvasRenderingContext2D, m: LiqMap, h: LiqHeat | null, o: { bw: number; cw: number; lane: number; ph: number; y: (v: number) => number; dpr: number; tfs: number }) {
+  const { bw, cw, lane, ph, y, dpr, tfs } = o
+  if (h) {
+    const rh = ph / h.rows
+    for (const u of heatRuns(h, 24)) { x.fillStyle = heatColor(u.t, heatAlpha(u.t)); x.fillRect(Math.floor(u.a * bw), Math.floor(ph - (u.r + 1) * rh), Math.ceil((u.z - u.a) * bw), Math.ceil(rh)) }
   }
   // VWAP anchored at the first bar on screen
-  const vw = m.vwap
+  const vw = m.vwap, lv = vw.at(-1)
   if (vw.some((v) => v != null)) {
-    x.strokeStyle = LQ_INK(0.55); x.lineWidth = Math.max(1, dpr * 1.2); x.setLineDash([1.5 * dpr, 3 * dpr]); x.beginPath()
+    x.strokeStyle = INK(0.6); x.lineWidth = Math.max(1, dpr * 1.2); x.setLineDash([1.5 * dpr, 3 * dpr]); x.beginPath()
     let pen = false
     vw.forEach((v, i) => { if (v == null) return; const px = i * bw + bw / 2, py = y(v); if (pen) x.lineTo(px, py); else { x.moveTo(px, py); pen = true } })
-    const lv = vw.at(-1)
-    if (lv != null) { x.lineTo(cw, y(lv)); tags.push({ y: y(lv), t: 'VWAP' }) }
+    if (lv != null) x.lineTo(cw, y(lv))
     x.stroke(); x.setLineDash([])
   }
   if (!lane) return
-  // names in their lane, top to bottom, at least one line apart
-  tags.sort((a, b) => a.y - b.y)
-  const gapY = tfs + 2 * dpr
-  for (let i = 0; i < tags.length; i++) tags[i].y = Math.max(tags[i].y, i ? tags[i - 1].y + gapY : tfs / 2)
-  for (let i = tags.length - 1; i >= 0; i--) tags[i].y = Math.min(tags[i].y, i < tags.length - 1 ? tags[i + 1].y - gapY : ph - tfs / 2)
-  x.font = `600 ${tfs}px Inter, sans-serif`; x.textBaseline = 'middle'; x.fillStyle = LQ_INK(0.85)
-  for (const t of tags) x.fillText(t.t, cw + 5 * dpr, t.y)
+  // the colour scale: a thin bar at the lane's right edge, most at the top
+  const sx = cw + lane - 6 * dpr, sw = 4 * dpr, top = tfs * 1.4, bot = ph - tfs * 1.4, g = x.createLinearGradient(0, bot, 0, top)
+  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, heatColor(i / 8))
+  x.fillStyle = g; x.fillRect(sx, top, sw, bot - top)
+  x.font = `600 ${tfs}px Inter, sans-serif`; x.fillStyle = INK(0.85); x.textAlign = 'right'
+  x.textBaseline = 'bottom'; x.fillText('Most', sx + sw, top - 2 * dpr)
+  x.textBaseline = 'top'; x.fillText('Least', sx + sw, bot + 2 * dpr)
+  x.textAlign = 'left'
+  if (lv != null) { const ly = Math.max(top + tfs, Math.min(bot - tfs, y(lv))); x.textBaseline = 'middle'; x.fillText('VWAP', cw + 4 * dpr, ly) }
   x.textBaseline = 'alphabetic'
 }
 

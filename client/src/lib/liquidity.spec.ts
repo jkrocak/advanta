@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liquidityMap, miniLiquidity, nearestZones, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
+import { heatAt, heatColor, heatLevels, heatRuns, liquidityHeat, liquidityMap, miniHeat, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
 // the parity check against the Flow view's own order-block code is in server/src/lquid/flow/flow.liquidity-parity.spec.ts
 
 /** a swing high, a down candle, then a strong leg up that breaks it */
@@ -72,12 +72,28 @@ describe('liquidity map (LQ-17)', () => {
     expect(liquidityMap([{ o: NaN, h: 1, l: 1, c: 1, v: 1 }]).price).toBeNull()
   })
 
-  it('small charts get the nearest zone each side, inside the chart', () => {
-    const near = nearestZones(liquidityMap(zig))
-    expect(near.filter((z) => z.side === 'above').length).toBeLessThanOrEqual(1)
-    expect(near.filter((z) => z.side === 'below').length).toBeLessThanOrEqual(1)
-    const marks = miniLiquidity(zig, 200, (v) => 60 - ((v - 85) / 30) * 60)
-    expect(marks.length).toBe(near.length)
-    for (const m of marks) { expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x).toBeLessThan(200); expect(Number.isFinite(m.y)).toBe(true) }
+  it('heatmap: a level runs from the bar after it formed until price trades through it', () => {
+    // bar 1 makes a high of 110; bars 2-3 stay under it; bar 4 trades through it
+    const b = [bar(100, 104, 99, 103), bar(103, 110, 102, 104), bar(104, 106, 101, 102), bar(102, 105, 100, 104), bar(104, 112, 103, 111)]
+    const L = heatLevels(b).find((l) => l.lo === 110 && l.hi === 110)!
+    expect(L.from).toBe(1); expect(L.to).toBe(4)
+    const h = liquidityHeat(b, 95, 115, 20)!, r = Math.floor((110 - 95) / 1)
+    expect(heatAt(h, r, 1)).toBe(0) // not before it formed
+    expect(heatAt(h, r, 2)).toBeGreaterThan(0); expect(heatAt(h, r, 3)).toBeGreaterThan(0)
+    // the new high of 112 is never taken, so it runs to the last bar; nothing is drawn at bar 4 for the 110 level beyond its neighbours
+    expect(heatLevels(b).find((l) => l.lo === 112)!.to).toBe(b.length)
+  })
+
+  it('heatmap: heavier volume weighs more, strengths stay 0..1, the scale runs purple to yellow', () => {
+    const base = Array.from({ length: 12 }, (_, i) => bar(100, 101 + (i % 3), 99 - (i % 2), 100.5, 100))
+    const heavy = base.map((x, i) => (i === 4 ? { ...x, h: 108, v: 400 } : x)), light = base.map((x, i) => (i === 4 ? { ...x, h: 108, v: 100 } : x))
+    const w = (bs: typeof base) => heatLevels(bs).find((l) => l.lo === 108)!.w
+    expect(w(heavy)).toBeGreaterThan(w(light))
+    const h = liquidityHeat(zig, 85, 115, 30)!
+    for (const v of h.cells) expect(Number.isFinite(v)).toBe(true)
+    for (const u of heatRuns(h, 24)) { expect(u.t).toBeGreaterThan(0); expect(u.t).toBeLessThanOrEqual(1); expect(u.z).toBeGreaterThan(u.a) }
+    expect(heatColor(0)).toBe('rgba(68,1,84,1)'); expect(heatColor(1)).toBe('rgba(253,231,37,1)')
+    for (const m of miniHeat(zig, 200, 60, 85, 115)) { expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x + m.w).toBeLessThanOrEqual(200.001); expect(m.y).toBeGreaterThanOrEqual(0) }
+    expect(liquidityHeat([bar(1, 2, 0.5, 1.5)], 0, 3, 10)).toBeNull()
   })
 })
