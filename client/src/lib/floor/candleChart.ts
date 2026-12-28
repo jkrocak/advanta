@@ -4,7 +4,7 @@
  * volume-by-price column on the right. Draws into a canvas that is already sized; returns the geometry for a crosshair.
  */
 import { volumeProfile, type ProfileRow } from './wallPanels'
-import { liquidityMap, liquidityHeat, heatRuns, heatColor, heatAlpha, LIQ_NOTE, type LiqHeat, type LiqMap } from '../liquidity'
+import { liquidityMap, liquidityHeat, heatRuns, heatColor, heatAlpha, type LiqHeat, type LiqMap } from '../liquidity'
 
 export interface CandleBar { d?: string; o: number; h: number; l: number; c: number; v: number }
 export type LevelKind = 'entry' | 'stop' | 'target' | 'flag'
@@ -31,13 +31,10 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
   const hasVol = k.some((b) => (b.v || 0) > 0)
   // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
   const fs = Math.max(9 * dpr, Math.round(h * 0.045))
-  // LQ-17: the liquidity heatmap sits behind the candles; its colour scale is a thin bar at the far right, past the volume column
+  // LQ-17: the liquidity heatmap sits behind the candles (its explanation and colours are in the chart's help, not on the chart)
   const liq = ch.liq ? liquidityMap(k) : null, tfs = Math.round(fs * 0.8)
   const pw = hasVol ? Math.round(w * 0.13) : 0, gap = pw ? Math.round(w * 0.02) : 0
-  const sw = 4 * dpr, scale = liq ? sw + 4 * dpr : 0 // the scale's strip: the volume rows end where it starts
-  let lane = 0
-  if (liq && !pw) { x.font = `600 ${tfs}px Inter, sans-serif`; lane = Math.round(Math.max(...['Most', 'Least'].map((t) => x.measureText(t).width)) + 6 * dpr) }
-  const cw = w - pw - gap - lane // the candles stop at the volume column's edge
+  const cw = w - pw - gap // the candles stop at the volume column's edge
   const ph = h * 0.8
   let lo = Math.min(...k.map((b) => b.l)), hi = Math.max(...k.map((b) => b.h))
   for (const l of levels) { lo = Math.min(lo, l.v); hi = Math.max(hi, l.v) }
@@ -82,13 +79,12 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
     vp.rows.forEach((row, i) => {
       const tot = row.up + row.down
       if (!tot) return
-      const len = (tot / vp.max) * (pw - scale), lu = (row.up / tot) * len, top = ph - (i + 1) * rh + rh * 0.12, hh = rh * 0.76
+      const len = (tot / vp.max) * pw, lu = (row.up / tot) * len, top = ph - (i + 1) * rh + rh * 0.12, hh = rh * 0.76
       const hot = i === vp.poc
       x.globalAlpha = hot ? 0.75 : 0.4
       // anchored at the right edge, growing left (down volume outside, up volume nearest the edge)
-      const re = w - scale
-      x.fillStyle = '#3ED67A'; x.fillRect(re - lu, top, lu, hh)
-      x.fillStyle = '#E8858F'; x.fillRect(re - len, top, len - lu, hh)
+      x.fillStyle = '#3ED67A'; x.fillRect(w - lu, top, lu, hh)
+      x.fillStyle = '#E8858F'; x.fillRect(w - len, top, len - lu, hh)
     })
     x.globalAlpha = 1
     if (vp.poc >= 0) { // the busiest price, as a faint line across the bars
@@ -96,13 +92,6 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
       x.strokeStyle = 'rgba(221,239,227,0.22)'; x.lineWidth = 1; x.setLineDash([2 * dpr, 4 * dpr]); x.beginPath(); x.moveTo(0, yy); x.lineTo(cw, yy); x.stroke(); x.setLineDash([])
     }
     x.strokeStyle = 'rgba(143,163,150,0.18)'; x.beginPath(); x.moveTo(x0 - gap / 2, 0); x.lineTo(x0 - gap / 2, ph); x.stroke()
-    x.fillStyle = 'rgba(169,199,180,0.7)'; x.font = `600 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
-    x.textAlign = 'right'; x.fillText('VOL @ PRICE', w, ph + 3 * dpr); x.textAlign = 'left'
-  }
-  if (liq) drawHeatScale(x, { w, sw, ph, dpr, tfs })
-  if (liq) { // the map is an estimate: said under the chart whenever it is on
-    x.fillStyle = 'rgba(201,214,205,0.7)'; x.font = `500 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
-    x.fillText(LIQ_NOTE, 4 * dpr, ph + 3 * dpr)
   }
   return { k, w, h, dpr, cw, ph, bw, lo, hi, vx: pw ? w - pw : 0, rows, poc, liq, heat }
 }
@@ -113,7 +102,7 @@ const INK = (a: number) => `rgba(201,214,205,${a})`
 
 /**
  * The liquidity heatmap behind the candles (bands from where each level formed until price takes it, coloured from
- * little to most), the VWAP as a dotted curve (the colour scale is drawn by drawHeatScale).
+ * little to most) and the VWAP as a dotted curve.
  */
 function drawLiquidity(x: CanvasRenderingContext2D, m: LiqMap, h: LiqHeat | null, o: { bw: number; cw: number; ph: number; y: (v: number) => number; dpr: number; tfs: number }) {
   const { bw, cw, ph, y, dpr, tfs } = o
@@ -135,18 +124,6 @@ function drawLiquidity(x: CanvasRenderingContext2D, m: LiqMap, h: LiqHeat | null
       x.fillText('VWAP', cw - 2 * dpr, ly); x.textAlign = 'left'; x.textBaseline = 'alphabetic'
     }
   }
-}
-
-/** The heatmap's colour scale: a thin bar at the chart's far right edge (past the volume column), most at the top, its names above and below it. */
-function drawHeatScale(x: CanvasRenderingContext2D, o: { w: number; sw: number; ph: number; dpr: number; tfs: number }) {
-  const { w, sw, ph, dpr, tfs } = o
-  const sx = w - sw, top = tfs * 1.4, bot = ph - tfs * 1.4, g = x.createLinearGradient(0, bot, 0, top)
-  for (let i = 0; i <= 8; i++) g.addColorStop(i / 8, heatColor(i / 8))
-  x.fillStyle = g; x.fillRect(sx, top, sw, bot - top)
-  x.font = `600 ${tfs}px Inter, sans-serif`; x.fillStyle = INK(0.85); x.textAlign = 'right'
-  x.textBaseline = 'bottom'; x.fillText('Most', w, top - 2 * dpr)
-  x.textBaseline = 'top'; x.fillText('Least', w, bot + 2 * dpr)
-  x.textAlign = 'left'; x.textBaseline = 'alphabetic'
 }
 
 /** Price at a canvas y (device pixels) inside the price area. */

@@ -146,6 +146,7 @@ export const PAGE_GUIDES: Record<PageId, PageGuideDef> = {
       { text: 'Form: the last five closed trades. Green dot = win, rose ring = loss; three wins in a row turns it gold.', vis: { kind: 'pips' } },
       { text: "The desks (or the Trade Rail) carry each strategy's open trades: green when up since the buy, red when down. The glow under a desk shows how its open trades are doing.", vis: { kind: 'gauge' } },
       { text: 'Side screens: Potential buys and In trades. The wall shows the indices, news, sectors and the portfolio. Each tower window is one stock.', vis: { kind: 'dot', color: '#8FD3FF' } },
+      { text: 'Main chart: daily, weekly and monthly bars, volume by price on the right. The liquidity heatmap behind the candles is estimated from price and volume, not live Level 2 order-book depth: purple is little, yellow the most. The ? on an open chart gives its bar details.', vis: { kind: 'dot', color: '#FDE725' } },
       { text: 'Tap or click any stock to open its chart; tap it again (or ✕) to close. Click the equity at the top for the portfolio details.', vis: { kind: 'key', text: 'tap' } },
     ],
   },

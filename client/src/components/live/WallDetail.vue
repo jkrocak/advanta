@@ -36,8 +36,12 @@
               <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
             </div>
             <button type="button" class="wd-liq" :class="{ on: liquidityOn }" :aria-pressed="liquidityOn" data-testid="wd-liquidity" title="Estimated liquidity: where resting orders likely sit, worked out from price and volume (not live Level 2 order-book depth). Turns it on or off on every chart." @click="toggleLiquidity">Liquidity</button>
+            <button type="button" class="wd-liq wd-q" :class="{ on: chartHelp }" :aria-expanded="chartHelp" aria-label="About this chart" title="About this chart" data-testid="wd-chart-help" @click="chartHelp = !chartHelp">?</button>
             <span v-if="zoomed" class="wd-zoom tabular-nums" data-testid="wd-zoom-info">{{ zoomed }}</span>
             <button v-if="zoomed" type="button" class="wd-reset" data-testid="wd-zoom-reset" title="Back to the normal view (or double-click the chart)" @click="resetZoom">Reset</button>
+          </div>
+          <div v-if="chartHelp" class="wd-help" role="note" data-testid="wd-chart-help-panel">
+            <p v-for="(l, i) in helpLines" :key="i">{{ l }}</p>
           </div>
           <div ref="cvBox" class="wd-cv" data-testid="wd-candles" data-own-pinch :class="{ pan: !!zoomed }" @pointermove="onMove($event); stopAuto()" @pointerdown="onDown($event); stopAuto()" @pointerup="onUp" @pointercancel="onUp" @pointerleave="onLeave" @wheel="onWheel" @dblclick="onDblClick">
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
@@ -101,7 +105,7 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
 import { liquidityOn, toggleLiquidity } from '../../lib/liquidityPref'
-import { zonesAt, LIQ_TAG, heatAt, heatWord } from '../../lib/liquidity'
+import { zonesAt, LIQ_TAG, heatAt, heatWord, LIQ_HELP } from '../../lib/liquidity'
 import { fullWin, isZoomed, panBy, wheelFactor, winRange, zoomAt, type ZoomWin } from '../../lib/floor/chartZoom'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
@@ -181,6 +185,17 @@ const TF_BARS: Record<Tf, number> = { D: 64, W: 100, M: 40 } // the same bars as
 const tf = ref<Tf>('D')
 const okTf = (t: Tf) => (props.d.chart?.[t]?.length ?? 0) > 1
 const hasCandles = computed(() => TF_ALL.some(okTf))
+/** LQ-17: the chart's help (the bar details and what the liquidity heatmap is), kept off the chart itself */
+const chartHelp = ref(false)
+const TF_WORD: Record<Tf, [string, string]> = { D: ['Daily', 'days'], W: ['Weekly', 'weeks'], M: ['Monthly', 'months'] }
+const helpLines = computed(() => {
+  const k = props.d.chart?.[tf.value] ?? [], n = Math.min(k.length, TF_BARS[tf.value]), last = k.at(-1)?.d?.slice(0, 10)
+  const out = [`${TF_WORD[tf.value][0]} bars: the last ${n} ${TF_WORD[tf.value][1]}${last ? `, last close ${last}` : ''}.`]
+  if (props.d.chart?.levels?.length) out.push('Dashed lines: the trade\'s entry, stop and target.')
+  out.push('Volume by price: the column on the right, up volume green, down volume red, the busiest price brighter.')
+  if (liquidityOn.value) out.push(...LIQ_HELP)
+  return out
+})
 watch(() => props.d.symbol, () => { tip.value = null; if (auto.value) { tf.value = 'D'; startAuto() } }) // a view chosen by hand stays while you go through other stocks
 /** Dec 12: on opening, the chart plays Day, Week, Month in turn like the big screen; any touch, hover or tab tap on it stops that */
 const auto = ref(true)
@@ -376,6 +391,8 @@ function hover(cx: number, cy: number) {
 .wd-info .wd-stats { flex: none; grid-auto-rows: auto; gap: .3em; } .wd-info .wd-stat { display: block; padding: .2em .5em; white-space: nowrap; } .wd-info .wd-k { display: block; } .wd-info .wd-v { display: inline; font-size: 1.02em; } .wd-info .wd-side { gap: .15em; padding: .3em .6em; } .wd-info .wd-sub { display: inline; margin-left: .45em; } .wd-info .wd-track { flex: none; margin: .5em .3em .3em; } .wd-info .wd-side { flex: 1; min-height: 3.2em; } /* the numbers keep their full height; the setup or stop-to-target panel takes what is left */
 .wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
 .wd-liq { font: inherit; font-size: .72em; font-weight: 600; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: rgba(5,15,9,.8); border: 1px solid rgba(143,163,150,.35); cursor: pointer; } .wd-liq:hover { color: #EDF5EF; } .wd-liq.on { color: #EDF5EF; border-color: rgba(201,214,205,.6); background: rgba(201,214,205,.1); } .wd-liq:focus-visible { outline: 2px solid #EDF5EF; outline-offset: 2px; } /* LQ-17 */
+.wd-q { padding: .15em .55em; } /* LQ-17: the chart's help */
+.wd-help { flex: none; font-size: .72em; line-height: 1.4; color: #C9D6CD; background: rgba(5,15,9,.92); border-radius: .5em; padding: .5em .7em; margin-top: .35em; } .wd-help p + p { margin-top: .25em; }
 .wd-tfrow { flex: none; display: flex; align-items: center; gap: .5em; z-index: 2; }
 .wd-tfs { flex: none; display: flex; gap: .3em; }
 .wd-zoom { margin-left: auto; font-size: .66em; color: #8FA396; white-space: nowrap; }

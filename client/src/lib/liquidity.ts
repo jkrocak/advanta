@@ -53,7 +53,12 @@ export const LIQ_WHAT: Record<LiqKind, string> = {
   hvn: 'High-volume zone: heavy two-way trade, price tends to slow here',
   lvn: 'Low-volume zone: thin trade, price tends to move through fast',
 }
-export const LIQ_NOTE = 'Liquidity heatmap: estimated from price and volume, not order-book or liquidation data'
+export const LIQ_NOTE = 'Liquidity heatmap: estimated from price and volume, not live Level 2 order-book depth'
+/** LQ-17: the heatmap explained, for the chart's help (the chart itself carries no label) */
+export const LIQ_HELP = [
+  'Liquidity heatmap (behind the candles): estimated from price and volume, not live Level 2 order-book depth or liquidation data.',
+  'Each band starts where a high, low or order block formed and stops where price trades through it. Purple is little, then teal and green, yellow is the most.',
+]
 
 const fin = (x: unknown): x is number => typeof x === 'number' && Number.isFinite(x)
 const clean = (bars: LiqBar[]) => bars.filter((b) => b && fin(b.o) && fin(b.h) && fin(b.l) && fin(b.c) && b.h >= b.l)

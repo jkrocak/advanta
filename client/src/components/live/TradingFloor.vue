@@ -90,7 +90,7 @@
               <span v-if="wall.chart.change != null" class="tabular-nums tw-chg" :class="wall.chart.change >= 0 ? 'up' : 'down'">{{ pct(wall.chart.change) }} {{ wall.chart.change >= 0 ? '▲' : '▼' }}</span>
             </div>
             <div class="tw-cv"><canvas ref="cc" class="tw-canvas" /><canvas ref="cg" class="tw-canvas tw-ghost" aria-hidden="true" /><template v-if="cv"><canvas v-for="i in SLICES" :key="i" :ref="(el) => (slices[i - 1] = el as HTMLCanvasElement)" class="tw-slice" data-cv :style="{ left: ((i - 1) * 100) / SLICES + '%', width: 100 / SLICES + '%' }" aria-hidden="true" /></template></div>
-            <div class="tw-foot" data-cv><span class="tw-note">{{ wall.chart.note }}</span><span v-if="wall.status" class="tw-status inl">{{ wall.status }}</span></div>
+            <div v-if="wall.status" class="tw-foot" data-cv><span class="tw-status inl">{{ wall.status }}</span></div><!-- LQ-17: the bar details line is in the chart's help, so the chart gets the room -->
           </div>
           <div v-else key="none" class="tw-empty"><span class="tw-loading" data-cv>Charts loading…</span></div>
         <div v-if="wall.status && (wall.news || !wall.chart)" class="tw-status" data-cv>{{ wall.status }}</div>
