@@ -392,7 +392,7 @@ function hover(cx: number, cy: number) {
 .wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
 .wd-liq { font: inherit; font-size: .72em; font-weight: 600; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: rgba(5,15,9,.8); border: 1px solid rgba(143,163,150,.35); cursor: pointer; } .wd-liq:hover { color: #EDF5EF; } .wd-liq.on { color: #EDF5EF; border-color: rgba(201,214,205,.6); background: rgba(201,214,205,.1); } .wd-liq:focus-visible { outline: 2px solid #EDF5EF; outline-offset: 2px; } /* LQ-17 */
 .wd-q { padding: .15em .55em; } /* LQ-17: the chart's help */
-.wd-help { flex: none; font-size: .72em; line-height: 1.4; color: #C9D6CD; background: rgba(5,15,9,.92); border-radius: .5em; padding: .5em .7em; margin-top: .35em; } .wd-help p + p { margin-top: .25em; }
+.wd-help { position: absolute; left: .4em; right: .4em; top: 2.3em; z-index: 3; font-size: .72em; line-height: 1.4; color: #C9D6CD; background: rgba(5,15,9,.94); border-radius: .5em; padding: .5em .7em; box-shadow: 0 6px 18px rgba(0,0,0,.45); } .wd-help p + p { margin-top: .25em; }
 .wd-tfrow { flex: none; display: flex; align-items: center; gap: .5em; z-index: 2; }
 .wd-tfs { flex: none; display: flex; gap: .3em; }
 .wd-zoom { margin-left: auto; font-size: .66em; color: #8FA396; white-space: nowrap; }
