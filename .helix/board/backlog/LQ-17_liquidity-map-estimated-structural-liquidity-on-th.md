@@ -1,0 +1,38 @@
+---
+id: LQ-17
+title: Liquidity map: estimated structural liquidity on the charts across timeframes
+type: feature
+units: 2
+approved: 2026-12-28
+approved_by: Captian (Jeremy asked, Dec 28)
+submitted:
+accepted:
+accepted_by:
+final_units:
+batch: no
+needs:
+blocks:
+relates: LQ-7, LQ-11
+later: 2026-12-28
+rank:
+asked: Show an estimated liquidity map on the charts so that, while viewing charts, the liquidity on each timeframe is visible: on the main chart across its timeframes, and also on the chart ticker, Potential Buys and In Trades. Jeremy wants to look at it a bit more, so it waits in the backlog. It follows the Dec 22 discussion of liquidity on the chart.
+---
+Jeremy wants to see liquidity while he looks at charts: on the different timeframes of the main chart, and on the other charts too, the chart ticker, Potential Buys and In Trades, so liquidity can be compared across higher and lower timeframes while reviewing a setup.
+
+The map is an estimated structural liquidity map built from the price and volume bars lquid already has and from the Flow math: equal highs and lows, untested swings, order blocks, VWAP, and high- and low-volume zones. It is labeled as estimated from price and volume, not live Level 2 order-book depth. It is different from the right-side volume by price: volume by price shows where shares already traded, while liquidity zones estimate where unfilled orders and stops sit.
+
+This ticket is display only. Using liquidity as a strategy metric and pre-trade filter is the next ticket.
+
+## Acceptance criteria
+- [ ] An estimated structural liquidity map is computed from lquid's existing price and volume bars and Flow math (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
+- [ ] The map is labeled on screen as estimated from price and volume, not live Level 2 order-book depth
+- [ ] The main chart shows the liquidity zones for the timeframe being viewed, across its timeframes, with a clean on/off toggle
+- [ ] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
+- [ ] The zones stay readable and do not cover the candles or the existing volume by price, swings and order blocks
+- [ ] Signed-in screenshots show the map on the main chart at a higher and a lower timeframe, and on the chart ticker, Potential Buys and In Trades
+- [ ] No strategy, entry, stop, target or order changes; nothing is traded from this ticket
+
+## History
+- 2026-12-28 created, 2 units proposed (Captian (Jeremy asked, Dec 28))
+- 2026-12-28 approved at 2 units (Captian (Jeremy asked, Dec 28))
+- 2026-12-28 moved to the backlog: Jeremy wants it in the pending phase and will look at it a bit more before it is built (Captian (Jeremy asked, Dec 28))
