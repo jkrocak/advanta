@@ -6,9 +6,9 @@ units: 2
 approved: 2026-12-28
 approved_by: Captian (Jeremy asked, Dec 28)
 submitted: 2026-12-28
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-28
+accepted_by: Jeremy (temporary)
+final_units: 0
 batch: no
 needs: LQ-17
 blocks:
@@ -41,3 +41,4 @@ To learn whether buys taken while liquidity points down do worse, every new buy 
 - 2026-12-28 ticked criteria 1, 2, 3, 4, 5, 6, 7 (Claude (Helix chat))
 - 2026-12-28 in-progress → review (Claude (Helix chat) (nothing to show: The site has not been refreshed with this build yet (the Liquidity check tab and its data need the site's refresh, which))
 - 2026-12-28 edited description (Claude (Helix chat))
+- 2026-12-28 accepted (Jeremy (temporary)), included, no units
