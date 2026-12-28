@@ -47,6 +47,9 @@ export const lquidApi = {
   variants: () => api.get('/lquid/variants'),
   // Skipped buys: what they would have done, read only (LQ-6, docs/SKIPPED-BUYS.md)
   skippedBuys: () => api.get('/lquid/skipped-buys'),
+  // Liquidity check: readings and shadow verdicts against results, read only, plus its off / shadow switch (LQ-18, docs/LIQUIDITY-CHECK.md)
+  liquidity: () => api.get('/lquid/liquidity'),
+  liquidityMode: (mode: string) => api.post('/lquid/liquidity/mode', { mode }),
   // Strategy and sector weights (docs/strategy-weighting.md)
   weights: () => api.get('/lquid/weights'),
   lifecycle: () => api.get('/lquid/lifecycle'), // strategy tiers + bench stats (docs/strategy-lifecycle.md)

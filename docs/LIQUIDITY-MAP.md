@@ -1,6 +1,6 @@
 # Liquidity map (LQ-17): estimated liquidity heatmap on the charts
 
-Display only. It changes no strategy, entry, stop, target or order, and nothing trades from it. Using liquidity as a strategy metric or pre-trade filter is a separate ticket (LQ-18).
+Display only. It changes no strategy, entry, stop, target or order, and nothing trades from it. Using liquidity as a strategy metric and a shadow pre-trade verdict is the liquidity check (LQ-18, [LIQUIDITY-CHECK.md](LIQUIDITY-CHECK.md)), which keeps its own copy of these rules next to the trading code.
 
 ## What it shows
 

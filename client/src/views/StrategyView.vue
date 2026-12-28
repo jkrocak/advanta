@@ -80,6 +80,7 @@
         </template>
         <TradesView v-else-if="view === 'trades'" embedded />
         <SkippedBuysView v-else-if="view === 'skipped'" />
+        <LiquidityView v-else-if="view === 'liquidity'" />
         <div v-else class="card" data-testid="sd-compare">
           <h3 class="card-title">Every portfolio desk side by side</h3>
           <CompareTable v-if="store.compare?.length" :rows="store.compare.filter((r: any) => r.sleeve)" />
@@ -245,9 +246,10 @@ const TradesView = defineAsyncComponent(() => import('./TradesView.vue'))
 const PaperView = defineAsyncComponent(() => import('./PaperView.vue'))
 const PerformanceCard = defineAsyncComponent(() => import('../components/strategy/PerformanceCard.vue'))
 const SkippedBuysView = defineAsyncComponent(() => import('../components/SkippedBuysView.vue'))
+const LiquidityView = defineAsyncComponent(() => import('../components/LiquidityView.vue'))
 const AlabLadderCard = defineAsyncComponent(() => import('../components/strategy/AlabLadderCard.vue'))
 
-type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare' | 'performance' | 'skipped'
+type View = 'overview' | 'trades' | 'money' | 'rules' | 'compare' | 'performance' | 'skipped' | 'liquidity'
 /** panel: shown over the floor (Dec 14); its URL keys stay next to the floor's own */
 const props = defineProps<{ panel?: boolean }>()
 const emit = defineEmits<{ (e: 'close'): void }>()
@@ -281,10 +283,10 @@ const views = computed(() => {
   out.push({ k: 'rules', label: 'Exact rules' })
   return out
 })
-const ALL_VIEWS: { k: View; label: string }[] = [{ k: 'performance', label: 'Performance' }, { k: 'trades', label: 'Every trade' }, { k: 'skipped', label: 'Skipped buys' }, { k: 'compare', label: 'Desks side by side' }]
+const ALL_VIEWS: { k: View; label: string }[] = [{ k: 'performance', label: 'Performance' }, { k: 'trades', label: 'Every trade' }, { k: 'skipped', label: 'Skipped buys' }, { k: 'liquidity', label: 'Liquidity check' }, { k: 'compare', label: 'Desks side by side' }]
 const view = computed<View>(() => {
   const v = String(route.query.view || '') as View
-  if (selectedId.value === 'all') return v === 'compare' || v === 'trades' || v === 'skipped' ? v : 'performance' // Dec 14: Performance first
+  if (selectedId.value === 'all') return v === 'compare' || v === 'trades' || v === 'skipped' || v === 'liquidity' ? v : 'performance' // Dec 14: Performance first
   return views.value.some((x) => x.k === v) ? v : 'overview'
 })
 function pick(id: string) {
