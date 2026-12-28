@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-28
 approved_by: Captian (Jeremy asked, Dec 28)
-submitted: 2026-12-28
+submitted:
 accepted:
 accepted_by:
 final_units:
@@ -48,3 +48,4 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-28 ticked criterion 3 (Claude (Helix chat))
 - 2026-12-28 in-progress → review (Claude (Helix chat))
+- 2026-12-28 review → in-progress (Helix (the person asked for a change))
