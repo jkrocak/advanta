@@ -31,8 +31,8 @@ Reason, goal and exit (this runs inside the paper trading jobs, so it is stated 
 The liquidity calculation lives with the trading code as its own versioned module. It does not read the Flow view, which stays walled off from trading. The review of whether it should become a veto is a separate ticket, once enough forward trades have closed.
 
 ## Acceptance criteria
-- [ ] Structural liquidity metrics from LQ-17, including higher-timeframe versus lower-timeframe alignment and the direction they point, are computed for each strategy signal and trade and stored as measurement only, using only data from before entry
-- [ ] A read-only view lets the team compare those liquidity metrics with trade outcomes by strategy and look for emerging patterns
+- [ ] Structural liquidity metrics are recorded on each strategy signal and trade for each timeframe separately (monthly, weekly and daily for every buy, plus 4-hour and 1-hour where the intraday job already has those bars), with how the timeframes line up and the direction they point, stored as measurement only and using only data from before entry
+- [ ] A read-only view lets the team compare those liquidity metrics with trade outcomes by strategy and by timeframe and look for emerging patterns
 - [ ] The pre-trade check records a liquidity verdict (pass, caution or would-veto) next to the existing checks: bad news, the volume-profile shelf and volume
 - [ ] The verdict rules are fixed and versioned, written down before the first verdict, with no randomness
 - [ ] The liquidity verdict is shadow-tracked only: it records what it would have done and does not block, reduce or change any trade
@@ -44,4 +44,5 @@ The liquidity calculation lives with the trading code as its own versioned modul
 - 2026-12-28 approved at 2 units (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 moved to the backlog: Jeremy wants it in the pending phase and will look at it a bit more before it is built (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 edited description, needs (Claude (Helix chat))
+- 2026-12-28 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-28 edited acceptance criteria (Claude (Helix chat))

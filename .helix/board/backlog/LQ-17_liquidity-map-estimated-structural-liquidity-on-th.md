@@ -24,7 +24,7 @@ The map is an estimated structural liquidity map built from the price and volume
 This ticket is display only. Using liquidity as a strategy metric and pre-trade filter is the next ticket.
 
 ## Acceptance criteria
-- [ ] An estimated structural liquidity map is computed from lquid's existing price and volume bars and Flow math (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
+- [ ] An estimated structural liquidity map is computed from lquid's existing daily, weekly and monthly bars, using the same formulas as the Flow view (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
 - [ ] The map is labeled on screen as estimated from price and volume, not live Level 2 order-book depth
 - [ ] The main chart shows the liquidity zones for the timeframe being viewed, across its timeframes, with a clean on/off toggle
 - [ ] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
@@ -37,3 +37,4 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 approved at 2 units (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 moved to the backlog: Jeremy wants it in the pending phase and will look at it a bit more before it is built (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 edited related tickets (Claude (Helix chat))
+- 2026-12-28 edited acceptance criteria (Claude (Helix chat))
