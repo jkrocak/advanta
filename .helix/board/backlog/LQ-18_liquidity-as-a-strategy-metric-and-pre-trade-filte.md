@@ -10,7 +10,7 @@ accepted:
 accepted_by:
 final_units:
 batch: no
-needs:
+needs: LQ-17
 blocks:
 relates: LQ-17, LQ-8, LQ-11
 later: 2026-12-28
@@ -21,18 +21,27 @@ Once a company looks like a good purchase, the check is a set of questions: is t
 
 Jeremy thinks patterns emerge when liquidity on the higher timeframes is compared with the lower timeframes, and that those patterns point in a direction: which way the stock is heading, and whether it makes sense to get in.
 
-Structural liquidity metrics from LQ-17, including how higher-timeframe and lower-timeframe liquidity line up and which direction they point, are recorded for each strategy signal and trade so the team can study them. The liquidity check is shadow-tracked and forward-validated next to the existing filters (the news check, the volume-profile shelf, volume) before it blocks any trade. Whether it starts blocking trades stays Jeremy's decision after that review.
+Structural liquidity metrics from LQ-17, including how higher-timeframe and lower-timeframe liquidity line up and which direction they point, are recorded for each strategy signal and trade so the team can study them. The liquidity check is shadow-tracked next to the existing filters (the news check, the volume-profile shelf, volume), the same way the skeptic check started.
+
+Reason, goal and exit (this runs inside the paper trading jobs, so it is stated before work starts):
+- Reason: some buys that pass the news, shelf and volume checks may still be walking into liquidity that points the other way.
+- Goal: record a liquidity verdict on every buy, with fixed, versioned rules written down before the first verdict, so forward results can show whether it would have avoided losers.
+- Exit: an off / shadow switch; shadow changes nothing. Turning it off stops the verdicts and leaves the recorded history. It never blocks, resizes or changes a trade in this ticket.
+
+The liquidity calculation lives with the trading code as its own versioned module. It does not read the Flow view, which stays walled off from trading. The review of whether it should become a veto is a separate ticket, once enough forward trades have closed.
 
 ## Acceptance criteria
 - [ ] Structural liquidity metrics from LQ-17, including higher-timeframe versus lower-timeframe alignment and the direction they point, are computed for each strategy signal and trade and stored as measurement only, using only data from before entry
 - [ ] A read-only view lets the team compare those liquidity metrics with trade outcomes by strategy and look for emerging patterns
 - [ ] The pre-trade check records a liquidity verdict (pass, caution or would-veto) next to the existing checks: bad news, the volume-profile shelf and volume
+- [ ] The verdict rules are fixed and versioned, written down before the first verdict, with no randomness
 - [ ] The liquidity verdict is shadow-tracked only: it records what it would have done and does not block, reduce or change any trade
-- [ ] A review compares trades the liquidity check would have vetoed with the trades that passed, and recommends whether it should become a veto
-- [ ] Switching the liquidity check on as a veto stays Jeremy's decision after that review
+- [ ] An off / shadow switch stops the verdicts without touching the recorded history
 - [ ] Tests cover the metrics and the shadow verdict; strategies stay locked
 
 ## History
 - 2026-12-28 created, 2 units proposed (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 approved at 2 units (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 moved to the backlog: Jeremy wants it in the pending phase and will look at it a bit more before it is built (Captian (Jeremy asked, Dec 28))
+- 2026-12-28 edited description, needs (Claude (Helix chat))
+- 2026-12-28 edited acceptance criteria (Claude (Helix chat))

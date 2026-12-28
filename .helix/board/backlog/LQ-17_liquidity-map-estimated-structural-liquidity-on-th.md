@@ -12,7 +12,7 @@ final_units:
 batch: no
 needs:
 blocks:
-relates: LQ-7, LQ-11
+relates: LQ-11
 later: 2026-12-28
 rank:
 asked: Show an estimated liquidity map on the charts so that, while viewing charts, the liquidity on each timeframe is visible: on the main chart across its timeframes, and also on the chart ticker, Potential Buys and In Trades. Jeremy wants to look at it a bit more, so it waits in the backlog. It follows the Dec 22 discussion of liquidity on the chart.
@@ -36,3 +36,4 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 created, 2 units proposed (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 approved at 2 units (Captian (Jeremy asked, Dec 28))
 - 2026-12-28 moved to the backlog: Jeremy wants it in the pending phase and will look at it a bit more before it is built (Captian (Jeremy asked, Dec 28))
+- 2026-12-28 edited related tickets (Claude (Helix chat))
