@@ -25,9 +25,9 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 
 ## Acceptance criteria
 - [x] An estimated structural liquidity map is computed from lquid's existing daily, weekly and monthly bars, using the same formulas as the Flow view (equal highs and lows, untested swings, order blocks, VWAP, high- and low-volume zones), with tests
-- [ ] The chart's help (not the chart itself) says the map is estimated from price and volume, not live Level 2 order-book depth, along with the bar details
-- [ ] The main chart draws liquidity as a heatmap behind the candles: horizontal bands coloured from low to high intensity, each band running from where it formed until price trades through it, for the timeframe being viewed, with a clean on/off toggle
-- [ ] The chart is cleared of extra text (volume at price label, bar details line, liquidity label and scale) to give the chart more space
+- [x] The chart's help (not the chart itself) says the map is estimated from price and volume, not live Level 2 order-book depth, along with the bar details
+- [x] The main chart draws liquidity as a heatmap behind the candles: horizontal bands coloured from low to high intensity, each band running from where it formed until price trades through it, for the timeframe being viewed, with a clean on/off toggle
+- [x] The chart is cleared of extra text (volume at price label, bar details line, liquidity label and scale) to give the chart more space
 - [x] The same liquidity zones are visible on the chart ticker, on Potential Buys and on In Trades
 - [x] The zones stay readable and do not cover the candles or the existing volume by price, swings and order blocks
 - [x] Signed-in screenshots show the map on the main chart at a higher and a lower timeframe, and on the chart ticker, Potential Buys and In Trades
@@ -51,3 +51,6 @@ This ticket is display only. Using liquidity as a strategy metric and pre-trade 
 - 2026-12-28 in-progress → review (Claude (Helix chat))
 - 2026-12-28 review → in-progress (Helix (the person asked for a change))
 - 2026-12-28 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-28 ticked criteria 2, 3, 4 (Claude (Helix chat))
+- 2026-12-28 in-progress → review (Claude (Helix chat))
+- 2026-12-28 review → in-progress (Helix (the person added more while it was built))
