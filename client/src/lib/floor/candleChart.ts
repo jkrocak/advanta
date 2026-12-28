@@ -32,7 +32,7 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
   // the price area on the left; the volume-by-price profile in a strip on the right (over the same bars and price scale)
   const fs = Math.max(9 * dpr, Math.round(h * 0.045))
   // LQ-17: the liquidity map's zones sit behind the candles; their names get a lane of their own between the candles and the volume column
-  const liq = ch.liq ? liquidityMap(k) : null, tfs = Math.round(fs * 0.72)
+  const liq = ch.liq ? liquidityMap(k) : null, tfs = Math.round(fs * 0.8)
   let lane = 0
   if (liq && (liq.zones.length || liq.vwap.some((v) => v != null))) { x.font = `600 ${tfs}px Inter, sans-serif`; lane = Math.round(Math.max(x.measureText('VWAP').width, ...liq.zones.map((z) => x.measureText(LIQ_TAG[z.kind]).width)) + 10 * dpr) }
   const pw = hasVol ? Math.round(w * 0.13) : 0, gap = pw ? Math.round(w * 0.02) : 0, cw = w - pw - gap - lane // the candles stop at the volume column's (or the liquidity names') edge
@@ -96,7 +96,7 @@ export function drawCandles(c: HTMLCanvasElement, ch: CandleChartData, o: { dpr:
     x.textAlign = 'right'; x.fillText('VOL @ PRICE', w, ph + 3 * dpr); x.textAlign = 'left'
   }
   if (liq) { // the map is an estimate: said under the chart whenever it is on
-    x.fillStyle = 'rgba(201,214,205,0.62)'; x.font = `500 ${Math.round(fs * 0.72)}px Inter, sans-serif`; x.textBaseline = 'top'
+    x.fillStyle = 'rgba(201,214,205,0.7)'; x.font = `500 ${Math.round(fs * 0.8)}px Inter, sans-serif`; x.textBaseline = 'top'
     x.fillText(LIQ_NOTE, 4 * dpr, ph + 3 * dpr)
   }
   return { k, w, h, dpr, cw, ph, bw, lo, hi, vx: pw ? w - pw : 0, rows, poc, liq }
