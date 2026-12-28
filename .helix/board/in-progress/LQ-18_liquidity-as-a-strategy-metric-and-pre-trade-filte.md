@@ -13,7 +13,7 @@ batch: no
 needs: LQ-17
 blocks:
 relates: LQ-17, LQ-8, LQ-11
-later: 2026-12-28
+later:
 rank:
 asked: Use liquidity as a metric in the trading strategies so the team can look at liquidity, including higher timeframes compared with lower timeframes, and see whether patterns point to a direction. After a good company to buy is found, liquidity becomes another pre-trade filter or veto alongside bad news, the shelf and volume. It waits in the backlog with the liquidity map (LQ-17) for Jeremy's review.
 ---
@@ -46,3 +46,6 @@ The liquidity calculation lives with the trading code as its own versioned modul
 - 2026-12-28 edited description, needs (Claude (Helix chat))
 - 2026-12-28 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-28 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-28 back in the current sprint (Claude (Helix chat))
+- 2026-12-28 backlog → ready (Claude (Helix chat))
+- 2026-12-28 ready → in-progress (Claude (Helix chat))
