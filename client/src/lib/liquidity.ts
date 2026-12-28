@@ -204,3 +204,21 @@ export function liquidityMap(bars: LiqBar[], near = NEAR): LiqMap {
 export function zonesAt(m: LiqMap | null | undefined, lo: number, hi: number): LiqZone[] {
   return (m?.zones ?? []).filter((z) => z.hi >= lo && z.lo <= hi)
 }
+
+/** LQ-17: for the small charts (Trade Rail, Potential Buys, In Trades): the nearest zone above and below the price, plus one at it */
+export function nearestZones(m: LiqMap | null | undefined): LiqZone[] {
+  const z = m?.zones ?? []
+  return (['above', 'at', 'below'] as const).map((s) => z.find((q) => q.side === s)).filter((q): q is LiqZone => !!q)
+}
+
+/** LQ-17: the small charts' liquidity marks in their own SVG units (x from where the zone formed to the right edge) */
+export interface MiniLiq { x: number; y: number; h: number; line: boolean }
+export function miniLiquidity(bars: LiqBar[], vw: number, y: (v: number) => number): MiniLiq[] {
+  if (bars.length < 5) return []
+  const step = vw / bars.length
+  return nearestZones(liquidityMap(bars)).map((z) => {
+    const vol = z.kind === 'hvn' || z.kind === 'lvn', line = z.hi - z.lo <= 0 || ['eqh', 'eql', 'swh', 'swl'].includes(z.kind)
+    const top = y(z.hi), bot = y(z.lo), x = vol ? 0 : Math.max(0, Math.min(vw - step, z.i0 * step))
+    return { x, y: line ? (z.kind === 'eqh' || z.kind === 'swh' ? top : bot) : top, h: line ? 0 : Math.max(0.8, bot - top), line }
+  })
+}

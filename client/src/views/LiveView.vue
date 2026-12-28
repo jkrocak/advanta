@@ -50,6 +50,7 @@
       <span class="lf-clock tabular-nums" :class="{ 'ml-auto': !pf?.ready }">{{ clock }}</span>
       <span class="pill text-amber-200 bg-amber-500/10 ring-amber-400/30">PAPER</span>
       <button v-if="!snd.chosen" class="lf-enable" @click.stop="soundSet(true)">Enable sound</button>
+      <button class="lf-fs" :class="{ on: liquidityOn }" :aria-pressed="liquidityOn" :title="`Liquidity map ${liquidityOn ? 'on' : 'off'}: estimated from price and volume, not live Level 2 order-book depth`" aria-label="Liquidity map on or off" data-testid="liquidity-toggle" @click.stop="toggleLiquidity"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><path d="M3 5.5h14" stroke-dasharray="2 2.2" /><path d="M3 10h14" /><path d="M3 14.5h14" stroke-dasharray="2 2.2" /></svg></button>
       <button class="lf-fs lf-help" title="How to read the floor" aria-label="How to read the floor" data-testid="floor-help" @click.stop="helpOpen = true"><svg viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"><circle cx="10" cy="10" r="7.5" /><path d="M7.9 7.6a2.2 2.2 0 1 1 3.1 2c-.7.3-1 .8-1 1.5v.4" /><circle cx="10" cy="14.2" r=".4" fill="currentColor" /></svg></button>
       <div class="lf-sndw" @click.stop>
         <button class="lf-fs" :class="{ on: snd.on }" :title="snd.on ? 'Sound on' : 'Sound off'" @click="sndOpen = !sndOpen">
@@ -321,6 +322,7 @@ import DashboardDetails from '../components/live/DashboardDetails.vue'
 import LiveCard from '../components/live/LiveCard.vue'
 import BandCard from '../components/live/BandCard.vue'
 import CandleBg from '../components/live/CandleBg.vue'
+import { liquidityOn, toggleLiquidity } from '../lib/liquidityPref'
 import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
 import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
 import StockSearch from '../components/live/StockSearch.vue'

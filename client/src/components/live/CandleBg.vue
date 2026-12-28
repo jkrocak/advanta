@@ -6,6 +6,7 @@
 <template>
   <svg v-if="g" class="cbg" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
     <rect v-if="g.since != null" :x="g.since" y="0" :width="VW - g.since" :height="VH" class="since" />
+    <template v-for="(z, i) in g.liq" :key="'q' + i"><line v-if="z.line" :x1="z.x" :x2="VW" :y1="z.y" :y2="z.y" class="lq-pool" /><rect v-else :x="z.x" :y="z.y" :width="VW - z.x" :height="z.h" class="lq-zone" /></template>
     <line v-for="(l, i) in g.levels" :key="i" x1="0" :x2="VW" :y1="l.y" :y2="l.y" :class="l.k" />
     <g v-for="(c, i) in g.candles" :key="i" :class="c.up ? 'cu' : 'cd'">
       <line :x1="c.x" :x2="c.x" :y1="c.hi" :y2="c.lo" />
@@ -16,8 +17,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { miniLiquidity } from '../../lib/liquidity'
+import { liquidityOn } from '../../lib/liquidityPref'
 
-interface Bar { o: number; h: number; l: number; c: number; d?: string }
+interface Bar { o: number; h: number; l: number; c: number; v?: number; d?: string }
 const props = withDefaults(defineProps<{ bars: Bar[] | null; levels?: { v: number | null | undefined; k: 'entry' | 'stop' | 'target' | 'seen' }[]; entryAt?: number | null; count?: number }>(), { levels: () => [], entryAt: null, count: 40 })
 const VW = 200, VH = 60
 const fin = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v)
@@ -33,11 +36,14 @@ const g = computed(() => {
   const step = VW / bars.length, bw = Math.max(0.8, step * 0.6)
   let since: number | null = null
   if (fin(props.entryAt)) { const d0 = new Date(props.entryAt).toISOString().slice(0, 10); const i = bars.findIndex((b) => (b.d ?? '') >= d0); if (i >= 0) since = step * i }
-  return { candles: bars.map((b, i) => ({ x: step * (i + 0.5), o: y(b.o), c: y(b.c), hi: y(b.h), lo: y(b.l), up: b.c >= b.o })), bw, since, levels: lv.filter((l) => l.v >= lo && l.v <= hi).map((l) => ({ y: y(l.v), k: l.k })) }
+  return { candles: bars.map((b, i) => ({ x: step * (i + 0.5), o: y(b.o), c: y(b.c), hi: y(b.h), lo: y(b.l), up: b.c >= b.o })), bw, since, levels: lv.filter((l) => l.v >= lo && l.v <= hi).map((l) => ({ y: y(l.v), k: l.k })), liq: liquidityOn.value ? miniLiquidity(bars.map((b) => ({ ...b, v: b.v ?? 0 })), VW, y) : [] } // LQ-17: the nearest estimated liquidity above and below
 })
 </script>
 
 <style scoped>
+/* LQ-17: estimated liquidity, one neutral ink (never a trade level's colour) */
+.lq-zone { fill: rgba(201,214,205,.16); }
+.lq-pool { stroke: rgba(201,214,205,.7); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 .cbg { position: absolute; left: 0; right: 0; bottom: 0; height: 62%; width: 100%; z-index: 0; pointer-events: none; opacity: .45; -webkit-mask-image: linear-gradient(180deg, transparent, #000 35%); mask-image: linear-gradient(180deg, transparent, #000 35%); }
 .since { fill: rgba(62,214,122,.07); }
 .entry, .stop, .target, .seen { stroke-dasharray: 3 2.5; stroke-width: 1; vector-effect: non-scaling-stroke; }

@@ -35,6 +35,7 @@
             <div class="wd-tfs" role="tablist" aria-label="Chart timeframe" :class="{ auto }">
               <button v-for="t in TF_ALL" :key="t" type="button" role="tab" :aria-selected="tf === t" :class="{ on: tf === t }" :disabled="!okTf(t)" :data-testid="'wd-tf-' + t" @click="pickTf(t)">{{ TF_LABEL[t] }}</button>
             </div>
+            <button type="button" class="wd-liq" :class="{ on: liquidityOn }" :aria-pressed="liquidityOn" data-testid="wd-liquidity" title="Estimated liquidity: where resting orders likely sit, worked out from price and volume (not live Level 2 order-book depth). Turns it on or off on every chart." @click="toggleLiquidity">Liquidity</button>
             <span v-if="zoomed" class="wd-zoom tabular-nums" data-testid="wd-zoom-info">{{ zoomed }}</span>
             <button v-if="zoomed" type="button" class="wd-reset" data-testid="wd-zoom-reset" title="Back to the normal view (or double-click the chart)" @click="resetZoom">Reset</button>
           </div>
@@ -42,7 +43,7 @@
             <canvas ref="cv" class="wd-canvas" /><canvas ref="gh" class="wd-canvas wd-ghost" aria-hidden="true" /><canvas ref="ov" class="wd-canvas wd-ov" aria-hidden="true" />
             <div v-if="tip" class="wd-tip" :class="tip.side" :style="{ left: tip.x + 'px', top: tip.y + 'px' }" data-testid="wd-tip">
               <div class="wd-tip-h">{{ tip.head }}</div>
-              <div v-for="r in tip.rows" :key="r[0]" class="wd-tip-r"><span>{{ r[0] }}</span><b class="tabular-nums" :class="r[2]">{{ r[1] }}</b></div>
+              <div v-for="r in tip.rows" :key="r[0] + r[1]" class="wd-tip-r"><span>{{ r[0] }}</span><b class="tabular-nums" :class="r[2]">{{ r[1] }}</b></div>
             </div>
           </div>
         </template>
@@ -99,6 +100,8 @@
 <script setup lang="ts">
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { drawCandles, priceAt, yOfPrice, VP_ROWS, type CandleBar, type CandleGeo, type LevelKind } from '../../lib/floor/candleChart'
+import { liquidityOn, toggleLiquidity } from '../../lib/liquidityPref'
+import { zonesAt, LIQ_TAG } from '../../lib/liquidity'
 import { fullWin, isZoomed, panBy, wheelFactor, winRange, zoomAt, type ZoomWin } from '../../lib/floor/chartZoom'
 import { pct } from '../../format'
 import { etParts } from '../../lib/live/clock'
@@ -217,7 +220,7 @@ function draw() {
   const [from, to] = winRange(win, winTotal)
   viewFrom = from
   // only the bars on screen go to the chart, so its price scale and volume-by-price strip fit them
-  geo = drawCandles(c, { candles: base.slice(from, to), bars: to - from, levels: ch.levels, entryAt: ch.entryAt }, { dpr, glow: false })
+  geo = drawCandles(c, { candles: base.slice(from, to), bars: to - from, levels: ch.levels, entryAt: ch.entryAt, liq: liquidityOn.value }, { dpr, glow: false })
   zoomLabel()
   if (ov.value && (ov.value.width !== c.width || ov.value.height !== c.height)) { ov.value.width = c.width; ov.value.height = c.height }
   if (last) hover(last.x, last.y)
@@ -225,6 +228,7 @@ function draw() {
 watch([() => tf.value, () => props.d.symbol], () => { winTotal = -1; win = fullWin(0); zoomed.value = '' }, { flush: 'sync' }) // another view or stock: the normal view
 watch(() => [tf.value, props.d.symbol, props.d.chart?.[tf.value]?.length, props.d.chart?.levels?.length, hasCandles.value], () => nextTick(draw))
 let ro: ResizeObserver | null = null
+watch(liquidityOn, () => nextTick(draw))
 watch(cvBox, (b) => { ro?.disconnect(); if (b) { ro = new ResizeObserver(() => draw()); ro.observe(b) } })
 onMounted(() => nextTick(draw))
 onBeforeUnmount(() => ro?.disconnect())
@@ -318,6 +322,8 @@ function hover(cx: number, cy: number) {
   const bw = box.clientWidth, side = cx > bw * 0.55 ? 'l' : 'r', ty = Math.min(cy, box.clientHeight * 0.55)
   const price = priceAt(g, py)
   const lvRows = (props.d.chart?.levels ?? []).map((l): [string, string, string] => { const dlt = l.v / price - 1; return [l.k === 'flag' ? 'To flagged' : `To ${l.k}`, `${l.v.toFixed(2)} · ${sgn(dlt)}`, l.k === 'stop' ? 'down' : l.k === 'target' ? 'up' : ''] })
+  // LQ-17: the estimated liquidity zones at the cursor's price (a small band around it, so a thin line can be found)
+  if (g.liq) { const tol = (g.hi - g.lo) * 0.012; for (const z of zonesAt(g.liq, price - tol, price + tol)) lvRows.push([`Liquidity: ${LIQ_TAG[z.kind].toLowerCase()}`, z.lo === z.hi ? z.lo.toFixed(2) : `${z.lo.toFixed(2)} – ${z.hi.toFixed(2)}`, '']) }
   if (g.vx && px >= g.vx - 2) {
     // the volume column: one price band
     const rh = g.ph / VP_ROWS, i = Math.max(0, Math.min(VP_ROWS - 1, Math.floor((g.ph - py) / rh))), row = g.rows[i]
@@ -368,6 +374,7 @@ function hover(cx: number, cy: number) {
 .wd-info { min-width: 0; min-height: 0; display: flex; flex-direction: column; gap: .5em; }
 .wd-info .wd-stats { flex: none; grid-auto-rows: auto; gap: .3em; } .wd-info .wd-stat { display: block; padding: .2em .5em; white-space: nowrap; } .wd-info .wd-k { display: block; } .wd-info .wd-v { display: inline; font-size: 1.02em; } .wd-info .wd-side { gap: .15em; padding: .3em .6em; } .wd-info .wd-sub { display: inline; margin-left: .45em; } .wd-info .wd-track { flex: none; margin: .5em .3em .3em; } .wd-info .wd-side { flex: 1; min-height: 3.2em; } /* the numbers keep their full height; the setup or stop-to-target panel takes what is left */
 .wd-chart.cv { display: flex; flex-direction: column; padding: .35em .4em .3em; }
+.wd-liq { font: inherit; font-size: .72em; font-weight: 600; padding: .15em .7em; border-radius: .4em; color: #8FA396; background: rgba(5,15,9,.8); border: 1px solid rgba(143,163,150,.35); cursor: pointer; } .wd-liq:hover { color: #EDF5EF; } .wd-liq.on { color: #EDF5EF; border-color: rgba(201,214,205,.6); background: rgba(201,214,205,.1); } .wd-liq:focus-visible { outline: 2px solid #EDF5EF; outline-offset: 2px; } /* LQ-17 */
 .wd-tfrow { flex: none; display: flex; align-items: center; gap: .5em; z-index: 2; }
 .wd-tfs { flex: none; display: flex; gap: .3em; }
 .wd-zoom { margin-left: auto; font-size: .66em; color: #8FA396; white-space: nowrap; }

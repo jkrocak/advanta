@@ -197,6 +197,7 @@ import { curveFrames, curvePass, curveReset, kAt, onCurveFrame, setCurveFrames, 
 import { arc, bands, frac, needleDeg, sparkPts, FNG_BANDS, VIX_BANDS, VIX_RANGE, type Baro, type BaroStat } from '../../lib/live/baro'
 import { pfCandles, type PfPeriod } from '../../lib/floor/wallPanels'
 import { drawCandles, type LevelKind } from '../../lib/floor/candleChart'
+import { liquidityOn } from '../../lib/liquidityPref'
 import { towerWindows, towerKey } from '../../lib/floor/towers'
 import { deskShowAt, deskShowPhase, deskShowStocks, deskTier, deskUpCount, type DeskShow } from '../../lib/floor/deskShow'
 
@@ -562,12 +563,13 @@ function drawChart0() {
     g.animate([{ opacity: 1 }, { opacity: 0 }], { duration: XFADE_MS, easing: 'ease-in-out', fill: 'forwards' })
     c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: XFADE_MS, easing: 'ease-in-out' })
   }
-  drawCandles(c, ch, { dpr, glow: mode.value === '3d' }) // the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
+  drawCandles(c, { ...ch, liq: liquidityOn.value }, { dpr, glow: mode.value === '3d' }) // LQ-17: the estimated liquidity map when it is on; the 3D wall's candles glow softly; the flat (tablet/phone) chart is unchanged
   if (cv.value) nextTick(() => blitSlices(g && xfade ? g : null)) // v11c: the chart's curved slices
 }
 watch(() => props.wall.chart?.key, () => nextTick(drawChart))
 watch(() => props.wall.chart?.candles?.length, () => nextTick(drawChart))
 watch(cc, () => nextTick(drawChart))
+watch(liquidityOn, () => nextTick(drawChart))
 
 /* ---- scene ---- */
 let ro: ResizeObserver | null = null

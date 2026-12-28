@@ -18,6 +18,7 @@
     </div>
     <svg v-if="g" class="bc-c" :viewBox="`0 0 ${VW} ${VH}`" preserveAspectRatio="none" aria-hidden="true">
       <rect v-if="g.since != null" :x="g.since" y="0" :width="VW - g.since" :height="VH" class="since" />
+      <template v-for="(z, i) in g.liq" :key="'q' + i"><line v-if="z.line" :x1="z.x" :x2="VW" :y1="z.y" :y2="z.y" class="lq-pool" /><rect v-else :x="z.x" :y="z.y" :width="VW - z.x" :height="z.h" class="lq-zone" /></template>
       <line v-for="(l, i) in g.levels" :key="i" x1="0" :x2="VW" :y1="l.y" :y2="l.y" :class="l.k" />
       <template v-if="g.candles">
         <g v-for="(c, i) in g.candles" :key="i" :class="c.up ? 'cu' : 'cd'">
@@ -38,8 +39,10 @@
 
 <script setup lang="ts">
 import { computed } from 'vue'
+import { miniLiquidity } from '../../lib/liquidity'
+import { liquidityOn } from '../../lib/liquidityPref'
 
-interface Bar { o: number; h: number; l: number; c: number; d?: string }
+interface Bar { o: number; h: number; l: number; c: number; v?: number; d?: string }
 const props = defineProps<{
   symbol: string; name?: string; strat: string; color: string; tf: string
   price: number | null; entry: number | null; stop: number | null; target: number | null
@@ -74,14 +77,18 @@ const g = computed(() => {
     const candles = bars.map((b, i) => ({ x: step * (i + 0.5), o: y(b.o), c: y(b.c), hi: y(b.h), lo: y(b.l), up: b.c >= b.o }))
     let since: number | null = null
     if (fin(props.entryAt)) { const d0 = new Date(props.entryAt).toISOString().slice(0, 10); const i = bars.findIndex((b) => (b.d ?? '') >= d0); if (i >= 0) since = step * i }
-    return { candles, bw, levels, since, line: '' }
+    const liq = liquidityOn.value ? miniLiquidity(bars.map((b) => ({ ...b, v: b.v ?? 0 })), VW, y) : [] // LQ-17: the nearest estimated liquidity above and below
+    return { candles, bw, levels, since, line: '', liq }
   }
   const v = vals!, line = v.map((a, i) => `${i ? 'L' : 'M'}${((i / (v.length - 1)) * VW).toFixed(1)} ${y(a).toFixed(1)}`).join(' ')
-  return { candles: null, bw: 0, levels, since: null, line }
+  return { candles: null, bw: 0, levels, since: null, line, liq: [] }
 })
 </script>
 
 <style scoped>
+/* LQ-17: estimated liquidity, one neutral ink (never a trade level's colour) */
+.lq-zone { fill: rgba(201,214,205,.16); }
+.lq-pool { stroke: rgba(201,214,205,.7); stroke-width: 1; stroke-dasharray: 2 2; vector-effect: non-scaling-stroke; }
 .bc { width: 100%; height: 100%; box-sizing: border-box; display: grid; grid-template-rows: auto auto minmax(0, 1fr) auto; padding: .5em .7em .4em; background: linear-gradient(180deg, #0A1711, #050C08); border: 1px solid #1C3324; border-radius: .3em; color: #EDF5EF; font-family: Inter, ui-sans-serif, system-ui, sans-serif; overflow: hidden; }
 .bc-h { display: flex; align-items: center; gap: .35em; min-width: 0; }
 .dot { flex: none; width: .55em; height: .55em; border-radius: 50%; background: var(--sc); box-shadow: 0 0 .4em var(--sc); }

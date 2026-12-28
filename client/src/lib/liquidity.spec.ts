@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { liquidityMap, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
+import { liquidityMap, miniLiquidity, nearestZones, orderBlocks, swings, vwapSeries, profileRows, zonesAt, type LiqBar } from './liquidity'
 // the parity check against the Flow view's own order-block code is in server/src/lquid/flow/flow.liquidity-parity.spec.ts
 
 /** a swing high, a down candle, then a strong leg up that breaks it */
@@ -70,5 +70,14 @@ describe('liquidity map (LQ-17)', () => {
   it('too few bars or junk gives an empty map, never NaN', () => {
     expect(liquidityMap([bar(1, 2, 0.5, 1.5)]).zones).toEqual([])
     expect(liquidityMap([{ o: NaN, h: 1, l: 1, c: 1, v: 1 }]).price).toBeNull()
+  })
+
+  it('small charts get the nearest zone each side, inside the chart', () => {
+    const near = nearestZones(liquidityMap(zig))
+    expect(near.filter((z) => z.side === 'above').length).toBeLessThanOrEqual(1)
+    expect(near.filter((z) => z.side === 'below').length).toBeLessThanOrEqual(1)
+    const marks = miniLiquidity(zig, 200, (v) => 60 - ((v - 85) / 30) * 60)
+    expect(marks.length).toBe(near.length)
+    for (const m of marks) { expect(m.x).toBeGreaterThanOrEqual(0); expect(m.x).toBeLessThan(200); expect(Number.isFinite(m.y)).toBe(true) }
   })
 })
