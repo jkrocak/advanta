@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-22
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-29
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-29
+accepted_by: Jeremy (temporary)
+final_units: 0
 batch: no
 needs:
 blocks:
@@ -34,3 +34,4 @@ The news ribbon was the one thing on the curved screen that still looked flat: e
 - 2026-12-29 in-progress → review (Claude (Helix chat) (left unticked: Smooth motion can't be judged from still pictures; the person checks it on the live site, and the wrap-up confirms it))
 - 2026-12-29 ticked criterion 2 (Claude (Helix chat))
 - 2026-12-29 edited description (Claude (Helix chat))
+- 2026-12-29 accepted (Jeremy (temporary)), included, no units
