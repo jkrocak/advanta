@@ -55,7 +55,7 @@ export const tickerKey = (t: TickerItems) => [...t.up, { text: '|', tone: 'flat'
  * positions, stops hit) and notable moves on held / watched names; index levels are a small minority. No repeats in a
  * loop (same headline text or id once), each news item carries its source and time. Display only.
  * --------------------------------------------------------------------------------------------------------------- */
-export interface FeedHeadline { symbol: string; headline: string; source?: string; publishedAt?: string; label?: string; score?: number; broad?: boolean }
+export interface FeedHeadline { symbol: string; headline: string; source?: string; publisher?: string; publishedAt?: string; label?: string; score?: number; broad?: boolean }
 export interface FeedEvent { id: string; sym: string; text: string; tone: TickerTone; at: number }
 export interface FeedInput extends TickerInput {
   news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]

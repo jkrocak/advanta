@@ -77,6 +77,9 @@ export function ago(at: string | number | undefined, now: number): string {
 const srcOf = (source: string | undefined, others: number, at: string | undefined, now: number) =>
   [source ? `${source}${others ? ` +${others}` : ''}` : '', ago(at, now)].filter(Boolean).join(' · ')
 
+/** the outlet's name (LQ-15): the publisher when the feed gives one, else the feed's name made readable */
+const FEED_NAME: Record<string, string> = { google: 'Google News', nasdaq: 'Nasdaq', yahoo: 'Yahoo Finance', alpaca: 'Benzinga', sec: 'SEC', marketwatch: 'MarketWatch' }
+const outlet = (h: FeedHeadline) => h.publisher || (h.source ? FEED_NAME[h.source.toLowerCase()] ?? h.source : undefined)
 const KIND_TAG: Record<NewsKind, string> = { policy: 'Policy', economy: 'Economy', company: 'Company', markets: 'Markets' }
 const FOCUS_CAP = 2
 const MAX_AGE = 36 * 3600e3
@@ -100,7 +103,7 @@ export function newsRibbon(x: NewsRibbonInput): NewsItem[] {
   const focusRows: F[] = []
   for (const h of x.news) {
     if (!h.headline || h.broad || !(held.has(h.symbol) || watched.has(h.symbol)) || isPriceMove(h.headline) || !fresh(h.publishedAt)) continue
-    focusRows.push({ sym: h.symbol, headline: h.headline, source: h.source, at: h.publishedAt, neg: h.label === 'bearish', also: 0 })
+    focusRows.push({ sym: h.symbol, headline: h.headline, source: outlet(h), at: h.publishedAt, neg: h.label === 'bearish', also: 0 })
   }
   const wideLeft: WideStory[] = []
   for (const s of x.wide) {
@@ -125,7 +128,7 @@ export function newsRibbon(x: NewsRibbonInput): NewsItem[] {
   const queues: Record<NewsKind, NewsItem[]> = { policy: [], economy: [], company: [], markets: [] }
   const wideRows = [
     ...wideLeft.map((s) => ({ headline: s.headline, source: s.source, at: s.publishedAt, kind: s.kind, also: s.also?.length ?? 0 })),
-    ...x.market.filter((h) => h.headline).map((h) => ({ headline: h.headline, source: h.source, at: h.publishedAt, kind: 'markets' as NewsKind, also: 0 })),
+    ...x.market.filter((h) => h.headline).map((h) => ({ headline: h.headline, source: outlet(h), at: h.publishedAt, kind: 'markets' as NewsKind, also: 0 })),
   ].filter((r) => !isPriceMove(r.headline) && (!r.at || x.now - when(r.at) < MAX_AGE)).sort((a, b) => when(b.at) - when(a.at))
   for (const r of wideRows) {
     const d = dup(r.headline, r.source)

@@ -173,7 +173,7 @@ export class SentimentService {
   /** Recent scored headlines for the Live view: stocks asked for (all labels) and the market feed (newest 20). */
   async recent(symbols: string[], hours: number) {
     const from = new Date(Date.now() - hours * 3600e3);
-    const pick = 'symbol publishedAt score label broad headline source';
+    const pick = 'symbol publishedAt score label broad headline source publisher';
     // newest 12 per stock (scored ones first so a busy neutral stream cannot hide them), plus the market feed
     const [groups, market, companies] = await Promise.all([
       symbols.length
@@ -181,14 +181,14 @@ export class SentimentService {
             { $match: { symbol: { $in: symbols }, publishedAt: { $gte: from } } },
             { $addFields: { scored: { $cond: [{ $eq: ['$label', 'neutral'] }, 0, 1] } } },
             { $sort: { scored: -1, publishedAt: -1 } },
-            { $group: { _id: '$symbol', rows: { $push: { symbol: '$symbol', headline: '$headline', source: '$source', publishedAt: '$publishedAt', score: '$score', label: '$label', broad: '$broad' } } } },
+            { $group: { _id: '$symbol', rows: { $push: { symbol: '$symbol', headline: '$headline', source: '$source', publisher: '$publisher', publishedAt: '$publishedAt', score: '$score', label: '$label', broad: '$broad' } } } },
             { $project: { rows: { $slice: ['$rows', 12] } } },
           ])
         : Promise.resolve([]),
       this.sent.find({ symbol: MARKET, publishedAt: { $gte: from } }).select(pick).sort({ publishedAt: -1 }).limit(20).lean<any[]>(),
       symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1, sector: 1 }).lean<any[]>() : Promise.resolve([]),
     ]);
-    const row = (r: any) => ({ symbol: r.symbol, headline: r.headline, source: r.source, publishedAt: r.publishedAt, score: r.score, label: r.label, broad: !!r.broad });
+    const row = (r: any) => ({ symbol: r.symbol, headline: r.headline, source: r.source, publisher: r.publisher || undefined, publishedAt: r.publishedAt, score: r.score, label: r.label, broad: !!r.broad });
     const stocks = (groups as any[]).flatMap((g) => g.rows).sort((x: any, y: any) => +new Date(y.publishedAt) - +new Date(x.publishedAt));
     const names: Record<string, string> = {};
     const sectors: Record<string, string> = {};
