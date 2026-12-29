@@ -69,6 +69,7 @@ const PRICE_RES: RegExp[] = [
   new RegExp(`^(the\\s+)?(us\\s+|u\\.s\\.\\s+)?(stocks?|stock futures|equities|dow|s&p 500|s&p|nasdaq|wall street)\\b.{0,40}?\\b(${MOVE.slice(1, -1)}|losing ground|gaining ground|mixed|flat|steady)\\b`, 'i'),
   /\bwhy\b.*\b(stock|shares)\b.*\b(is|are)\b.*\b(up|down|rising|falling|soaring|sinking|jumping|tumbling|plunging|surging|higher|lower)\b/i,
   /\b(stock|shares)\s+(is|are)\s+(trading\s+)?(up|down|higher|lower)\b.*\btoday\b/i,
+  /\b(stocks?|shares|dow|s&p|nasdaq)\b.*\b(\w+ (straight|consecutive)|winning|losing)\s+(day|days|session|sessions|week|weeks|loss|losses|decline|declines|drop|drops|gain|gains|streak)\b/i, // a run of up or down days
   /\b(hits?|hit|reaches|reached|at)\s+(a\s+)?(new\s+|fresh\s+)?(record|52-week|all-time)\s+(high|low)s?\b/i,
 ];
 /**

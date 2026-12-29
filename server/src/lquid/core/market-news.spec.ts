@@ -3,7 +3,7 @@ import { cleanTitle, groupStories, isPriceMove, parseRss, Story, words, sameStor
 
 describe('market news (LQ-15)', () => {
   it('leaves out stories that only report a price move', () => {
-    for (const t of ['Nvidia stock falls 10% after earnings', 'Stock market today: Dow rises 300 points as tech rallies', 'Premarket movers: Tesla, Apple', 'Why Rivian stock is soaring today', 'S&P 500 hits a new record high', 'Shares of Apple are up 3.2% today', 'US Stock Futures Dip as Tech Slides', 'Wall Street losing ground as declines in big tech weigh'])
+    for (const t of ['Nvidia stock falls 10% after earnings', 'Stock market today: Dow rises 300 points as tech rallies', 'Premarket movers: Tesla, Apple', 'Why Rivian stock is soaring today', 'S&P 500 hits a new record high', 'Shares of Apple are up 3.2% today', 'US Stock Futures Dip as Tech Slides', 'Wall Street losing ground as declines in big tech weigh', 'COIN Stock Heads For Fourth Straight Decline As BTIG Cuts Coinbase Target'])
       expect(isPriceMove(t), t).toBe(true);
     for (const t of ['Inflation rose 2.7% in November, the Labor Department says', 'SK Hynix to invest $10 billion in AI and semiconductors', 'Senate passes chip export bill', 'Fed cuts rates by a quarter point', 'Apple weighs $5 billion investment in Indonesia'])
       expect(isPriceMove(t), t).toBe(false);
