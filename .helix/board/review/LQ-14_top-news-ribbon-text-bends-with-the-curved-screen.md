@@ -5,7 +5,7 @@ type: feature
 units: 1
 approved: 2026-12-22
 approved_by: Helix (Claude's estimate)
-submitted:
+submitted: 2026-12-29
 accepted:
 accepted_by:
 final_units:
@@ -20,13 +20,15 @@ asked: On the curved trading floor, the news ribbon at the top looks like flat t
 The news ribbon is the one thing on the curved screen that still looks flat, which breaks the effect. Today each headline is placed on the glass as one flat piece, so a long headline sits like a flat card against the curve. The ribbon text should bend with the screen the same way the panels and the bottom ticker do, while still scrolling smoothly and fading at both ends.
 
 ## Acceptance criteria
-- [ ] Headlines in the top ribbon bend with the curved screen along their whole length; no straight flat pieces against the curve
+- [x] Headlines in the top ribbon bend with the curved screen along their whole length; no straight flat pieces against the curve
 - [ ] Scrolling stays smooth, with no jitter, gaps or overlapping words as the text moves
-- [ ] The fade at both ends of the ribbon and the pause under the pointer still work
-- [ ] The label on the left and the index readouts on the right still sit correctly on the curve
+- [x] The fade at both ends of the ribbon and the pause under the pointer still work
+- [x] The label on the left and the index readouts on the right still sit correctly on the curve
 
 ## History
 - 2026-12-22 created, 1 unit proposed (Claude (Helix chat))
 - 2026-12-22 approved at 1 unit (Helix (Claude's estimate))
 - 2026-12-29 backlog → ready (Claude (Helix chat))
 - 2026-12-29 ready → in-progress (Claude (Helix chat))
+- 2026-12-29 ticked criteria 1, 3, 4 (Claude (Helix chat))
+- 2026-12-29 in-progress → review (Claude (Helix chat) (left unticked: Smooth motion can't be judged from still pictures; the person checks it on the live site, and the wrap-up confirms it))
