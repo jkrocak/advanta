@@ -124,8 +124,8 @@ not change the rules.
 
 > Record-only headline direction scores (bullish / bearish / neutral per headline, daily roll-up, bullish streak) live in [LQUID-NEWS-SENTIMENT.md](LQUID-NEWS-SENTIMENT.md). They feed nothing.
 
-## News layer `news_v1@1.1.0` — a filter and recorded context, not a strategy
-Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.ts` (fetch + cache).
+## News layer `news_v1@1.2.0` — a filter and recorded context, not a strategy
+Code: `server/src/lquid/core/news.ts` (pure rules, unit-tested), `news.service.ts` (fetch + cache). Changes: [1.1 holder sales](NEWS-CLASSIFIER-1.1.md), [1.2 exact company and diluted EPS](NEWS-CLASSIFIER-1.2.md).
 
 **Sources (free, real; status of each shown in the app; a failing source is reported, never filled in):**
 | Source | What | Status at go-live (2026-12-02) |

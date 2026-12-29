@@ -4,7 +4,7 @@ import { Model } from 'mongoose';
 import axios from 'axios';
 import { createHash } from 'crypto';
 import { Bar } from './core/types';
-import { categorize, classify, relevant, closeUtc, NewsItem, newsRead, NewsRead, sentiment, googleName } from './core/news';
+import { categorize, classify, relevant, otherCompany, closeUtc, NewsItem, newsRead, NewsRead, sentiment, googleName } from './core/news';
 import {
   withBackoff,
   formatSourceStatus,
@@ -479,9 +479,10 @@ export class NewsService {
     const items = await this.news.find({ symbol, publishedAt: { $gt: new Date(from), $lte: new Date(endMs) } }).sort({ publishedAt: 1 }).lean<any[]>();
     const c = await this.company.findOne({ symbol }).lean<any>();
     const name = c?.name ?? null;
-    // relevance + category are applied at read time (SEC filings keep their item-code category)
+    // relevance + category are applied at read time (SEC filings keep their item-code category);
+    // ticker-tagged feeds (Nasdaq, Alpaca) skip the name check but still drop plain other-company headlines (1.2, LQ-9)
     const mapped: NewsItem[] = items
-      .filter((x) => x.source === 'sec' || x.source === 'nasdaq' || x.source === 'alpaca' || relevant(x.title, symbol, name))
+      .filter((x) => x.source === 'sec' || ((x.source === 'nasdaq' || x.source === 'alpaca') ? !otherCompany(x.title, symbol, name) : relevant(x.title, symbol, name)))
       .map((x) => ({ source: x.source, publisher: x.publisher, title: x.title, url: x.url, publishedAt: new Date(x.publishedAt).toISOString(), broad: x.broad, category: x.source === 'sec' ? x.category : classify(x.title, symbol, name), sentiment: x.sentiment }));
     return newsRead(mapped, bars, atr14, i, endMs, await this.sourceStatus(), c?.marketCap ?? null);
   }

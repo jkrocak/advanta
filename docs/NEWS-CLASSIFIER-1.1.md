@@ -33,7 +33,7 @@ Every order blocked by the news check with an offering headline, Dec 3 to Dec 16
 - **7 stay blocked as offerings:** 3 real (AMT bond offering, KKR/BrightView secondary sale, KDP $2B stock offering); 3 on KO from a shelf registration by Coca-Cola Consolidated (COKE), a different company; 1 on WMT from "diluted earnings per share fell" (the `dilut` keyword, an earnings line, not an offering).
 - Approximation: when other bad news remains, the absorption test is not recomputed; it can only stay a block or turn into "absorbed", never a new block.
 
-## Known leftovers (not changed by 1.1)
+## Known leftovers (not changed by 1.1; all three fixed in [1.2](NEWS-CLASSIFIER-1.2.md), LQ-9)
 - **CSX (checked in LQ-4):** blocked Dec 8 with two bad headlines: "Clean Seed Capital Group Ltd. (CSX) Closes $1.2M Financing" (a different company that uses the CSX ticker on another exchange) and a real Jefferies downgrade of CSX. The downgrade alone would have blocked it, so the mix-up did not change that day's outcome. Under 1.1 the Clean Seed line reads as "other". The mix-up itself (another company's headline tagged with our ticker) is a relevance problem; a fix is a separate ticket.
 - **KO / COKE:** the same kind of mix-up by company name ("Coca-Cola" matches both). It held 3 KO blocks (Dec 11 and Dec 14). Separate ticket.
 - **"diluted EPS":** the `dilut` keyword also matches earnings lines ("diluted earnings per share fell"). 1 block (WMT, Dec 3). Separate ticket.

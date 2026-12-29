@@ -1,11 +1,12 @@
 import { Bar } from './types';
 
 /**
- * News layer v1 (news_v1@1.1.0) — transparent rules, no ML, locked. 1.1.0 (Dec 2026): holder share sales are insider lines, not offerings (docs/NEWS-CLASSIFIER-1.1.md).
+ * News layer v1 (news_v1@1.2.0) — transparent rules, no ML, locked. 1.1.0 (Dec 2026): holder share sales are insider lines, not offerings (docs/NEWS-CLASSIFIER-1.1.md).
+ * 1.2.0 (LQ-9, Dec 2026): headlines must be about the exact company, and "diluted EPS" earnings lines are not dilution (docs/NEWS-CLASSIFIER-1.2.md).
  * A filter and recorded context, not a strategy. See docs/LQUID-MVP-PLAN.md.
  */
 export const NEWS_RULES = Object.freeze({
-  version: 'news_v1@1.1.0',
+  version: 'news_v1@1.2.0',
   windowSessions: 3, // "recent" = after the close 3 sessions before the signal, through the evaluation time
   normalSessions: 30, // trailing normal for news volume (≥ 20 covered sessions required)
   heavyVolumeRatio: 2, // news volume ≥ 2× its own 30-session normal = heavy
@@ -35,7 +36,8 @@ export const CATEGORY_RULES: [Category, RegExp][] = [
   ['legal_solicitation', /\b(rosen law|pomerantz|levi & korsinsky|bronstein|glancy|faruqi|robbins geller|kessler topaz|bragar|schall law|gross law|portnoy|kirby mcinerney|holzer|frank r\. cruz|shareholder alert|investor alert|investors? who (lost|purchased)|class action (lawsuit )?(filed|reminder|deadline)|lead plaintiff deadline|encourages? .{0,40}investors?)\b/i],
   ['institutional', /\b(llc|l\.?p\.?|management|advisors?|advisory|capital|partners|wealth|investments?|asset|trust co\w*|bank)\b.{0,40}\b(sells?|buys?|acquires?|purchases?|trims?|boosts?|raises?|lowers?|reduces?|cuts?|increases?|decreases?|grows?|has|holds?)\b.{0,40}\b(shares|stake|position|holdings)\b/i],
   ['insider', /\b((insider|director|ceo|cfo|coo|officer|executive|chairman|founder|president)('s)?\b.{0,40}\b(sells?|sold|sale|buys?|bought|selling|buying|unloads?|dumps?)\b|\b(sale|sales|selling|purchase) (of [\d,.]+[- ]shares )?by .{0,50}\b(chairman|ceo|cfo|director|insider|founder|executive|officer)\b|form 144|form 4\b)/i],
-  ['offering', /\b((public|secondary|follow-on|registered direct|stock|share|equity|common stock|convertible( senior)? notes?) offering|at[- ]the[- ]market|atm (program|offering)|prices? .{0,30}offering|share sale|dilut\w*|shelf registration|private placement)\b/i],
+  // news_v1 1.2 (LQ-9): "dilut..." is dilution, but not in earnings lines ("diluted earnings per share fell", "$1.10 per diluted share").
+  ['offering', /\b((public|secondary|follow-on|registered direct|stock|share|equity|common stock|convertible( senior)? notes?) offering|at[- ]the[- ]market|atm (program|offering)|prices? .{0,30}offering|share sale|(?<!per )dilut\w*(?! (earnings|eps|net|loss|losses|income|profit|share\b|shares? outstanding|per share))|shelf registration|private placement)\b/i],
   // news_classifier 1.1 (Dec 9, 2026): a holder selling shares it already owns ("Brady Brewer sells 2,229 Starbucks shares",
   // "Rep. X Sells Shares of Union Pacific", "SVP Sells 7,995 Shares") is not a company offering and is not dilution.
   // Before 1.1 the offering rule matched any "sells ... shares" and vetoed buys on it. Explicit offering wording above still wins.
@@ -64,14 +66,55 @@ const nameRe = (name: string | null, prefix = '(^|[^A-Za-z])') => {
   return new RegExp(`${prefix}${esc(w)}([^A-Za-z]|$)`, ci ? 'i' : '');
 };
 /**
+ * news_v1 1.2 (LQ-9): other companies whose names start like ours. A headline that names only one of
+ * these is about that company, not our stock (Coca-Cola Consolidated's shelf filing blocked KO 3 times).
+ */
+export const LOOKALIKES: Record<string, RegExp> = {
+  KO: /\bCoca[- ]?Cola[- ](Consolidated|Europacific|FEMSA|HBC|Hellenic|Bottling|Icecek|İçecek|Amatil|Beverages)\b/gi,
+};
+/** Exchanges outside the US: our ticker tagged with one of these is another company's listing ("TSXV:CSX"). */
+const FOREIGN_EXCHANGE = /^(TSXV?|TSX-V|CVE|CSE|CNSX|NEO|ASX|LSE|LON|AIM|HKEX|HKG|SGX|NSE|BSE|TYO|JPX|KRX|FWB|FRA|ETR|XETRA|SIX|EPA|BIT|STO|OSL|CPH|HEL|JSE|BMV|TASE)$/i;
+/** A company name's legal ending: "Clean Seed Capital Group Ltd. (CSX)" names that company as the tag's owner. */
+const CORP_END = /\b(inc|corp|corporation|co|company|ltd|limited|plc|group|holdings?|ag|sa|nv|se|llc|lp)\.?,?\s*$/i;
+/** Any ticker tag: "(CSX)", "(NYSE:CSX)", "$CSX", "NASDAQ: ALAB" (bare exchange tags only for named exchanges). */
+const ANY_TAG = new RegExp(`\\((?:[A-Za-z-]+:\\s?)?[A-Z][A-Z0-9.-]{0,6}\\)|\\$[A-Z][A-Z0-9.]{0,6}\\b|\\b(?:NYSE|NASDAQ|Nasdaq|NYSEARCA|NYSEAMERICAN|AMEX|OTC|OTCMKTS|${FOREIGN_EXCHANGE.source.slice(2, -2)}):\\s?[A-Z][A-Z0-9.]{0,6}\\b`, 'g');
+const unLookalike = (title: string, symbol: string) => (LOOKALIKES[symbol] ? title.replace(LOOKALIKES[symbol], ' ') : title);
+/** Our ticker tags in the headline, each with whether it is really ours (a US listing of our company). */
+function ourTags(title: string, symbol: string, name: string | null): boolean[] {
+  const nre = nameRe(name);
+  const tre = new RegExp(`(?:([A-Za-z-]+):\\s?|\\(|\\$)${esc(symbol)}\\b`, 'g');
+  return [...title.matchAll(tre)].map((m) => {
+    if (m[1] && FOREIGN_EXCHANGE.test(m[1])) return false; // another exchange's listing
+    // the company named right before the tag owns it: a different company name ("... Group Ltd. (CSX)") means it isn't ours
+    const before = title.slice(0, m.index).replace(/\($/, '').trimEnd().split(/\s+/).slice(-6).join(' ');
+    if (CORP_END.test(before) && !(nre?.test(before) || new RegExp(`\\b${esc(symbol)}\\b`).test(before))) return false;
+    return true;
+  });
+}
+/**
  * Relevance: the headline names the company (first word of its SEC name, e.g. "Astera", "Ford", "AT&T";
  * case-sensitive unless the SEC name is all caps) or tags the ticker explicitly ("(ALAB)", "$ALAB",
  * "NASDAQ:ALAB"). A bare upper-case word is not enough (SNAP the program vs. Snap Inc.).
+ * 1.2 (LQ-9): the exact company only. A look-alike company's name ("Coca-Cola Consolidated" for KO) does not
+ * count; a ticker inside a tag is not a name mention; and our ticker tagged on a foreign exchange or right after
+ * another company's name ("Clean Seed Capital Group Ltd. (CSX)") is that company's, not ours.
  */
 export function relevant(title: string, symbol: string, name: string | null): boolean {
+  const t = unLookalike(title, symbol);
   const re = nameRe(name);
-  if (re && re.test(title)) return true;
-  return new RegExp(`(\\(|\\$|:\\s?)${esc(symbol)}\\b`).test(title);
+  if (re && re.test(t.replace(ANY_TAG, ' '))) return true;
+  return ourTags(t, symbol, name).some(Boolean);
+}
+/**
+ * For feeds already tagged to our ticker (Nasdaq, Alpaca), which skip the name check: true when the headline is
+ * plainly about another company that only looks like ours (a look-alike name or our ticker on another listing)
+ * and doesn't name us as well.
+ */
+export function otherCompany(title: string, symbol: string, name: string | null): boolean {
+  const lookalike = unLookalike(title, symbol) !== title;
+  const tags = ourTags(title, symbol, name);
+  if (!lookalike && !(tags.length && !tags.some(Boolean))) return false;
+  return !relevant(title, symbol, name);
 }
 /** Category for this stock: analyst headlines where the company is the broker ("… cut by JPMorgan") are not about it. */
 export function classify(title: string, symbol: string, name: string | null): Category {

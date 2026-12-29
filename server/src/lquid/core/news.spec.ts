@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { categorize, sentiment, cluster, newsRead, closeUtc, NewsItem, relevant, classify, nameWord, googleName } from './news';
+import { categorize, sentiment, cluster, newsRead, closeUtc, NewsItem, relevant, otherCompany, classify, nameWord, googleName } from './news';
 import { Bar } from './types';
 
 describe('news categories (keyword rules)', () => {
@@ -135,6 +135,79 @@ describe('relevance and broker check', () => {
     ]);
     expect(st).toHaveLength(1);
     expect(st[0].publishers).toHaveLength(2);
+  });
+});
+
+describe('news_v1 1.2 (LQ-9): exact company, and diluted EPS is earnings', () => {
+  // real headlines from the LQ-4 audit of Dec 3-16, 2026 blocks
+  const CSX = ['CSX', 'CSX CORP'] as const, KO = ['KO', 'COCA COLA CO'] as const, WMT = ['WMT', 'Walmart Inc.'] as const;
+  it('CSX: Clean Seed Capital (CSX on another exchange) is not news for our CSX', () => {
+    const t = 'Clean Seed Capital Group Ltd. (CSX) Closes $1.2M Financing';
+    expect(relevant(t, ...CSX)).toBe(false);
+    expect(otherCompany(t, ...CSX)).toBe(true);
+    expect(relevant('Clean Seed Capital Group Ltd. (TSXV:CSX) Closes $1.2M Financing', ...CSX)).toBe(false);
+    // the real CSX news that day still counts
+    const dg = 'Jefferies downgrades CSX to hold';
+    expect(relevant(dg, ...CSX)).toBe(true);
+    expect(classify(dg, ...CSX)).toBe('downgrade');
+    expect(relevant('CSX Corp. (NASDAQ:CSX) price target cut at Jefferies', ...CSX)).toBe(true);
+    expect(relevant('CSX Corporation (CSX) Q4 earnings preview', ...CSX)).toBe(true);
+    expect(otherCompany(dg, ...CSX)).toBe(false);
+  });
+  it('KO: Coca-Cola Consolidated (COKE) is not news for Coca-Cola', () => {
+    for (const t of [
+      'Coca-Cola Consolidated files shelf registration',
+      'Coca-Cola Consolidated, Inc. (NASDAQ:COKE) Files Automatic Shelf Registration',
+      'Coca-Cola Consolidated shelf registration statement filed with SEC',
+    ]) {
+      expect(categorize(t)).toBe('offering');
+      expect(relevant(t, ...KO)).toBe(false);
+      expect(otherCompany(t, ...KO)).toBe(true);
+    }
+    expect(relevant('Coca-Cola Europacific Partners prices bond offering', ...KO)).toBe(false);
+    // Coca-Cola's own news still counts, also when a sister company is named too
+    expect(relevant('Coca-Cola raises dividend for 64th year', ...KO)).toBe(true);
+    expect(relevant('The Coca-Cola Company (NYSE:KO) shares fall on weak volumes', ...KO)).toBe(true);
+    expect(relevant('Coca-Cola and Coca-Cola Consolidated extend bottling deal', ...KO)).toBe(true);
+    expect(otherCompany('Coca-Cola beats estimates', ...KO)).toBe(false);
+  });
+  it('WMT: "diluted earnings per share fell" is earnings, not an offering', () => {
+    for (const t of [
+      "Walmart's diluted earnings per share fell as investment losses weighed",
+      'Walmart diluted EPS falls 5% on equity investment loss',
+      'Walmart Q3 adjusted EPS $0.62; diluted EPS $0.58',
+      'Walmart earns $1.53 per diluted share in the quarter',
+      'Walmart diluted net income per share declines',
+    ]) expect(categorize(t)).not.toBe('offering');
+    expect(categorize("Walmart's diluted earnings per share fell as investment losses weighed")).toBe('earnings');
+  });
+  it('real offerings and dilution still block', () => {
+    for (const t of [
+      'XYZ shares fall on dilution fears after stock offering',
+      'Shareholders face dilution as XYZ issues new shares',
+      'XYZ announces dilutive equity raise',
+      'Keurig Dr Pepper Commences $2B Stock Offering To Reduce Debt',
+      'Astera Labs prices $500 million public offering of common stock',
+    ]) expect(categorize(t)).toBe('offering');
+    expect(relevant('Astera Labs (NASDAQ:ALAB) prices $500 million public offering', 'ALAB', 'Astera Labs, Inc.')).toBe(true);
+  });
+  it('the news check vetoes on our own offering, not on a sister company\'s', () => {
+    const days: string[] = [];
+    for (let t = Date.UTC(2026, 11, 14); days.length < 60; t -= 864e5) { const d = new Date(t); if (d.getUTCDay() % 6) days.unshift(d.toISOString().slice(0, 10)); }
+    const bars: Bar[] = days.map((d, k) => ({ d, o: 100, h: 101, l: 99, c: k === days.length - 1 ? 96 : 100, v: 1e6 }));
+    const atr = days.map(() => 2), i = days.length - 1, end = closeUtc(days[i]) + 3600e3;
+    const at = (h: number) => new Date(Date.parse(days[i - 1] + 'T00:00:00Z') + h * 3600e3).toISOString();
+    const raw = [
+      { source: 'google', publisher: 'A', title: 'Coca-Cola Consolidated files shelf registration', publishedAt: at(15) },
+      { source: 'nasdaq', publisher: 'B', title: 'Coca-Cola Consolidated, Inc. (NASDAQ:COKE) Files Automatic Shelf Registration', publishedAt: at(16) },
+      { source: 'google', publisher: 'C', title: "Coca-Cola's diluted earnings per share fell in the quarter", publishedAt: at(17) },
+    ];
+    // the same read-time filter as news.service read()
+    const keep = (x: any) => (x.source === 'nasdaq' ? !otherCompany(x.title, ...KO) : relevant(x.title, ...KO));
+    const items: NewsItem[] = raw.filter(keep).map((x) => ({ ...x, category: classify(x.title, ...KO) }));
+    expect(newsRead(items, bars, atr, i, end, {}, 3e11).veto).toBe(false);
+    const own: NewsItem = { source: 'google', publisher: 'D', title: 'Coca-Cola prices $3 billion stock offering', publishedAt: at(18) };
+    expect(newsRead([...items, { ...own, category: classify(own.title, ...KO) }], bars, atr, i, end, {}, 3e11).veto).toBe(true);
   });
 });
 
