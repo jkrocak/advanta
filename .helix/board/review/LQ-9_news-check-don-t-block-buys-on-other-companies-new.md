@@ -5,7 +5,7 @@ type: feature
 units: 1
 approved: 2026-12-17
 approved_by: Helix (Claude's estimate)
-submitted:
+submitted: 2026-12-29
 accepted:
 accepted_by:
 final_units:
@@ -31,11 +31,11 @@ Trading-logic record (rule 3):
 - Exit: revert the merge commit and redeploy. Forward only: no past order is re-run or changed.
 
 ## Acceptance criteria
-- [ ] A headline about a different company that shares our stock's ticker on another exchange (Clean Seed Capital, CSX) no longer counts as news for our stock
-- [ ] A headline about a sister company with a similar name (Coca-Cola Consolidated, COKE) no longer counts as news for Coca-Cola (KO)
-- [ ] Earnings lines that mention 'diluted earnings per share' are no longer read as a share offering; real offerings and dilution news still block
-- [ ] Tests cover the real headlines from the LQ-4 audit for CSX, KO and WMT
-- [ ] The trading-logic record (reason, goal, measure and exit) is written in the ticket and the news rules version moves up
+- [x] A headline about a different company that shares our stock's ticker on another exchange (Clean Seed Capital, CSX) no longer counts as news for our stock
+- [x] A headline about a sister company with a similar name (Coca-Cola Consolidated, COKE) no longer counts as news for Coca-Cola (KO)
+- [x] Earnings lines that mention 'diluted earnings per share' are no longer read as a share offering; real offerings and dilution news still block
+- [x] Tests cover the real headlines from the LQ-4 audit for CSX, KO and WMT
+- [x] The trading-logic record (reason, goal, measure and exit) is written in the ticket and the news rules version moves up
 
 ## History
 - 2026-12-17 created, 1 unit proposed (Claude (Helix chat))
@@ -44,3 +44,5 @@ Trading-logic record (rule 3):
 - 2026-12-29 edited acceptance criteria (Claude (Helix chat))
 - 2026-12-29 backlog → ready (Claude (Helix chat))
 - 2026-12-29 ready → in-progress (Claude (Helix chat))
+- 2026-12-29 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
+- 2026-12-29 in-progress → review (Claude (Helix chat) (nothing to show: A change to the news rules behind buys; nothing on screen changes))
