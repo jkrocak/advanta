@@ -2,7 +2,8 @@
 
 Market → **Flow** (`/flow`, also `?panel=market&mt=flow` on the floor). Built Dec 21, 2026 from the locked team spec
 (`/home/dev/incoming/lquid-order-blocks-flow-spec-v1.md`, v1 LOCKED with the Section 6 Round 2 guards), approved by
-Jeremy. Branch `flow-view` (worktree `/home/dev/.helix/repos/lquid.builds/flow-view`). **Not live** until Jeremy signs off.
+Jeremy. Built on branch `flow-view`, merged into `lquid-mvp` and live; the branch and its build folder were removed
+Dec 29, 2026 (LQ-20).
 
 **What it is not:** no orders, no alerts or sounds, no strategy signals, no writes. Nothing in trading reads it. The score is
 descriptive ("Descriptive score · not a signal"). It is not a trading-logic change (CLAUDE.md hard rule 3 does not apply),
