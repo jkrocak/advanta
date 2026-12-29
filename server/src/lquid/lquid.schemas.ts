@@ -597,3 +597,28 @@ AlabChannelLogSchema.index({ date: -1, kind: 1 });
 AlabChannelLogSchema.pre(['updateOne', 'updateMany', 'findOneAndUpdate', 'deleteOne', 'deleteMany', 'findOneAndDelete'] as any, function () {
   throw new Error('the ALAB channel log is append-only');
 });
+
+/**
+ * LQ-15: market-wide news for the floor's news ribbon (display only; nothing reads it to trade). One row per story per
+ * feed; the same story from several outlets is grouped when it is read, never merged here.
+ */
+export const MarketNewsSchema = new Schema(
+  {
+    key: { type: String, required: true, unique: true }, // feed + normalised headline
+    feed: String, // MARKET_NEWS_FEEDS id
+    kind: String, // policy | economy | company | markets
+    headline: String,
+    publisher: String,
+    url: String,
+    publishedAt: Date, // UTC
+    firstSeenAt: Date, // UTC
+  },
+  { collection: 'lq_market_news' },
+);
+MarketNewsSchema.index({ publishedAt: -1 });
+
+/** LQ-15: one row per market news feed: when it last answered and why it did not (a gap is reported, never filled in). */
+export const MarketNewsFeedSchema = new Schema(
+  { _id: String, label: String, kind: String, lastTryAt: Date, lastOkAt: Date, lastError: String, items: Number, pausedUntil: Date },
+  { collection: 'lq_market_news_feeds' },
+);

@@ -4,6 +4,7 @@ import { AnalysisService, SCAN_VERSION } from './analysis.service';
 import { byClosest } from './core/closeness';
 import { ProvisionalService } from './provisional.service';
 import { SentimentService } from './sentiment.service';
+import { MarketNewsService } from './market-news.service';
 import { DAILY_SLEEVE_FROM } from './core/strategies';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
@@ -42,6 +43,7 @@ export class LquidController {
     private readonly sentiment: SentimentService,
     private readonly openfill: OpenFillService,
     private readonly queue: JobQueueService,
+    private readonly marketNews: MarketNewsService,
   ) {}
 
   /** Persisted job queue (docs/JOBS.md): counts, queued/running jobs, recent ones, what boot recovered. Read only. */
@@ -63,6 +65,13 @@ export class LquidController {
     const syms = String(symbols ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z.\-]{1,10}$/.test(s)).slice(0, 120);
     const h = Math.min(168, Math.max(1, Number(hours) || 72));
     return this.sentiment.recent(syms, h);
+  }
+
+  /** LQ-15: market-wide news for the floor's ribbon (government, economy, company moves; price-move stories left out; the same story once) and each feed's state. Display only. */
+  @Get('news/market')
+  async newsMarket(@Query('symbols') symbols?: string, @Query('hours') hours?: string) {
+    const syms = String(symbols ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z.\-]{1,10}$/.test(s)).slice(0, 120);
+    return this.marketNews.recent(syms, Math.min(72, Math.max(1, Number(hours) || 36)));
   }
 
   @Get('sentiment')
