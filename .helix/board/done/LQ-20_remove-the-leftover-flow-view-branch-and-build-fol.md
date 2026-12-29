@@ -6,9 +6,9 @@ units: 1
 approved: 2026-12-29
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-29
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-29
+accepted_by: Jeremy (temporary)
+final_units: 0
 batch: no
 needs:
 blocks:
@@ -31,3 +31,4 @@ The old flow-view branch and its build folder were left behind after the Flow vi
 - 2026-12-29 edited description (Claude (Helix chat))
 - 2026-12-29 sized 1 unit (Claude (Helix chat))
 - 2026-12-29 approved at 1 unit (Helix (Claude's estimate))
+- 2026-12-29 accepted (Jeremy (temporary)), included, no units
