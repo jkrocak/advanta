@@ -2,9 +2,9 @@
 id: LQ-20
 title: Remove the leftover flow-view branch and build folder
 type: feature
-units:
-approved:
-approved_by:
+units: 1
+approved: 2026-12-29
+approved_by: Helix (Claude's estimate)
 submitted: 2026-12-29
 accepted:
 accepted_by:
@@ -29,3 +29,5 @@ The old flow-view branch and its build folder were left behind after the Flow vi
 - 2026-12-29 ticked criterion 1 (Claude (Helix chat))
 - 2026-12-29 in-progress → review (Claude (Helix chat) (nothing to show: Server cleanup only: nothing changes on screen))
 - 2026-12-29 edited description (Claude (Helix chat))
+- 2026-12-29 sized 1 unit (Claude (Helix chat))
+- 2026-12-29 approved at 1 unit (Helix (Claude's estimate))
