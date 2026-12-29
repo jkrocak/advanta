@@ -14,7 +14,7 @@ needs:
 blocks:
 relates: LQ-13
 later:
-rank: 3
+rank: 2
 asked: On the curved trading floor, the news ribbon at the top looks like flat text sliding along the curve instead of bending with it like everything else. Make the text itself follow the curve. Builds on the curved floor from LQ-13.
 ---
 The news ribbon is the one thing on the curved screen that still looks flat, which breaks the effect. Today each headline is placed on the glass as one flat piece, so a long headline sits like a flat card against the curve. The ribbon text should bend with the screen the same way the panels and the bottom ticker do, while still scrolling smoothly and fading at both ends.
@@ -28,3 +28,5 @@ The news ribbon is the one thing on the curved screen that still looks flat, whi
 ## History
 - 2026-12-22 created, 1 unit proposed (Claude (Helix chat))
 - 2026-12-22 approved at 1 unit (Helix (Claude's estimate))
+- 2026-12-29 backlog → ready (Claude (Helix chat))
+- 2026-12-29 ready → in-progress (Claude (Helix chat))

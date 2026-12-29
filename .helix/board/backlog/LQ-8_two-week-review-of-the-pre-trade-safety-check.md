@@ -14,7 +14,7 @@ needs:
 blocks:
 relates:
 later:
-rank: 5
+rank: 6
 asked: Build LQ-8, a two-week review of the pre-trade safety check (the skeptic), once Dec 20 arrives or its 20-verdict trigger is hit. The review compares blocked and reduced buys with passed ones and recommends keeping, loosening or turning off the check. It sits with LQ-4 and LQ-6, which also look at blocked buys.
 ---
 The pre-trade safety check (the skeptic, docs/SKEPTIC.md) reads recent headlines, earnings dates and sharp price drops before a buy. Since Dec 6 it only records what it would have done and changes nothing.

@@ -12,9 +12,9 @@ final_units:
 batch: no
 needs: LQ-15
 blocks:
-relates: LQ-14
+relates: LQ-15
 later:
-rank: 2
+rank: 4
 asked: Have the AI read all the day's news and explain what it expects to happen next, following the chain of effects (Congress finds fraud, which hits certain states, which hits certain companies; NVIDIA invests in new tech, which helps related companies). Builds on the market news feed in LQ-15.
 ---
 Headlines on their own don't say what to do; the value is in working out who wins and who loses. Several times a day, the AI reads the collected news and writes a short breakdown: the main stories, the chain of likely effects through sectors, regions and related companies, and which of our trades and potential buys each one touches. It's a read for you to use, and it doesn't place or block trades.
@@ -30,3 +30,6 @@ Headlines on their own don't say what to do; the value is in working out who win
 ## History
 - 2026-12-22 created, 2 units proposed (Claude (Helix chat))
 - 2026-12-22 approved at 2 units (Helix (Claude's estimate))
+- 2026-12-29 edited related tickets (Claude (Helix chat))
+- 2026-12-29 backlog → ready (Claude (Helix chat))
+- 2026-12-29 ready → in-progress (Claude (Helix chat))

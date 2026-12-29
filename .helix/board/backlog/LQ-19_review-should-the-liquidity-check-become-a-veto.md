@@ -14,7 +14,7 @@ needs: LQ-18
 blocks:
 relates:
 later: 2026-12-28
-rank:
+rank: 8
 asked: Once LQ-18's shadow liquidity verdicts have enough closed forward trades behind them, compare the buys it would have vetoed with the ones that passed and decide whether liquidity should start blocking trades.
 ---
 LQ-18 records a liquidity verdict on every buy without acting on it; this is the review that decides whether that verdict has earned the right to block trades. It runs once enough forward trades have closed, like the two-week review of the pre-trade safety check (LQ-8).

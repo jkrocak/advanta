@@ -14,7 +14,7 @@ needs: LQ-4
 blocks:
 relates:
 later:
-rank: 6
+rank: 1
 asked: Stop buys from being blocked by headlines about other companies with similar names, or by earnings wording such as 'diluted earnings per share fell', so only real offering news about the stock's own company blocks a buy. This came out of the LQ-4 audit of Dec 3 to 16 blocks.
 ---
 The LQ-4 audit found buys still blocked by headlines that aren't about the stock at all, or aren't offerings.
@@ -31,19 +31,16 @@ Trading-logic record (rule 3):
 - Exit: revert the merge commit and redeploy. Forward only: no past order is re-run or changed.
 
 ## Acceptance criteria
-- [ ] A headline about a different company that shares our stock's ticker on another exchange (Clean Seed Capital 'CSX') no longer counts as news for our stock
-- [ ] A headline about a sister company with a similar name (Coca-Cola Consolidated
-- [ ] COKE) no longer counts as news for Coca-Cola (KO)
+- [ ] A headline about a different company that shares our stock's ticker on another exchange (Clean Seed Capital, CSX) no longer counts as news for our stock
+- [ ] A headline about a sister company with a similar name (Coca-Cola Consolidated, COKE) no longer counts as news for Coca-Cola (KO)
 - [ ] Earnings lines that mention 'diluted earnings per share' are no longer read as a share offering; real offerings and dilution news still block
-- [ ] Tests cover the real headlines from the LQ-4 audit (CSX
-- [ ] KO
-- [ ] WMT)
-- [ ] The trading-logic record (reason
-- [ ] goal
-- [ ] measure
-- [ ] exit) is written in the ticket and the news rules version moves up
+- [ ] Tests cover the real headlines from the LQ-4 audit for CSX, KO and WMT
+- [ ] The trading-logic record (reason, goal, measure and exit) is written in the ticket and the news rules version moves up
 
 ## History
 - 2026-12-17 created, 1 unit proposed (Claude (Helix chat))
 - 2026-12-17 approved at 1 unit (Helix (Claude's estimate))
 - 2026-12-18 edited what was asked for (Helix)
+- 2026-12-29 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-29 backlog → ready (Claude (Helix chat))
+- 2026-12-29 ready → in-progress (Claude (Helix chat))
