@@ -1,11 +1,12 @@
 <template>
-  <div ref="root" class="rb" :class="{ still: reduced, curved: !!curve }" data-testid="news-ribbon" data-cf="ribbon" data-cf-kind="ribbon" @mouseenter="hold = true" @mouseleave="hold = false">
+  <div ref="root" class="rb" :class="{ still: reduced, curved: !!curve }" data-testid="news-ribbon" data-cf="ribbon" data-cf-kind="ribbon" @mouseenter="enter" @mouseleave="leave">
     <span class="rb-lbl" data-cv>News &amp; market info</span>
     <div ref="win" class="rb-win">
-      <!-- v11c: each item rides on the curved glass by itself (placed every frame; fades at both ends of the window) -->
+      <!-- LQ-14: each item is laid out flat as usual, but only its pieces (the divider, the symbol, each word) show, each
+           one placed on the curved glass by itself every frame, so a headline bends with the wall along its whole length -->
       <template v-if="curve">
-        <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it cvm" :class="it.tone" style="visibility: hidden">
-          <i v-if="it.sym" class="rb-sym">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
+        <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it" :class="it.tone">
+          <span class="rb-dv cvm" aria-hidden="true"></span><i v-if="it.sym" class="rb-sym cvm">{{ it.sym }}</i><span class="rb-tx"><template v-for="(w, j) in words(it.text)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></span><small v-if="it.src" class="rb-src"><template v-for="(w, j) in words(it.src)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></small>
         </span>
         <span v-if="!shown.length" class="rb-empty" data-cv>No headlines right now</span>
       </template>
@@ -36,8 +37,10 @@
  * label on the left; S&P 500, Nasdaq-100, Dow and the market status on the right. Pauses under the pointer; reduced
  * motion shows it still.
  * v11c (curve set): the ribbon lies on the curved glass. The label and the readouts are placed by the floor's curve
- * pass (data-cv); the moving items glide along the glass here, each placed every frame and faded in on the right and
- * out on the left, so the ribbon curves like the wall. Display only.
+ * pass (data-cv); the moving items glide along the glass here, faded in on the right and out on the left, so the
+ * ribbon curves like the wall. LQ-14: an item is placed piece by piece (its divider, its symbol, each word), each piece
+ * on the glass by itself every frame, so a long headline bends with the curve instead of lying on it as one flat card.
+ * Display only.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TickerItem, TickerItems } from '../../lib/floor/ticker'
@@ -67,7 +70,7 @@ const isClosed = computed(() => props.closed || tagged(next.value))
 // new content waits for the lap to end, except: nothing or only a placeholder is showing, the market opened or closed, or it stands still
 watch(next, (v) => { if (keyOf(v) === keyOf(shown.value)) return; if (shown.value.length <= 2 || still.value || tagged(shown.value) !== tagged(v)) { shown.value = v; restart() } }) // the same items again (a new array each tick) change nothing
 function onLap() { if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; restart() } }
-function restart() { lapKey.value++; itemEls.length = 0; scroll = 0; nextTick(measure) }
+function restart() { lapKey.value++; itemEls.length = 0; scroll = 0; dirty = true; nextTick(measure) }
 function measure() {
   if (props.curve) return
   const t = track.value, w = win.value
@@ -77,9 +80,29 @@ function measure() {
   lapPx.value = still.value ? 0 : one
 }
 
-/* ---- v11c: the curved marquee ---- */
-const GAP = 0 // items carry their own padding and divider
+/* ---- v11c / LQ-14: the curved marquee, placed piece by piece ---- */
 const FADE = 48 // px at each end of the window
+/** a headline's words (each its own piece on the glass) */
+const words = (s: string) => s.split(/\s+/).filter(Boolean)
+/** one piece: its element, its place in the whole list (x, px from the list's start), its layout box inside its item */
+interface Piece { el: HTMLElement; x: number; ox: number; oy: number; w: number; h: number }
+let geo: { n: number; total: number; pieces: Piece[] } | null = null
+let dirty = true // the pieces are measured again (a new lap, a resize, fonts loaded); never every frame
+function measurePieces(els: HTMLElement[]) {
+  const pieces: Piece[] = []
+  let base = 0
+  for (const el of els) {
+    for (const pc of Array.from(el.querySelectorAll<HTMLElement>('.cvm'))) {
+      const b = boxIn(pc, el)
+      if (b) pieces.push({ el: pc, x: base + b.x, ox: b.x, oy: b.y, w: b.w, h: b.h })
+      else if (pc.style.visibility !== 'hidden') pc.style.visibility = 'hidden'
+    }
+    base += el.offsetWidth
+  }
+  return { n: els.length, total: base, pieces }
+}
+/** out of the window: hidden and flat again (only the pieces on show carry a 3D transform, so the list costs no layers) */
+const hide = (el: HTMLElement) => { if (el.style.visibility !== 'hidden') { el.style.visibility = 'hidden'; el.style.transform = '' } }
 let scroll = 0, last = 0
 function curveFrame() {
   const c = props.curve, r = root.value, w = win.value
@@ -89,37 +112,40 @@ function curveFrame() {
   const wb = boxIn(w, r)
   if (!wb) return
   const els = itemEls.slice(0, shown.value.length).filter(Boolean)
-  const ws = els.map((e) => e.offsetWidth)
-  const total = ws.reduce((a, b) => a + b + GAP, 0)
+  if (dirty || !geo || geo.n !== els.length) { geo = measurePieces(els); dirty = false }
+  const total = geo.total
   const fitsNow = total <= wb.w
   if (fits.value !== fitsNow) fits.value = fitsNow
   const L = Math.max(total, wb.w) + 80 // the loop: the whole list once, then a short pause before it comes round
   if (!fitsNow && !hold.value && !props.reduced) scroll += dt * SPEED
-  if (scroll >= L) { scroll -= L; if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; lapKey.value++; itemEls.length = 0; scroll = 0; return } }
-  let base = 0
-  const y = unrollY(c.u, wb.y + wb.h / 2)
-  els.forEach((el, i) => {
-    const iw = ws[i]
-    const p = fitsNow ? base : ((((base - scroll) % L) + L) % L) // from the window's left edge
-    base += iw + GAP
-    const a = fitsNow ? 1 : Math.min(smoothstep(p / FADE), smoothstep((wb.w - (p + iw)) / FADE))
-    if (a <= 0.001 || p >= wb.w) { if (el.style.visibility !== 'hidden') el.style.visibility = 'hidden'; return }
-    const t = unrollT(c.u, wb.x + p + iw / 2)
-    const tf = facetTransform(c.cv, t, y, iw, wb.h, wb.x, wb.y, c.u.k)
-    if (el.style.transform !== tf) { el.style.transformOrigin = '0 0'; el.style.transform = tf }
-    el.style.opacity = a >= 0.999 ? '' : a.toFixed(3)
-    if (el.style.visibility !== 'visible') el.style.visibility = 'visible'
-  })
+  if (scroll >= L) { scroll -= L; if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; lapKey.value++; itemEls.length = 0; scroll = 0; dirty = true; return } }
+  for (const pc of geo.pieces) {
+    // each piece wraps by itself, so a headline half out on the left keeps its words still in the window
+    const p = fitsNow ? pc.x : ((((pc.x - scroll) % L) + L) % L) // from the window's left edge
+    const a = fitsNow ? 1 : Math.min(smoothstep(p / FADE), smoothstep((wb.w - (p + pc.w)) / FADE))
+    if (a <= 0.001 || p >= wb.w) { hide(pc.el); continue }
+    const t = unrollT(c.u, wb.x + p + pc.w / 2), y = unrollY(c.u, wb.y + pc.oy + pc.h / 2)
+    const tf = facetTransform(c.cv, t, y, pc.w, pc.h, wb.x + pc.ox, wb.y + pc.oy, c.u.k)
+    if (pc.el.style.transform !== tf) { pc.el.style.transformOrigin = '0 0'; pc.el.style.transform = tf }
+    const o = a >= 0.999 ? '' : a.toFixed(3)
+    if (pc.el.style.opacity !== o) pc.el.style.opacity = o
+    if (pc.el.style.visibility !== 'visible') pc.el.style.visibility = 'visible'
+  }
 }
+/** pause under the pointer; leaving waits a moment, so the small gaps between words don't restart it */
+let leaveT = 0
+function enter() { clearTimeout(leaveT); hold.value = true }
+function leave() { clearTimeout(leaveT); leaveT = window.setTimeout(() => { hold.value = false }, 250) }
+watch(() => props.curve, () => { dirty = true })
 let stop: (() => void) | null = null
 let ro: ResizeObserver | null = null
 onMounted(() => {
   nextTick(measure)
-  if (win.value && 'ResizeObserver' in window) { ro = new ResizeObserver(() => measure()); ro.observe(win.value) }
-  document.fonts?.ready.then(measure)
+  if (win.value && 'ResizeObserver' in window) { ro = new ResizeObserver(() => { dirty = true; measure() }); ro.observe(win.value); if (root.value) ro.observe(root.value) }
+  document.fonts?.ready.then(() => { dirty = true; measure() })
   stop = onCurveFrame(curveFrame)
 })
-onBeforeUnmount(() => { ro?.disconnect(); stop?.() })
+onBeforeUnmount(() => { ro?.disconnect(); stop?.(); clearTimeout(leaveT) })
 const tone = (v: number | null | undefined) => (v == null || Math.round(v * 10000) === 0 ? '' : v > 0 ? 'up' : 'down')
 const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `${p > 0 ? '+' : p < 0 ? '−' : ''}${Math.abs(p).toFixed(2)}%` }
 </script>
@@ -137,7 +163,11 @@ const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `$
 .rb-it { display: inline-flex; align-items: baseline; gap: .45em; padding: 0 1.3em; font-size: .92em; }
 .rb-it + .rb-it { border-left: 1px solid rgba(143, 163, 150, .25); }
 .curved .rb-it { border-left: none; }
-.curved .rb-it::before { content: ''; position: absolute; left: 0; top: 28%; bottom: 28%; width: 1px; background: rgba(143, 163, 150, .25); }
+/* LQ-14: the pieces placed on the glass one by one; each stays hidden until it is placed (never seen flat) */
+.curved .rb-win .cvm { visibility: hidden; }
+.curved .rb-w { display: inline-block; }
+.curved .rb-dv { position: absolute; left: 0; top: 28%; bottom: 28%; width: 1px; background: rgba(143, 163, 150, .25); }
+.curved .rb-it.up .rb-tx, .curved .rb-it.down .rb-tx { filter: none; }
 .rb-sym { font-style: normal; font-weight: 800; color: #EDF5EF; }
 .rb-it.up .rb-sym, .rb-it.up .rb-tx { color: #3ED67A; }
 .rb-it.down .rb-sym, .rb-it.down .rb-tx { color: #FDA4AF; }
