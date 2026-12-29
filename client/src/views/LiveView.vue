@@ -346,6 +346,7 @@ import { WallRotation, WALL_DEFAULTS, WALL_FAST, WALL_TF_MS, wallSub, type WallI
 import { weekly, monthly, pfPeriods } from '../lib/floor/wallPanels'
 import { buildBaro, type Baro } from '../lib/live/baro'
 import type { FeedEvent } from '../lib/floor/ticker'
+import { newsGaps, type NewsSource, type WideStory } from '../lib/floor/newsRibbon'
 import { Drips, type Cue } from '../lib/live/sound'
 import { earnMap } from '../lib/live/earn'
 import { skepFor, skepMap } from '../lib/live/skep'
@@ -386,6 +387,10 @@ const status = shallowRef<any>(null)
 const newsRows = shallowRef<Headline[]>([])
 const baro = shallowRef<Baro | null>(null) // market barometer (journal, record only)
 const marketRows = shallowRef<Headline[]>([])
+// LQ-15: market-wide news for the ribbon (government, economy, company moves) and which news sources are down; the last answer is kept on an error
+const wideNews = shallowRef<WideStory[]>([])
+const newsSources = shallowRef<NewsSource[] | null>(null)
+const newsFail = ref({ market: false, stocks: false })
 const W = ref(1920), H = ref(1080)
 const now = ref(Date.now())
 // earnings flag on cards (display only): stocks reporting within a week, from the stored Nasdaq calendar; rechecked each minute
@@ -900,7 +905,7 @@ const tickFeed = computed(() => {
     if (t - e.at > 36 * 36e5) continue
     ev.push({ id: e.key, sym: e.symbol, text: `${e.kind === 'entry' ? 'bought' : 'position closed'} · ${short(e.short)}`, tone: e.kind === 'entry' ? 'up' : 'flat', at: e.at })
   }
-  return { news: newsRows.value, market: marketRows.value, events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t }
+  return { news: newsRows.value, market: marketRows.value, wide: wideNews.value, gap: newsGaps(newsSources.value, newsFail.value), events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t }
 })
 // while a card is expanded (and covers the pop-ups) their 30 s clock waits
 function arm(id: string, ms: number) { clearTimeout(alertTimers.get(id)); alertTimers.set(id, setTimeout(() => (ex.value ? arm(id, 5000) : dismiss(id)), ms)) }
@@ -1325,7 +1330,9 @@ async function checkVersion() {
 let lastInput = 0
 async function loadSlow() {
   const syms = [...new Set([...waiting.value.map((w) => w.symbol), ...trades.value.map((t) => t.symbol)])]
-  const [n, s, x] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live')])
+  const [n, s, x, m] = await Promise.allSettled([api.get('/lquid/news/live', { params: { symbols: syms.join(','), hours: 72 } }), lquidApi.status(), api.get('/lquid/sectors/live'), api.get('/lquid/news/market', { params: { symbols: syms.join(','), hours: 36 } })])
+  if (m.status === 'fulfilled') { wideNews.value = (m.value.data.items || []).map((r: WideStory) => ({ ...r, headline: decode(r.headline || '') })); newsSources.value = m.value.data.sources || null }
+  newsFail.value = { market: m.status !== 'fulfilled', stocks: n.status !== 'fulfilled' }
   if (x.status === 'fulfilled') sec.value = x.value.data
   lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
   lquidApi.session(1).then((r) => (sessionDay.value = r.data)).catch(() => {}) // keeps the last read on an error

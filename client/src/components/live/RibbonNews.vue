@@ -6,7 +6,7 @@
            one placed on the curved glass by itself every frame, so a headline bends with the wall along its whole length -->
       <template v-if="curve">
         <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it" :class="it.tone">
-          <span class="rb-dv cvm" aria-hidden="true"></span><i v-if="it.sym" class="rb-sym cvm">{{ it.sym }}</i><span class="rb-tx"><template v-for="(w, j) in words(it.text)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></span><small v-if="it.src" class="rb-src"><template v-for="(w, j) in words(it.src)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></small>
+          <span class="rb-dv cvm" aria-hidden="true"></span><b v-if="it.flag" class="rb-flag cvm" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg cvm">Negative</b><i v-if="it.sym" class="rb-sym cvm" :class="{ kind: it.kind }">{{ it.sym }}</i><span class="rb-tx"><template v-for="(w, j) in words(it.text)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></span><small v-if="it.src" class="rb-src"><template v-for="(w, j) in words(it.src)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></small>
         </span>
         <span v-if="!shown.length" class="rb-empty" data-cv>No headlines right now</span>
       </template>
@@ -14,7 +14,7 @@
         <div v-if="shown.length" ref="track" :key="lapKey" class="rb-track" :class="{ fits }" :style="trackStyle" @animationiteration="onLap">
           <template v-for="copy in (still ? 1 : 2)" :key="copy">
             <span v-for="(it, i) in shown" :key="copy + ':' + (it.id ?? i)" class="rb-it" :class="it.tone" :aria-hidden="copy === 2 ? 'true' : undefined">
-              <i v-if="it.sym" class="rb-sym">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
+              <b v-if="it.flag" class="rb-flag" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg">Negative</b><i v-if="it.sym" class="rb-sym" :class="{ kind: it.kind }">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
             </span>
           </template>
         </div>
@@ -22,6 +22,7 @@
       </template>
     </div>
     <span class="rb-idx">
+      <span v-if="gap" class="rb-gap" data-cv :title="gap.title" data-testid="ribbon-gap"><i class="rb-gd" aria-hidden="true"></i>{{ gap.text }}</span>
       <span v-for="x in indices" :key="x.label" class="rb-ix" data-cv><b>{{ x.label === 'Nasdaq-100' ? 'Nasdaq' : x.label }}</b> <span class="tabular-nums" :class="tone(x.change)">{{ x.change == null ? '—' : pctTxt(x.change) }}</span></span>
       <span class="rb-st" :class="isClosed ? 'closed' : 'open'" data-cv data-testid="ribbon-status">{{ isClosed ? 'Last close' : 'Live' }}</span>
     </span>
@@ -40,22 +41,28 @@
  * pass (data-cv); the moving items glide along the glass here, faded in on the right and out on the left, so the
  * ribbon curves like the wall. LQ-14: an item is placed piece by piece (its divider, its symbol, each word), each piece
  * on the glass by itself every frame, so a long headline bends with the curve instead of lying on it as one flat card.
+ * LQ-15: given `stories` (newsRibbon), the ribbon carries news stories only: our stocks first, marked In trade /
+ * Watching with bad news flagged Negative, then market-wide news with its kind; each with its source and age. A news
+ * source that is down shows as a quiet note by the indices (`gap`), never filled in.
  * Display only.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TickerItem, TickerItems } from '../../lib/floor/ticker'
+import type { NewsItem } from '../../lib/floor/newsRibbon'
 import { ribbonItems } from '../../lib/floor/ribbon'
 import { boxIn, facetTransform, onCurveFrame, unrollT, unrollY, type CylView, type Unroll } from '../../lib/floor/curve'
 import { smoothstep } from '../../lib/floor/stripPath'
 
-const props = defineProps<{ items: TickerItems; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
+const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
 const hold = ref(false)
 const root = ref<HTMLElement | null>(null)
 const win = ref<HTMLElement | null>(null)
 const track = ref<HTMLElement | null>(null)
 const itemEls: HTMLElement[] = []
-const next = computed(() => ribbonItems(props.items))
-const shown = ref<TickerItem[]>(next.value)
+// LQ-15: news stories only when the page gives them (newsRibbon); the older mixed list otherwise (?room=v5)
+const next = computed<NewsItem[]>(() => props.stories ?? ribbonItems(props.items))
+const shown = ref<NewsItem[]>(next.value)
+const FLAG = { held: 'In trade', watch: 'Watching' } as const
 const lapKey = ref(0)
 const lapPx = ref(0)
 const SPEED = 70 // px per second at the ribbon's own size
@@ -63,7 +70,7 @@ const SPEED = 70 // px per second at the ribbon's own size
 const fits = ref(false)
 const still = computed(() => !!props.reduced || fits.value)
 const trackStyle = computed(() => (still.value || !lapPx.value ? {} : { animationDuration: `${Math.max(12, lapPx.value / SPEED)}s`, animationPlayState: hold.value ? 'paused' : 'running', '--lap': `-${lapPx.value}px` }))
-const keyOf = (l: TickerItem[]) => l.map((i) => i.id ?? `${i.sym ?? ''}${i.text}`).join('|')
+const keyOf = (l: TickerItem[]) => l.map((i) => `${i.id ?? `${i.sym ?? ''}${i.text}`}~${i.src ?? ''}`).join('|') // the source line too: its age refreshes at the end of a lap
 const tagged = (l: TickerItem[]) => l.some((i) => i.text === 'LAST CLOSE' && !i.sym)
 /** the status tag agrees with the items: closed when the page says so or the items carry the LAST CLOSE tag */
 const isClosed = computed(() => props.closed || tagged(next.value))
@@ -174,6 +181,15 @@ const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `$
 .rb-it.up .rb-tx, .rb-it.down .rb-tx { filter: brightness(1.05); }
 .rb-it.flat .rb-tx { color: #DDE7E0; }
 .rb-src { font-size: .78em; color: #8FA396; }
+/* LQ-15: our stocks stand out (In trade / Watching), bad news on them is flagged; a market story's kind is a quiet tag */
+.rb-flag { display: inline-block; align-self: center; font-size: .66em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; line-height: 1; padding: .3em .55em; border-radius: 99px; white-space: nowrap; }
+.rb-flag.held { color: #3ED67A; background: rgba(62, 214, 122, .16); }
+.rb-flag.watch { color: #C9D6CD; background: rgba(143, 163, 150, .18); }
+.rb-flag.neg { color: #FDA4AF; background: rgba(253, 164, 175, .16); }
+.rb-sym.kind { font-weight: 700; font-size: .74em; letter-spacing: .08em; text-transform: uppercase; color: #8FA396; }
+.rb-it.down .rb-sym.kind { color: #8FA396; }
+.rb-gap { display: inline-flex; align-items: center; gap: .45em; font-size: .74em; color: #8FA396; white-space: nowrap; cursor: help; }
+.rb-gd { width: .5em; height: .5em; border-radius: 50%; background: #FCD34D; flex: none; }
 .rb-empty { font-size: .85em; color: #8FA396; }
 .rb-idx { flex: none; display: flex; align-items: center; gap: 1.1em; font-size: .92em; padding-left: 1em; border-left: 1px solid rgba(92, 255, 152, .2); }
 .curved .rb-idx { border-left: none; }
