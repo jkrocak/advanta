@@ -4,6 +4,23 @@
  * interleaved in proportion so neither colour bunches up, each face keeping its own order; no item twice. Display only.
  */
 import { TICKER_CLOSED, type TickerItem, type TickerItems } from './ticker'
+import { smoothstep } from './stripPath'
+
+/** LQ-14: a headline's words, each its own piece on the curved glass */
+export const ribbonWords = (s: string) => s.split(/\s+/).filter(Boolean)
+
+/**
+ * LQ-14: where one piece of the moving ribbon sits (p, px from the window's left edge) and how visible it is (a, 0-1).
+ * x is the piece's place in the whole list (px from its start), w its width; the list loops every L px. Each piece
+ * wraps by itself, so a headline half out on the left keeps its words still in the window; pieces fade over `fade` px
+ * at both ends. A list that fits the window stands still at full strength. null: not on show.
+ */
+export function ribbonPiece(x: number, w: number, scroll: number, L: number, winW: number, fade: number, fits: boolean): { p: number; a: number } | null {
+  if (fits) return x < winW ? { p: x, a: 1 } : null
+  const p = (((x - scroll) % L) + L) % L
+  const a = Math.min(smoothstep(p / fade), smoothstep((winW - (p + w)) / fade))
+  return a <= 0.001 || p >= winW ? null : { p, a }
+}
 
 export function ribbonItems(t: TickerItems): TickerItem[] {
   const isTag = (i: TickerItem) => i.text === TICKER_CLOSED.text && !i.sym

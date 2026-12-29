@@ -49,9 +49,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import type { TickerItem, TickerItems } from '../../lib/floor/ticker'
 import type { NewsItem } from '../../lib/floor/newsRibbon'
-import { ribbonItems } from '../../lib/floor/ribbon'
+import { ribbonItems, ribbonPiece, ribbonWords } from '../../lib/floor/ribbon'
 import { boxIn, facetTransform, onCurveFrame, unrollT, unrollY, type CylView, type Unroll } from '../../lib/floor/curve'
-import { smoothstep } from '../../lib/floor/stripPath'
 
 const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
 const hold = ref(false)
@@ -89,8 +88,7 @@ function measure() {
 
 /* ---- v11c / LQ-14: the curved marquee, placed piece by piece ---- */
 const FADE = 48 // px at each end of the window
-/** a headline's words (each its own piece on the glass) */
-const words = (s: string) => s.split(/\s+/).filter(Boolean)
+const words = ribbonWords
 /** one piece: its element, its place in the whole list (x, px from the list's start), its layout box inside its item */
 interface Piece { el: HTMLElement; x: number; ox: number; oy: number; w: number; h: number }
 let geo: { n: number; total: number; pieces: Piece[] } | null = null
@@ -127,10 +125,9 @@ function curveFrame() {
   if (!fitsNow && !hold.value && !props.reduced) scroll += dt * SPEED
   if (scroll >= L) { scroll -= L; if (keyOf(next.value) !== keyOf(shown.value)) { shown.value = next.value; lapKey.value++; itemEls.length = 0; scroll = 0; dirty = true; return } }
   for (const pc of geo.pieces) {
-    // each piece wraps by itself, so a headline half out on the left keeps its words still in the window
-    const p = fitsNow ? pc.x : ((((pc.x - scroll) % L) + L) % L) // from the window's left edge
-    const a = fitsNow ? 1 : Math.min(smoothstep(p / FADE), smoothstep((wb.w - (p + pc.w)) / FADE))
-    if (a <= 0.001 || p >= wb.w) { hide(pc.el); continue }
+    const at = ribbonPiece(pc.x, pc.w, scroll, L, wb.w, FADE, fitsNow)
+    if (!at) { hide(pc.el); continue }
+    const { p, a } = at
     const t = unrollT(c.u, wb.x + p + pc.w / 2), y = unrollY(c.u, wb.y + pc.oy + pc.h / 2)
     const tf = facetTransform(c.cv, t, y, pc.w, pc.h, wb.x + pc.ox, wb.y + pc.oy, c.u.k)
     if (pc.el.style.transform !== tf) { pc.el.style.transformOrigin = '0 0'; pc.el.style.transform = tf }
