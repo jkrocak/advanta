@@ -5,7 +5,7 @@ import axios from 'axios';
 import { createHash } from 'crypto';
 import { relevant } from './core/news';
 import {
-  ALPACA_FEED, MARKET_NEWS_FEEDS, MARKET_NEWS_MAX_AGE_MS, MarketFeed, Story, cleanTitle, groupStories, isPriceMove, parseRss, RawStory,
+  ALPACA_FEED, MARKET_NEWS_FEEDS, MARKET_NEWS_MAX_AGE_MS, MarketFeed, Story, cleanTitle, groupStories, isAdvice, isPriceMove, parseRss, RawStory,
 } from './core/market-news';
 
 const UA = 'LQUID research (admin@lquid.ai)';
@@ -124,7 +124,7 @@ export class MarketNewsService implements OnModuleInit, OnModuleDestroy {
       symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1 }).lean<any[]>() : Promise.resolve([]),
     ]);
     const kept: Story[] = rows
-      .filter((r) => r.headline && !isPriceMove(r.headline))
+      .filter((r) => r.headline && !isPriceMove(r.headline) && !isAdvice(r.headline))
       .map((r) => ({ id: r.key, headline: r.headline, url: r.url, source: r.publisher || r.feed, publishedAt: new Date(r.publishedAt).toISOString(), kind: r.kind, feed: r.feed, also: [] }));
     const names = new Map((companies as any[]).map((c) => [c.symbol, c.name ?? null]));
     const items = groupStories(kept).slice(0, 120).map((s) => ({ ...s, symbols: symbols.filter((sym) => relevant(s.headline, sym, names.get(sym) ?? null)) }));

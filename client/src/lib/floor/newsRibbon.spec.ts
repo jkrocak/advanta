@@ -14,7 +14,7 @@ describe('news ribbon (LQ-15)', () => {
       { symbol: 'AAPL', headline: 'Apple weighs $5 billion investment in Indonesia', source: 'Bloomberg', publishedAt: h(4), label: 'neutral' },
       { symbol: 'TSLA', headline: 'Tesla recalls Cybertruck', source: 'AP', publishedAt: h(1), label: 'bearish' },
     ],
-    market: [{ symbol: 'MARKET', headline: 'Stock market today: Dow rises 300 points', source: 'MarketWatch', publishedAt: h(1) }],
+    market: [{ symbol: 'MARKET', headline: 'Stock market today: Dow rises 300 points', source: 'MarketWatch', publishedAt: h(1) }, { symbol: 'MARKET', headline: 'Should I dip into my 401(k) to pay my credit-card debt?', source: 'MarketWatch', publishedAt: h(1) }],
     wide: [
       { id: 'a', headline: 'Senate passes chip export bill', source: 'Politico', publishedAt: h(2), kind: 'policy', also: ['Reuters', 'Axios'] },
       { id: 'b', headline: 'Senate passes the chip export bill', source: 'WSJ', publishedAt: h(2.5), kind: 'policy' },
@@ -24,7 +24,7 @@ describe('news ribbon (LQ-15)', () => {
   })
   it('shows news stories only, our stocks first and marked, bad news flagged', () => {
     expect(items.map((i) => i.text)).not.toContain('Nvidia stock falls 10% after earnings')
-    expect(items.some((i) => /Dow rises/.test(i.text) || i.sym === 'TSLA')).toBe(false)
+    expect(items.some((i) => /Dow rises|401\(k\)/.test(i.text) || i.sym === 'TSLA')).toBe(false)
     expect(items.slice(0, 3).map((i) => [i.sym, i.flag, !!i.neg])).toEqual([['NVDA', 'held', true], ['NVDA', 'held', false], ['AAPL', 'watch', false]])
     expect(items[0].tone).toBe('down')
   })

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cleanTitle, groupStories, isPriceMove, parseRss, Story, words, sameStory } from './market-news';
+import { cleanTitle, groupStories, isAdvice, isPriceMove, parseRss, Story, words, sameStory } from './market-news';
 
 describe('market news (LQ-15)', () => {
   it('leaves out stories that only report a price move', () => {
@@ -7,6 +7,12 @@ describe('market news (LQ-15)', () => {
       expect(isPriceMove(t), t).toBe(true);
     for (const t of ['Inflation rose 2.7% in November, the Labor Department says', 'SK Hynix to invest $10 billion in AI and semiconductors', 'Senate passes chip export bill', 'Fed cuts rates by a quarter point', 'Apple weighs $5 billion investment in Indonesia', 'Inflation falls for a third straight month'])
       expect(isPriceMove(t), t).toBe(false);
+  });
+  it('leaves out personal-finance advice columns', () => {
+    for (const t of ['Should I dip into my 401(k) to pay my credit-card debt?', 'The year’s most popular Moneyist letter came from a Walmart worker in his 70s', 'My husband wants to retire early. Can we afford it?'])
+      expect(isAdvice(t), t).toBe(true);
+    for (const t of ['Senate passes chip export bill', 'Should the Fed cut rates again? Officials are split', 'Sumitomo Mitsui to take control of Yes Bank in $5.7 billion deal'])
+      expect(isAdvice(t), t).toBe(false);
   });
   it('takes the publisher off a Google News title', () => {
     expect(cleanTitle('Japan to buy Yes Bank, sources say - Reuters', 'Reuters')).toBe('Japan to buy Yes Bank, sources say');

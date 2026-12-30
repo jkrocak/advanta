@@ -47,6 +47,12 @@ export function isPriceMove(title: string): boolean {
   return (SUBJECT.test(title) && NUM_MOVE.some((re) => re.test(title))) || PRICE_RES.some((re) => re.test(title))
 }
 
+/** a personal-finance advice column ("Should I dip into my 401(k)…", MarketWatch's Moneyist): not market news */
+const ADVICE = [/\bmoneyist\b/i, /^(should|can|could|do|how (do|can|should)|what (should|do)|where should)\s+(i|we)\b/i, /\bmy (401\(k\)|ira|husband|wife|mother|mom|father|dad|son|daughter|kids|retirement|pension|savings|inheritance|sister|brother|parents)\b/i]
+export function isAdvice(title: string): boolean {
+  return ADVICE.some((re) => re.test(title))
+}
+
 const STOP = new Set('the a an and or of to in on for with as at by from is are was were be its it this that after over into amid says said say will new us u.s'.split(' '))
 export function words(title: string): Set<string> {
   return new Set(title.toLowerCase().replace(/['’]s\b/g, '').replace(/[^a-z0-9$]+/g, ' ').split(' ').filter((w) => w.length > 2 && !STOP.has(w)))
@@ -103,7 +109,7 @@ export function newsRibbon(x: NewsRibbonInput): NewsItem[] {
   type F = { sym: string; headline: string; source?: string; at?: string; neg: boolean; also: number }
   const focusRows: F[] = []
   for (const h of x.news) {
-    if (!h.headline || h.broad || !(held.has(h.symbol) || watched.has(h.symbol)) || isPriceMove(h.headline) || !fresh(h.publishedAt)) continue
+    if (!h.headline || h.broad || !(held.has(h.symbol) || watched.has(h.symbol)) || isPriceMove(h.headline) || isAdvice(h.headline) || !fresh(h.publishedAt)) continue
     focusRows.push({ sym: h.symbol, headline: h.headline, source: outlet(h), at: h.publishedAt, neg: h.label === 'bearish', also: 0 })
   }
   const wideLeft: WideStory[] = []
@@ -130,7 +136,7 @@ export function newsRibbon(x: NewsRibbonInput): NewsItem[] {
   const wideRows = [
     ...wideLeft.map((s) => ({ headline: s.headline, source: s.source, at: s.publishedAt, kind: s.kind, also: s.also?.length ?? 0 })),
     ...x.market.filter((h) => h.headline).map((h) => ({ headline: h.headline, source: outlet(h), at: h.publishedAt, kind: 'markets' as NewsKind, also: 0 })),
-  ].filter((r) => !isPriceMove(r.headline) && (!r.at || x.now - when(r.at) < MAX_AGE)).sort((a, b) => when(b.at) - when(a.at))
+  ].filter((r) => !isPriceMove(r.headline) && !isAdvice(r.headline) && (!r.at || x.now - when(r.at) < MAX_AGE)).sort((a, b) => when(b.at) - when(a.at))
   for (const r of wideRows) {
     const d = dup(r.headline, r.source)
     if (d.hit) continue
