@@ -2,7 +2,6 @@
   <div ref="root" class="rb" :class="{ still: reduced, curved: !!curve }" data-testid="news-ribbon" data-cf="ribbon" data-cf-kind="ribbon" @mouseenter="enter" @mouseleave="leave">
     <span class="rb-lbl" data-cv>News &amp; market info</span>
     <!-- LQ-16: the AI read of today's news: opens the panel with the full reasoning and the stories behind it -->
-    <button v-if="ai" type="button" class="rb-ai" :class="{ fresh: ai.fresh }" data-cv data-testid="ribbon-ai" :title="ai.title" @click.stop="emit('ai', null)" @pointerdown.stop>AI read</button>
     <div ref="win" class="rb-win">
       <!-- LQ-14: each item is laid out flat as usual, but only its pieces (the divider, the symbol, each word) show, each
            one placed on the curved glass by itself every frame, so a headline bends with the wall along its whole length -->
@@ -55,7 +54,7 @@ import type { NewsItem } from '../../lib/floor/newsRibbon'
 import { ribbonItems, ribbonPiece, ribbonWords } from '../../lib/floor/ribbon'
 import { boxIn, facetTransform, onCurveFrame, unrollT, unrollY, type CylView, type Unroll } from '../../lib/floor/curve'
 
-const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; ai?: { title: string; fresh: boolean } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
+const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
 const emit = defineEmits<{ (e: 'ai', theme: string | null): void }>()
 /** LQ-16: an AI read line opens the panel at its theme */
 function open(theme: string, e: Event) { e.stopPropagation(); emit('ai', theme) }
@@ -190,9 +189,6 @@ const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `$
 .rb-flag.watch { color: #C9D6CD; background: rgba(143, 163, 150, .18); }
 .rb-flag.neg { color: #FDA4AF; background: rgba(253, 164, 175, .16); }
 /* LQ-16: the AI read: a button by the label, and its lines tagged in the accent; a line opens the panel */
-.rb-ai { flex: none; align-self: center; min-height: 2.2em; padding: 0 .9em; border-radius: 99px; border: 1px solid rgba(62, 214, 122, .45); background: rgba(62, 214, 122, .1); color: #9DFFC4; font: inherit; font-size: .74em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
-.rb-ai.fresh { box-shadow: 0 0 .8em rgba(62, 214, 122, .35); }
-.rb-ai:hover, .rb-ai:focus-visible { border-color: #3ED67A; background: rgba(62, 214, 122, .18); outline: none; }
 .rb-it.ai { cursor: pointer; }
 .curved .rb-win .rb-it { pointer-events: none; } /* the flat boxes overlap at the window's start: only the placed pieces take a tap */
 .curved .rb-win .rb-it.ai .cvm { pointer-events: auto; }

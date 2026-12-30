@@ -14,7 +14,17 @@ describe('AI read on the ribbon (LQ-16)', () => {
   it('one line per theme, our stock flagged and in its direction', () => {
     const r = breakdownRibbon(bd([th('T1', { ours: [{ symbol: 'NVDA', flag: 'held', direction: 'down' }] }), th('T2')]), now)
     expect(r.map((x) => [x.ai, x.sym, x.tone, x.flag])).toEqual([['T1', 'AI read', 'down', 'held'], ['T2', 'AI read', 'up', undefined]])
-    expect(r[0].src).toContain('NVDA · 1 story')
+    expect(r[0].src).toContain('NVDA · XOM ▲ · 1 story')
+  })
+  it('names who is likely to move, the surest first', () => {
+    const effects: BdTheme['effects'] = [
+      { name: 'Airlines', symbol: null, kind: 'sector', direction: 'down', confidence: 'low', why: '', stories: ['S1'] },
+      { name: 'Missile makers', symbol: null, kind: 'sector', direction: 'up', confidence: 'high', why: '', stories: ['S1'] },
+      { name: 'Lockheed Martin', symbol: 'LMT', kind: 'company', direction: 'up', confidence: 'medium', why: '', stories: ['S1'] },
+    ]
+    const r = breakdownRibbon(bd([th('T1', { title: 'Military action abroad could lift orders for missile makers', effects })]), now)
+    expect(r[0].text).toBe('Military action abroad could lift orders for missile makers')
+    expect(r[0].src).toMatch(/^Missile makers ▲, LMT ▲ · 1 story/)
   })
   it('an old read stays off the ribbon', () => {
     expect(breakdownRibbon(bd([th('T1')], '2026-12-29T10:00:00Z'), now)).toEqual([])

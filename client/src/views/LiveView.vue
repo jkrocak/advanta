@@ -295,7 +295,7 @@
       </div>
     </Teleport>
     <Teleport to="body">
-      <NewsBreakdownPanel v-if="bdOpen" :view="bdShown" :focus="bdFocus" :loading="bdLoading" :running="bdRunning" @close="bdOpen = false" @pick="pickBreakdown" @run="runBreakdown" />
+      <NewsBreakdownPanel v-if="bdOpen" :view="bdShown" :focus="bdFocus" :loading="bdLoading" @close="bdOpen = false" @pick="pickBreakdown" />
     </Teleport>
     <Teleport to="body">
       <div v-if="helpOpen" class="lf-helpb" @click.self="helpOpen = false" @keydown.esc="helpOpen = false">
@@ -396,7 +396,7 @@ const marketRows = shallowRef<Headline[]>([])
 const wideNews = shallowRef<WideStory[]>([])
 /* LQ-16: the AI read of the news (display only): the latest on the ribbon, any earlier one in the panel */
 const breakdown = shallowRef<BdView | null>(null)
-const bdOpen = ref(false), bdFocus = ref<string | null>(null), bdLoading = ref(false), bdRunning = ref(false)
+const bdOpen = ref(false), bdFocus = ref<string | null>(null), bdLoading = ref(false)
 const bdPicked = shallowRef<BdView | null>(null) // an earlier read picked in the panel
 const bdShown = computed(() => bdPicked.value ?? breakdown.value)
 const bdParams = () => ({ held: trades.value.map((t) => t.symbol).join(','), watched: waiting.value.map((w) => w.symbol).join(',') })
@@ -412,10 +412,6 @@ async function pickBreakdown(id: string) {
   if (id === breakdown.value?.breakdown?.id) { bdPicked.value = null; return }
   bdLoading.value = true
   try { bdPicked.value = (await api.get('/lquid/news/breakdown', { params: { ...bdParams(), id } })).data } catch { /* stays on the one shown */ } finally { bdLoading.value = false }
-}
-async function runBreakdown() {
-  bdRunning.value = true
-  try { await api.post('/lquid/news/breakdown/run'); await loadBreakdown() } catch { /* the panel keeps its empty state */ } finally { bdRunning.value = false }
 }
 const newsSources = shallowRef<NewsSource[] | null>(null)
 const newsFail = ref({ market: false, stocks: false })
@@ -935,7 +931,7 @@ const tickFeed = computed(() => {
   }
   const bd = breakdown.value?.breakdown ?? null
   const ai = breakdownRibbon(bd, t)
-  return { news: newsRows.value, market: marketRows.value, wide: wideNews.value, gap: newsGaps(newsSources.value, newsFail.value), events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t, ai, aiBtn: breakdown.value ? { title: bd ? `AI read of the news, ${ai.length} themes` : 'AI read of the news', fresh: ai.length > 0 } : null }
+  return { news: newsRows.value, market: marketRows.value, wide: wideNews.value, gap: newsGaps(newsSources.value, newsFail.value), events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t, ai }
 })
 // while a card is expanded (and covers the pop-ups) their 30 s clock waits
 function arm(id: string, ms: number) { clearTimeout(alertTimers.get(id)); alertTimers.set(id, setTimeout(() => (ex.value ? arm(id, 5000) : dismiss(id)), ms)) }

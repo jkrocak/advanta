@@ -128,7 +128,7 @@
     </section>
 
     <!-- v11: the NEWS & MARKET INFO ribbon across the top of the curved wall (in place of the ceiling ring; same items) -->
-    <RibbonNews v-if="ribbonStyle" ref="ribEl" class="tf-ribbon" :class="{ 'cv-on': !!cv }" :style="ribbonStyle" :items="ticker" :stories="ribbonStories" :gap="feed?.gap ?? null" :ai="feed?.aiBtn ?? null" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" :curve="cv && ribU ? { cv, u: ribU } : null" @ai="(t: string | null) => emit('ai', t)" />
+    <RibbonNews v-if="ribbonStyle" ref="ribEl" class="tf-ribbon" :class="{ 'cv-on': !!cv }" :style="ribbonStyle" :items="ticker" :stories="ribbonStories" :gap="feed?.gap ?? null" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" :curve="cv && ribU ? { cv, u: ribU } : null" @ai="(t: string | null) => emit('ai', t)" />
 
     <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
          on now (the strategy's name and count are on the LED readout under the monitor); or a compact strategy grid
@@ -213,7 +213,7 @@ export interface WallData {
   baro?: Baro | null
   status: string | null
 }
-const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number; wide?: WideStory[]; gap?: { text: string; title: string } | null; ai?: NewsItem[]; aiBtn?: { title: string; fresh: boolean } | null } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
+const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number; wide?: WideStory[]; gap?: { text: string; title: string } | null; ai?: NewsItem[] } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
 const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void; (e: 'ai', theme: string | null): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>(), cg = ref<HTMLCanvasElement>()

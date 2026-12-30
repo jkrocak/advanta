@@ -1,6 +1,6 @@
 <!--
-  LQ-16: the AI read of today's news (docs/NEWS-BREAKDOWN.md). Opened from the ribbon's "AI read" button or one of its
-  lines; centred, closable (✕, Esc, tap outside). Each theme: what happened (from the stories), the likely chain of
+  LQ-16: the AI read of today's news (docs/NEWS-BREAKDOWN.md). The reads are written on their own and arrive on the ribbon as
+  lines that carry the meaning (no button); tapping one opens this panel at its theme. Centred, closable (✕, Esc, tap outside). Each theme: what happened (from the stories), the likely chain of
   effects, who is likely to move and which way with how sure the AI is, our stocks first, and the stories behind it as
   links. Earlier reads stay open to pick. Display only: nothing here trades.
 -->
@@ -30,8 +30,7 @@
         </div>
         <div v-else-if="view && !b" class="bd-empty">
           <b>No read yet.</b>
-          <p>The first one is written {{ nextSlot }}.</p>
-          <button v-if="view.configured && !view.running" type="button" class="bd-btn" :disabled="running" @click="$emit('run')">{{ running ? 'Writing…' : 'Write one now' }}</button>
+          <p>Reads are written on their own, {{ nextSlot }}, and show on the news ribbon as they arrive.</p>
         </div>
         <template v-else-if="b">
           <p v-if="b.summary" class="bd-sum">{{ b.summary }}</p>
@@ -79,8 +78,8 @@
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { CONF_LABEL, SLOT_LABEL, type BdTheme, type BdView } from '../../lib/floor/newsBreakdown'
 
-const props = defineProps<{ view: BdView | null; focus?: string | null; loading?: boolean; running?: boolean }>()
-const emit = defineEmits<{ (e: 'close'): void; (e: 'pick', id: string): void; (e: 'run'): void }>()
+const props = defineProps<{ view: BdView | null; focus?: string | null; loading?: boolean }>()
+const emit = defineEmits<{ (e: 'close'): void; (e: 'pick', id: string): void }>()
 const b = computed(() => props.view?.breakdown ?? null)
 const okRuns = computed(() => (props.view?.runs ?? []).filter((r) => r.status === 'ok'))
 const themeEls: Record<string, HTMLElement> = {}
@@ -163,9 +162,6 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 .bd-src a:hover, .bd-src a:focus-visible { text-decoration-color: #3ED67A; outline: none; }
 .bd-empty { padding: 26px 4px; color: #C9D6CD; font-size: 15px; line-height: 1.45; }
 .bd-empty p { margin: 6px 0 0; color: #8FA396; font-size: 14px; }
-.bd-btn { margin-top: 14px; min-height: 44px; padding: 0 18px; border-radius: 10px; border: 0; background: #168A3C; color: #EDF5EF; font-size: 14px; font-weight: 600; cursor: pointer; }
-.bd-btn:hover, .bd-btn:focus-visible { background: #1FA64E; outline: none; }
-.bd-btn:disabled { opacity: .6; cursor: default; }
 .bd-foot { margin: 0; padding: 10px 18px 14px; font-size: 12px; color: #7F9587; border-top: 1px solid rgba(62, 214, 122, .12); }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
 @media (max-width: 640px) {

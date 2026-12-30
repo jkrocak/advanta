@@ -24,10 +24,17 @@ export const CONF_LABEL: Record<Confidence, string> = { low: 'Low confidence', m
 /** a breakdown older than this is not put on the ribbon (the panel still opens it) */
 const RIBBON_AGE = 20 * 3600e3
 
+const CONF_RANK: Record<Confidence, number> = { low: 0, medium: 1, high: 2 }
+/** who the AI expects to move, its two surest: "Missile makers ▲, Airlines ▼" (the symbol when it names one) */
+export function movers(t: Pick<BdTheme, 'effects'>, max = 2): string {
+  return [...t.effects].sort((a, b) => CONF_RANK[b.confidence] - CONF_RANK[a.confidence]).slice(0, max)
+    .map((e) => `${e.kind === 'company' && e.symbol ? e.symbol : e.name} ${e.direction === 'up' ? '▲' : '▼'}`).join(', ')
+}
+
 /**
- * One ribbon line per theme: tagged "AI read", marked In trade / Watching when it touches one of our stocks, in the up or
- * down colour when the AI expects that stock (or most of what it names) to move that way. Its source line says when the
- * read was written and how many stories it rests on.
+ * One ribbon line per theme: tagged "AI read", its text the meaning the AI drew (not the headline), marked In trade /
+ * Watching when it touches one of our stocks, in the up or down colour when the AI expects that stock (or most of what it
+ * names) to move that way. Its source line names who is likely to move, how many stories it rests on and when.
  */
 export function breakdownRibbon(b: Breakdown | null | undefined, now: number, max = 8): NewsItem[] {
   if (!b || !b.themes?.length || now - Date.parse(b.at) > RIBBON_AGE) return []
@@ -42,7 +49,7 @@ export function breakdownRibbon(b: Breakdown | null | undefined, now: number, ma
     const n = t.sources.length
     return {
       id: `ai|${b.id}|${t.id}`, ai: t.id, sym: 'AI read', text: clip(t.title), tone,
-      flag: mine?.flag, src: [mine ? mine.symbol : '', `${n} ${n === 1 ? 'story' : 'stories'}`, ago(b.at, now)].filter(Boolean).join(' · '),
+      flag: mine?.flag, src: [mine ? mine.symbol : '', movers(t), `${n} ${n === 1 ? 'story' : 'stories'}`, ago(b.at, now)].filter(Boolean).join(' · '),
     } as NewsItem
   })
 }
