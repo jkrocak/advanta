@@ -64,8 +64,9 @@ describe('record only', () => {
   it('nothing in the trading path reads sentiment', () => {
     const users = readdirSync(dir).concat(readdirSync(join(dir, 'core')).map((f) => 'core/' + f))
       .filter((f) => f.endsWith('.ts') && !f.includes('.spec.') && /sentiment_dir|SentimentService|NewsSentiment|core\/sentiment|lq_news_sentiment/.test(src(f)) && !/^(core\/)?sentiment|^core\/news\.ts$|news\.service/.test(f));
-    // the only non-sentiment files allowed to mention it: module wiring, scheduler hook, controller read endpoint, schemas
-    expect(users.sort()).toEqual(['lquid.controller.ts', 'lquid.module.ts', 'lquid.schemas.ts', 'scheduler.service.ts']);
+    // the only non-sentiment files allowed to mention it: module wiring, scheduler hook, controller read endpoint, schemas,
+    // and the AI read of the news (LQ-16, display only: it reads our stocks' headlines, nothing in trading reads it back)
+    expect(users.sort()).toEqual(['lquid.controller.ts', 'lquid.module.ts', 'lquid.schemas.ts', 'news-breakdown.service.ts', 'scheduler.service.ts']);
     for (const f of ['paper.service.ts', 'core/strategies.ts', 'core/portfolio.ts', 'provisional.service.ts', 'analysis.service.ts', 'intraday.service.ts']) expect(src(f)).not.toMatch(/sentiment_dir|SentimentService|NewsSentiment|core\/sentiment/);
   });
 });

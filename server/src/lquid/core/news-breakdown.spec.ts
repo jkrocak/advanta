@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest';
+import { readFileSync } from 'fs';
+import { join } from 'path';
 import { checkBreakdown, dueSlot, InStory, meaningLine, orderThemes, oursIn, pickStories, topConfidence, userPrompt } from './news-breakdown';
 import { isBroadMove, isPriceMove } from './market-news';
 
@@ -66,6 +68,15 @@ describe('news breakdown (LQ-16)', () => {
     const eff = (name: string, direction: 'up' | 'down', confidence: 'low' | 'medium' | 'high') => ({ name, symbol: null, kind: 'sector' as const, direction, confidence, why: '', stories: ['S1'] });
     expect(meaningLine('Fed holds rates steady', [eff('Regional banks', 'up', 'low'), eff('Homebuilders', 'down', 'high')])).toBe('Fed holds rates steady → Homebuilders ▼, Regional banks ▲');
     expect(meaningLine('Fed holds rates steady', [])).toBe('Fed holds rates steady');
+  });
+
+  it('is display only: nothing in the trading path reads the breakdown, and it injects no trading service', () => {
+    const dir = join(__dirname, '..');
+    const src = (f: string) => readFileSync(join(dir, f), 'utf8');
+    for (const f of ['paper.service.ts', 'core/strategies.ts', 'core/portfolio.ts', 'provisional.service.ts', 'analysis.service.ts', 'intraday.service.ts', 'scheduler.service.ts']) {
+      expect(src(f)).not.toMatch(/NewsBreakdown|news-breakdown|lq_news_breakdowns/);
+    }
+    expect(src('news-breakdown.service.ts')).not.toMatch(/PaperService|paper\.service|core\/strategies|ProvisionalService|IntradayService/);
   });
 
   it('matches themes to our stocks and puts those first', () => {
