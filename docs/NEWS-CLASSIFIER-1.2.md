@@ -1,6 +1,6 @@
 # News classifier 1.2: the exact company, and "diluted EPS" is earnings (news_v1@1.2.0)
 
-**Status:** built for Helix ticket LQ-9 (Dec 29, 2026). Live from the day LQ-9 is accepted. Every news read and order snapshot carries `news_v1@1.2.0` from then on, so blocks before and after are easy to tell apart. Follows [NEWS-CLASSIFIER-1.1.md](NEWS-CLASSIFIER-1.1.md) ("Known leftovers").
+**Status:** built for Helix ticket LQ-9 on Dec 29, 2026 and accepted Dec 30, 2026. The live API has run it since the evening of Dec 29 (the build worked in the live checkout). Every news read and order snapshot carries `news_v1@1.2.0` from then on, so blocks before and after are easy to tell apart. Follows [NEWS-CLASSIFIER-1.1.md](NEWS-CLASSIFIER-1.1.md) ("Known leftovers").
 
 ## What was wrong (LQ-4 audit, Dec 3 to 16, 2026)
 - **KO** was blocked 3 times (Dec 11, Dec 14) by a shelf registration from Coca-Cola Consolidated (COKE), a different company. The name check used the first word of the SEC name ("COCA"), so any "Coca-Cola ..." company matched.
