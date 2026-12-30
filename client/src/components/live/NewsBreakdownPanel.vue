@@ -52,7 +52,7 @@
               <ul class="bd-eff">
                 <li v-for="(e, k) in t.effects" :key="k" :class="{ ours: !!e.symbol && ours(t, e.symbol) }">
                   <span class="bd-dir" :class="e.direction" :aria-label="e.direction === 'up' ? 'likely up' : 'likely down'">{{ e.direction === 'up' ? '▲' : '▼' }}</span>
-                  <span class="bd-en"><b>{{ e.name }}</b><span v-if="e.symbol" class="bd-sym">{{ e.symbol }}</span><span class="bd-kind">{{ e.kind }}</span></span>
+                  <span class="bd-en"><b>{{ e.name }}</b><span v-if="e.symbol && e.symbol !== e.name" class="bd-sym">{{ e.symbol }}</span><span class="bd-kind">{{ e.kind }}</span></span>
                   <span class="bd-conf" :class="e.confidence">{{ e.confidence }}</span>
                   <span v-if="e.why" class="bd-why">{{ e.why }} <span class="bd-cite">{{ cites(t, e.stories) }}</span></span>
                 </li>
@@ -144,7 +144,7 @@ onBeforeUnmount(() => window.removeEventListener('keydown', onKey, true))
 .bd-lbl { margin: 10px 0 4px; font-size: 12px; font-weight: 600; letter-spacing: .1em; text-transform: uppercase; color: #8FA396; }
 .bd-note { text-transform: none; letter-spacing: 0; font-weight: 400; color: #7F9587; }
 .bd-what { margin: 0; font-size: 15px; line-height: 1.45; }
-.bd-chain { margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.45; color: #C9D6CD; }
+.bd-chain { margin: 0; padding-left: 20px; list-style: decimal; font-size: 14px; line-height: 1.45; color: #C9D6CD; }
 .bd-chain li + li { margin-top: 2px; }
 .bd-eff { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .bd-eff li { display: grid; grid-template-columns: 18px 1fr auto; gap: 2px 8px; align-items: baseline; padding: 6px 10px; border-radius: 10px; background: rgba(16, 31, 21, .6); }
