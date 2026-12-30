@@ -1,20 +1,22 @@
 <template>
   <div ref="root" class="rb" :class="{ still: reduced, curved: !!curve }" data-testid="news-ribbon" data-cf="ribbon" data-cf-kind="ribbon" @mouseenter="enter" @mouseleave="leave">
     <span class="rb-lbl" data-cv>News &amp; market info</span>
+    <!-- LQ-16: the AI read of today's news: opens the panel with the full reasoning and the stories behind it -->
+    <button v-if="ai" type="button" class="rb-ai" :class="{ fresh: ai.fresh }" data-cv data-testid="ribbon-ai" :title="ai.title" @click.stop="emit('ai', null)" @pointerdown.stop>AI read</button>
     <div ref="win" class="rb-win">
       <!-- LQ-14: each item is laid out flat as usual, but only its pieces (the divider, the symbol, each word) show, each
            one placed on the curved glass by itself every frame, so a headline bends with the wall along its whole length -->
       <template v-if="curve">
-        <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it" :class="it.tone">
-          <span class="rb-dv cvm" aria-hidden="true"></span><b v-if="it.flag" class="rb-flag cvm" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg cvm">Negative</b><i v-if="it.sym" class="rb-sym cvm" :class="{ kind: it.kind }">{{ it.sym }}</i><span class="rb-tx"><template v-for="(w, j) in words(it.text)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></span><small v-if="it.src" class="rb-src"><template v-for="(w, j) in words(it.src)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></small>
+        <span v-for="(it, i) in shown" :key="lapKey + ':' + (it.id ?? i)" :ref="(el) => (itemEls[i] = el as HTMLElement)" class="rb-it" :class="[it.tone, { ai: !!it.ai }]" @click="it.ai && open(it.ai, $event)">
+          <span class="rb-dv cvm" aria-hidden="true"></span><b v-if="it.flag" class="rb-flag cvm" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg cvm">Negative</b><i v-if="it.sym" class="rb-sym cvm" :class="{ kind: it.kind, ai: !!it.ai }">{{ it.sym }}</i><span class="rb-tx"><template v-for="(w, j) in words(it.text)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></span><small v-if="it.src" class="rb-src"><template v-for="(w, j) in words(it.src)" :key="j">{{ j ? ' ' : '' }}<span class="rb-w cvm">{{ w }}</span></template></small>
         </span>
         <span v-if="!shown.length" class="rb-empty" data-cv>No headlines right now</span>
       </template>
       <template v-else>
         <div v-if="shown.length" ref="track" :key="lapKey" class="rb-track" :class="{ fits }" :style="trackStyle" @animationiteration="onLap">
           <template v-for="copy in (still ? 1 : 2)" :key="copy">
-            <span v-for="(it, i) in shown" :key="copy + ':' + (it.id ?? i)" class="rb-it" :class="it.tone" :aria-hidden="copy === 2 ? 'true' : undefined">
-              <b v-if="it.flag" class="rb-flag" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg">Negative</b><i v-if="it.sym" class="rb-sym" :class="{ kind: it.kind }">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
+            <span v-for="(it, i) in shown" :key="copy + ':' + (it.id ?? i)" class="rb-it" :class="[it.tone, { ai: !!it.ai }]" :aria-hidden="copy === 2 ? 'true' : undefined" @click="it.ai && open(it.ai, $event)">
+              <b v-if="it.flag" class="rb-flag" :class="it.flag">{{ FLAG[it.flag] }}</b><b v-if="it.neg" class="rb-flag neg">Negative</b><i v-if="it.sym" class="rb-sym" :class="{ kind: it.kind, ai: !!it.ai }">{{ it.sym }}</i><span class="rb-tx">{{ it.text }}</span><small v-if="it.src" class="rb-src">{{ it.src }}</small>
             </span>
           </template>
         </div>
@@ -44,6 +46,7 @@
  * LQ-15: given `stories` (newsRibbon), the ribbon carries news stories only: our stocks first, marked In trade /
  * Watching with bad news flagged Negative, then market-wide news with its kind; each with its source and age. A news
  * source that is down shows as a quiet note by the indices (`gap`), never filled in.
+ * LQ-16: an "AI read" button by the label, and the AI read's lines (tagged "AI read"), open the breakdown panel.
  * Display only.
  */
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue'
@@ -52,7 +55,10 @@ import type { NewsItem } from '../../lib/floor/newsRibbon'
 import { ribbonItems, ribbonPiece, ribbonWords } from '../../lib/floor/ribbon'
 import { boxIn, facetTransform, onCurveFrame, unrollT, unrollY, type CylView, type Unroll } from '../../lib/floor/curve'
 
-const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
+const props = defineProps<{ items: TickerItems; stories?: NewsItem[] | null; gap?: { text: string; title: string } | null; ai?: { title: string; fresh: boolean } | null; indices: { label: string; change: number | null | undefined }[]; closed: boolean; reduced?: boolean; curve?: { cv: CylView; u: Unroll } | null }>()
+const emit = defineEmits<{ (e: 'ai', theme: string | null): void }>()
+/** LQ-16: an AI read line opens the panel at its theme */
+function open(theme: string, e: Event) { e.stopPropagation(); emit('ai', theme) }
 const hold = ref(false)
 const root = ref<HTMLElement | null>(null)
 const win = ref<HTMLElement | null>(null)
@@ -183,6 +189,15 @@ const pctTxt = (v: number) => { const p = Math.round(v * 10000) / 100; return `$
 .rb-flag.held { color: #3ED67A; background: rgba(62, 214, 122, .16); }
 .rb-flag.watch { color: #C9D6CD; background: rgba(143, 163, 150, .18); }
 .rb-flag.neg { color: #FDA4AF; background: rgba(253, 164, 175, .16); }
+/* LQ-16: the AI read: a button by the label, and its lines tagged in the accent; a line opens the panel */
+.rb-ai { flex: none; align-self: center; min-height: 2.2em; padding: 0 .9em; border-radius: 99px; border: 1px solid rgba(62, 214, 122, .45); background: rgba(62, 214, 122, .1); color: #9DFFC4; font: inherit; font-size: .74em; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; cursor: pointer; white-space: nowrap; }
+.rb-ai.fresh { box-shadow: 0 0 .8em rgba(62, 214, 122, .35); }
+.rb-ai:hover, .rb-ai:focus-visible { border-color: #3ED67A; background: rgba(62, 214, 122, .18); outline: none; }
+.rb-it.ai { cursor: pointer; }
+.curved .rb-win .rb-it { pointer-events: none; } /* the flat boxes overlap at the window's start: only the placed pieces take a tap */
+.curved .rb-win .rb-it.ai .cvm { pointer-events: auto; }
+.rb-sym.ai { font-weight: 700; font-size: .74em; letter-spacing: .08em; text-transform: uppercase; color: #9DFFC4; }
+.rb-it.up .rb-sym.ai, .rb-it.down .rb-sym.ai { color: #9DFFC4; }
 .rb-sym.kind { font-weight: 700; font-size: .74em; letter-spacing: .08em; text-transform: uppercase; color: #8FA396; }
 .rb-it.down .rb-sym.kind { color: #8FA396; }
 .rb-gap { display: inline-flex; align-items: center; gap: .45em; font-size: .74em; color: #8FA396; white-space: nowrap; cursor: help; }

@@ -76,7 +76,7 @@
     <BtcOwnedBar :btc="btcOwned" />
 
     <!-- the trading floor: desks (one per strategy, in rows), market wall -->
-    <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" :boards="floorBoards" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk">
+    <TradingFloor ref="floor" :detail="wallDetailOn" :feed="tickFeed" @pick="onPick" :style="roomStyle" :desks="floorDesks" :scan="scan" :wall="wallData" :reduced="reduced" :flat="floorFlat" :swipe="phone" :inset="portrait ? 1 : (W - 2 * (PAD() + laneW + 6)) / W" :charts="deskCharts" :meta="stockMeta" :by-symbol="sec?.bySymbol" :desk-pnl="floorPnl" :desk-health="floorHealth" :boards="floorBoards" @sides="(v: any) => (sides9 = v)" @need="(v: string[]) => v.forEach(loadCandles)" @fallback="(v: boolean) => (glFailed = v)" @portfolio="openDash" @stock="openStock" @desk="onDesk" @ai="openBreakdown">
       <template #wall>
         <Transition name="wdf">
           <WallDetail v-if="wd && wdData" :d="wdData" :news-open="newsOpen" @news="openNews" @close="closeWd" @full="openPanel('market', { sym: wdData.symbol })" />
@@ -295,6 +295,9 @@
       </div>
     </Teleport>
     <Teleport to="body">
+      <NewsBreakdownPanel v-if="bdOpen" :view="bdShown" :focus="bdFocus" :loading="bdLoading" :running="bdRunning" @close="bdOpen = false" @pick="pickBreakdown" @run="runBreakdown" />
+    </Teleport>
+    <Teleport to="body">
       <div v-if="helpOpen" class="lf-helpb" @click.self="helpOpen = false" @keydown.esc="helpOpen = false">
         <div class="lf-helpp" role="dialog" aria-modal="true" aria-label="How to read the floor" data-testid="floor-help-panel">
           <button type="button" class="lf-helpx" aria-label="Close" @click="helpOpen = false">✕</button>
@@ -325,6 +328,8 @@ import CandleBg from '../components/live/CandleBg.vue'
 import { liquidityOn, toggleLiquidity } from '../lib/liquidityPref'
 import WallDetail, { type WallDetailData } from '../components/live/WallDetail.vue'
 import NewsView, { type NewsRow } from '../components/live/NewsView.vue'
+import NewsBreakdownPanel from '../components/live/NewsBreakdownPanel.vue'
+import { breakdownRibbon, type BdView } from '../lib/floor/newsBreakdown'
 import StockSearch from '../components/live/StockSearch.vue'
 import { startsSearch, type SearchStock } from '../lib/live/search'
 import { strategyCode } from '../lib/floor/strategyCode'
@@ -389,6 +394,29 @@ const baro = shallowRef<Baro | null>(null) // market barometer (journal, record 
 const marketRows = shallowRef<Headline[]>([])
 // LQ-15: market-wide news for the ribbon (government, economy, company moves) and which news sources are down; the last answer is kept on an error
 const wideNews = shallowRef<WideStory[]>([])
+/* LQ-16: the AI read of the news (display only): the latest on the ribbon, any earlier one in the panel */
+const breakdown = shallowRef<BdView | null>(null)
+const bdOpen = ref(false), bdFocus = ref<string | null>(null), bdLoading = ref(false), bdRunning = ref(false)
+const bdPicked = shallowRef<BdView | null>(null) // an earlier read picked in the panel
+const bdShown = computed(() => bdPicked.value ?? breakdown.value)
+const bdParams = () => ({ held: trades.value.map((t) => t.symbol).join(','), watched: waiting.value.map((w) => w.symbol).join(',') })
+async function loadBreakdown() {
+  try { breakdown.value = (await api.get('/lquid/news/breakdown', { params: bdParams() })).data } catch { /* keeps the last read */ }
+}
+function openBreakdown(theme: string | null) {
+  bdPicked.value = null; bdFocus.value = theme; bdOpen.value = true
+  if (!breakdown.value) { bdLoading.value = true; loadBreakdown().finally(() => (bdLoading.value = false)) }
+}
+async function pickBreakdown(id: string) {
+  bdFocus.value = null
+  if (id === breakdown.value?.breakdown?.id) { bdPicked.value = null; return }
+  bdLoading.value = true
+  try { bdPicked.value = (await api.get('/lquid/news/breakdown', { params: { ...bdParams(), id } })).data } catch { /* stays on the one shown */ } finally { bdLoading.value = false }
+}
+async function runBreakdown() {
+  bdRunning.value = true
+  try { await api.post('/lquid/news/breakdown/run'); await loadBreakdown() } catch { /* the panel keeps its empty state */ } finally { bdRunning.value = false }
+}
 const newsSources = shallowRef<NewsSource[] | null>(null)
 const newsFail = ref({ market: false, stocks: false })
 const W = ref(1920), H = ref(1080)
@@ -905,7 +933,9 @@ const tickFeed = computed(() => {
     if (t - e.at > 36 * 36e5) continue
     ev.push({ id: e.key, sym: e.symbol, text: `${e.kind === 'entry' ? 'bought' : 'position closed'} · ${short(e.short)}`, tone: e.kind === 'entry' ? 'up' : 'flat', at: e.at })
   }
-  return { news: newsRows.value, market: marketRows.value, wide: wideNews.value, gap: newsGaps(newsSources.value, newsFail.value), events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t }
+  const bd = breakdown.value?.breakdown ?? null
+  const ai = breakdownRibbon(bd, t)
+  return { news: newsRows.value, market: marketRows.value, wide: wideNews.value, gap: newsGaps(newsSources.value, newsFail.value), events: ev, held: tradeCards.value.map((c) => c.symbol), watched: waitCards.value.map((c) => c.symbol), now: t, ai, aiBtn: breakdown.value ? { title: bd ? `AI read of the news, ${ai.length} themes` : 'AI read of the news', fresh: ai.length > 0 } : null }
 })
 // while a card is expanded (and covers the pop-ups) their 30 s clock waits
 function arm(id: string, ms: number) { clearTimeout(alertTimers.get(id)); alertTimers.set(id, setTimeout(() => (ex.value ? arm(id, 5000) : dismiss(id)), ms)) }
@@ -1337,6 +1367,7 @@ async function loadSlow() {
   lquidApi.health().then((r) => (health.value = r.data)).catch(() => {})
   lquidApi.session(1).then((r) => (sessionDay.value = r.data)).catch(() => {}) // keeps the last read on an error
   if (BARO_ON) lquidApi.journal(3).then((r) => (baro.value = buildBaro(r.data))).catch(() => {}) // keeps the last one on an error
+  loadBreakdown()
   if (n.status === 'fulfilled') { const fix = (r: Headline) => ({ ...r, headline: decode(r.headline || '') }); newsRows.value = (n.value.data.stocks || []).map(fix); marketRows.value = (n.value.data.market || []).map(fix); secSector.value = n.value.data.sectors || {}
     names.value = Object.fromEntries(Object.entries(n.value.data.names || {}).map(([k, v]) => [k, niceName(String(v))]))
     const strong = Object.values(news.value).filter((d) => d.heat >= 2)

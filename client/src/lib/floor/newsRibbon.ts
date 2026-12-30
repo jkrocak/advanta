@@ -10,6 +10,8 @@
  *  - A news source that is down is reported (newsGaps), never filled in: the ribbon keeps what it has.
  * The price-move filter and the same-story test are the server's (server/src/lquid/core/market-news.ts), copied here
  * for the per-stock headlines, which come from the older feed. Display only.
+ * LQ-16: the AI read's lines (one per theme, tagged "AI read") lead when they touch one of our stocks; the rest come
+ * right after our stocks' own news, before the market-wide stories.
  */
 import type { FeedHeadline, TickerItem } from './ticker'
 import { clip } from './ticker'
@@ -20,7 +22,7 @@ export interface WideStory { id: string; headline: string; source: string; publi
 /** one market-news source and whether it is answering (null: not tried yet) */
 export interface NewsSource { id: string; label: string; ok: boolean | null; error?: string | null }
 /** a ribbon story: `flag` marks our stocks (in a trade / on watch), `neg` flags bad news on them */
-export interface NewsItem extends TickerItem { flag?: 'held' | 'watch'; neg?: boolean; kind?: NewsKind }
+export interface NewsItem extends TickerItem { flag?: 'held' | 'watch'; neg?: boolean; kind?: NewsKind; /** LQ-16: an AI read line, the theme it opens */ ai?: string }
 export interface NewsRibbonInput {
   /** per-stock headlines (the older feed) and its market-wide MarketWatch rows */
   news: FeedHeadline[]; market: FeedHeadline[]
@@ -28,6 +30,8 @@ export interface NewsRibbonInput {
   wide: WideStory[]
   held: string[]; watched: string[]
   now: number
+  /** LQ-16: the AI read's lines (breakdownRibbon): those on our stocks lead, the rest follow our stocks' news */
+  ai?: NewsItem[]
   max?: number
 }
 
@@ -145,11 +149,16 @@ export function newsRibbon(x: NewsRibbonInput): NewsItem[] {
     told.push({ w: d.w, it }); queues[r.kind]?.push(it)
   }
   const order: NewsKind[] = ['policy', 'company', 'economy', 'markets']
+  // LQ-16: AI read lines on our stocks lead the ribbon, the others come after our stocks' own news
+  const ai = x.ai ?? []
+  out.unshift(...ai.filter((a) => a.flag))
+  out.splice(out.length, 0, ...ai.filter((a) => !a.flag))
   const cap = x.max ?? 40
   for (let i = 0; out.length < cap && order.some((k) => queues[k].length); i++) { const it = queues[order[i % order.length]].shift(); if (it) out.push(it) }
 
   // sources last: each telling counted once all the outlets are known
   return out.slice(0, cap).map((it) => {
+    if (it.ai) return it // its source line is already written
     const a = it as any, { _also, _at, _source, ...rest } = a
     return { ...rest, src: srcOf(_source, _also ?? 0, _at, x.now) } as NewsItem
   })

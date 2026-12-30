@@ -99,7 +99,7 @@ pm2 describe advanta-api | grep -E 'status|restarts|exec cwd'
 
 ## Environment variable names (names only)
 
-The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler and the job types it feeds), `SEC_USER_AGENT`, `LQUID_JOURNAL` (`off` stops the market-journal timer). Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
+The API reads these from `server/.env` (Jeremy edits it; Claude Code never opens it): `PORT`, `LISTEN_HOST`, `MONGODB_URI`, `JWT_SECRET`, `JWT_REFRESH_SECRET`, `JWT_EXPIRES_IN`, `JWT_REFRESH_EXPIRES_IN`, `FRONTEND_URL`, `NODE_ENV`, `ALPACA_PAPER_KEY`, `ALPACA_PAPER_SECRET`, `ALPACA_DATA_FEED`, `LQUID_SCHEDULER` (`off` disables the scheduler and the job types it feeds), `SEC_USER_AGENT`, `LQUID_JOURNAL` (`off` stops the market-journal timer), `ANTHROPIC_API_KEY` (the AI read of the news, LQ-16; without it the panel says it is not set up), `LQUID_NEWS_AI` (`off` stops the AI read), `LQUID_NEWS_AI_MODEL` (optional, the model the AI read uses). Changing one needs an API restart: `scripts/lq api`. Worktrees reuse the main checkout's file through a symlink.
 
 ## Needs Jeremy (root or env)
 

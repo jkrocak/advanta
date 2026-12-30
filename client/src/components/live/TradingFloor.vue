@@ -128,7 +128,7 @@
     </section>
 
     <!-- v11: the NEWS & MARKET INFO ribbon across the top of the curved wall (in place of the ceiling ring; same items) -->
-    <RibbonNews v-if="ribbonStyle" ref="ribEl" class="tf-ribbon" :class="{ 'cv-on': !!cv }" :style="ribbonStyle" :items="ticker" :stories="ribbonStories" :gap="feed?.gap ?? null" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" :curve="cv && ribU ? { cv, u: ribU } : null" />
+    <RibbonNews v-if="ribbonStyle" ref="ribEl" class="tf-ribbon" :class="{ 'cv-on': !!cv }" :style="ribbonStyle" :items="ticker" :stories="ribbonStories" :gap="feed?.gap ?? null" :ai="feed?.aiBtn ?? null" :indices="ribbonIdx" :closed="!scan.marketOpen" :reduced="reduced" :curve="cv && ribU ? { cv, u: ribU } : null" @ai="(t: string | null) => emit('ai', t)" />
 
     <!-- desk ticker pills (3D): one rounded pill above each monitor, as wide as the monitor, showing the stock it is
          on now (the strategy's name and count are on the LED readout under the monitor); or a compact strategy grid
@@ -188,7 +188,7 @@ const BOARD = '__board'
 import { strategyCode } from '../../lib/floor/strategyCode'
 import type { FloorScene, Projected } from '../../lib/floor/scene'
 import { TICKER_INDICES, tickerItems, tickerFeed, tickerKey, type FeedHeadline, type FeedEvent } from '../../lib/floor/ticker'
-import { newsRibbon, type WideStory } from '../../lib/floor/newsRibbon'
+import { newsRibbon, type NewsItem, type WideStory } from '../../lib/floor/newsRibbon'
 import { skylineBuildings, skylineKey } from '../../lib/floor/skyline'
 import { deskTone, healthGlow, type DeskTone } from '../../lib/floor/deskTone'
 import { leaderOf } from '../../lib/live/leader'
@@ -213,8 +213,8 @@ export interface WallData {
   baro?: Baro | null
   status: string | null
 }
-const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number; wide?: WideStory[]; gap?: { text: string; title: string } | null } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
-const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void }>()
+const props = defineProps<{ detail?: boolean; feed?: { news: FeedHeadline[]; market: FeedHeadline[]; events: FeedEvent[]; held: string[]; watched: string[]; now: number; wide?: WideStory[]; gap?: { text: string; title: string } | null; ai?: NewsItem[]; aiBtn?: { title: string; fresh: boolean } | null } | null; desks: DeskState[]; scan: ScanInfo; wall: WallData; reduced: boolean; flat: boolean; swipe?: boolean; inset?: number; charts: Record<string, DeskChart | undefined>; meta: (sym: string) => { sector: string | null; n: number }; bySymbol?: Record<string, { sector?: string | null; day: number | null }> | null; deskPnl?: Record<string, number> | null; deskHealth?: Record<string, number> | null; boards?: Record<string, DeskBoard> | null }>()
+const emit = defineEmits<{ (e: 'desk', id: string): void; (e: 'portfolio'): void; (e: 'stock', sym: string): void; (e: 'need', syms: string[]): void; (e: 'fallback', on: boolean): void; (e: 'sides', v: Projected['sides'] | null): void; (e: 'pick', v: { symbol: string; side: 'buy' | 'trade' | 'desk' }): void; (e: 'ai', theme: string | null): void }>()
 
 const box = ref<HTMLElement>(), gl = ref<HTMLElement>(), cc = ref<HTMLCanvasElement>(), cg = ref<HTMLCanvasElement>()
 /** The chart's identity without its timeframe: Day → Week → Month of one stock keep the same panel and crossfade the canvas. */
@@ -630,7 +630,7 @@ const ticker = computed(() => {
 })
 watch(() => tickerKey(ticker.value), () => scene.value?.setTicker(ticker.value))
 /* ---- LQ-15: the news ribbon carries news stories only (our stocks first, then market-wide news); the 3D ring above keeps the mixed list ---- */
-const ribbonStories = computed(() => (V9 && props.feed ? newsRibbon({ news: props.feed.news, market: props.feed.market, wide: props.feed.wide ?? [], held: props.feed.held, watched: props.feed.watched, now: props.feed.now }) : null))
+const ribbonStories = computed(() => (V9 && props.feed ? newsRibbon({ news: props.feed.news, market: props.feed.market, wide: props.feed.wide ?? [], held: props.feed.held, watched: props.feed.watched, now: props.feed.now, ai: props.feed.ai ?? [] }) : null))
 /* ---- the skyline's data windows: 8 sectors, each window one of its stocks (up/down/flat), same data; rewritten only on change ---- */
 const skyline = computed(() => skylineBuildings({ sectors: props.wall.sectors || [], bySymbol: props.bySymbol }))
 watch(() => skylineKey(skyline.value), () => scene.value?.setSkyline(skyline.value))
