@@ -17,7 +17,7 @@ later:
 rank: 3
 asked: The top news ribbon mostly repeats what the floor already shows, like a stock being down 10%. Fill it with real news instead: laws and government action, company news on stocks we hold or may buy, and big market moves like a company planning a major investment.
 ---
-The news ribbon should tell you something the rest of the screen doesn't. Today it mixes price moves, fills and index changes with headlines, and all its news is fetched one stock at a time, so wider market and government news never shows up. This adds market-wide news sources and changes the ribbon to show news only, with what matters to our trades first.
+The news ribbon should tell you something the rest of the screen doesn't: before this it mixed price moves, fills and index changes with headlines, and only fetched news one stock at a time. Built: the ribbon on the floor now scrolls news stories only; price moves, market wraps, winning or losing streaks, fills and advice columns are left out, and the indices stay fixed on the right. News on stocks we are in comes first, marked In trade, then stocks we may buy, marked Watching; bad news on them comes first and is marked Negative. After those come market-wide stories, tagged Policy, Economy, Company or Markets. A new collector reads free sources every 30 to 90 minutes: the Federal Reserve, SEC, White House, FTC, the Bureau of Labor Statistics, MarketWatch, and Google News searches limited to major business outlets for government and policy, the economy and big company deals. Each story shows its outlet and age (for example 'Reuters +2 · 3h ago'), and the same story from several outlets shows once. When a source is down, the ribbon keeps what it has and shows a small note naming what is missing. The collector is display only: nothing it gathers feeds a trading decision.
 
 ## Acceptance criteria
 - [x] The ribbon shows news stories only: no price moves, percent changes, fills or index readouts in the scrolling part (indices stay fixed on the right)
@@ -33,3 +33,4 @@ The news ribbon should tell you something the rest of the screen doesn't. Today 
 - 2026-12-29 ready → in-progress (Claude (Helix chat))
 - 2026-12-29 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
 - 2026-12-29 in-progress → review (Claude (Helix chat))
+- 2026-12-30 edited description (Claude (Helix chat))
