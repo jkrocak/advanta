@@ -6,9 +6,9 @@ units: 2
 approved: 2026-12-22
 approved_by: Helix (Claude's estimate)
 submitted: 2026-12-29
-accepted:
-accepted_by:
-final_units:
+accepted: 2026-12-30
+accepted_by: Jeremy (temporary)
+final_units: 0
 batch: no
 needs:
 blocks:
@@ -34,3 +34,4 @@ The news ribbon should tell you something the rest of the screen doesn't: before
 - 2026-12-29 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
 - 2026-12-29 in-progress → review (Claude (Helix chat))
 - 2026-12-30 edited description (Claude (Helix chat))
+- 2026-12-30 accepted (Jeremy (temporary)), included, no units
