@@ -17,18 +17,19 @@ later:
 rank: 1
 asked: Stop buys from being blocked by headlines about other companies with similar names, or by earnings wording such as 'diluted earnings per share fell', so only real offering news about the stock's own company blocks a buy. This came out of the LQ-4 audit of Dec 3 to 16 blocks.
 ---
-The LQ-4 audit found buys still blocked by headlines that aren't about the stock at all, or aren't offerings.
+Buys were being blocked by headlines about other companies with similar names or tickers, and by earnings wording read as dilution (LQ-4 audit, Dec 3 to 16, 2026: KO blocked 3 times by Coca-Cola Consolidated news, CSX picking up Clean Seed Capital's CSX ticker, WMT blocked by 'diluted earnings per share fell').
 
-From the LQ-4 look-back (Dec 3 to 16, 2026):
-- KO was blocked 3 times (Dec 11, Dec 14) over a shelf filing by Coca-Cola Consolidated (COKE), a different company whose name also starts with 'Coca-Cola'.
-- CSX picked up a Clean Seed Capital (another company using the CSX ticker on another exchange) financing headline on Dec 8. That day a real downgrade also blocked it, so the outcome didn't change, but the mix-up can block on its own.
-- WMT was blocked on Dec 3 over 'diluted earnings per share fell', an earnings line, read as dilution.
+What was built (news rules version 1.2):
+- The news check now matches the exact company. Headlines about look-alike companies (for KO: Coca-Cola Consolidated, Europacific, FEMSA, HBC and others) no longer count, unless they name our company too.
+- Our ticker in a headline counts only when it is ours: not when it is marked with a foreign exchange (TSXV, TSX, ASX and others) or follows another company's name, as in 'Clean Seed Capital Group Ltd. (CSX)'. This applies to every news feed.
+- Earnings lines ('diluted EPS', 'diluted earnings per share', 'per diluted share') are read as earnings, not dilution. Real offerings and dilution news still block buys.
+- Tests cover the CSX, KO and WMT cases from the audit. Details: docs/NEWS-CLASSIFIER-1.2.md.
 
 Trading-logic record (rule 3):
 - Reason: buys are blocked by news about other companies and by earnings wording.
 - Goal: the news check only counts headlines about the stock itself, and the offering block fires only on real offerings.
 - Measure: from go-live, check each news block's headlines; expect no other-company or 'diluted EPS' blocks.
-- Exit: revert the merge commit and redeploy. Forward only: no past order is re-run or changed.
+- Exit: revert the LQ-9 commits and redeploy. Forward only: no past order is re-run or changed.
 
 ## Acceptance criteria
 - [x] A headline about a different company that shares our stock's ticker on another exchange (Clean Seed Capital, CSX) no longer counts as news for our stock
@@ -46,3 +47,4 @@ Trading-logic record (rule 3):
 - 2026-12-29 ready → in-progress (Claude (Helix chat))
 - 2026-12-29 ticked criteria 1, 2, 3, 4, 5 (Claude (Helix chat))
 - 2026-12-29 in-progress → review (Claude (Helix chat) (nothing to show: A change to the news rules behind buys; nothing on screen changes))
+- 2026-12-30 edited description (Claude (Helix chat))
