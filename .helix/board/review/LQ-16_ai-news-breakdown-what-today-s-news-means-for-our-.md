@@ -5,7 +5,7 @@ type: feature
 units: 2
 approved: 2026-12-22
 approved_by: Helix (Claude's estimate)
-submitted:
+submitted: 2026-12-30
 accepted:
 accepted_by:
 final_units:
@@ -26,8 +26,8 @@ Headlines on their own don't say what to do; the value is in working out who win
 - [x] The breakdown is on the trading floor: a short line per theme on the ribbon, and a panel you can open with the full reasoning and links to the stories behind it
 - [x] Every claim points back to the real stories it came from; the AI doesn't add facts that aren't in them
 - [x] Earlier breakdowns are kept, so we can later check how often the AI's calls were right
-- [ ] Each AI line on the ribbon reads as the meaning, not the headline (for example 'Attack on Cuba potentially increases revenue for missile suppliers'), and the reads arrive on their own with no button to press
-- [ ] The AI looks for the less obvious effects across the whole market, including geopolitics, regulation, commodities and crypto moves such as a big Bitcoin drop, not only news about our own stocks
+- [x] Each AI line on the ribbon reads as the meaning, not the headline (for example 'Attack on Cuba potentially increases revenue for missile suppliers'), and the reads arrive on their own with no button to press
+- [x] The AI looks for the less obvious effects across the whole market, including geopolitics, regulation, commodities and crypto moves such as a big Bitcoin drop, not only news about our own stocks
 
 ## History
 - 2026-12-22 created, 2 units proposed (Claude (Helix chat))
@@ -39,3 +39,5 @@ Headlines on their own don't say what to do; the value is in working out who win
 - 2026-12-30 in-progress → review (Claude (Helix chat))
 - 2026-12-30 review → in-progress (Helix (the person asked for a change))
 - 2026-12-30 edited acceptance criteria (Claude (Helix chat))
+- 2026-12-30 ticked criteria 7, 8 (Claude (Helix chat))
+- 2026-12-30 in-progress → review (Claude (Helix chat))
