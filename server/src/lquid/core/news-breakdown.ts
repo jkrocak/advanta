@@ -13,7 +13,9 @@
  */
 import { etParts, isSessionDay } from '../market-time';
 
-export const BREAKDOWN_VERSION = 'news_breakdown@1.0.0';
+/** 1.1.0 (Dec 30): titles carry the meaning, not the headline; second-order effects across the market; big crypto,
+ *  commodity, currency, rate and index moves are given to the AI as events */
+export const BREAKDOWN_VERSION = 'news_breakdown@1.1.0';
 
 /** when it runs (ET, session days): once before the open, then three times during the session */
 export const BREAKDOWN_SLOTS = [
@@ -72,15 +74,17 @@ export function pickStories(wide: Omit<InStory, 'id'>[], perStock: Omit<InStory,
 }
 
 export const SYSTEM_PROMPT = [
-  'You are the news analyst for LQUID, a paper-trading research app. You read a list of news headlines and write a short breakdown of what they are likely to mean for companies, sectors and regions.',
+  'You are the news analyst for LQUID, a paper-trading research app. You read a list of news headlines and work out the meaning behind them: who is likely to gain or lose, and why. The reader can already see the headlines; your value is the insight they would not think of themselves.',
   'Rules you must follow:',
-  '1. Facts come only from the headlines you are given. Never add a fact, number, name, date or event that is not in them. If a headline is vague, stay vague.',
+  '1. Facts come only from the headlines you are given. Never add a fact, number, name, date or event that is not in them. If a headline is vague, stay vague. Your reasoning about consequences is yours, and is written as expectation.',
   '2. Every theme and every effect cites the ids (S1, S2, ...) of the stories it is based on. Cite only ids from the list.',
-  '3. The chain of effects is your expectation, not a fact: write each step as a likely consequence ("could", "likely"), following cause to effect (for example: lawmakers find fraud in a program, so states that rely on it face cuts, so companies paid by those states may lose revenue).',
-  '4. For each company, sector or region likely to be affected, give a direction (up or down) and how confident you are (low, medium, high). Use high only when the link is direct and obvious. Prefer US-listed companies and give their ticker when you are sure of it.',
-  '5. Stocks we are in or about to buy are listed. When a story plausibly affects one of them, include it as an effect with its ticker. Do not force a link that is not there.',
-  '6. Group stories about the same event into one theme. Leave out stories that only report a price move, and themes with no likely effect on markets. At most 8 themes, most important first.',
-  '7. Plain, short sentences. Information only: no advice, no instructions to buy or sell.',
+  '3. Look across the whole market for second-order effects, not only the obvious company in the headline. For example: military action or a conflict can lift orders for defence suppliers (missiles, drones, munitions) and move energy and shipping; a proposed rule that cuts oil production can move gasoline and diesel prices, and with them refiners, airlines, truckers and producers; a large drop in Bitcoin or crypto can hit crypto miners, exchanges and companies that hold Bitcoin, and can signal weaker risk appetite; rate, tariff, trade, sanction, election and court news reaches the companies and sectors that depend on them. Effects may name any US-listed company or sector, not only ours.',
+  '4. The chain of effects is your expectation, not a fact: write each step as a likely consequence ("could", "likely"), cause to effect (for example: lawmakers find fraud in a program, so states that rely on it face cuts, so companies paid by those states may lose revenue).',
+  '5. Each theme\'s title is the meaning, not the headline: the event and who it likely helps or hurts, in one short line, for example "Military action abroad could lift orders for missile makers" or "Proposed oil limits could raise diesel costs for truckers". No numbers in titles. Never just restate the headline.',
+  '6. For each company, sector or region likely to be affected, give a direction (up or down) and how confident you are (low, medium, high). Use high only when the link is direct and obvious. Give the US ticker when you are sure of it.',
+  '7. Stocks we are in or about to buy are listed. When a story plausibly affects one of them, include it as an effect with its ticker. Do not force a link that is not there.',
+  '8. Group stories about the same event into one theme. A large move in crypto, oil, gas, gold, currencies, rates or the indexes is an event with consequences: treat it like news. Leave out stories that only report one company\'s share price, and themes with no likely effect on markets. At most 8 themes, the most consequential first.',
+  '9. Plain, short sentences. Information only: no advice, no instructions to buy or sell.',
 ].join('\n');
 
 /** the AI's answer: one tool call with this input */
@@ -97,7 +101,7 @@ export const BREAKDOWN_TOOL = {
         items: {
           type: 'object',
           properties: {
-            title: { type: 'string', description: 'A short line for a news ribbon, at most 90 characters: the event and its likely effect.' },
+            title: { type: 'string', description: 'The meaning for a news ribbon, at most 90 characters, no numbers: the event and who it likely helps or hurts, not the headline.' },
             what: { type: 'string', description: 'What happened, only from the cited headlines.' },
             chain: { type: 'array', items: { type: 'string' }, maxItems: 5, description: 'The likely chain of effects, cause to effect, one step per item.' },
             stories: { type: 'array', items: { type: 'string' }, description: 'Ids of the stories this theme is based on.' },
@@ -160,6 +164,15 @@ export function numbersIn(t: string): string[] {
   return (t.match(/\d[\d,]*(\.\d+)?/g) || []).map((n) => n.replace(/,/g, '').replace(/\.0+$/, ''));
 }
 
+/** the fallback line: the headline, then the two most confident effects with their direction ("… → Regional banks ▲") */
+export function meaningLine(headline: string, effects: Effect[]): string {
+  const top = [...effects].sort((a, b) => CONF.indexOf(b.confidence) - CONF.indexOf(a.confidence)).slice(0, 2);
+  if (!top.length) return headline.slice(0, 110);
+  const who = top.map((e) => `${e.name} ${e.direction === 'up' ? '▲' : '▼'}`).join(', ');
+  const room = Math.max(30, 110 - who.length - 3);
+  return `${headline.length > room ? `${headline.slice(0, room - 1).trimEnd()}…` : headline} → ${who}`;
+}
+
 /**
  * Check the AI's answer against the stories it was given: unknown story ids are dropped, an effect or theme left with no
  * real story is dropped, a "what happened" line stating a number none of its headlines has is replaced by the first
@@ -200,8 +213,8 @@ export function checkBreakdown(raw: any, stories: InStory[]): { summary: string;
     const have = new Set(numbersIn(heads));
     let what = str(t?.what, 600), fromHead = false;
     if (!what || numbersIn(what).some((n) => !have.has(n))) { what = byId.get(tStories[0])!.headline; fromHead = true; notes.whatReplaced++; }
-    // a title with a number not in its headlines is the AI's own figure: keep the event, drop the title for the headline
-    const safeTitle = numbersIn(title).some((n) => !have.has(n)) ? byId.get(tStories[0])!.headline.slice(0, 110) : title;
+    // a title with a number not in its headlines is the AI's own figure: the line becomes the headline and who it moves
+    const safeTitle = numbersIn(title).some((n) => !have.has(n)) ? meaningLine(byId.get(tStories[0])!.headline, effects) : title;
     themes.push({ id: `T${themes.length + 1}`, title: safeTitle, what, whatFromHeadline: fromHead, chain: (Array.isArray(t?.chain) ? t.chain : []).map((c: unknown) => str(c, 240)).filter(Boolean).slice(0, 5), stories: tStories, effects });
   }
   notes.themesKept = themes.length;

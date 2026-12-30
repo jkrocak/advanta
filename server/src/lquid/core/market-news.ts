@@ -80,6 +80,16 @@ export function isPriceMove(title: string): boolean {
   return (SUBJECT.test(title) && NUM_MOVE.some((re) => re.test(title))) || PRICE_RES.some((re) => re.test(title));
 }
 
+/** what a broad market price move is about: crypto, commodities, currencies, rates (not one company, not the indexes' daily wrap) */
+const BROAD_ASSET = /\b(bitcoin|btc|crypto\w*|ether(eum)?|oil|crude|brent|wti|gold|silver|copper|natural gas|gasoline|diesel|dollar|yen|euro|yuan|treasur\w*|yields?|bonds?|mortgage rates?)\b/i;
+/**
+ * LQ-16: a price-move story about a broad asset ("Bitcoin plunges 25%", "Oil jumps on supply fears"). The ribbon leaves it
+ * out like every price move; the AI read is given it, because such a move has consequences for companies.
+ */
+export function isBroadMove(title: string): boolean {
+  return isPriceMove(title) && BROAD_ASSET.test(title);
+}
+
 /** a personal-finance advice column ("Should I dip into my 401(k)…", MarketWatch's Moneyist): not market news */
 const ADVICE: RegExp[] = [/\bmoneyist\b/i, /^(should|can|could|do|how (do|can|should)|what (should|do)|where should)\s+(i|we)\b/i, /\bmy (401\(k\)|ira|husband|wife|mother|mom|father|dad|son|daughter|kids|retirement|pension|savings|inheritance|sister|brother|parents)\b/i];
 export function isAdvice(title: string): boolean {

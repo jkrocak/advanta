@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { checkBreakdown, dueSlot, InStory, orderThemes, oursIn, pickStories, topConfidence, userPrompt } from './news-breakdown';
+import { checkBreakdown, dueSlot, InStory, meaningLine, orderThemes, oursIn, pickStories, topConfidence, userPrompt } from './news-breakdown';
+import { isBroadMove, isPriceMove } from './market-news';
 
 const st = (id: string, headline: string, extra: Partial<InStory> = {}): InStory => ({ id, key: id, headline, source: 'Reuters', publishedAt: '2026-12-30T15:00:00Z', kind: 'policy', ...extra });
 
@@ -54,6 +55,17 @@ describe('news breakdown (LQ-16)', () => {
     expect(r.notes).toMatchObject({ themesIn: 3, themesKept: 2, effectsDropped: 1, whatReplaced: 1 });
     expect(r.notes.unknownIds).toBe(3);
     expect(topConfidence(r.themes[0])).toBe('medium');
+  });
+
+  it('gives the AI big crypto and commodity moves, and a fallback line that carries the meaning (1.1.0)', () => {
+    expect(isPriceMove('Bitcoin plunges 25% as crypto selloff deepens')).toBe(false); // never left out
+    expect(isBroadMove('Crypto stocks tumble 12% as bitcoin slides')).toBe(true); // a price story, kept for the AI
+    expect(isBroadMove('Energy shares jump 4% as oil climbs on supply fears')).toBe(true);
+    expect(isBroadMove('Nvidia stock falls 10%')).toBe(false);
+    expect(isBroadMove('Pentagon awards drone contract')).toBe(false);
+    const eff = (name: string, direction: 'up' | 'down', confidence: 'low' | 'medium' | 'high') => ({ name, symbol: null, kind: 'sector' as const, direction, confidence, why: '', stories: ['S1'] });
+    expect(meaningLine('Fed holds rates steady', [eff('Regional banks', 'up', 'low'), eff('Homebuilders', 'down', 'high')])).toBe('Fed holds rates steady → Homebuilders ▼, Regional banks ▲');
+    expect(meaningLine('Fed holds rates steady', [])).toBe('Fed holds rates steady');
   });
 
   it('matches themes to our stocks and puts those first', () => {

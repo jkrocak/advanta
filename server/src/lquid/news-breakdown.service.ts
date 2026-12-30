@@ -99,7 +99,7 @@ export class NewsBreakdownService implements OnModuleInit, OnModuleDestroy {
   /** the stories for a run: market-wide news of the last 24 hours plus our stocks' own headlines of the last 48 */
   private async stories(ours: OurStock[]): Promise<InStory[]> {
     const syms = ours.map((o) => o.symbol);
-    const [wide, per] = await Promise.all([this.marketNews.recent(syms, 24), syms.length ? this.sentiment.recent(syms, 48) : Promise.resolve({ stocks: [] } as any)]);
+    const [wide, per] = await Promise.all([this.marketNews.recent(syms, 24, { broadMoves: true }), syms.length ? this.sentiment.recent(syms, 48) : Promise.resolve({ stocks: [] } as any)]);
     const wideRows = (wide.items || []).map((s: any) => ({ key: `m:${s.id}`, headline: s.headline, source: s.source, url: s.url, publishedAt: s.publishedAt, kind: s.kind, also: s.also, symbols: s.symbols }));
     const perRows = ((per as any).stocks || [])
       .filter((h: any) => h.headline && !h.broad && !isPriceMove(h.headline) && !isAdvice(h.headline))

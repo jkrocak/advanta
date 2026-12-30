@@ -5,7 +5,7 @@ import axios from 'axios';
 import { createHash } from 'crypto';
 import { relevant } from './core/news';
 import {
-  ALPACA_FEED, MARKET_NEWS_FEEDS, MARKET_NEWS_MAX_AGE_MS, MarketFeed, Story, cleanTitle, groupStories, isAdvice, isPriceMove, parseRss, RawStory,
+  ALPACA_FEED, MARKET_NEWS_FEEDS, MARKET_NEWS_MAX_AGE_MS, MarketFeed, Story, cleanTitle, groupStories, isAdvice, isBroadMove, isPriceMove, parseRss, RawStory,
 } from './core/market-news';
 
 const UA = 'LQUID research (admin@lquid.ai)';
@@ -116,7 +116,7 @@ export class MarketNewsService implements OnModuleInit, OnModuleDestroy {
    * outlets once (newest telling first, the others in `also`), each tagged with the asked-for symbols it names
    * (stocks we are in or about to buy). Plus every feed's state, so a down source is reported.
    */
-  async recent(symbols: string[], hours = 36) {
+  async recent(symbols: string[], hours = 36, opts: { broadMoves?: boolean } = {}) {
     const from = new Date(Date.now() - hours * 3600e3);
     const [rows, state, companies] = await Promise.all([
       this.stories.find({ publishedAt: { $gte: from } }).sort({ publishedAt: -1 }).limit(600).lean<any[]>(),
@@ -124,7 +124,8 @@ export class MarketNewsService implements OnModuleInit, OnModuleDestroy {
       symbols.length ? this.company.find({ symbol: { $in: symbols } }, { symbol: 1, name: 1 }).lean<any[]>() : Promise.resolve([]),
     ]);
     const kept: Story[] = rows
-      .filter((r) => r.headline && !isPriceMove(r.headline) && !isAdvice(r.headline))
+      // LQ-16: the AI read also gets the big crypto, commodity, currency and rate moves (opts.broadMoves); the ribbon does not
+      .filter((r) => r.headline && (!isPriceMove(r.headline) || (opts.broadMoves && isBroadMove(r.headline))) && !isAdvice(r.headline))
       .map((r) => ({ id: r.key, headline: r.headline, url: r.url, source: r.publisher || r.feed, publishedAt: new Date(r.publishedAt).toISOString(), kind: r.kind, feed: r.feed, also: [] }));
     const names = new Map((companies as any[]).map((c) => [c.symbol, c.name ?? null]));
     const items = groupStories(kept).slice(0, 120).map((s) => ({ ...s, symbols: symbols.filter((sym) => relevant(s.headline, sym, names.get(sym) ?? null)) }));
