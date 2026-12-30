@@ -5,6 +5,7 @@ import { byClosest } from './core/closeness';
 import { ProvisionalService } from './provisional.service';
 import { SentimentService } from './sentiment.service';
 import { MarketNewsService } from './market-news.service';
+import { NewsBreakdownService } from './news-breakdown.service';
 import { DAILY_SLEEVE_FROM } from './core/strategies';
 import { PaperService } from './paper.service';
 import { SchedulerService } from './scheduler.service';
@@ -44,6 +45,7 @@ export class LquidController {
     private readonly openfill: OpenFillService,
     private readonly queue: JobQueueService,
     private readonly marketNews: MarketNewsService,
+    private readonly breakdown: NewsBreakdownService,
   ) {}
 
   /** Persisted job queue (docs/JOBS.md): counts, queued/running jobs, recent ones, what boot recovered. Read only. */
@@ -72,6 +74,19 @@ export class LquidController {
   async newsMarket(@Query('symbols') symbols?: string, @Query('hours') hours?: string) {
     const syms = String(symbols ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z.\-]{1,10}$/.test(s)).slice(0, 120);
     return this.marketNews.recent(syms, Math.min(72, Math.max(1, Number(hours) || 36)));
+  }
+
+  /** LQ-16 AI news breakdown (docs/NEWS-BREAKDOWN.md, display only): the newest read (or ?id=), themes matched to our stocks, recent runs */
+  @Get('news/breakdown')
+  async newsBreakdown(@Query('held') held?: string, @Query('watched') watched?: string, @Query('id') id?: string) {
+    const list = (v?: string) => String(v ?? '').split(',').map((s) => s.trim().toUpperCase()).filter((s) => /^[A-Z.\-]{1,10}$/.test(s)).slice(0, 120);
+    return this.breakdown.view(list(held), list(watched), id);
+  }
+
+  /** LQ-16: write a breakdown now (at most one every 10 minutes; display only) */
+  @Post('news/breakdown/run')
+  newsBreakdownRun() {
+    return this.breakdown.runNow('floor');
   }
 
   @Get('sentiment')

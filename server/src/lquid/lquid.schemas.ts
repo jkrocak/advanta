@@ -622,3 +622,32 @@ export const MarketNewsFeedSchema = new Schema(
   { _id: String, label: String, kind: String, lastTryAt: Date, lastOkAt: Date, lastError: String, items: Number, pausedUntil: Date },
   { collection: 'lq_market_news_feeds' },
 );
+
+/**
+ * LQ-16: one row per AI news breakdown run (news_breakdown@1.0.0). DISPLAY ONLY: nothing reads it to trade. Append-only:
+ * a row is inserted once and never edited, so the AI's past calls can be checked against what happened later. Each row
+ * keeps the exact stories it was given (with their short ids), our stocks at the time, the checked themes and what the
+ * check dropped. A failed run is kept too (status 'error').
+ */
+export const NewsBreakdownSchema = new Schema(
+  {
+    slot: String, // 'YYYY-MM-DD|pre|am|mid|pm' or 'YYYY-MM-DD|manual'
+    date: String, // ET session date
+    slotId: String,
+    version: String,
+    at: Date, // UTC, when it was written
+    status: { type: String, enum: ['ok', 'error'] },
+    error: String,
+    model: String,
+    by: String, // 'schedule' or who asked for it
+    stories: Schema.Types.Mixed, // InStory[] as handed to the AI
+    ours: Schema.Types.Mixed, // OurStock[] at the time
+    summary: String,
+    themes: Schema.Types.Mixed, // Theme[] after the check
+    notes: Schema.Types.Mixed, // CheckNotes
+    usage: Schema.Types.Mixed,
+  },
+  { collection: 'lq_news_breakdowns' },
+);
+NewsBreakdownSchema.index({ at: -1 });
+NewsBreakdownSchema.index({ slot: 1 });

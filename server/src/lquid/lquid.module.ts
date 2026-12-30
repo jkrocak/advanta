@@ -3,7 +3,7 @@ import { MongooseModule } from '@nestjs/mongoose';
 import { LabCandidateSchema, LabRunSchema, LabTradeSchema } from './lab/lab.schemas';
 import { LabService } from './lab/lab.service';
 import { LabController } from './lab/lab.controller';
-import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema, IntradayShadowSchema, AlabChannelLogSchema, MarketNewsSchema, MarketNewsFeedSchema } from './lquid.schemas';
+import { DailyBarsSchema, EquitySnapshotSchema, JobRunSchema, LedgerSchema, PaperAccountSchema, PaperOrderSchema, PaperPositionSchema, ScanSchema, EarningsSchema, NewsSchema, CompanySchema, NewsStatusSchema, PhaseStateSchema, PhaseBlockSchema, IntradayBarsSchema, ProvisionalSignalSchema, NewsSentimentSchema, SkepticVerdictSchema, SettingSchema, SessionDaySchema, StrategyWeightsSchema, IntradayShadowSchema, AlabChannelLogSchema, MarketNewsSchema, MarketNewsFeedSchema, NewsBreakdownSchema } from './lquid.schemas';
 import { LquidDataService } from './lquid-data.service';
 import { AnalysisService } from './analysis.service';
 import { PaperService } from './paper.service';
@@ -14,6 +14,7 @@ import { EarningsService } from './earnings.service';
 import { NewsService } from './news.service';
 import { SentimentService } from './sentiment.service';
 import { MarketNewsService } from './market-news.service';
+import { NewsBreakdownService } from './news-breakdown.service';
 import { PhaseService } from './phase.service';
 import { IntradayService } from './intraday.service';
 import { ProvisionalService } from './provisional.service';
@@ -80,6 +81,7 @@ import { LiquidityController } from './liquidity.controller';
       { name: 'NewsSentiment', schema: NewsSentimentSchema },
       { name: 'MarketNews', schema: MarketNewsSchema },
       { name: 'MarketNewsFeed', schema: MarketNewsFeedSchema },
+      { name: 'NewsBreakdown', schema: NewsBreakdownSchema },
       { name: 'PhaseState', schema: PhaseStateSchema },
       { name: 'PhaseBlock', schema: PhaseBlockSchema },
       { name: 'IntradayBars', schema: IntradayBarsSchema },
@@ -98,7 +100,7 @@ import { LiquidityController } from './liquidity.controller';
       { name: 'LifecycleReport', schema: LifecycleReportSchema },
     ]),
   ],
-  providers: [JobQueueService, TierService, WeightingService, SkepticService, LiquidityService, VariantsService, SkippedBuysService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, MarketNewsService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
+  providers: [JobQueueService, TierService, WeightingService, SkepticService, LiquidityService, VariantsService, SkippedBuysService, SessionService, LquidDataService, EarningsService, NewsService, AnalysisService, PhaseService, PaperService, SchedulerService, BenchService, LifecycleService, IntradayService, IntradayTriggerService, Hi52IntradayService, ProvisionalService, SentimentService, MarketNewsService, NewsBreakdownService, OpenFillService, MarkRefreshService, LabService, JournalService, HalvingService, CryptoService, CryptoSeed],
   controllers: [LquidController, HealthController, LabController, JournalController, HalvingController, CryptoController, SkepticController, LiquidityController, VariantsController, SkippedBuysController, PatternsController, Hi52IntradayController, SessionController, WeightingController, LifecycleController],
 })
 export class LquidModule {}
