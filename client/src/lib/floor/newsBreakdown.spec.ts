@@ -25,6 +25,8 @@ describe('AI read on the ribbon (LQ-16)', () => {
     const r = breakdownRibbon(bd([th('T1', { title: 'Military action abroad could lift orders for missile makers', effects })]), now)
     expect(r[0].text).toBe('Military action abroad could lift orders for missile makers')
     expect(r[0].src).toMatch(/^Missile makers ▲, LMT ▲ · 1 story/)
+    const mine = breakdownRibbon(bd([th('T1', { effects, ours: [{ symbol: 'LMT', flag: 'held', direction: 'up' }] })]), now)
+    expect(mine[0].src).toMatch(/^Missile makers ▲, LMT ▲ · 1 story/) // not "LMT · … LMT ▲"
   })
   it('an old read stays off the ribbon', () => {
     expect(breakdownRibbon(bd([th('T1')], '2026-12-29T10:00:00Z'), now)).toEqual([])

@@ -46,10 +46,11 @@ export function breakdownRibbon(b: Breakdown | null | undefined, now: number, ma
       const up = t.effects.filter((e) => e.direction === 'up').length, down = t.effects.length - up
       tone = up && !down ? 'up' : down && !up ? 'down' : 'flat'
     }
-    const n = t.sources.length
+    const n = t.sources.length, who = movers(t)
+    const named = !!mine && who.split(', ').some((w) => w.startsWith(`${mine.symbol} `)) // our stock is already among the movers
     return {
       id: `ai|${b.id}|${t.id}`, ai: t.id, sym: 'AI read', text: clip(t.title), tone,
-      flag: mine?.flag, src: [mine ? mine.symbol : '', movers(t), `${n} ${n === 1 ? 'story' : 'stories'}`, ago(b.at, now)].filter(Boolean).join(' · '),
+      flag: mine?.flag, src: [mine && !named ? mine.symbol : '', who,`${n} ${n === 1 ? 'story' : 'stories'}`, ago(b.at, now)].filter(Boolean).join(' · '),
     } as NewsItem
   })
 }
